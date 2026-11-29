@@ -1,0 +1,185 @@
+# OireEditor v1 roadmap
+
+This is the master plan. `/planning:plan-exec` does not run it: each phase below gets its own plan in
+`docs/plans/`, written after the phase before it has landed, and each phase plan becomes its own pull
+request. When a phase lands, tick it here and adjust the phases after it if what we learned changes them.
+
+"OireEditor" is a working name. The real name is chosen before the first release (Phase 6). PlumeCode
+and Plume were considered; Plume collides with several existing projects.
+
+## Overview
+
+A light, fast, accessible code editor for Windows: a VS Code replacement for everyone, designed with
+screen reader users (JAWS, NVDA) in mind. We don't build a crutch for blind users; we build a good
+editor that sighted and blind people both enjoy, so it has syntax coloring, a VS Code-like layout,
+and VS Code themes, and every part of it works as well from the keyboard and with a screen reader.
+
+v1 does five things:
+
+1. edits several files at once, in tabs;
+2. shows the project as a tree (Ctrl+Shift+E);
+3. searches the whole project (Ctrl+Shift+F);
+4. works on folders in WSL and over SSH;
+5. gives IntelliSense through language servers: C#, PHP, C++, JavaScript and TypeScript, Kotlin.
+
+## Done when
+
+- [ ] every phase below has landed
+- [ ] a JAWS user and a sighted user can each open a local, WSL, and SSH project, edit with coloring
+  and completions, search, and save, without help
+- [ ] the performance budgets in "Testing" hold in CI
+- [ ] the app has its real name, an installer, a manual, and at least one translation
+
+## Phases
+
+- [ ] **Phase 0: coloring spike** (`002-coloring-spike.md`). The riskiest part first, before any UI:
+  TextMateSharp under Native AOT, coloring RichEdit through TOM fast enough on 5,000 lines, undo
+  history and the modified flag left clean, and JAWS reading normally while coloring runs. Its
+  verdict decides TextMate or tree-sitter, and RichEdit or Scintilla (`StyledTextCtrl`).
+- [ ] **Phase 1: local editor core.** The Engine project and `LocalWorkspace`; main window, menus,
+  status bar; tabs; explorer pane; the editor with encodings, line endings, `.editorconfig`,
+  auto-indent, Go to Line, the Find and Replace dialog; coloring from Phase 0 with themes; settings
+  dialog; announcements; hot exit and session restore; logging.
+- [ ] **Phase 2: navigation and search.** The search pane with ripgrep, Quick Open, the command
+  palette. (Go to Symbol needs a language server and moves to Phase 3.)
+- [ ] **Phase 3: language servers.** The LSP client, completion, signature help, hover, go to
+  definition, references, rename, diagnostics and the problems pane, semantic-token coloring, Go to
+  Symbol.
+- [ ] **Phase 4: agent and WSL.** The Agent project, the wire protocol, `RemoteWorkspace`, the
+  bootstrap and upload, WSL distributions in the Connect dialog, reconnecting.
+- [ ] **Phase 5: SSH.** ssh.exe transport, `~/.ssh/config` hosts, `SSH_ASKPASS` prompts in an
+  accessible dialog, the containerized sshd tests.
+- [ ] **Phase 6: release.** The real name and the rename, installer (Inno Setup, as Ondine), NetSparkle
+  updates, the user manual, localization, the release checklist with JAWS and NVDA.
+
+## Decisions already made (do not revisit)
+
+### Stack and repository
+
+- C# on .NET 10, WxKit for the UI (our own bindings; we change WxKit when the editor needs it),
+  Native AOT, one executable. Windows only for v1; the Engine and the Agent stay portable.
+- Refractor (prism) speaks announcements, and only speaks when a screen reader is running. The app
+  talks to an `IAnnouncer` interface, as Ondine does, so tests capture announcements and the
+  backend can change. Ondine announces through WxKit's `LiveRegion` instead; Phase 1 decides
+  whether `LiveRegion` is a fallback when prism finds no screen reader.
+- Ondine's conventions apply: its CLAUDE.md rules, `.editorconfig`, pinned package versions,
+  GitVersion, xunit.v3 with AwesomeAssertions, gettext through `_()`, settings in
+  `%APPDATA%\Oire\<Name>`, Serilog, Apache 2.0.
+- One repository, one version, for the app and the agent. Projects, a deliberate exception to the
+  one-project rule because there are two executables for two operating systems:
+  - **App**: Windows, WxKit UI.
+  - **Agent**: console host over stdin and stdout, Native AOT for linux-x64, linux-arm64 and
+    linux-musl-x64. Linux AOT builds run on Linux CI runners, or in WSL during development.
+  - **Engine**: shared by both: file system, ripgrep search, file watching, language-server
+    processes.
+  - **Tests**.
+
+### Architecture
+
+- Everything the UI does to a project goes through `IWorkspace`. `LocalWorkspace` runs the Engine
+  in the app; `RemoteWorkspace` talks to the Agent, which runs the same Engine.
+- The wire is one stdin/stdout pipe with binary framing: channel number, length, payload. Channel 0
+  is JSON-RPC 2.0 with System.Text.Json source generation; channels 1 and up are raw
+  language-server bytes, which the agent passes through without parsing. Remote URIs keep their
+  Linux paths, so nothing translates paths.
+- A hand-written LSP client covers: initialize, didOpen, incremental didChange, didClose,
+  completion, hover, signatureHelp, definition, references, publishDiagnostics, rename, semantic
+  tokens, documentSymbol. Code actions come after v1.
+- Search is ripgrep with `--json`: `rg.exe` ships in the installer, a static Linux build is uploaded
+  with the agent.
+- Agent install: the app runs a short bootstrap over `ssh -T host` or `wsl.exe -d Distro`, which
+  checks `uname -sm`, looks for `~/.<app>/agent/<version>/agent`, uploads it with
+  `cat > file && chmod +x` when missing, starts it, and the two sides compare versions.
+- SSH uses Windows OpenSSH (`ssh.exe`), so `~/.ssh/config`, keys, ssh-agent and jump hosts work as
+  in the terminal. Password and host-key prompts come through `SSH_ASKPASS` into an accessible
+  dialog.
+- Language servers start lazily, on the first file of their language, with a command per language
+  from Settings. A missing server is one message with install instructions.
+
+### Interface
+
+- Menu bar: File, Edit, View, Go, Window, Help; every command is in a menu with its shortcut.
+  Native status bar: line and column, encoding, line endings, language, connection, problem count.
+  The title shows `[WSL: x]` or `[SSH: x]`. One folder per window.
+- Documents are tabs (`Notebook`). Focus stays in the editor; Ctrl+Tab announces the file name, in
+  tab order or most-recently-used order (a setting); the Window menu lists open files; Ctrl+W
+  closes. Native MDI is out: WxKit doesn't bind it and tabs serve everyone better.
+- The editor is a `TextCtrl` with `MultiLine | Rich2`, the native RichEdit control, unless Phase 0
+  says otherwise. Encoding (UTF-8 with or without BOM, UTF-16) and line endings are kept on save;
+  `.editorconfig` sets indentation; Enter auto-indents; Ctrl+G goes to a line. Find and Replace is
+  a modeless Notepad-style dialog with F3 and Shift+F3.
+- Panes: explorer on the left, a bottom pane for search results and problems. F6 and Shift+F6 cycle
+  through them, every pane can be hidden, Escape returns to the editor.
+- Explorer (Ctrl+Shift+E, `TreeCtrl`): folders load on expand; Enter opens, F2 renames, Delete
+  sends to the Recycle Bin locally and asks first on a remote; the context menu has New File and New
+  Folder; the watcher updates only changed items, never rebuilding the tree or moving focus;
+  `.gitignore` and the exclude settings hide folders.
+- Search pane (Ctrl+Shift+F), hidden by default: query, Match case, Whole word, Regular expression,
+  include and exclude patterns. Results are a tree: files as roots with their counts, matches one
+  level down. Results stream in batches, a new search cancels the running one, results stop at
+  20,000, and the end is announced as "N results in M files". Enter, or F4 and Shift+F4, opens the
+  match with it selected.
+- Problems pane: F8 and Shift+F8 go to the next or previous problem and speak it; an optional sound
+  plays when the caret lands on a line with an error or warning.
+- Quick Open (Ctrl+P), Go to Symbol (Ctrl+Shift+O) and the command palette (Ctrl+Shift+P) are each
+  a filter box and a list in a dialog.
+- IntelliSense: the completion popup opens automatically by default (a setting). Focus stays in the
+  editor; Up and Down move through items and, when a screen reader runs, speak each item and its
+  kind. Sighted users get the VS Code-style popup with a documentation box and mouse support.
+  Tab always accepts; Enter accepts only after you moved in the list (a setting). An automatically
+  opened list signals with a sound, not speech (sound, speech or silent: a setting). Signature help
+  is spoken on `(` and `,`. F12 goes to definition, Shift+F12 lists references in the results
+  pane, F2 renames, Ctrl+K Ctrl+I opens hover documentation in a read-only text box.
+- Connect dialog: hosts from `~/.ssh/config`, WSL distributions, recent folders.
+- Settings (File → Settings, the interface language always included): completion trigger, Enter
+  accepts, feedback mode, Ctrl+Tab order, font, theme, excludes, large-file limit, language-server
+  commands, language-server trace.
+
+### Syntax coloring (mandatory in v1)
+
+- The base layer is TextMate grammars through TextMateSharp, with VS Code's grammars and themes, so
+  it works with no language server running. LSP semantic tokens are an overlay when a server runs.
+  Tree-sitter is the fallback if Phase 0 shows TextMateSharp can't work.
+- The tokenizer keeps its state per line, re-tokenizes from the changed line until a line's state
+  matches what it was, and colors only the visible lines plus a margin.
+- Colors go on through RichEdit's TOM (`EM_GETOLEINTERFACE`, `ITextDocument`, `Freeze`,
+  `Undo(tomSuspend)`) with the COM source generator, so they never enter the undo history, never
+  mark the file changed, never move the selection, and never raise change events.
+- The theme follows Windows: light, dark, or high contrast (high contrast uses system colors). Any
+  theme can be chosen, and VS Code theme files can be imported.
+- Edits are tracked with a shadow copy of the text: comparing from both ends gives the one range
+  that changed, which feeds LSP incremental sync, re-coloring, and the modified flag.
+
+### Error handling
+
+- Never lose text, never move focus without saying so, announce once, Escape means No.
+- Connection lost: the status bar says so and it's announced once; open files stay in memory and
+  editable; Save says "Not connected, your changes are kept"; reconnect after 1, 2, 5, 10, then
+  every 30 seconds, plus a Reconnect command; files are checked against disk after reconnecting.
+- A file changed on disk reloads quietly when its tab has no unsaved changes, keeping the caret
+  line; with unsaved changes it asks.
+- Saving writes a temporary file and renames it over the original; on Linux it keeps permissions and
+  symlinks. Permission denied offers Save As.
+- A crashed language server restarts up to 3 times in 3 minutes, then the status bar offers Restart.
+- An agent of the wrong version is uploaded again; an agent crash is handled as a lost connection.
+- Binary files (NUL bytes) ask first; files over 5 MB (a setting) open without coloring or a
+  language server; text that isn't valid UTF-8 offers Reopen with Encoding.
+- Hot exit: unsaved tabs are backed up every 30 seconds and restored with the session at the next
+  start. Logs go to `%LOCALAPPDATA%`; Help → Open Log Folder.
+
+### Testing
+
+- Engine unit tests: change ranges, encoding and line-ending round trips, UTF-16 LSP positions with
+  emoji, CRLF and tabs, framing and channels, ripgrep JSON.
+- The agent is tested over stdin and stdout with no SSH; the real Linux agent runs on a Linux CI
+  runner; SSH is tested against an sshd in a container.
+- A scripted fake language server tests the client; a nightly job smoke-tests the real servers.
+- WxKit's accessibility checks (`AccessibilityInfo`) and captured announcements test what screen
+  readers get; each release gets a manual JAWS and NVDA checklist.
+- Performance budgets in CI: the window appears in under 300 ms; a keystroke reaches a colored
+  screen in under 16 ms on a 5,000-line file; the first search result arrives in under 200 ms in a
+  10,000-file project.
+
+### Not in v1
+
+Terminal, Git, debugger, extensions, split view, native MDI, code actions.
