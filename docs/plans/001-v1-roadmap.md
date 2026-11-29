@@ -33,7 +33,7 @@ v1 does five things:
 ## Phases
 
 - [ ] **Phase 0: coloring spike** (`002-coloring-spike.md`). The riskiest part first, before any UI:
-  TextMateSharp under Native AOT, coloring RichEdit through TOM fast enough on 5,000 lines, undo
+  TextMateSharp working (under Native AOT if possible), coloring RichEdit through TOM fast enough on 5,000 lines, undo
   history and the modified flag left clean, and JAWS reading normally while coloring runs. Its
   verdict decides TextMate or tree-sitter, and RichEdit or Scintilla (`StyledTextCtrl`).
 - [ ] **Phase 1: local editor core.** The Engine project and `LocalWorkspace`; main window, menus,
@@ -57,7 +57,8 @@ v1 does five things:
 ### Stack and repository
 
 - C# on .NET 10, WxKit for the UI (our own bindings; we change WxKit when the editor needs it),
-  Native AOT, one executable. Windows only for v1; the Engine and the Agent stay portable.
+  one executable. Native AOT is preferred, not required: if it fights us, the app publishes
+  single-file as Ondine does (Phase 0 decides). Windows only for v1; the Engine and the Agent stay portable.
 - Refractor (prism) speaks announcements, and only speaks when a screen reader is running. The app
   talks to an `IAnnouncer` interface, as Ondine does, so tests capture announcements and the
   backend can change. Ondine announces through WxKit's `LiveRegion` instead; Phase 1 decides
@@ -68,8 +69,8 @@ v1 does five things:
 - One repository, one version, for the app and the agent. Projects, a deliberate exception to the
   one-project rule because there are two executables for two operating systems:
   - **App**: Windows, WxKit UI.
-  - **Agent**: console host over stdin and stdout, Native AOT for linux-x64, linux-arm64 and
-    linux-musl-x64. Linux AOT builds run on Linux CI runners, or in WSL during development.
+  - **Agent**: console host over stdin and stdout for linux-x64, linux-arm64 and linux-musl-x64,
+    Native AOT if it works, otherwise a self-contained single-file build. Linux AOT builds run on Linux CI runners, or in WSL during development.
   - **Engine**: shared by both: file system, ripgrep search, file watching, language-server
     processes.
   - **Tests**.
