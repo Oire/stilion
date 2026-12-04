@@ -32,7 +32,7 @@ v1 does five things:
 
 ## Phases
 
-- [ ] **Phase 0: coloring spike** (`002-coloring-spike.md`). The riskiest part first, before any UI:
+- [ ] **Phase 0: coloring spike** (`001-coloring-spike.md`). The riskiest part first, before any UI:
   TextMateSharp working (under Native AOT if possible), coloring RichEdit through TOM fast enough on 5,000 lines, undo
   history and the modified flag left clean, and JAWS reading normally while coloring runs. Its
   verdict decides TextMate or tree-sitter, and RichEdit or Scintilla (`StyledTextCtrl`).
@@ -44,7 +44,7 @@ v1 does five things:
   palette. (Go to Symbol needs a language server and moves to Phase 3.)
 - [ ] **Phase 3: language servers.** The LSP client, completion, signature help, hover, go to
   definition, references, rename, diagnostics and the problems pane, semantic-token coloring, Go to
-  Symbol.
+  Symbol, method navigation (F7, Shift+F7).
 - [ ] **Phase 4: agent and WSL.** The Agent project, the wire protocol, `RemoteWorkspace`, the
   bootstrap and upload, WSL distributions in the Connect dialog, reconnecting.
 - [ ] **Phase 5: SSH.** ssh.exe transport, `~/.ssh/config` hosts, `SSH_ASKPASS` prompts in an
@@ -131,6 +131,11 @@ v1 does five things:
   opened list signals with a sound, not speech (sound, speech or silent: a setting). Signature help
   is spoken on `(` and `,`. F12 goes to definition, Shift+F12 lists references in the results
   pane, F2 renames, Ctrl+K Ctrl+I opens hover documentation in a read-only text box.
+- Method navigation: F7 and Shift+F7 move the caret to the next or previous function, method or
+  constructor declaration and speak its name and kind, because C# and C++ have no keyword such
+  as PHP's `function` to search for. It uses the language server's document symbols; with no
+  server it falls back to the TextMate scopes, only for languages whose grammar tells a
+  declaration from a call (Phase 0 records which). F9 stays free for breakpoints, as in VS Code.
 - Connect dialog: hosts from `~/.ssh/config`, WSL distributions, recent folders.
 - Settings (File → Settings, the interface language always included): completion trigger, Enter
   accepts, feedback mode, Ctrl+Tab order, font, theme, excludes, large-file limit, language-server

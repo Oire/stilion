@@ -24,7 +24,7 @@ The phase ends with a verdict, written in `docs/spikes/coloring.md`:
   the fallback is WxKit's `StyledTextCtrl` (Scintilla), which WxKit already binds, with screen reader
   work of its own.
 
-See `docs/plans/001-v1-roadmap.md` for the whole design. This phase also creates the repository's
+See `docs/plans/000-master-plan.md` for the whole design. This phase also creates the repository's
 skeleton (solution, conventions, tests, CI) that every later phase builds on.
 
 ## Done when
@@ -53,7 +53,7 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
 - test: `dotnet test --project tests/OireEditor.Tests`
 - format check: `dotnet format OireEditor.slnx --verify-no-changes`
 - publish and smoke run (from Task 3): `./scripts/Test-Publish.ps1`
-- measurements (from Task 11, not in CI): `./scripts/Measure-Coloring.ps1`
+- measurements (from Task 10, not in CI): `./scripts/Measure-Coloring.ps1`
 
 ## Context
 
@@ -85,6 +85,9 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
   `EmptyUndoBuffer`, `WriteText`, `Replace`, `ChangeValue`.
 - Events are C# events: `TextChanged`, `KeyDown`, `CharTyped`, `SizeChanged`, `MouseWheel`, `Idle`
   on `Window`. `TextCtrl` has no scroll events and no first-visible-line API; use the HWND.
+  WxKit already generates the `wxEVT_SCROLLWIN_*` event types and `ScrollWinEvent` but doesn't
+  name them as events on `Window`; Task 12 adds them upstream. wxWidgets itself has no
+  first-visible-line API for `wxTextCtrl`, so that stays on the HWND.
 - `Window.Freeze()`, `Thaw()`, `IsFrozen`; `BackgroundColor` for the control's background.
 - Every WxKit call happens on the GUI thread; other threads go through `Application.Post`.
 - Native AOT: `<PublishAot>true</PublishAot>` and a runtime identifier. WxKit links statically under
@@ -154,7 +157,8 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
 - Create: `OireEditor.slnx`, `global.json`, `.editorconfig`, `.gitattributes`, `.gitignore`,
   `GitVersion.yml`, `LICENSE`, `README.md`, `CLAUDE.md`
 - Create: `src/OireEditor/OireEditor.csproj`, `src/OireEditor/Program.cs`,
-  `src/OireEditor/Utils/Constants/App.cs`, `src/OireEditor/Ui/SpikeWindow.cs`
+  `src/OireEditor/Utils/Constants/App.cs`, `src/OireEditor/Utils/Constants/ExitCode.cs`,
+  `src/OireEditor/Ui/SpikeWindow.cs`
 
 #### Steps
 - [ ] Copy `.editorconfig`, `.gitattributes`, `global.json` and `GitVersion.yml` from Ondine
@@ -165,15 +169,17 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
   comment saying why (see Decisions), no `PublishSingleFile`, `AllowUnsafeBlocks` true (the COM
   source generator and `LibraryImport` need it); WxKit 0.2.0-preview.1; GitVersion and analyzers as
   Ondine; warnings as errors as Ondine.
-- [ ] `App.cs`: `Name = "OireEditor"`, `ManufacturerNameShort = "Oire"`, following Ondine's `App`.
-- [ ] `Program.Main` returns an exit code and handles unhandled exceptions as Ondine's does (logging
+- [ ] `App.cs`: `Name = "OireEditor"`, `ManufacturerNameShort = "Oire"`, following Ondine's `App`;
+  `ExitCode.cs` copied from Ondine. Every constant the app needs lives in `Utils/Constants`, as in
+  Ondine and Sic (see Technical details).
+- [ ] `Program.Main` returns an `ExitCode` and handles unhandled exceptions as Ondine's does (logging
   comes in Phase 1; write to `Debug` for now). It opens `SpikeWindow`, a frame titled with
   `App.Name`, holding one `TextCtrl` with the styles listed in Context.
 - [ ] `OireEditor.slnx` with `/src/`, `/tests/` (empty for now) and `/solution items/` folders, as
   `Ondine.slnx`.
 - [ ] `README.md`: one paragraph saying what the project is and that it's in development, plus how to
   build. `CLAUDE.md`: Ondine's rules that apply, adapted to this project, and a pointer to
-  `docs/plans/001-v1-roadmap.md`.
+  `docs/plans/000-master-plan.md`.
 - [ ] build and format check pass; the app starts and shows its window
 
 ### Task 2: Set up the test project and CI
@@ -213,7 +219,7 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
 - [ ] `Smoke.Run(expectations, failureFile)`, reached with `--smoke`: loads the C# grammar and the
   Light+ theme from `TextMateSharp.Grammars`, tokenizes a few known lines (including a line that
   opens a `/*` comment and the next line inside it), checks the scopes in `expectations`, and returns
-  exit code 0, or 1 with the failure written to `failureFile`. `--smoke` passes the built-in
+  `ExitCode.Success`, or `ExitCode.Error` with the failure written to `failureFile`. `--smoke` passes the built-in
   expectations and `%TEMP%\oire-editor-smoke.txt`.
 - [ ] `scripts/Test-Publish.ps1`, modeled on WxKit's `scripts/test-aot.ps1`:
   - publishes `src/OireEditor` for `win-x64` with `-c Release -o artifacts/publish`;
@@ -283,6 +289,11 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
 - [ ] `ThemeColors`: turns a token's scopes into a color through the theme, as a Win32 `COLORREF`
   (`0x00BBGGRR`), with the theme's default foreground for unmatched scopes; it also exposes the
   theme's default foreground and background.
+- [ ] Note in `docs/spikes/coloring.md`, for each language, whether its grammar gives a function or
+  method declaration's name a scope that a call doesn't get (for example
+  `entity.name.function.definition.cpp` against `entity.name.function.call.cpp`). Phase 3's
+  method navigation (F7, Shift+F7) uses the language server's document symbols, and falls back to
+  these scopes with no server only for the languages where they tell declarations from calls.
 - [ ] `SampleSources.Build(language, lineCount)`: a realistic file of exactly `lineCount` lines for
   C#, PHP, C++ and JavaScript, built by repeating a hand-written block of about 100 lines per
   language. Each block mixes keywords, strings, numbers, single-line comments, multi-line comments
@@ -311,6 +322,7 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
 ### Task 6: Color the RichEdit control through TOM
 
 #### Files
+- Create: `src/OireEditor/Utils/Constants/RichEdit.cs`, `src/OireEditor/Utils/Constants/Tom.cs`
 - Create: `src/OireEditor/Coloring/Tom/NativeMethods.cs`, `src/OireEditor/Coloring/Tom/ITextDocument.cs`,
   `src/OireEditor/Coloring/Tom/ITextRange.cs`, `src/OireEditor/Coloring/Tom/ITextFont.cs`,
   `src/OireEditor/Coloring/Tom/RangeMode.cs`, `src/OireEditor/Coloring/Tom/TomColorizer.cs`
@@ -358,8 +370,15 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
 ### Task 7: Prove coloring raises nothing a screen reader announces
 
 #### Files
+- Create: `src/OireEditor/Utils/Constants/WinEvent.cs`
 - Create: `tests/OireEditor.Tests/Accessibility/WinEventRecorder.cs`,
+  `tests/OireEditor.Tests/Accessibility/UiaEventRecorder.cs`,
   `tests/OireEditor.Tests/Accessibility/ColoringSilenceTests.cs`
+- Modify: `tests/OireEditor.Tests/OireEditor.Tests.csproj` (UI Automation client)
+
+Screen readers hear an edit control through two channels: MSAA WinEvents, and UI Automation events,
+which RichEdit raises from its own UI Automation provider. A WinEvent hook doesn't see the second, so
+coloring has to be proved silent on both.
 
 #### Steps
 - [ ] `WinEventRecorder`: a test helper that calls `SetWinEventHook` with `WINEVENT_OUTOFCONTEXT` on
@@ -367,12 +386,28 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
   window handle, and unhooks on `Dispose`. It records the events a screen reader acts on for an edit
   control (see Technical details): value changes, selection and text-selection changes, caret
   location changes, and content scrolled.
-- [ ] GUI test: on a shown control with a few hundred lines of C#, start recording, call `Apply` for
-  the visible lines, pump messages until idle with `Gui.WaitUntil`, and expect no recorded events.
+- [ ] `UiaEventRecorder`: a test helper on the managed UI Automation client
+  (`System.Windows.Automation`, which the test project gets with `<UseWPF>true</UseWPF>`; only the
+  test project, so the app's AOT build is untouched). It finds the control with
+  `AutomationElement.FromHandle`, subscribes to `TextPattern.TextChangedEvent`,
+  `TextPattern.TextSelectionChangedEvent` and property changes of `ValuePattern.ValueProperty` on
+  that element, records them with their arrival time, and unsubscribes on `Dispose`. It subscribes
+  and unsubscribes from the test thread, never the GUI thread: a UI Automation client calling into
+  its own process's GUI thread from that thread deadlocks. Its handlers run on UI Automation's own
+  threads, so the record is thread-safe.
+- [ ] Control tests first, so a silent recorder can't pass by accident: writing a character with
+  `WriteText` is recorded by `WinEventRecorder` as a value change, and by `UiaEventRecorder` as a
+  text change. The UI Automation test also measures how long the event took to arrive and
+  asserts it's under the quiet period below.
+- [ ] GUI test: on a shown control with a few hundred lines of C#, start both recorders, call `Apply`
+  for the visible lines, pump messages until idle with `Gui.WaitUntil`, then wait a quiet period of
+  500 ms (UI Automation delivers events asynchronously, so there's nothing to wait for when none
+  come), and expect no events on either recorder.
 - [ ] GUI test: the same for `SetDefaultColor`.
-- [ ] Control test, so a silent hook can't pass by accident: writing a character with `WriteText` is
-  recorded as a value change.
-- [ ] Record in `docs/spikes/coloring.md` which events, if any, coloring raised.
+- [ ] If `<UseWPF>` brings build or analyzer trouble into the test project, use the COM
+  `IUIAutomation` client from `UIAutomationCore` through the COM source generator instead, and note
+  it in `docs/spikes/coloring.md`.
+- [ ] Record in `docs/spikes/coloring.md` which events, if any, coloring raised, on each channel.
 - [ ] validation commands pass
 
 ### Task 8: Keep the visible lines colored while scrolling and typing
@@ -481,18 +516,48 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
   a blank result for each, for the user to fill in.
 - [ ] validation commands pass
 
-### Task 12: Update documentation
+### Task 12: Add scroll events to WxKit upstream
+
+#### Files
+- In the WxKit repository (see Reference repositories), not this one: the generator tweak that
+  names events, and a test in `tests/WxKit.Tests`
+
+#### Steps
+- [ ] In the WxKit repository, update `master` from the `main` remote (`trypsynth/wxkit`) and create
+  a branch `scroll-win-events` from it. Follow WxKit's own conventions and
+  `docs/design/generator.md` for how events are named.
+- [ ] Name the `wxEVT_SCROLLWIN_*` event types, already generated with `ScrollWinEvent`, as C#
+  events on `Window`, the way WxKit names its other window events.
+- [ ] WxKit GUI test: scrolling a `MultiLine | Rich2` `TextCtrl` raises the event. Find out which
+  kinds of scrolling raise it on Windows (scroll bar, `EM_LINESCROLL`, mouse wheel, keyboard), and
+  say so in the event's doc comment: a native control that scrolls itself may not raise it for all
+  of them.
+- [ ] WxKit's own build and tests pass; push the branch to `origin` (`Oire/wxkit`) and open a pull
+  request from `Oire:scroll-win-events` to `trypsynth/wxkit` `master` with `gh pr create`.
+- [ ] In `docs/spikes/coloring.md`, record the pull request's link and which kinds of scrolling
+  raise the event. The spike keeps its `Idle`, `SizeChanged`, `MouseWheel` and `KeyDown` checks:
+  it uses WxKit from nuget.org, and Phase 1 adopts the events once a WxKit release has them.
+- [ ] validation commands pass
+
+### Task 13: Update documentation
 
 #### Steps
 - [ ] README: how to build, run, publish with `./scripts/Test-Publish.ps1`, and measure.
 - [ ] CLAUDE.md: the coloring rules a later agent needs (TOM only, never the selection, including
   the default color; undo suspended; the modified flag restored; COM objects released at once;
   `TextChanged` during coloring), the TOM vtable gotcha, the GUI test rules from Development
-  approach, and that `docs/spikes/coloring.md` holds the verdict.
+  approach, that silence is checked on both WinEvents and UI Automation (and the UI Automation
+  client never runs on the GUI thread), and that `docs/spikes/coloring.md` holds the verdict.
 
 ## Technical details
 
 ### Windows messages and constants
+
+These live in `Oire.OireEditor.Utils.Constants`, as Ondine's and Sic's constants do: `RichEdit`
+(the `EM_*` messages), `Tom` (`tomSuspend`, `tomResume` and the IIDs, as `const string` so
+`[Guid]` attributes can use them) and `WinEvent` (the events and `OBJID_CARET`, which only the
+tests use, through `InternalsVisibleTo`). Names are PascalCase, as Ondine's are, and each doc
+comment gives the Win32 name and the header it comes from.
 
 - `EM_GETOLEINTERFACE` = `WM_USER + 60` (0x043C); `lParam` receives an `IRichEditOle*`, already
   AddRef'd, so it must be released.
@@ -505,6 +570,11 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
 - WinEvents for the silence tests: `EVENT_OBJECT_VALUECHANGE` (0x800E), `EVENT_OBJECT_SELECTION`
   (0x8006), `EVENT_OBJECT_TEXTSELECTIONCHANGED` (0x8014), `EVENT_OBJECT_LOCATIONCHANGE` (0x800B) for
   the caret (`OBJID_CARET`, -8), `EVENT_OBJECT_CONTENTSCROLLED` (0x8015).
+- UI Automation events for the silence tests, as the managed client names them:
+  `TextPattern.TextChangedEvent` (`UIA_Text_TextChangedEventId`, 20015),
+  `TextPattern.TextSelectionChangedEvent` (`UIA_Text_TextSelectionChangedEventId`, 20014), and
+  property changes of `ValuePattern.ValueProperty` (`UIA_ValueValuePropertyId`, 30045). Check them
+  against `UIAutomationClient.h`.
 - Check every value against `richedit.h`, `richole.h`, `tom.h` and `WinUser.h` in the installed
   Windows SDK before relying on it.
 
@@ -537,7 +607,7 @@ wrong slot and crashes, or worse, silently does something else. Copy the method 
 ### Spike results file
 
 `docs/spikes/coloring.md` sections: TextMateSharp and Native AOT; whether a Kotlin grammar is
-bundled; tokenizer timings; TOM timings per `RangeMode`; events raised during coloring (Tasks 6 and
+bundled; tokenizer timings; TOM timings per `RangeMode`; WinEvents and UI Automation events raised during coloring (Tasks 6 and
 7); budgets met or missed per language; verdict TextMate or tree-sitter; verdict RichEdit or
 Scintilla; JAWS and NVDA results (filled in by the user).
 
@@ -553,7 +623,7 @@ Scintilla; JAWS and NVDA results (filled in by the user).
   - Ctrl+Z after typing: only the typing is undone, never a color.
 - Record the results in `docs/spikes/coloring.md`, then decide RichEdit or Scintilla. If it's
   Scintilla, the Phase 1 plan starts with making `StyledTextCtrl` read well with screen readers.
-- Tick Phase 0 in `docs/plans/001-v1-roadmap.md`, and change later phases if the verdict changes
+- Tick Phase 0 in `docs/plans/000-master-plan.md`, and change later phases if the verdict changes
   them.
 - The repository is local only. Creating it on GitHub (private, under Oire, until the real name) is
   the user's call; CI only runs once it exists.
