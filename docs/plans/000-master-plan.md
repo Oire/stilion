@@ -7,7 +7,7 @@ request. When a phase lands, tick it here and adjust the phases after it if what
 The app is called Punctum: Latin for a dot or a point, as in the dots of braille, the "point" where
 the caret is, and *punctum temporis*, an instant. Plume, Tengwa, Levitas, Ogma and Scriptum were
 considered and dropped for clashes with existing products or Tolkien's estate. Its command is
-`punctum`, with `pct` as the short form.
+`punctum`, with `punc` as the short form, on Windows and on the remote side alike.
 
 ## Overview
 
@@ -50,7 +50,8 @@ v1 does five things:
   definition, references, rename, diagnostics and the problems pane, semantic-token coloring, Go to
   Symbol, method navigation (F7, Shift+F7).
 - [ ] **Phase 4: agent and WSL.** The Agent project, the wire protocol, `RemoteWorkspace`, the
-  bootstrap and upload, WSL distributions in the Connect dialog, reconnecting.
+  bootstrap and upload, WSL distributions in the Connect dialog, reconnecting, the `punc` command
+  on the remote side.
 - [ ] **Phase 5: SSH.** ssh.exe transport, `~/.ssh/config` hosts, `SSH_ASKPASS` prompts in an
   accessible dialog, the containerized sshd tests.
 - [ ] **Phase 6: release.** A trademark search for Punctum, installer (Inno Setup, as Ondine), NetSparkle
@@ -95,6 +96,16 @@ v1 does five things:
 - Agent install: the app runs a short bootstrap over `ssh -T host` or `wsl.exe -d Distro`, which
   checks `uname -sm`, looks for `~/.punctum/agent/<version>/agent`, uploads it with
   `cat > file && chmod +x` when missing, starts it, and the two sides compare versions.
+- The remote `punc` command is the agent binary itself, chosen by the name it's started as, as
+  BusyBox does. The bootstrap points `~/.punctum/bin/punc` and `~/.punctum/bin/punctum` at the
+  current agent, and links them from `~/.local/bin` when that folder exists and holds no file of
+  that name already; it never overwrites a file it didn't make and never edits shell startup files.
+  Each running agent listens on a Unix socket in `~/.punctum/run/` (folder mode 0700, so only the
+  same user can connect). `punc` resolves its paths against the shell's current folder, sends them to
+  any live agent's socket, and that agent passes them to the app over channel 0; the app routes them
+  as the Windows command does, among the windows connected to that machine, and a folder opens a new
+  window connected to the same machine. With no live agent, `punc` says Punctum isn't connected to
+  this machine and exits 1. It works the same inside WSL and over SSH.
 - SSH uses Windows OpenSSH (`ssh.exe`), so `~/.ssh/config`, keys, ssh-agent and jump hosts work as
   in the terminal. Password and host-key prompts come through `SSH_ASKPASS` into an accessible
   dialog.
@@ -141,14 +152,14 @@ v1 does five things:
   server it falls back to the TextMate scopes, only for languages whose grammar tells a
   declaration from a call (Phase 0 records which). F9 stays free for breakpoints, as in VS Code.
 - Connect dialog: hosts from `~/.ssh/config`, WSL distributions, recent folders.
-- Command line, as `code` does: `pct <folder>` opens the folder, or brings forward the window that
-  already has it; `pct <file>[:line[:column]]` opens the file in the window whose folder holds it,
+- Command line, as `code` does: `punc <folder>` opens the folder, or brings forward the window that
+  already has it; `punc <file>[:line[:column]]` opens the file in the window whose folder holds it,
   else in the last active window, at that line; with no arguments it starts as usual. A second start
   hands its arguments to the running instance through WxKit's `SingleInstance` and exits. Relative
-  paths resolve against the caller's current folder. `punctum` and `pct` are the same command: the
-  installer (Phase 6) puts a `bin` folder on `PATH` with `punctum.cmd` and `pct.cmd`, and
-  extensionless shell scripts of the same names for Git Bash, as VS Code's `bin` folder does.
-  Calling them from inside WSL is not in v1.
+  paths resolve against the caller's current folder. `punctum` and `punc` are the same command: the
+  installer (Phase 6) puts a `bin` folder on `PATH` with `punctum.cmd` and `punc.cmd`, and
+  extensionless shell scripts of the same names for Git Bash, as VS Code's `bin` folder does. Inside
+  WSL and over SSH, the agent provides the same command (see Architecture, Phase 4).
 - Settings (File → Settings, the interface language always included): completion trigger, Enter
   accepts, feedback mode, Ctrl+Tab order, font, theme, excludes, large-file limit, language-server
   commands, language-server trace.
@@ -190,7 +201,8 @@ v1 does five things:
 - Engine unit tests: change ranges, encoding and line-ending round trips, UTF-16 LSP positions with
   emoji, CRLF and tabs, framing and channels, ripgrep JSON.
 - The agent is tested over stdin and stdout with no SSH; the real Linux agent runs on a Linux CI
-  runner; SSH is tested against an sshd in a container.
+  runner; SSH is tested against an sshd in a container. On the Linux runner, `punc` is tested
+  end to end: its paths reach the app's side of channel 0, and with no agent running it exits 1.
 - A scripted fake language server tests the client; a nightly job smoke-tests the real servers.
 - WxKit's accessibility checks (`AccessibilityInfo`) and captured announcements test what screen
   readers get; each release gets a manual JAWS and NVDA checklist.
