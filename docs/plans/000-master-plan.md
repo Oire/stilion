@@ -1,11 +1,13 @@
-# OireEditor v1 roadmap
+# Punctum v1 roadmap
 
 This is the master plan. `/planning:plan-exec` does not run it: each phase below gets its own plan in
 `docs/plans/`, written after the phase before it has landed, and each phase plan becomes its own pull
 request. When a phase lands, tick it here and adjust the phases after it if what we learned changes them.
 
-"OireEditor" is a working name. The real name is chosen before the first release (Phase 6). PlumeCode
-and Plume were considered; Plume collides with several existing projects.
+The app is called Punctum: Latin for a dot or a point, as in the dots of braille, the "point" where
+the caret is, and *punctum temporis*, an instant. Plume, Tengwa, Levitas, Ogma and Scriptum were
+considered and dropped for clashes with existing products or Tolkien's estate. Its command is
+`punctum`, with `pct` as the short form.
 
 ## Overview
 
@@ -28,7 +30,8 @@ v1 does five things:
 - [ ] a JAWS user and a sighted user can each open a local, WSL, and SSH project, edit with coloring
   and completions, search, and save, without help
 - [ ] the performance budgets in "Testing" hold in CI
-- [ ] the app has its real name, an installer, a manual, and at least one translation
+- [ ] the app has an installer, a manual, and at least one translation, and its name has passed a
+  trademark search
 
 ## Phases
 
@@ -39,7 +42,8 @@ v1 does five things:
 - [ ] **Phase 1: local editor core.** The Engine project and `LocalWorkspace`; main window, menus,
   status bar; tabs; explorer pane; the editor with encodings, line endings, `.editorconfig`,
   auto-indent, Go to Line, the Find and Replace dialog; coloring from Phase 0 with themes; settings
-  dialog; announcements; hot exit and session restore; logging.
+  dialog; announcements; hot exit and session restore; logging; the command line (open folders
+  and files from a terminal, handed to the running instance).
 - [ ] **Phase 2: navigation and search.** The search pane with ripgrep, Quick Open, the command
   palette. (Go to Symbol needs a language server and moves to Phase 3.)
 - [ ] **Phase 3: language servers.** The LSP client, completion, signature help, hover, go to
@@ -49,7 +53,7 @@ v1 does five things:
   bootstrap and upload, WSL distributions in the Connect dialog, reconnecting.
 - [ ] **Phase 5: SSH.** ssh.exe transport, `~/.ssh/config` hosts, `SSH_ASKPASS` prompts in an
   accessible dialog, the containerized sshd tests.
-- [ ] **Phase 6: release.** The real name and the rename, installer (Inno Setup, as Ondine), NetSparkle
+- [ ] **Phase 6: release.** A trademark search for Punctum, installer (Inno Setup, as Ondine), NetSparkle
   updates, the user manual, localization, the release checklist with JAWS and NVDA.
 
 ## Decisions already made (do not revisit)
@@ -65,7 +69,7 @@ v1 does five things:
   whether `LiveRegion` is a fallback when prism finds no screen reader.
 - Ondine's conventions apply: its CLAUDE.md rules, `.editorconfig`, pinned package versions,
   GitVersion, xunit.v3 with AwesomeAssertions, gettext through `_()`, settings in
-  `%APPDATA%\Oire\<Name>`, Serilog, Apache 2.0.
+  `%APPDATA%\Oire\Punctum`, Serilog, Apache 2.0.
 - One repository, one version, for the app and the agent. Projects, a deliberate exception to the
   one-project rule because there are two executables for two operating systems:
   - **App**: Windows, WxKit UI.
@@ -89,7 +93,7 @@ v1 does five things:
 - Search is ripgrep with `--json`: `rg.exe` ships in the installer, a static Linux build is uploaded
   with the agent.
 - Agent install: the app runs a short bootstrap over `ssh -T host` or `wsl.exe -d Distro`, which
-  checks `uname -sm`, looks for `~/.<app>/agent/<version>/agent`, uploads it with
+  checks `uname -sm`, looks for `~/.punctum/agent/<version>/agent`, uploads it with
   `cat > file && chmod +x` when missing, starts it, and the two sides compare versions.
 - SSH uses Windows OpenSSH (`ssh.exe`), so `~/.ssh/config`, keys, ssh-agent and jump hosts work as
   in the terminal. Password and host-key prompts come through `SSH_ASKPASS` into an accessible
@@ -137,6 +141,14 @@ v1 does five things:
   server it falls back to the TextMate scopes, only for languages whose grammar tells a
   declaration from a call (Phase 0 records which). F9 stays free for breakpoints, as in VS Code.
 - Connect dialog: hosts from `~/.ssh/config`, WSL distributions, recent folders.
+- Command line, as `code` does: `pct <folder>` opens the folder, or brings forward the window that
+  already has it; `pct <file>[:line[:column]]` opens the file in the window whose folder holds it,
+  else in the last active window, at that line; with no arguments it starts as usual. A second start
+  hands its arguments to the running instance through WxKit's `SingleInstance` and exits. Relative
+  paths resolve against the caller's current folder. `punctum` and `pct` are the same command: the
+  installer (Phase 6) puts a `bin` folder on `PATH` with `punctum.cmd` and `pct.cmd`, and
+  extensionless shell scripts of the same names for Git Bash, as VS Code's `bin` folder does.
+  Calling them from inside WSL is not in v1.
 - Settings (File → Settings, the interface language always included): completion trigger, Enter
   accepts, feedback mode, Ctrl+Tab order, font, theme, excludes, large-file limit, language-server
   commands, language-server trace.
