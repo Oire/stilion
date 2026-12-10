@@ -28,6 +28,11 @@
     <MSBuildWarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904</MSBuildWarningsNotAsErrors>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- The managed UI Automation client (System.Windows.Automation), which the coloring silence
+         tests listen through. Only the tests take WPF; the app's Native AOT build is untouched. -->
+    <UseWPF>true</UseWPF>
+    <!-- LibraryImport, for the WinEvent hook the coloring silence tests set, needs unsafe code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -50,6 +55,9 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <!-- UseWPF drops System.IO from the implicit usings, as its Path clashes with WPF's
+         System.Windows.Shapes.Path; no test imports that, so it comes back. -->
+    <Using Include="System.IO" />
   </ItemGroup>
 
 </Project>

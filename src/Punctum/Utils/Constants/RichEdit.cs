@@ -35,8 +35,26 @@ internal static class RichEdit {
     public const int EmExLineFromChar = WmUser + 54;
 
     /// <summary>
+    /// <c>EM_GETEVENTMASK</c> (<c>richedit.h</c>, <c>WM_USER + 59</c>): the notifications the
+    /// control sends its parent, as <c>ENM_*</c> flags.
+    /// </summary>
+    public const int EmGetEventMask = WmUser + 59;
+
+    /// <summary>
     /// <c>EM_GETOLEINTERFACE</c> (<c>richedit.h</c>, <c>WM_USER + 60</c>): writes the control's
     /// <c>IRichEditOle*</c>, already AddRef'd, to the pointer in <c>lParam</c>.
     /// </summary>
     public const int EmGetOleInterface = WmUser + 60;
+
+    /// <summary>
+    /// <c>EM_SETEVENTMASK</c> (<c>richedit.h</c>, <c>WM_USER + 69</c>): sets the notifications the
+    /// control sends its parent to the <c>ENM_*</c> flags in <c>lParam</c>; returns the old mask.
+    /// </summary>
+    public const int EmSetEventMask = WmUser + 69;
+
+    /// <summary>
+    /// <c>ENM_CHANGE</c> (<c>richedit.h</c>): the event mask flag for <c>EN_CHANGE</c>, which
+    /// wxWidgets turns into <c>TextChanged</c>.
+    /// </summary>
+    public const int EnmChange = 0x00000001;
 }

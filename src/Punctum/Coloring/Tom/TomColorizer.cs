@@ -31,10 +31,10 @@ internal sealed class TomColorizer: IDisposable {
     }
 
     /// <summary>
-    /// True while <see cref="Apply"/> or <see cref="SetDefaultColor"/> runs. RichEdit sends
-    /// <c>EN_CHANGE</c> for every color it sets, even with undo suspended, so the control raises
-    /// <see cref="TextCtrl.TextChanged"/> once per run while coloring; whoever handles that event
-    /// ignores it while this is true. The text itself never changes.
+    /// True while <see cref="Apply"/> or <see cref="SetDefaultColor"/> runs. RichEdit would send
+    /// <c>EN_CHANGE</c> for every color it sets, even with undo suspended, and the control would
+    /// raise <see cref="TextCtrl.TextChanged"/> once per run; coloring turns <c>ENM_CHANGE</c> off
+    /// while it runs, so it doesn't. This stays for whoever needs to know coloring is under way.
     /// </summary>
     public bool IsColoring { get; private set; }
 
@@ -167,9 +167,14 @@ internal sealed class TomColorizer: IDisposable {
 
     /// <summary>
     /// Runs <paramref name="color"/> with <see cref="IsColoring"/> set, the document frozen, undo
-    /// collection suspended and the modified flag saved, and puts all four back however
-    /// <paramref name="color"/> ends.
+    /// collection suspended, the modified flag saved and <c>ENM_CHANGE</c> off, and puts all five
+    /// back however <paramref name="color"/> ends.
     /// </summary>
+    /// <remarks>
+    /// With <c>ENM_CHANGE</c> off, RichEdit sends no <c>EN_CHANGE</c>, so the control raises no
+    /// <see cref="TextCtrl.TextChanged"/> for the colors. It doesn't stop the UI Automation events
+    /// RichEdit raises for each color (<c>docs/spikes/coloring.md</c>).
+    /// </remarks>
     private void Quietly(ITextDocument document, Action color) {
         IsColoring = true;
         try {
@@ -178,9 +183,12 @@ internal sealed class TomColorizer: IDisposable {
                 document.Undo(TomConstants.Suspend);
                 try {
                     var modified = NativeMethods.SendMessage(handle, RichEdit.EmGetModify, 0, 0) != 0;
+                    var eventMask = NativeMethods.SendMessage(handle, RichEdit.EmGetEventMask, 0, 0);
+                    NativeMethods.SendMessage(handle, RichEdit.EmSetEventMask, 0, eventMask & ~RichEdit.EnmChange);
                     try {
                         color();
                     } finally {
+                        NativeMethods.SendMessage(handle, RichEdit.EmSetEventMask, 0, eventMask);
                         NativeMethods.SendMessage(handle, RichEdit.EmSetModify, modified ? 1 : 0, 0);
                     }
                 } finally {

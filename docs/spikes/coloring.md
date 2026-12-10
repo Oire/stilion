@@ -123,16 +123,114 @@ per run, and `RangeMode.MovedRange`, one range moved with `SetRange`, whose font
 - when the runs throw partway, the document is unfrozen, undo collection is resumed, and the
   modified flag is put back.
 
-### TextChanged is raised while coloring
+### TextChanged while coloring
 
 RichEdit sends `EN_CHANGE` for every color set through TOM, even with undo suspended and the
-document frozen, so wxWidgets raises `TextChanged` once per run (and once for `SetDefaultColor`),
-synchronously, while `Apply` runs. wxWidgets knows of this for fonts: `wxTextCtrl::SetFont` blocks
-`wxEVT_TEXT` while it sets one, for the same reason. The text doesn't change.
+document frozen, so wxWidgets would raise `TextChanged` once per run (and once for
+`SetDefaultColor`), synchronously, while `Apply` runs. wxWidgets knows of this for fonts:
+`wxTextCtrl::SetFont` blocks `wxEVT_TEXT` while it sets one, for the same reason. The text
+doesn't change.
 
-As the plan says for this case, `TomColorizer.IsColoring` is true while `Apply` or
-`SetDefaultColor` runs, and the controller (Task 8) ignores `TextChanged` while it is. One event
-per run also costs time: each goes through wxWidgets' event dispatch and into managed code. If the
-measurements (Tasks 10 and 11) show that it matters, the option is to clear `ENM_CHANGE` from the
-control's event mask (`EM_GETEVENTMASK`, `EM_SETEVENTMASK`) while coloring and put it back after,
-so RichEdit sends no `EN_CHANGE` at all.
+Task 6 added `TomColorizer.IsColoring`, true while `Apply` or `SetDefaultColor` runs, for the
+controller (Task 8) to ignore `TextChanged` by. Task 7 went further: `TomColorizer` now clears
+`ENM_CHANGE` from the control's event mask (`EM_GETEVENTMASK`, `EM_SETEVENTMASK`) while coloring
+and puts the mask back after, also when the runs throw, so RichEdit sends no `EN_CHANGE` and the
+control raises no `TextChanged` for colors at all (549 runs: 549 events before, none after). That
+also saves a trip through wxWidgets' event dispatch and into managed code per run. It doesn't stop
+the events a screen reader hears (see the next section). `IsColoring` stays.
+
+## WinEvents and UI Automation events raised during coloring
+
+A screen reader hears an edit control through two channels: MSAA WinEvents, and the UI Automation
+events of RichEdit's own provider. The silence tests (`tests/Punctum.Tests/Accessibility`) listen
+on both while coloring a shown, focused control holding 300 lines of C#: a `WinEventRecorder` (an
+out-of-context `SetWinEventHook` on the GUI thread, for the control's window) and a
+`UiaEventRecorder` (the managed UI Automation client, subscribed from the test thread to the
+control's `TextPattern.TextChangedEvent`, `TextPattern.TextSelectionChangedEvent` and
+`ValuePattern.ValueProperty` changes). Each test colors, lets the event loop go idle, then waits a
+quiet period of 500 ms. The UI Automation client stays subscribed throughout, as a screen reader's
+would be.
+
+The control tests prove the recorders hear: a character written with `WriteText` arrives as a UI
+Automation text change within the quiet period (in practice within a few milliseconds), and as
+WinEvents. Typing raises, of RichEdit's own WinEvents, only the caret's
+`EVENT_OBJECT_LOCATIONCHANGE` and `EVENT_OBJECT_TEXTSELECTIONCHANGED` (`OBJID_CLIENT`):
+**RichEdit raises no `EVENT_OBJECT_VALUECHANGE` of its own**. Value changes come only while a UI
+Automation client listens, from UI Automation itself (below), so the WinEvent control test that
+expects one keeps a UI Automation client listening.
+
+### Result: coloring is not silent
+
+Checked in a Debug build, both `RangeMode`s, with the same counts in each:
+
+- **UI Automation:** for every run whose color changes, RichEdit's provider raises
+  `TextPattern.TextChangedEvent` (`UIA_Text_TextChangedEventId`, 20015) and a property change of
+  `ValuePattern.ValueProperty` (`UIA_ValueValuePropertyId`, 30045). Coloring the first 100 lines
+  in Light+ (514 runs) gave between 548 and 782 of each per `Apply`; coloring 549 runs in Dark+, in
+  a separate diagnostic, between 770 and 1,098 of each: never fewer than one per run, at most two.
+  `SetDefaultColor` gave 2 of each. No `TextSelectionChangedEvent`.
+- **WinEvents passed on by UI Automation:** UI Automation turns each provider event into WinEvents
+  too, with positive object IDs (its bridge for MSAA clients): per run, two
+  `EVENT_OBJECT_VALUECHANGE` (1,028 for the 514 runs, 2 for `SetDefaultColor`), and one each of
+  three events in the range `WinUser.h` reserves for OEMs, `0x011E`, `0x011F` and `0x0120`.
+  These come only while a UI Automation client listens to the control.
+- **RichEdit's own WinEvents:** no value change, selection, text-selection or content-scrolled
+  event, and no caret location change. With the control focused, each `Apply` or
+  `SetDefaultColor` that changes a color, whatever the number of runs, recreates the caret:
+  `EVENT_OBJECT_HIDE`, `EVENT_OBJECT_DESTROY`, `EVENT_OBJECT_CREATE`, `EVENT_OBJECT_SHOW`,
+  `EVENT_OBJECT_HIDE`, `EVENT_OBJECT_SHOW`, all for `OBJID_CARET`. None with the control
+  unfocused, and none for an `Apply` with no runs. These aren't among the events the tests count as
+  announced, but a screen reader might react to the caret reappearing.
+- Without any UI Automation client subscribed to the control, no UI Automation event and no
+  passed-on WinEvent came, even with JAWS running on the machine. But in one run a lone WinEvent
+  test saw value changes with no client of its own, which suggests the screen reader had
+  subscribed to the focused control; a screen reader using UI Automation would do that. So the
+  silence tests keep their own client listening, rather than depend on what's running.
+
+`ColoringSilenceTests.ApplyRaisesNothingAScreenReaderAnnounces` (both modes) and
+`SetDefaultColorRaisesNothingAScreenReaderAnnounces` fail for these reasons. They are kept as they
+are, since they state the requirement, but skipped with a "⚠️" reason that names the events and
+counts, so the build stays green while the manual check decides.
+
+### Mitigations tried
+
+Each with a UI Automation client listening, coloring 549 runs in both modes and `SetDefaultColor`:
+
+- **Clearing `ENM_CHANGE`** from the event mask (`EM_GETEVENTMASK`, `EM_SETEVENTMASK`) while
+  coloring: `TextChanged` drops to none, since RichEdit sends no `EN_CHANGE`, but the UI
+  Automation events and the passed-on WinEvents are unchanged. Clearing the whole mask changes
+  nothing more. `TomColorizer` now does this (see above), but it doesn't make coloring silent.
+- **`ITextDocument2::SetNotificationMode(tomFalse)`** while coloring: the same as clearing
+  `ENM_CHANGE`.
+- **`WM_SETREDRAW` false** while coloring: no change at all.
+- **The document freeze** (`ITextDocument::Freeze`), already in place: no effect on the events.
+- **Temporary formatting**, the display-only formatting RichEdit offers for proofing and IMEs,
+  tried once with the documented sequence (Murray Sargent, "RichEdit Colors", Microsoft's RichEdit
+  blog): on each run's font, `ITextFont::Reset(tomApplyTmp)` (`tomApplyTmp` = 4, `tom.h`), then
+  `SetForeColor`, then `Reset(tomApplyNow)` (0) to apply it, with the same freeze, undo suspension
+  and modified flag as `Apply`; 23 runs over the first three lines. Every call returned `S_OK`.
+  - The colors show: the rendered control (`PrintWindow`) had about 1,200 pixels of the run color
+    in those lines, none before. `GetForeColor` doesn't see them, as the blog says ("can't be read
+    out by the client, only applied"): it still gave the control's own color.
+  - They survived typing on another visible line, undoing it, typing inside a colored line (the
+    typed character took no temporary color, where ordinary formatting passes it on), and
+    scrolling 150 lines down and back.
+  - The clean-control rules held: the text, the selection, an empty undo history and a clear
+    modified flag were unchanged.
+  - **But it raised exactly what ordinary formatting raises:** for 23 runs, 23 `TextChanged`
+    (with `ENM_CHANGE` on), 46 UI Automation text changes and 46 value changes, 46
+    `EVENT_OBJECT_VALUECHANGE` and 23 each of `0x011E`, `0x011F` and `0x0120`, and the caret
+    hidden and shown again. So it isn't silent either, and `TomColorizer` keeps ordinary
+    formatting. It would also hide the colors from anything reading the formatting, such as
+    JAWS's Insert+F.
+
+Whether JAWS and NVDA speak anything for these events (a text and value change on the focused
+control while the text, the caret and the selection stay as they are) is for the manual check.
+The RichEdit or Scintilla verdict depends on it.
+
+### The test project and UI Automation
+
+The managed UI Automation client comes into the test project with `<UseWPF>true</UseWPF>`, and
+only there. The one trouble it brought: the WPF SDK drops `System.IO` from the implicit usings,
+because its `Path` clashes with `System.Windows.Shapes.Path`, so the test project puts it back.
+The COM `IUIAutomation` fallback wasn't needed.

@@ -208,38 +208,50 @@ public sealed class TomColorizerTests {
         editor.SelectionLength.Should().Be(0);
     });
 
-    // RichEdit sends EN_CHANGE for every color TOM sets, so the control raises TextChanged once
-    // per run while coloring (docs/spikes/coloring.md). The plan's fallback: the colorizer says
-    // when it's coloring, and the controller ignores TextChanged then.
+    // RichEdit sends EN_CHANGE for every color TOM sets, so the control would raise TextChanged
+    // once per run (docs/spikes/coloring.md). The colorizer turns ENM_CHANGE off while coloring.
     [Theory]
     [MemberData(nameof(Modes))]
-    public Task RaisesTextChangedOnlyWhileColoring(string modeName) => WithColorizer((editor, colorizer) => {
-        var whileColoring = 0;
-        var otherwise = 0;
-        void Count(object? sender, CommandEventArgs e) {
-            if (colorizer.IsColoring) {
-                whileColoring++;
-            } else {
-                otherwise++;
-            }
-        }
+    public Task RaisesNoTextChangedWhileColoring(string modeName) => WithColorizer((editor, colorizer) => {
+        var count = 0;
+        void Count(object? sender, CommandEventArgs e) => count++;
 
         editor.TextChanged += Count;
         try {
             editor.WriteText("x");
-            otherwise.Should().Be(1, "the counter sees a real edit");
-            otherwise = 0;
+            count.Should().Be(1, "the counter sees a real edit");
+            count = 0;
 
             colorizer.Apply(Runs, Enum.Parse<RangeMode>(modeName));
-            whileColoring.Should().Be(Runs.Length, "RichEdit reports each color set as a change");
             colorizer.SetDefaultColor(Gray);
 
-            otherwise.Should().Be(0, "every TextChanged coloring raises comes while IsColoring is true");
-            whileColoring.Should().Be(Runs.Length + 1);
+            count.Should().Be(0);
             colorizer.IsColoring.Should().BeFalse();
+
+            // The event mask is put back: a real edit is heard again.
+            editor.WriteText("y");
+            count.Should().Be(1);
         } finally {
             editor.TextChanged -= Count;
         }
+    });
+
+    [Fact]
+    public Task IsColoringOnlyWhileColoring() => WithColorizer((_, colorizer) => {
+        List<bool> seen = [];
+        IEnumerable<ColorRun> Watched() {
+            foreach (var run in Runs) {
+                seen.Add(colorizer.IsColoring);
+                yield return run;
+            }
+        }
+
+        colorizer.IsColoring.Should().BeFalse();
+
+        colorizer.Apply(Watched(), RangeMode.RangePerRun);
+
+        seen.Should().HaveCount(Runs.Length).And.OnlyContain(coloring => coloring);
+        colorizer.IsColoring.Should().BeFalse();
     });
 
     [Fact]
@@ -276,8 +288,14 @@ public sealed class TomColorizerTests {
         colorizer.GetColor(Runs[0].Start).Should().Be(Runs[0].Color, "the runs before the failure are colored");
 
         // Undo collection was resumed: a written character goes into the history, and undoes on its own.
+        // The event mask was put back: the edit raises TextChanged.
+        var changes = 0;
+        void Count(object? sender, CommandEventArgs e) => changes++;
+        editor.TextChanged += Count;
         editor.SetSelection(13, 13);
         editor.WriteText("x");
+        editor.TextChanged -= Count;
+        changes.Should().Be(1, "ENM_CHANGE is back on");
         editor.CanUndo.Should().BeTrue();
         editor.Undo();
         editor.Value.Should().Be(Text);

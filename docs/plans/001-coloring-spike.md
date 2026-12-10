@@ -42,6 +42,7 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
   comment, including ones scrolled to afterwards, and closing it restores them
 - [ ] tests prove coloring leaves the text, the modified flag, the undo history and the selection
   unchanged, raises no `TextChanged`, and raises none of the events a screen reader announces
+  (⚠️ all but the last: coloring raises UI Automation text and value changes; see Task 7)
 - [ ] `--measure-coloring` writes timings for each sample language from the published build, and
   `docs/spikes/coloring.md` records them against the budgets: visible lines colored within 300 ms
   of opening; keystroke to colored text under 16 ms at the 95th percentile, at the start, middle and
@@ -399,18 +400,21 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
   `tests/Punctum.Tests/Accessibility/UiaEventRecorder.cs`,
   `tests/Punctum.Tests/Accessibility/ColoringSilenceTests.cs`
 - Modify: `tests/Punctum.Tests/Punctum.Tests.csproj` (UI Automation client)
+- ➕ Also created, one type per file: `tests/Punctum.Tests/Accessibility/RecordedWinEvent.cs`,
+  `RecordedUiaEvent.cs`, `WinEventProc.cs` (the hook's callback) and `NativeMethods.cs`
+  (`SetWinEventHook`, `UnhookWinEvent`)
 
 Screen readers hear an edit control through two channels: MSAA WinEvents, and UI Automation events,
 which RichEdit raises from its own UI Automation provider. A WinEvent hook doesn't see the second, so
 coloring has to be proved silent on both.
 
 #### Steps
-- [ ] `WinEventRecorder`: a test helper that calls `SetWinEventHook` with `WINEVENT_OUTOFCONTEXT` on
+- [x] `WinEventRecorder`: a test helper that calls `SetWinEventHook` with `WINEVENT_OUTOFCONTEXT` on
   the GUI thread (its callbacks arrive through that thread's message loop), records events for one
   window handle, and unhooks on `Dispose`. It records the events a screen reader acts on for an edit
   control (see Technical details): value changes, selection and text-selection changes, caret
   location changes, and content scrolled.
-- [ ] `UiaEventRecorder`: a test helper on the managed UI Automation client
+- [x] `UiaEventRecorder`: a test helper on the managed UI Automation client
   (`System.Windows.Automation`, which the test project gets with `<UseWPF>true</UseWPF>`; only the
   test project, so the app's AOT build is untouched). It finds the control with
   `AutomationElement.FromHandle`, subscribes to `TextPattern.TextChangedEvent`,
@@ -419,20 +423,41 @@ coloring has to be proved silent on both.
   and unsubscribes from the test thread, never the GUI thread: a UI Automation client calling into
   its own process's GUI thread from that thread deadlocks. Its handlers run on UI Automation's own
   threads, so the record is thread-safe.
-- [ ] Control tests first, so a silent recorder can't pass by accident: writing a character with
+- [x] Control tests first, so a silent recorder can't pass by accident: writing a character with
   `WriteText` is recorded by `WinEventRecorder` as a value change, and by `UiaEventRecorder` as a
   text change. The UI Automation test also measures how long the event took to arrive and
-  asserts it's under the quiet period below.
-- [ ] GUI test: on a shown control with a few hundred lines of C#, start both recorders, call `Apply`
+  asserts it's under the quiet period below. (➕ RichEdit raises no `EVENT_OBJECT_VALUECHANGE` of
+  its own: typing gives the caret's location change and a text-selection change, and value
+  changes come only from UI Automation passing its provider's events on, while a client listens.
+  So there are two WinEvent control tests: a text-selection change on its own, and a value change
+  with a UI Automation client listening.)
+- [x] GUI test: on a shown control with a few hundred lines of C#, start both recorders, call `Apply`
   for the visible lines, pump messages until idle with `Gui.WaitUntil`, then wait a quiet period of
   500 ms (UI Automation delivers events asynchronously, so there's nothing to wait for when none
-  come), and expect no events on either recorder.
-- [ ] GUI test: the same for `SetDefaultColor`.
-- [ ] If `<UseWPF>` brings build or analyzer trouble into the test project, use the COM
+  come), and expect no events on either recorder. (⚠️ Written, and fails: coloring is not silent.
+  Every run whose color changes raises one or two UI Automation text changes and as many value
+  changes, which UI Automation also passes on as two `EVENT_OBJECT_VALUECHANGE` WinEvents per
+  run; and the focused control's caret is recreated once per `Apply`. Clearing `ENM_CHANGE`,
+  `SetNotificationMode(tomFalse)`, `WM_SETREDRAW` and temporary formatting don't silence them. The
+  test stays strict and is skipped with a "⚠️" reason naming the events and counts, so the manual
+  JAWS and NVDA check decides RichEdit or Scintilla. See `docs/spikes/coloring.md`.)
+- [x] GUI test: the same for `SetDefaultColor`. (⚠️ Written, fails the same way, and is skipped the
+  same way. It colors with Dark+'s default, since Light+'s is the black the text already has,
+  which would prove nothing.)
+- [x] ➕ Temporary formatting (`ITextFont::Reset(tomApplyTmp)`, `SetForeColor`,
+  `Reset(tomApplyNow)`), tried once as the user asked: it shows the colors, keeps them through
+  typing and scrolling, and keeps the control clean, but raises the same events as ordinary
+  formatting, so `TomColorizer` keeps ordinary formatting. Recorded in `docs/spikes/coloring.md`.
+- [x] ➕ `TomColorizer` clears `ENM_CHANGE` from the event mask while coloring and puts it back
+  (also when the runs throw), so coloring raises no `TextChanged` at all (it raised one per run).
+  Task 8's controller doesn't need to ignore `TextChanged` for colors; `IsColoring` stays.
+  `TomColorizerTests` checks it (`RaisesNoTextChangedWhileColoring`, and the throwing-runs test).
+- [x] If `<UseWPF>` brings build or analyzer trouble into the test project, use the COM
   `IUIAutomation` client from `UIAutomationCore` through the COM source generator instead, and note
-  it in `docs/spikes/coloring.md`.
-- [ ] Record in `docs/spikes/coloring.md` which events, if any, coloring raised, on each channel.
-- [ ] validation commands pass
+  it in `docs/spikes/coloring.md`. (Not needed: `UseWPF` only dropped `System.IO` from the implicit
+  usings, which the project puts back; noted.)
+- [x] Record in `docs/spikes/coloring.md` which events, if any, coloring raised, on each channel.
+- [x] validation commands pass (the three silence tests skipped, ⚠️ above)
 
 ### Task 8: Keep the visible lines colored while scrolling and typing
 
@@ -454,6 +479,7 @@ coloring has to be proved silent on both.
   - on `Idle`, `SizeChanged`, `MouseWheel` and `KeyDown` it checks the viewport and colors lines
     that came into view and aren't colored;
   - it ignores `TextChanged` while `TomColorizer.Apply` runs, if Task 6 found that it's raised.
+    (➕ Task 7: `TomColorizer` turns `ENM_CHANGE` off while coloring, so it isn't raised any more.)
 - [ ] Measure how long `Load` takes on 5,000 lines in a Release build. If it's over 300 ms, color
   the viewport first and tokenize the rest in steps on `Idle`, and record that in
   `docs/spikes/coloring.md`.
