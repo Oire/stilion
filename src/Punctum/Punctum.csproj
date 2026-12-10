@@ -64,4 +64,9 @@
     <PackageReference Include="WxKit" Version="0.2.0-preview.3" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The tests drive the internal window and, later, the internal coloring types. -->
+    <InternalsVisibleTo Include="Punctum.Tests" />
+  </ItemGroup>
+
 </Project>
