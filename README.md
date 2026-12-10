@@ -36,7 +36,7 @@ dotnet test --project tests/Punctum.Tests
 dotnet format Punctum.slnx --verify-no-changes
 ```
 
-Many tests open windows on the desktop, briefly. CI runs the same checks on every push to `main`
+Many tests open windows on the desktop, briefly. CI runs the same checks on every push to `master`
 and every pull request to it.
 
 ## Publishing
