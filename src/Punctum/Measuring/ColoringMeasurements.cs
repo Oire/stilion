@@ -8,7 +8,7 @@ namespace Oire.Punctum.Measuring;
 /// <param name="IsNativeAot">Whether the executable was published with Native AOT, rather than run under the JIT.</param>
 /// <param name="IsDebugBuild">Whether it's a Debug build, whose numbers say nothing about the budgets.</param>
 /// <param name="LineCount">How many lines each sample has.</param>
-/// <param name="Samples">The measurements of each language and range mode.</param>
+/// <param name="Samples">The measurements of each language.</param>
 internal sealed record ColoringMeasurements(
     DateTimeOffset MeasuredAt,
     string Processor,

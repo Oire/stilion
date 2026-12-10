@@ -55,8 +55,6 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
     private LineTokenizer? tokenizer;
     private nint editorHandle;
 
-    public static TheoryData<string> Modes => [.. Enum.GetNames<RangeMode>()];
-
     private TextCtrl Editor => window!.Editor;
 
     /// <summary>
@@ -131,14 +129,13 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
         );
     }
 
-    [Theory(Skip = ApplyIsNotSilent)]
-    [MemberData(nameof(Modes))]
-    public Task ApplyRaisesNothingAScreenReaderAnnounces(string modeName) => ExpectSilence(() => {
+    [Fact(Skip = ApplyIsNotSilent)]
+    public Task ApplyRaisesNothingAScreenReaderAnnounces() => ExpectSilence(() => {
         var runs = tokenizer!.GetRuns(0, ColoredLineCount - 1);
         var keyword = runs.First(run => run.Color != LightPlus.DefaultForeground);
         colorizer!.GetColor(keyword.Start).Should().NotBe(keyword.Color, "the baseline is text not yet colored");
 
-        colorizer.Apply(runs, Enum.Parse<RangeMode>(modeName));
+        colorizer.Apply(runs);
 
         colorizer.GetColor(keyword.Start).Should().Be(keyword.Color, "coloring did color the text");
     });

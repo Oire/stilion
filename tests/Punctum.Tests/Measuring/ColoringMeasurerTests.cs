@@ -1,7 +1,6 @@
 using System.Text.Json;
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
-using Oire.Punctum.Coloring.Tom;
 using Oire.Punctum.Measuring;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
 
@@ -9,14 +8,14 @@ namespace Oire.Punctum.Tests.Measuring;
 
 /// <summary>
 /// A short measurement run, on the GUI thread as inside <c>Application.Run</c> in the app: one
-/// language, one range mode, a few hundred lines and a few keystrokes, so it fits in a test.
+/// language, every way of typing, a few hundred lines and a few keystrokes, so it fits in a test.
 /// </summary>
 public sealed class ColoringMeasurerTests: IDisposable {
     private const int LineCount = 300;
 
     private static readonly MeasuringOptions ShortRun = new(
         [SampleLanguage.CSharp],
-        [RangeMode.MovedRange],
+        Enum.GetValues<KeystrokeMethod>(),
         LineCount,
         KeystrokeCount: 5,
         CommentCount: 2,
@@ -51,28 +50,38 @@ public sealed class ColoringMeasurerTests: IDisposable {
         measurements.LineCount.Should().Be(LineCount);
         var sample = measurements.Samples.Should().ContainSingle().Subject;
         sample.Language.Should().Be(SampleLanguage.CSharp);
-        sample.RangeMode.Should().Be(RangeMode.MovedRange);
         sample.OpenToVisibleColoredMs.Should().BePositive();
+        sample.OpenControllerMs.Should().BePositive().And.BeLessThanOrEqualTo(sample.OpenToVisibleColoredMs);
+        (sample.OpenReadingMs + sample.OpenTokenizingMs + sample.OpenApplyingMs).Should().BeLessThanOrEqualTo(
+            sample.OpenControllerMs,
+            "the parts are inside the controller's time"
+        );
+        sample.OpenTokenizingMs.Should().BePositive("opening tokenizes the lines in view");
+        sample.OpenApplyingMs.Should().BePositive("opening colors the lines in view");
         sample.FullLoadMs.Should().BePositive();
         sample.OpenToFullyTokenizedMs.Should().BePositive();
-        foreach (var typing in new[] { sample.TypingAtStart, sample.TypingInMiddle, sample.TypingAtEnd }) {
-            typing.Count.Should().Be(ShortRun.KeystrokeCount);
-            typing.TotalMs.P50.Should().BePositive();
-            typing.ControllerMs.P50.Should().BePositive();
-            typing.ControllerMs.Max.Should().BeLessThanOrEqualTo(typing.TotalMs.Max, "the controller's part is inside the keystroke's time");
-            typing.RunsSet.P50.Should().Be(1, "a typed character is colored, and nothing else");
-            typing.LinesRetokenized.Max.Should().Be(1, "typing a word changes no state");
-        }
-
-        sample.CommentOpened.Count.Should().Be(ShortRun.CommentCount);
-        sample.CommentOpened.LinesRetokenized.P50.Should().BeGreaterThan(1, "the comment runs to the next */");
-        sample.CommentOpened.LinesRetokenized.Max.Should().BeLessThan(LineCount / 2);
+        sample.Keystrokes.Select(keystrokes => keystrokes.Method).Should().Equal(Enum.GetValues<KeystrokeMethod>());
         var anchor = ColoringMeasurer.FindLinesStartingWith(
             ColoringMeasurer.WithoutBlockComments(SampleSources.Build(SampleLanguage.CSharp, LineCount)),
             ColoringMeasurer.GetCommentAnchor(SampleLanguage.CSharp)
         )[0];
-        sample.CommentOpenedToEnd.LinesRetokenized.P50.Should().Be(LineCount - anchor, "the comment runs to the end");
-        sample.CommentClosedToEnd.LinesRetokenized.P50.Should().Be(LineCount - anchor, "closing it restores every line after it");
+        foreach (var keystrokes in sample.Keystrokes) {
+            foreach (var typing in new[] { keystrokes.TypingAtStart, keystrokes.TypingInMiddle, keystrokes.TypingAtEnd }) {
+                typing.Count.Should().Be(ShortRun.KeystrokeCount);
+                typing.TotalMs.P50.Should().BePositive();
+                typing.ControllerMs.P50.Should().BePositive();
+                typing.ControllerMs.Max.Should().BeLessThanOrEqualTo(typing.TotalMs.Max, "the controller's part is inside the keystroke's time");
+                typing.RunsSet.P50.Should().Be(1, "a typed character is colored, and nothing else");
+                typing.LinesRetokenized.Max.Should().Be(1, "typing a word changes no state");
+            }
+
+            keystrokes.CommentOpened.Count.Should().Be(ShortRun.CommentCount);
+            keystrokes.CommentOpened.LinesRetokenized.P50.Should().BeGreaterThan(1, "the comment runs to the next */");
+            keystrokes.CommentOpened.LinesRetokenized.Max.Should().BeLessThan(LineCount / 2);
+            keystrokes.CommentOpenedToEnd.LinesRetokenized.P50.Should().Be(LineCount - anchor, "the comment runs to the end");
+            keystrokes.CommentClosedToEnd.LinesRetokenized.P50.Should().Be(LineCount - anchor, "closing it restores every line after it");
+        }
+
         sample.PageDown.Count.Should().Be(ShortRun.PageDownCount);
         sample.PageDown.RunsSet.Max.Should().BePositive("scrolling brings lines to color into the margin");
         sample.PageDown.ReadingMs.Max.Should().Be(0, "scrolling reads no text");
@@ -129,6 +138,15 @@ public sealed class ColoringMeasurerTests: IDisposable {
         Func<Task> run = () => ColoringMeasurer.MeasureAsync(ShortRun with { KeystrokeCount = 0 });
 
         await run.Should().ThrowAsync<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public async Task RejectsKeystrokesWithNoWayOfTyping() {
+        Func<Task> none = () => ColoringMeasurer.MeasureAsync(ShortRun with { KeystrokeMethods = [] });
+        Func<Task> undefined = () => ColoringMeasurer.MeasureAsync(ShortRun with { KeystrokeMethods = [(KeystrokeMethod)99] });
+
+        await none.Should().ThrowAsync<ArgumentOutOfRangeException>();
+        await undefined.Should().ThrowAsync<ArgumentOutOfRangeException>();
     }
 
     [Fact]

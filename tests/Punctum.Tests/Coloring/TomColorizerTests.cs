@@ -24,8 +24,6 @@ public sealed class TomColorizerTests {
         new(38, 2, Red),
     ];
 
-    public static TheoryData<string> Modes => [.. Enum.GetNames<RangeMode>()];
-
     /// <summary>
     /// Shows a spike window holding <see cref="Text"/>, with an empty undo history and the modified
     /// flag clear, attaches a colorizer to its editor, runs <paramref name="body"/>, and cleans up.
@@ -61,29 +59,25 @@ public sealed class TomColorizerTests {
         }
     }
 
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public Task ColorsEachRun(string modeName) => WithColorizer((_, colorizer) => {
-        colorizer.Apply(Runs, Enum.Parse<RangeMode>(modeName));
+    [Fact]
+    public Task ColorsEachRun() => WithColorizer((_, colorizer) => {
+        colorizer.Apply(Runs);
 
         ShouldHaveTheRunsColors(colorizer);
     });
 
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public Task RecolorsAlreadyColoredRuns(string modeName) => WithColorizer((_, colorizer) => {
-        var mode = Enum.Parse<RangeMode>(modeName);
-        colorizer.Apply(Runs.Select(run => run with { Color = Gray }), mode);
+    [Fact]
+    public Task RecolorsAlreadyColoredRuns() => WithColorizer((_, colorizer) => {
+        colorizer.Apply(Runs.Select(run => run with { Color = Gray }));
 
-        colorizer.Apply(Runs, mode);
+        colorizer.Apply(Runs);
 
         ShouldHaveTheRunsColors(colorizer);
     });
 
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public Task LeavesTheTextAsItWas(string modeName) => WithColorizer((editor, colorizer) => {
-        colorizer.Apply(Runs, Enum.Parse<RangeMode>(modeName));
+    [Fact]
+    public Task LeavesTheTextAsItWas() => WithColorizer((editor, colorizer) => {
+        colorizer.Apply(Runs);
 
         editor.Value.Should().Be(Text);
     });
@@ -92,7 +86,7 @@ public sealed class TomColorizerTests {
     public Task SkipsEmptyRuns() => WithColorizer((_, colorizer) => {
         colorizer.SetDefaultColor(Gray);
 
-        colorizer.Apply([new ColorRun(0, 0, Red), new ColorRun(7, 5, Blue)], RangeMode.MovedRange);
+        colorizer.Apply([new ColorRun(0, 0, Red), new ColorRun(7, 5, Blue)]);
 
         colorizer.GetColor(0).Should().Be(Gray);
         colorizer.GetColor(7).Should().Be(Blue);
@@ -101,7 +95,7 @@ public sealed class TomColorizerTests {
     [Fact]
     public Task SetDefaultColorColorsTheTextNoRunCovers() => WithColorizer((editor, colorizer) => {
         colorizer.SetDefaultColor(Gray);
-        colorizer.Apply(Runs, RangeMode.RangePerRun);
+        colorizer.Apply(Runs);
 
         colorizer.GetColor(6).Should().Be(Gray, "the blank between public and class has no run");
         colorizer.GetColor(21).Should().Be(Gray, "the line break has no run");
@@ -112,7 +106,7 @@ public sealed class TomColorizerTests {
 
     [Fact]
     public Task SetDefaultColorRecolorsTheWholeText() => WithColorizer((_, colorizer) => {
-        colorizer.Apply(Runs, RangeMode.RangePerRun);
+        colorizer.Apply(Runs);
 
         colorizer.SetDefaultColor(Gray);
 
@@ -121,35 +115,32 @@ public sealed class TomColorizerTests {
         }
     });
 
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public Task AddsNothingToAnEmptyUndoHistory(string modeName) => WithColorizer((editor, colorizer) => {
+    [Fact]
+    public Task AddsNothingToAnEmptyUndoHistory() => WithColorizer((editor, colorizer) => {
         editor.CanUndo.Should().BeFalse("the baseline is an empty undo history");
 
-        colorizer.Apply(Runs, Enum.Parse<RangeMode>(modeName));
+        colorizer.Apply(Runs);
         colorizer.SetDefaultColor(Gray);
 
         editor.CanUndo.Should().BeFalse();
     });
 
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public Task LeavesAClearModifiedFlagClear(string modeName) => WithColorizer((editor, colorizer) => {
+    [Fact]
+    public Task LeavesAClearModifiedFlagClear() => WithColorizer((editor, colorizer) => {
         editor.IsModified.Should().BeFalse("the baseline is an unmodified control");
 
-        colorizer.Apply(Runs, Enum.Parse<RangeMode>(modeName));
+        colorizer.Apply(Runs);
         colorizer.SetDefaultColor(Gray);
 
         editor.IsModified.Should().BeFalse();
     });
 
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public Task LeavesASetModifiedFlagSet(string modeName) => WithColorizer((editor, colorizer) => {
+    [Fact]
+    public Task LeavesASetModifiedFlagSet() => WithColorizer((editor, colorizer) => {
         editor.MarkDirty();
         editor.IsModified.Should().BeTrue("the baseline is a modified control");
 
-        colorizer.Apply(Runs, Enum.Parse<RangeMode>(modeName));
+        colorizer.Apply(Runs);
         colorizer.SetDefaultColor(Gray);
 
         editor.IsModified.Should().BeTrue();
@@ -166,29 +157,27 @@ public sealed class TomColorizerTests {
         editor.Value.Should().Be(Text);
     });
 
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public Task UndoesOnlyTheWrittenCharacterAfterColoring(string modeName) => WithColorizer((editor, colorizer) => {
+    [Fact]
+    public Task UndoesOnlyTheWrittenCharacterAfterColoring() => WithColorizer((editor, colorizer) => {
         editor.SetSelection(13, 13);
         editor.WriteText("x");
 
-        colorizer.Apply(Runs, Enum.Parse<RangeMode>(modeName));
+        colorizer.Apply(Runs);
         colorizer.SetDefaultColor(Gray);
         editor.Undo();
 
         editor.Value.Should().Be(Text);
     });
 
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public Task LeavesTheSelectionWhereItWas(string modeName) => WithColorizer((editor, colorizer) => {
+    [Fact]
+    public Task LeavesTheSelectionWhereItWas() => WithColorizer((editor, colorizer) => {
         editor.SetSelection(3, 30);
         var start = editor.SelectionStart;
         var length = editor.SelectionLength;
         var insertionPoint = editor.InsertionPoint;
         length.Should().Be(27, "the baseline is a selection across both lines");
 
-        colorizer.Apply(Runs, Enum.Parse<RangeMode>(modeName));
+        colorizer.Apply(Runs);
         colorizer.SetDefaultColor(Gray);
 
         editor.SelectionStart.Should().Be(start);
@@ -196,12 +185,11 @@ public sealed class TomColorizerTests {
         editor.InsertionPoint.Should().Be(insertionPoint);
     });
 
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public Task LeavesTheInsertionPointWhereItWas(string modeName) => WithColorizer((editor, colorizer) => {
+    [Fact]
+    public Task LeavesTheInsertionPointWhereItWas() => WithColorizer((editor, colorizer) => {
         editor.SetSelection(27, 27);
 
-        colorizer.Apply(Runs, Enum.Parse<RangeMode>(modeName));
+        colorizer.Apply(Runs);
         colorizer.SetDefaultColor(Gray);
 
         editor.InsertionPoint.Should().Be(27);
@@ -210,9 +198,8 @@ public sealed class TomColorizerTests {
 
     // RichEdit sends EN_CHANGE for every color TOM sets, so the control would raise TextChanged
     // once per run (docs/spikes/coloring.md). The colorizer turns ENM_CHANGE off while coloring.
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public Task RaisesNoTextChangedWhileColoring(string modeName) => WithColorizer((editor, colorizer) => {
+    [Fact]
+    public Task RaisesNoTextChangedWhileColoring() => WithColorizer((editor, colorizer) => {
         var count = 0;
         void Count(object? sender, CommandEventArgs e) => count++;
 
@@ -222,7 +209,7 @@ public sealed class TomColorizerTests {
             count.Should().Be(1, "the counter sees a real edit");
             count = 0;
 
-            colorizer.Apply(Runs, Enum.Parse<RangeMode>(modeName));
+            colorizer.Apply(Runs);
             colorizer.SetDefaultColor(Gray);
 
             count.Should().Be(0);
@@ -248,7 +235,7 @@ public sealed class TomColorizerTests {
 
         colorizer.IsColoring.Should().BeFalse();
 
-        colorizer.Apply(Watched(), RangeMode.RangePerRun);
+        colorizer.Apply(Watched());
 
         seen.Should().HaveCount(Runs.Length).And.OnlyContain(coloring => coloring);
         colorizer.IsColoring.Should().BeFalse();
@@ -256,7 +243,7 @@ public sealed class TomColorizerTests {
 
     [Fact]
     public Task IsNotColoringAfterTheRunsThrow() => WithColorizer((_, colorizer) => {
-        var apply = () => colorizer.Apply(RunsThatThrowPartway(), RangeMode.RangePerRun);
+        var apply = () => colorizer.Apply(RunsThatThrowPartway());
 
         apply.Should().Throw<InvalidOperationException>();
 
@@ -267,16 +254,15 @@ public sealed class TomColorizerTests {
     public Task IsNotFrozenOutsideColoring() => WithColorizer((editor, colorizer) => {
         colorizer.IsFrozen.Should().BeFalse();
 
-        colorizer.Apply(Runs, RangeMode.RangePerRun);
+        colorizer.Apply(Runs);
 
         colorizer.IsFrozen.Should().BeFalse();
         editor.IsFrozen.Should().BeFalse();
     });
 
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public Task PutsEverythingBackWhenTheRunsThrow(string modeName) => WithColorizer((editor, colorizer) => {
-        var apply = () => colorizer.Apply(RunsThatThrowPartway(), Enum.Parse<RangeMode>(modeName));
+    [Fact]
+    public Task PutsEverythingBackWhenTheRunsThrow() => WithColorizer((editor, colorizer) => {
+        var apply = () => colorizer.Apply(RunsThatThrowPartway());
 
         apply.Should().Throw<InvalidOperationException>().WithMessage("The runs broke.");
 
@@ -325,12 +311,10 @@ public sealed class TomColorizerTests {
 
     [Fact]
     public Task ApplyRejectsBadArguments() => WithColorizer((_, colorizer) => {
-        var noRuns = () => colorizer.Apply(null!, RangeMode.RangePerRun);
-        var badMode = () => colorizer.Apply(Runs, (RangeMode)42);
+        var noRuns = () => colorizer.Apply(null!);
         var badPosition = () => colorizer.GetColor(-1);
 
         noRuns.Should().Throw<ArgumentNullException>();
-        badMode.Should().Throw<ArgumentOutOfRangeException>();
         badPosition.Should().Throw<ArgumentOutOfRangeException>();
         colorizer.IsFrozen.Should().BeFalse();
     });
@@ -341,7 +325,7 @@ public sealed class TomColorizerTests {
         colorizer.Dispose();
         colorizer.Dispose();
 
-        var apply = () => colorizer.Apply(Runs, RangeMode.RangePerRun);
+        var apply = () => colorizer.Apply(Runs);
         var setDefault = () => colorizer.SetDefaultColor(Gray);
         var getColor = () => colorizer.GetColor(0);
 

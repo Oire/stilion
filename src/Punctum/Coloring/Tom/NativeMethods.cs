@@ -20,4 +20,9 @@ internal static partial class NativeMethods {
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     internal static partial nint SendMessage(nint hWnd, int msg, nint wParam, in PointL lParam);
+
+    /// <summary><c>SendMessageW</c> (<c>WinUser.h</c>), for a message that takes a string in <c>lParam</c>.</summary>
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW", StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint SendMessage(nint hWnd, int msg, nint wParam, string lParam);
 }

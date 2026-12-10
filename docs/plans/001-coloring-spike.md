@@ -36,20 +36,20 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
   executable with nothing beside it, published with no trim, AOT or linker warnings, and its
   `--smoke` run, started from a folder holding only the executable, exits 0
   after coloring a sample in a real window and reading a keyword's color back through TOM
-- [ ] opening a 5,000-line C#, PHP, C++ or JavaScript file shows the visible lines colored with the
+- [x] opening a 5,000-line C#, PHP, C++ or JavaScript file shows the visible lines colored with the
   Light+ or Dark+ theme, and scrolling colors the newly visible lines
 - [x] typing re-colors only what changed: opening a `/*` comment colors the following lines as
   comment, including ones scrolled to afterwards, and closing it restores them
 - [ ] tests prove coloring leaves the text, the modified flag, the undo history and the selection
   unchanged, raises no `TextChanged`, and raises none of the events a screen reader announces
   (⚠️ all but the last: coloring raises UI Automation text and value changes; see Task 7)
-- [ ] `--measure-coloring` writes timings for each sample language from the published build, and
+- [x] `--measure-coloring` writes timings for each sample language from the published build, and
   `docs/spikes/coloring.md` records them against the budgets: visible lines colored within 300 ms
   of opening; keystroke to colored text under 16 ms at the 95th percentile, at the start, middle and
   end of a 5,000-line file, and for typing `/*` near the top; Page Down to colored text
-- [ ] `docs/spikes/coloring.md` gives the verdict for TextMate or tree-sitter, and the measured part
+- [x] `docs/spikes/coloring.md` gives the verdict for TextMate or tree-sitter, and the measured part
   of the RichEdit or Scintilla verdict, with the JAWS and NVDA section ready for the manual check
-- [ ] all validation commands pass
+- [x] all validation commands pass
 
 ## Validation commands
 
@@ -618,21 +618,34 @@ coloring has to be proved silent on both.
 - Modify: `docs/spikes/coloring.md`
 - Modify: `src/Punctum/Coloring/Tom/TomColorizer.cs`, `src/Punctum/Coloring/Tom/RangeMode.cs`,
   and the tests that use `RangeMode`, if one way is removed
+- ➕ Also created: `src/Punctum/Measuring/KeystrokeMethod.cs` and `KeystrokeMeasurements.cs` (the
+  keystrokes of a sample, once per way of typing); also modified: `ColoringMeasurer.cs`,
+  `SampleMeasurements.cs`, `MeasuringOptions.cs`, `Coloring/Tom/NativeMethods.cs` (`SendMessage`
+  with a string), `Utils/Constants/RichEdit.cs` (`WM_CHAR`, `EM_REPLACESEL`),
+  `scripts/Measure-Coloring.ps1` and `ColoringMeasurerTests.cs`
 
 #### Steps
-- [ ] Run `./scripts/Measure-Coloring.ps1` on the published build and put the numbers in
+- [x] Run `./scripts/Measure-Coloring.ps1` on the published build and put the numbers in
   `docs/spikes/coloring.md`, each language against each budget, with the machine described (CPU,
-  Windows build) so later runs compare fairly.
-- [ ] Keep the faster `RangeMode` and remove the other with its tests, or keep both if they're within
-  10% of each other, and record which and why.
-- [ ] If typing `/*` misses the 16 ms budget, record by how much and the option for Phase 1:
+  Windows build) so later runs compare fairly. (➕ Run twice, before and after removing a
+  `RangeMode`; the second run's numbers with the first's beside them. ➕ The opening time is now
+  split into the controller's parts too. ➕ Found on the way: once a UI Automation client has
+  reached the control, even with `AutomationElement.FromHandle` alone, every color set costs 0.6
+  to 5 ms instead of about 5 µs, and stays so; it hit the first sample of both runs, most likely
+  through JAWS. Recorded with the diagnostic, kept out of the repository, and a status bar step
+  for the manual check.)
+- [x] Keep the faster `RangeMode` and remove the other with its tests, or keep both if they're within
+  10% of each other, and record which and why. (➕ The moved range, 2 to 7 times as fast with many
+  runs. With one way left, `RangeMode.cs` is deleted, `TomColorizer.Apply`, `ColoringController`,
+  `SpikeWindow` and the measurer lose their mode, and the tests that ran both ways run once.)
+- [x] If typing `/*` misses the 16 ms budget, record by how much and the option for Phase 1:
   tokenize through the viewport at once and the rest on `Idle`.
-- [ ] Write the Native AOT verdict and the TextMate or tree-sitter verdict from Task 3 and these
+- [x] Write the Native AOT verdict and the TextMate or tree-sitter verdict from Task 3 and these
   numbers.
-- [ ] Write the measured part of the RichEdit or Scintilla verdict, from the timings, Task 6's
+- [x] Write the measured part of the RichEdit or Scintilla verdict, from the timings, Task 6's
   clean-control tests and Task 7's silence tests. If a budget is missed, say by how much and what
   was tried.
-- [ ] ➕ Since Task 7 found coloring is not silent, the verdict lists the user's fallbacks in order,
+- [x] ➕ Since Task 7 found coloring is not silent, the verdict lists the user's fallbacks in order,
   each with what it would take: (1) RichEdit as it is, if JAWS and NVDA ignore the events; (2)
   RichEdit with JAWS scripts and an NVDA app module for `punctum.exe` that filter the events
   coloring raises, naming exactly which events each must filter (from Task 7's counts) and the
@@ -640,12 +653,25 @@ coloring has to be proved silent on both.
   pauses, so bursts of events never land between a keystroke and its echo, using Task 10's
   timings; (4) Scintilla; (5) coloring off as a setting, the last resort, because it breaks
   collaboration between blind and sighted people reading the same code.
-- [ ] ➕ Write the time breakdown from Task 10 (.NET's own share against RichEdit's and
+- [x] ➕ Write the time breakdown from Task 10 (.NET's own share against RichEdit's and
   Oniguruma's), and say whether a C++ comparison spike (TOM from C++, and tree-sitter's C API for
   tokenizing) would be likely to change any decision.
-- [ ] Add the "JAWS and NVDA" section for the manual check, with the steps from Post-completion and
+- [x] ➕ Task 10 found keystroke to colored at 15 to 50 ms at the 95th percentile, of which the
+  controller is only 3 to 7 ms; the rest is the control taking WxKit's `WriteText`, which real
+  typing doesn't go through (RichEdit handles `WM_CHAR` itself). Read how wxMSW implements
+  `WriteText` for a Rich2 control (`src/msw/textctrl.cpp`), measure keystrokes sent as `WM_CHAR`
+  to the control's window and as `EM_REPLACESEL` against `WriteText` in the same run, report
+  each, and judge the budget on the one that matches real typing, saying why. If wx's `WriteText`
+  is much slower than RichEdit's own path, report it upstream as a performance issue, with
+  numbers. (Measured: `WriteText` costs what `EM_REPLACESEL` costs, so wxWidgets adds nothing and
+  there's nothing to report; `WM_CHAR` is faster in the tail, RichEdit's own difference, and the
+  budget is judged on it. `KeystrokeMethod` measures every keystroke all three ways.)
+- [x] ➕ JAWS (`jfw.exe`) was running during Task 10's measurements and these. Task 7 found that
+  RichEdit raises UI Automation events while a client listens, so RichEdit's share of the timings
+  includes that cost: record that the numbers were taken with JAWS running.
+- [x] Add the "JAWS and NVDA" section for the manual check, with the steps from Post-completion and
   a blank result for each, for the user to fill in.
-- [ ] validation commands pass
+- [x] validation commands pass
 
 ### Task 12: Add scroll events to WxKit upstream
 

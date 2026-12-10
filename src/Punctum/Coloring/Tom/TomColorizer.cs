@@ -110,22 +110,17 @@ internal sealed class TomColorizer: IDisposable {
     /// Sets each run's color, leaving the text, the selection, the undo history and the modified
     /// flag as they were. The control doesn't redraw until all runs are colored.
     /// </summary>
+    /// <remarks>
+    /// One range is moved from run to run with <c>ITextRange::SetRange</c>, its font following it,
+    /// rather than a new range and font asked for each run: with many runs that took 2 to 7 times
+    /// as long in the coloring spike's measurements (<c>docs/spikes/coloring.md</c>).
+    /// </remarks>
     /// <param name="runs">The runs; their starts are positions in the document. Empty runs are skipped.</param>
-    /// <param name="mode">How each run's text is reached.</param>
-    public void Apply(IEnumerable<ColorRun> runs, RangeMode mode) {
+    public void Apply(IEnumerable<ColorRun> runs) {
         ArgumentNullException.ThrowIfNull(runs);
-        if (!Enum.IsDefined(mode)) {
-            throw new ArgumentOutOfRangeException(nameof(mode), mode, null);
-        }
 
         var document = Document;
-        Quietly(document, () => {
-            if (mode == RangeMode.RangePerRun) {
-                ColorEachInANewRange(document, runs);
-            } else {
-                ColorInOneMovedRange(document, runs);
-            }
-        });
+        Quietly(document, () => ColorInOneMovedRange(document, runs));
     }
 
     /// <summary>
@@ -199,14 +194,6 @@ internal sealed class TomColorizer: IDisposable {
             }
         } finally {
             IsColoring = false;
-        }
-    }
-
-    private static void ColorEachInANewRange(ITextDocument document, IEnumerable<ColorRun> runs) {
-        foreach (var run in runs) {
-            if (run.Length > 0) {
-                SetColor(document, run.Start, run.Start + run.Length, run.Color);
-            }
         }
     }
 

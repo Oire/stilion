@@ -15,7 +15,7 @@ namespace Oire.Punctum.Measuring;
 
 /// <summary>
 /// Measures coloring against the coloring spike's budgets, run with <c>--measure-coloring --out
-/// &lt;file&gt;</c>: for each sample language and each <see cref="RangeMode"/>, it opens a sample
+/// &lt;file&gt;</c>: for each sample language, it opens a sample
 /// from <see cref="SampleSources"/> in a real <see cref="SpikeWindow"/> and times opening it,
 /// tokenizing it all, typing at its start, middle and end, opening and closing a block comment near
 /// the top, and scrolling down by a screen.
@@ -26,9 +26,9 @@ namespace Oire.Punctum.Measuring;
 /// waits for the idle time in which the controller tokenizes the lines not in view.
 /// </para>
 /// <para>
-/// A keystroke is a character written with <see cref="WxKit.TextCtrl.WriteText"/>, which raises
+/// A keystroke is a character typed in each <see cref="KeystrokeMethod"/>: each raises
 /// <see cref="WxKit.TextCtrl.TextChanged"/> as typing does, and the controller colors before the
-/// write returns, so it's timed from the write to the last color set. Repainting isn't timed. A
+/// keystroke returns, so it's timed from the keystroke to the last color set. Repainting isn't timed. A
 /// scroll is <c>EM_SCROLL</c> with <c>SB_PAGEDOWN</c>, timed until
 /// <see cref="ColoringController.ColorVisibleLines()"/> has colored what came into view, as the
 /// idle time after a Page Down would. Both happen once every line is tokenized.
@@ -77,22 +77,27 @@ internal static class ColoringMeasurer {
         }
     }
 
-    /// <summary>Measures every language and range mode in <paramref name="options"/>.</summary>
+    /// <summary>Measures every language in <paramref name="options"/>.</summary>
     public static async Task<ColoringMeasurements> MeasureAsync(MeasuringOptions options) {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.LineCount, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.KeystrokeCount, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.CommentCount, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.PageDownCount, 1);
+        if (options.KeystrokeMethods.Count == 0 || !options.KeystrokeMethods.All(Enum.IsDefined)) {
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                String.Join(", ", options.KeystrokeMethods),
+                "The keystrokes need at least one way of typing, each a KeystrokeMethod."
+            );
+        }
 
         var measuredAt = DateTimeOffset.Now;
         GrammarCatalog catalog = new();
         var lightPlus = catalog.LoadTheme(ThemeName.LightPlus);
         List<SampleMeasurements> samples = [];
         foreach (var language in options.Languages) {
-            foreach (var mode in options.RangeModes) {
-                samples.Add(await MeasureSampleAsync(catalog, lightPlus, language, mode, options));
-            }
+            samples.Add(await MeasureSampleAsync(catalog, lightPlus, language, options));
         }
 
         return new ColoringMeasurements(
@@ -136,7 +141,6 @@ internal static class ColoringMeasurer {
         GrammarCatalog catalog,
         ThemeColors theme,
         SampleLanguage language,
-        RangeMode mode,
         MeasuringOptions options
     ) {
         var extension = SampleSources.GetExtension(language);
@@ -152,7 +156,6 @@ internal static class ColoringMeasurer {
         SpikeWindow window = new();
         try {
             window.Show();
-            window.RangeMode = mode;
             // The grammar loads here, so every language is opened with its grammar loaded, as the
             // window loads C#'s when it's created.
             window.ShowText(String.Empty, extension);
@@ -161,42 +164,55 @@ internal static class ColoringMeasurer {
             var started = Stopwatch.GetTimestamp();
             window.ShowText(text, extension);
             var open = Stopwatch.GetElapsedTime(started);
+            var opening = window.Coloring.LastColoring;
             var tokenizedIn = await WaitUntilTokenized(window);
 
             var pageDown = MeasurePageDown(window, options.PageDownCount);
             await LetTheWindowSettle();
-            var (commentOpened, commentClosed) = MeasureComments(window, anchorLines[0], options.CommentCount);
-            await LetTheWindowSettle();
             var middle = anchorLines.FirstOrDefault(line => line >= options.LineCount / 2, anchorLines[^1]);
-            var typingAtStart = MeasureTyping(window, anchorLines[0], options.KeystrokeCount);
-            await LetTheWindowSettle();
-            var typingInMiddle = MeasureTyping(window, middle, options.KeystrokeCount);
-            await LetTheWindowSettle();
-            var typingAtEnd = MeasureTyping(window, anchorLines[^1], options.KeystrokeCount);
-            await LetTheWindowSettle();
+            List<(KeystrokeMethod Method, TimingSeries Opened, TimingSeries Closed, TimingSeries[] Typing)> keystrokes = [];
+            foreach (var method in options.KeystrokeMethods) {
+                var (commentOpened, commentClosed) = MeasureComments(window, method, anchorLines[0], options.CommentCount);
+                await LetTheWindowSettle();
+                List<TimingSeries> typing = [];
+                foreach (var line in new[] { anchorLines[0], middle, anchorLines[^1] }) {
+                    typing.Add(MeasureTyping(window, method, line, options.KeystrokeCount));
+                    await LetTheWindowSettle();
+                }
+
+                keystrokes.Add((method, commentOpened, commentClosed, [.. typing]));
+            }
 
             var withoutBlockComments = WithoutBlockComments(text);
             window.ShowText(withoutBlockComments, extension);
             await WaitUntilTokenized(window);
-            var (openedToEnd, closedToEnd) = MeasureComments(
-                window,
-                FindLinesStartingWith(withoutBlockComments, anchor)[0],
-                options.CommentCount
-            );
+            var anchorToEnd = FindLinesStartingWith(withoutBlockComments, anchor)[0];
+            List<KeystrokeMeasurements> measured = [];
+            foreach (var (method, opened, closed, typing) in keystrokes) {
+                var (openedToEnd, closedToEnd) = MeasureComments(window, method, anchorToEnd, options.CommentCount);
+                await LetTheWindowSettle();
+                measured.Add(new KeystrokeMeasurements(
+                    method,
+                    typing[0],
+                    typing[1],
+                    typing[2],
+                    opened,
+                    closed,
+                    openedToEnd,
+                    closedToEnd
+                ));
+            }
 
             return new SampleMeasurements(
                 language,
-                mode,
                 open.TotalMilliseconds,
+                opening.Total.TotalMilliseconds,
+                opening.Reading.TotalMilliseconds,
+                opening.Tokenizing.TotalMilliseconds,
+                opening.Applying.TotalMilliseconds,
                 fullLoad.TotalMilliseconds,
                 tokenizedIn.TotalMilliseconds,
-                typingAtStart,
-                typingInMiddle,
-                typingAtEnd,
-                commentOpened,
-                commentClosed,
-                openedToEnd,
-                closedToEnd,
+                measured,
                 pageDown
             );
         } finally {
@@ -206,8 +222,8 @@ internal static class ColoringMeasurer {
 
     /// <summary>
     /// Times <see cref="LineTokenizer.Load"/> of the whole <paramref name="text"/>, after a load
-    /// of a shorter sample has compiled the grammar's expressions, so every language and range
-    /// mode is timed warm.
+    /// of a shorter sample has compiled the grammar's expressions, so every language is timed
+    /// warm.
     /// </summary>
     private static TimeSpan MeasureFullLoad(
         GrammarCatalog catalog,
@@ -245,32 +261,38 @@ internal static class ColoringMeasurer {
     }
 
     /// <summary>
-    /// Types <paramref name="count"/> characters at the end of <paramref name="line"/>, with the
-    /// line at the top of the view, timing each.
+    /// Types <paramref name="count"/> characters at the end of <paramref name="line"/> with
+    /// <paramref name="method"/>, with the line at the top of the view, timing each, then puts the
+    /// line back as it was, so the next series types on a line as long as this one did.
     /// </summary>
-    private static TimingSeries MeasureTyping(SpikeWindow window, int line, int count) {
+    private static TimingSeries MeasureTyping(SpikeWindow window, KeystrokeMethod method, int line, int count) {
         var editor = window.Editor;
-        var coloring = window.Coloring;
-        var (_, end) = GetLineBounds(editor.Value, line);
+        var (start, end) = GetLineBounds(editor.Value, line);
+        var original = editor.Value[start..end];
         ShowLine(window, end);
         editor.SetSelection(end, end);
 
         List<(TimeSpan, ColoringTimes)> samples = new(count);
         for (var keystroke = 0; keystroke < count; keystroke++) {
-            var at = keystroke % TypedText.Length;
-            samples.Add(TimeKeystroke(window, TypedText[at..(at + 1)]));
+            samples.Add(TimeKeystroke(window, method, TypedText[keystroke % TypedText.Length]));
         }
 
+        editor.Replace(start, end + count, original);
         return TimingSeries.Of(samples);
     }
 
     /// <summary>
     /// <paramref name="count"/> times: types <c>/*</c> at the start of <paramref name="line"/> and
-    /// <c>*/</c> at its end, timing the keystroke that opens the comment and the one that closes
-    /// it, then puts the line back as it was.
+    /// <c>*/</c> at its end with <paramref name="method"/>, timing the keystroke that opens the
+    /// comment and the one that closes it, then puts the line back as it was.
     /// </summary>
     /// <exception cref="InvalidOperationException">The <c>/*</c> opened no comment.</exception>
-    private static (TimingSeries Opened, TimingSeries Closed) MeasureComments(SpikeWindow window, int line, int count) {
+    private static (TimingSeries Opened, TimingSeries Closed) MeasureComments(
+        SpikeWindow window,
+        KeystrokeMethod method,
+        int line,
+        int count
+    ) {
         var editor = window.Editor;
         var (start, end) = GetLineBounds(editor.Value, line);
         var original = editor.Value[start..end];
@@ -280,8 +302,8 @@ internal static class ColoringMeasurer {
         List<(TimeSpan, ColoringTimes)> closed = new(count);
         for (var comment = 0; comment < count; comment++) {
             editor.SetSelection(start, start);
-            editor.WriteText("/");
-            var opening = TimeKeystroke(window, "*");
+            TimeKeystroke(window, method, '/');
+            var opening = TimeKeystroke(window, method, '*');
             if (opening.Times.RetokenizedLineCount < 2) {
                 throw new InvalidOperationException(
                     $"Typing /* at the start of line {line + 1} opened no comment: only that line was tokenized again."
@@ -291,8 +313,8 @@ internal static class ColoringMeasurer {
             opened.Add(opening);
             // The line has grown by the two characters typed at its start.
             editor.SetSelection(end + 2, end + 2);
-            editor.WriteText("*");
-            closed.Add(TimeKeystroke(window, "/"));
+            TimeKeystroke(window, method, '*');
+            closed.Add(TimeKeystroke(window, method, '/'));
             // One edit puts the whole line back, and the state after it is as it was.
             editor.Replace(start, end + 4, original);
         }
@@ -300,12 +322,40 @@ internal static class ColoringMeasurer {
         return (TimingSeries.Of(opened), TimingSeries.Of(closed));
     }
 
-    /// <summary>Writes <paramref name="character"/> at the insertion point and times it until the controller has colored it.</summary>
-    private static (TimeSpan Total, ColoringTimes Times) TimeKeystroke(SpikeWindow window, string character) {
+    /// <summary>
+    /// Types <paramref name="character"/> at the insertion point with <paramref name="method"/> and
+    /// times it until the controller has colored it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The controller hadn't colored the character when the keystroke returned.</exception>
+    private static (TimeSpan Total, ColoringTimes Times) TimeKeystroke(SpikeWindow window, KeystrokeMethod method, char character) {
+        var editor = window.Editor;
+        var coloring = window.Coloring;
+        var runsBefore = coloring.AppliedRunCount;
         var started = Stopwatch.GetTimestamp();
-        window.Editor.WriteText(character);
+        switch (method) {
+            case KeystrokeMethod.WriteText:
+                editor.WriteText(character.ToString());
+                break;
+            case KeystrokeMethod.ReplaceSelection:
+                NativeMethods.SendMessage(editor.NativeHandle, RichEdit.EmReplaceSel, 1, character.ToString());
+                break;
+            case KeystrokeMethod.CharMessage:
+                NativeMethods.SendMessage(editor.NativeHandle, RichEdit.WmChar, character, 1);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(method), method, null);
+        }
+
         var total = Stopwatch.GetElapsedTime(started);
-        return (total, window.Coloring.LastColoring);
+        // Text typed is always colored (its color isn't known), so a keystroke the controller
+        // hadn't heard of yet would leave the count as it was.
+        if (coloring.AppliedRunCount == runsBefore) {
+            throw new InvalidOperationException(
+                $"The character typed with {method} wasn't colored before the keystroke returned."
+            );
+        }
+
+        return (total, coloring.LastColoring);
     }
 
     /// <summary>Scrolls the line holding <paramref name="position"/> to the top of the view and colors what came into view, untimed.</summary>

@@ -31,7 +31,6 @@ internal sealed class ColoringController: IDisposable {
 
     private readonly TextCtrl control;
     private readonly ThemeColors theme;
-    private readonly RangeMode mode;
     private readonly LineTokenizer tokenizer;
     private readonly ShownColorTracker shown = new();
     private readonly Viewport viewport;
@@ -47,18 +46,13 @@ internal sealed class ColoringController: IDisposable {
     /// <param name="control">A shown or hidden <c>MultiLine</c> <c>Rich2</c> text control.</param>
     /// <param name="grammar">The grammar, from <see cref="GrammarCatalog.FindGrammar"/>.</param>
     /// <param name="theme">The theme, from <see cref="GrammarCatalog.LoadTheme"/>.</param>
-    /// <param name="mode">How <see cref="TomColorizer"/> reaches each run's text.</param>
-    public ColoringController(TextCtrl control, IGrammar grammar, ThemeColors theme, RangeMode mode = RangeMode.MovedRange) {
+    public ColoringController(TextCtrl control, IGrammar grammar, ThemeColors theme) {
         ArgumentNullException.ThrowIfNull(control);
         ArgumentNullException.ThrowIfNull(grammar);
         ArgumentNullException.ThrowIfNull(theme);
-        if (!Enum.IsDefined(mode)) {
-            throw new ArgumentOutOfRangeException(nameof(mode), mode, null);
-        }
 
         this.control = control;
         this.theme = theme;
-        this.mode = mode;
         tokenizer = new LineTokenizer(grammar, theme);
         viewport = new Viewport(control);
         colorizer = TomColorizer.Attach(control);
@@ -81,9 +75,6 @@ internal sealed class ColoringController: IDisposable {
 
     /// <summary>Whether every line is tokenized: lines are tokenized in steps after loading.</summary>
     internal bool IsFullyTokenized => tokenizer.IsFullyTokenized;
-
-    /// <summary>The way <see cref="TomColorizer"/> reaches each run's text.</summary>
-    internal RangeMode Mode => mode;
 
     /// <summary>
     /// How long the last coloring took and where the time went: a load, an edit, or a look at the
@@ -142,7 +133,7 @@ internal sealed class ColoringController: IDisposable {
         var applying = before.Applying;
         if (differences.Count > 0) {
             var applyingStarted = Stopwatch.GetTimestamp();
-            colorizer.Apply(differences, mode);
+            colorizer.Apply(differences);
             applying += Stopwatch.GetElapsedTime(applyingStarted);
             AppliedRunCount += differences.Count;
         }

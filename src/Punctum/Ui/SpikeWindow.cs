@@ -38,7 +38,6 @@ internal sealed class SpikeWindow: Frame {
     private ColoringController? coloring;
     private bool isDarkTheme;
     private bool isColoringOn = true;
-    private RangeMode rangeMode = RangeMode.MovedRange;
 
     public SpikeWindow() : base(null, App.Name) {
         Size = FromDip(InitialSize);
@@ -109,19 +108,6 @@ internal sealed class SpikeWindow: Frame {
         set {
             isColoringOn = value;
             coloringItem.IsChecked = value;
-            Restart();
-        }
-    }
-
-    /// <summary>How the controller's colorizer reaches each run's text. Setting it re-colors the text.</summary>
-    internal RangeMode RangeMode {
-        get => rangeMode;
-        set {
-            if (!Enum.IsDefined(value)) {
-                throw new ArgumentOutOfRangeException(nameof(value), value, null);
-            }
-
-            rangeMode = value;
             Restart();
         }
     }
@@ -208,7 +194,7 @@ internal sealed class SpikeWindow: Frame {
         var theme = Theme;
         Editor.BackgroundColor = ToColor(theme.DefaultBackground);
         if (isColoringOn && grammar is not null) {
-            coloring = new ColoringController(Editor, grammar, theme, rangeMode);
+            coloring = new ColoringController(Editor, grammar, theme);
             ShowColoringTime(coloring);
             return;
         }

@@ -402,8 +402,6 @@ public sealed class ColoringControllerTests {
         ((Func<ColoringController>)(() => new ColoringController(null!, CSharp, LightPlus))).Should().Throw<ArgumentNullException>();
         ((Func<ColoringController>)(() => new ColoringController(editor, null!, LightPlus))).Should().Throw<ArgumentNullException>();
         ((Func<ColoringController>)(() => new ColoringController(editor, CSharp, null!))).Should().Throw<ArgumentNullException>();
-        ((Func<ColoringController>)(() => new ColoringController(editor, CSharp, LightPlus, (RangeMode)42)))
-            .Should().Throw<ArgumentOutOfRangeException>();
 
         using ColoringController coloring = new(editor, CSharp, LightPlus);
         ((Action)(() => coloring.Load(null!))).Should().Throw<ArgumentNullException>();

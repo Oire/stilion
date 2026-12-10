@@ -115,8 +115,10 @@ slot by slot in `tom.h`'s order (Windows SDK 10.0.26100.0), the methods not call
 
 ### What the GUI tests prove
 
-Checked in a Debug build, with both ways of reaching runs (`RangeMode.RangePerRun`, a new range
-per run, and `RangeMode.MovedRange`, one range moved with `SetRange`, whose font follows it):
+Checked in a Debug build, with both ways of reaching runs that Task 6 wrote
+(`RangeMode.RangePerRun`, a new range per run, and `RangeMode.MovedRange`, one range moved with
+`SetRange`, whose font follows it). Task 11 kept the moved range and removed `RangeMode` (see "One
+range or a range per run"); the tests now run with the one way left:
 
 - the colors read back through TOM are the runs' colors, and `SetDefaultColor` colors what no run
   covers; the text is unchanged;
@@ -297,22 +299,29 @@ and the tests find line starts and line numbers from the text.
 
 `./scripts/Measure-Coloring.ps1` publishes the app, runs the published executable with
 `--measure-coloring --out artifacts/measurements.json`, and prints the numbers against the
-budgets. `ColoringMeasurer` opens each language's 5,000-line sample in a real spike window, once
-with each `RangeMode`, and records:
+budgets. `ColoringMeasurer` opens each language's 5,000-line sample in a real spike window (in
+Task 10, once with each `RangeMode`), and records:
 
 - open to the lines in view colored: the window's `ShowText`, with the language's grammar already
-  loaded, until the lines in view and their margin are colored;
+  loaded, until the lines in view and their margin are colored, and (since Task 11) the
+  controller's part of it, split into finding the lines, tokenizing and the TOM calls;
 - the full `Load`: `LineTokenizer.Load` of the whole file at once, outside the window, after a
   shorter load has compiled the grammar's expressions;
 - open to every line tokenized, in steps while idle (the controller's `LoadTokenizedIn`): what
   tokenizing only up to the view (see "Tokenizer timings") moves out of the way of opening;
 - keystrokes: 200 characters each at the end of a code line near the top, in the middle and in
-  the last block, written with `WriteText`, which raises `TextChanged` as typing does, and timed
-  from the write to the last color set; the text typed has no quote or slash, so no state changes;
+  the last block, timed from the keystroke to the last color set; the text typed has no quote or
+  slash, so no state changes, and the line is put back as it was after each 200;
 - `/*` typed at the start of a code line near the top, timing the `*`, and `*/` typed at its end,
   timing the `/`, five times each. The samples close their block comments within about 50 lines,
   so this comment runs only to the next `*/`; the same is measured in the sample with its block
   comments made line comments, where it runs to the end of the file;
+- every keystroke three ways, each measured on its own (`KeystrokeMethod`, since Task 11):
+  `WM_CHAR` sent to the control's window, as a key typed on the keyboard arrives; WxKit's
+  `WriteText`; and `EM_REPLACESEL` sent to the control's window directly. Each raises
+  `TextChanged` before it returns, and the measurer checks that the controller has colored the
+  character by then. The budget is judged on `WM_CHAR` (see "Typing: WM_CHAR, WriteText and
+  EM_REPLACESEL");
 - Page Down: 20 scrolls by a screen from the top (`EM_SCROLL` with `SB_PAGEDOWN`), each timed until
   `ColorVisibleLines` has colored what came into view, as the idle time after a Page Down would.
 
@@ -328,3 +337,374 @@ The spike window's status bar shows how long coloring took only when the text is
 the start (the window opens, a file is opened, the theme or coloring is switched), not after
 typing or scrolling: a screen reader may announce the status bar's change, which would mix with
 what it says while coloring runs. The measurements time each keystroke instead.
+
+## Results against the budgets
+
+### The machine and the conditions
+
+- 12th Gen Intel Core i7-1270P (4 performance and 8 efficient cores, 16 threads), 16 GB of memory,
+  Windows 11 26H2, build 26300.9974, the Balanced power plan, on mains power.
+- The published build: `punctum.exe`, Native AOT, Release, 15.7 MB, .NET 10.0.16, measured with
+  `./scripts/Measure-Coloring.ps1` on 2026-12-10.
+- **JAWS was running** (`jfw.exe`) throughout, as it was for Task 10's numbers, and wasn't stopped:
+  this is the maintainer's machine, and the editor is for people who run a screen reader. NVDA
+  wasn't running. Task 7 found that RichEdit raises UI Automation events for every edit and every
+  color set while a UI Automation client listens, so RichEdit's share of every number below
+  includes what that costs with JAWS running. It costs far more once a client has connected to
+  the control itself; see "UI Automation makes every color expensive" below.
+- Two runs. The first measured both `RangeMode`s and the three ways of typing; the second, after
+  `RangeMode.RangePerRun` was removed, the code as it is now. The numbers below are from the
+  second run unless they say otherwise, with the first run's beside them where they differ: the
+  difference between two runs is a fair guide to the noise. Each keystroke figure is the 95th
+  percentile of 200 keystrokes (the budget's measure) unless it says median; comments are 5 each.
+
+### Typing: WM_CHAR, WriteText and EM_REPLACESEL
+
+Task 10 typed with WxKit's `WriteText` and found keystroke to colored at 15 to 50 ms at the 95th
+percentile, of which the controller was only 3 to 7 ms. Real typing doesn't go through
+`WriteText`, so Task 11 read what wxWidgets does and measured three ways of typing in the same run.
+
+What wxMSW's `WriteText` does with a Rich2 control (`src/msw/textctrl.cpp`, `DoWriteText` with
+`SetValue_SendEvent | SetValue_SelectionOnly`): it converts the line breaks to `\r\n` (one
+character here), applies the control's default style with `SetStyle` only if one was set (none
+is), sets a counter so it raises exactly one `TextChanged` for the `EN_CHANGE` RichEdit sends,
+remembers the length for its text limit handling, and sends one `EM_REPLACESEL` with `wParam`
+TRUE, so the edit can be undone. It doesn't stream the text in and does no other work. A key typed
+on the keyboard takes another way: `WM_KEYDOWN` (the controller looks at the view on `KeyDown`),
+then `TranslateMessage` posts `WM_CHAR`, which wxWidgets' window procedure turns into `CharTyped`
+(`wxWindowMSW::HandleChar`; `wxTextCtrl::OnChar` lets ordinary characters through) before passing
+it to RichEdit's own typing code; RichEdit sends `EN_CHANGE`, and the controller colors. The
+measurement sends `WM_CHAR` with `SendMessage` to the control's window, which goes through the same
+window procedure; it leaves out the `WM_KEYDOWN`, whose handler costs a fraction of a millisecond
+when nothing new has come into view.
+
+Keystrokes near the start, in the middle and near the end, 95th percentile:
+
+- **C#:** `WM_CHAR` 16.0, 14.9 and 11.5 ms; `WriteText` 21.1, 23.3 and 21.0 ms; `EM_REPLACESEL`
+  25.4, 30.2 and 11.5 ms. (The second run had RichEdit's UI Automation provider active for C#,
+  see below; in the first, `WM_CHAR` gave 6.7, 7.8 and 6.5 ms and `WriteText` 20.2, 16.8 and
+  17.4 ms.)
+- **PHP:** `WM_CHAR` 11.4, 11.7 and 12.1 ms; `WriteText` 19.4, 18.3 and 25.5 ms;
+  `EM_REPLACESEL` 19.6, 23.7 and 21.5 ms.
+- **C++:** `WM_CHAR` 13.5, 14.0 and 18.2 ms; `WriteText` 23.6, 25.4 and 20.0 ms; `EM_REPLACESEL`
+  22.9, 20.8 and 19.8 ms.
+- **JavaScript:** `WM_CHAR` 12.6, 20.8 and 16.5 ms; `WriteText` 24.6, 22.1 and 22.5 ms;
+  `EM_REPLACESEL` 25.9, 25.1 and 21.2 ms.
+
+The medians are closer, 7 to 10 ms for most series, though a few `WriteText` and
+`EM_REPLACESEL` series reach 14 to 20 ms; the 95th percentiles are far apart. Where it goes, as
+medians: RichEdit taking the keystroke (the keystroke's time less the controller's) is 2.8 to
+4.1 ms with `WM_CHAR` and 3.1 to 14.3 ms with the other two, and the controller's part is the
+same, 4 to 6 ms, whichever way the character came.
+
+- **`WriteText` costs what `EM_REPLACESEL` costs**, in both runs, so wxWidgets adds nothing that
+  shows. There is no wxWidgets performance issue to report.
+- **RichEdit's own typing path is faster** than its `EM_REPLACESEL`, mostly in the slow tail.
+  Why can't be seen from outside; a likely part is that each undoable `EM_REPLACESEL` is an undo
+  action of its own, where typed characters are merged into one.
+- **The budget is judged on `WM_CHAR`**: it's the message a key typed on the keyboard becomes,
+  through the same window procedures (wxWidgets', then RichEdit's) and the same `EN_CHANGE`. The
+  editor will type with `WriteText` only for its own edits (auto-indent, paste handling), which
+  aren't held to a keystroke budget. Task 10's 15 to 50 ms were mostly `EM_REPLACESEL`'s tail.
+
+### Each language against the budgets
+
+The budgets: the lines in view colored within 300 ms of opening; keystroke to colored under
+16 ms at the 95th percentile, at the start, middle and end of a 5,000-line file, and for typing
+`/*` near the top. Keystrokes are typed as `WM_CHAR`. Page Down has no budget of its own.
+
+- **C#**, measured in the second run with RichEdit's UI Automation provider active (see below),
+  so the first run's numbers, without it, come first:
+  - open to the lines in view colored: 66.5 ms, met (second run: 1,418.8 ms, of which the TOM
+    calls 1,167.5 ms; missed by 1,118.8 ms);
+  - keystrokes: 6.7, 7.8 and 6.5 ms, met (second run: 16.0, 14.9 and 11.5 ms, met, the first at
+    the budget);
+  - `/*` to the next `*/`, 91 lines tokenized again: 19.0 ms, missed by 3.0 ms; closing it with
+    `*/`: 6.8 ms, met (second run: 55.9 and 104.7 ms);
+  - `/*` to the end of the file: 12.4 ms, met; closing it: 793.2 ms, missed by 777.2 ms (second
+    run: 464.7 and 2,791.6 ms);
+  - Page Down: median 55.7 ms, 95th percentile 85.8 ms (second run: 256.5 and 369.1 ms).
+- **PHP:**
+  - open: 146.5 ms, met (first run: 168.0 and 183.1 ms);
+  - keystrokes: 11.4, 11.7 and 12.1 ms, met (first run: 18.5, 14.8 and 17.1 ms, two missed by
+    up to 2.5 ms);
+  - `/*` to the next `*/`, 69 lines: 37.0 ms, missed by 21.0 ms; closing it: 32.4 ms, missed by
+    16.4 ms (first run: 27.7 and 23.1 ms);
+  - `/*` to the end of the file: 9.5 ms, met; closing it: 447.6 ms, missed by 431.6 ms;
+  - Page Down: median 52.7 ms, 95th percentile 76.0 ms.
+- **C++:**
+  - open: 265.0 ms, met (first run: 340.3 and 350.1 ms, missed by up to 50.1 ms; Task 10: 303 and
+    313 ms), so C++ sits at the budget;
+  - keystrokes: 13.5, 14.0 and 18.2 ms, the last missed by 2.2 ms (first run: 19.7, 15.1 and
+    18.1 ms);
+  - `/*` to the next `*/`, 85 lines: 38.4 ms, missed by 22.4 ms (first run: 50.4 ms); closing it:
+    5.3 ms, met;
+  - `/*` to the end of the file: 13.1 ms, met; closing it: 1,646.5 ms, missed by 1,630.5 ms;
+  - Page Down: median 51.2 ms, 95th percentile 71.7 ms.
+- **JavaScript:**
+  - open: 139.0 ms, met;
+  - keystrokes: 12.6, 20.8 and 16.5 ms, two missed by up to 4.8 ms (first run: 17.0, 15.0 and
+    14.4 ms);
+  - `/*` to the next `*/`, 4 lines (the sample's next `*/` is close): 6.7 ms, met; closing it:
+    5.9 ms, met;
+  - `/*` to the end of the file: 9.6 ms, met; closing it: 1,408.9 ms, missed by 1,392.9 ms;
+  - Page Down: median 61.7 ms, 95th percentile 82.0 ms.
+
+The other timings, second run (first run in brackets):
+
+- tokenizing all 5,000 lines at once, warm: C# 1,200 ms (591 and 601), PHP 627 ms (843 and
+  875), C++ 1,534 ms (1,821 and 1,917), JavaScript 688 ms (808 and 858);
+- open to every line tokenized in 8 ms steps while idle: C# 2.7 s, PHP 7.4 s, C++ 1.8 s,
+  JavaScript 0.9 s (first run: 1.0 to 2.3 s, and 6.6 s once). The slow ones are idle time that
+  didn't come, the GUI thread being busy with something else; the user can type and scroll
+  meanwhile, and lines asked for are tokenized at once;
+- where opening goes: almost all of it is tokenizing the first lines, 109 to 228 ms, because it's
+  the grammar's first use: Oniguruma compiles each of the grammar's expressions the first time
+  it's tried, and the window had loaded the grammar but tokenized nothing yet. Warm, the first
+  100 lines take 8 to 22 ms (Task 8). Putting the text into the control is 24 to 33 ms, the TOM
+  calls 3 to 5 ms (without UI Automation's cost), for PHP, C++ and JavaScript.
+
+Budgets missed, then: keystrokes in PHP, C++ and JavaScript by up to 5 ms at the 95th percentile
+in one run or the other; `/*` to the next `*/` in C#, PHP and C++ by 3 to 34 ms, and closing it
+in PHP by 7 to 16 ms; closing a
+comment that runs to the end of the file in every language, by 0.4 to 1.6 s; C++'s opening, by
+up to 50 ms in some runs. And everything RichEdit does, once a UI Automation client has connected
+to the control.
+
+### Typing /* and the option for Phase 1
+
+The comment cases miss because the controller tokenizes, at once, every line whose state the
+edit changed, until the state settles. A `/*` that runs to the next `*/` tokenizes 69 to 91
+lines (11 to 32 ms); closing a comment that ran to the end of the file tokenizes every line after
+it again (0.4 to 1.6 s, the full load). Opening one that runs to the end is cheap (10 to 13 ms),
+because comment lines tokenize fast. The tokenizing is TextMateSharp and Oniguruma's; RichEdit's
+share of these keystrokes is the usual 3 to 4 ms.
+
+The option for Phase 1: after an edit, tokenize at once only through the last line in view, and
+the rest, the 50-line margin included, in 8 ms steps while idle, as loading already does
+(`LineTokenizer` can leave lines untokenized and finish them when asked). Closing a comment would
+then cost what opening one does, and a `/*` would tokenize only the 30 or so lines in view: about
+10 to 15 ms in C++, the slowest grammar.
+
+Keystrokes in PHP, C++ and JavaScript miss for the same reason on a smaller scale: the typed line
+grew to 200 characters, and tokenizing it again takes 5.5 to 12 ms at the 95th percentile (2 to
+3 ms median; C#'s grammar takes 0.1 to 0.2 ms). Lines that long are rare in code, and Phase 1
+can start tokenizing a long line from the state at its start only up to the caret's token, but
+it isn't worth it before real files say so.
+
+### UI Automation makes every color expensive
+
+In the second run, and in the first run's first sample, the TOM calls for C# took hundreds of
+times what they took for the other languages: Page Down's colors (85 runs) 163 ms median against
+0.2 to 0.3 ms, opening's 1,167.5 ms, a `*/` with 27 runs 72 ms. Each run took 1 to 3 ms instead
+of a few microseconds. Only the first sample of the process was hit, in both of this task's
+runs (not in Task 10's).
+
+A diagnostic in the test project (Debug, kept out of the repository) shows why. It shows a spike
+window with 300 lines of C# and colors the first 100 lines (514 runs) through TOM, in a fresh
+window each time:
+
+- with no UI Automation client having touched the control: 1.5 to 3.4 ms for the 514 runs;
+- after `AutomationElement.FromHandle` on the control, with no event subscribed at all: 372 to
+  439 ms; subscribed to text changes, value changes, text selection changes or structure changes
+  instead: 317 to 460 ms, the same;
+- after the client unsubscribed, 500 ms later: still 304 to 576 ms. With 5,000 lines instead of
+  300, the same.
+
+So once a UI Automation client has asked for the control's provider, RichEdit creates it and
+keeps it, and from then on every color set costs about 0.6 to 5 ms, with the events Task 7 counted
+raised for each, instead of about 5 microseconds. With JAWS running, the C# sample's control was
+evidently reached that way, most likely by JAWS itself when the window first took the focus.
+Whether JAWS or NVDA do that in ordinary use is for the manual check, which the spike window's
+status bar makes measurable: it shows the time the first coloring took.
+
+What it would cost a user: opening a file, about a second for the lines in view; each Page Down,
+150 to 370 ms; each keystroke, 2 to 3 ms more; a `/*`, 40 to 100 ms. The controller already sets
+only colors that differ (`ShownColorTracker`), which is what keeps typing usable even so.
+
+### One range or a range per run
+
+Task 6 kept two ways for `TomColorizer.Apply` to reach each run, for this task to choose. In the
+first run, in the samples without RichEdit's UI Automation provider active:
+
+- Page Down's colors (56 to 79 runs): a range per run 1.4 to 1.5 ms median, the moved range 0.2 to
+  0.25 ms, 6 to 7 times as fast;
+- closing a comment that ran to the end of the file (130 to 433 runs): a range per run 4.1 to
+  14.9 ms, the moved range 2.3 to 3.0 ms, 1.7 to 5 times as fast;
+- a keystroke's one run: 1.0 to 1.5 ms either way. Most of it isn't the run: it's RichEdit
+  finishing the edit's work when coloring first touches the document, since the same `Apply`
+  after a Page Down takes 0.2 ms for 85 runs.
+
+They're well over 10% apart, so **the moved range is kept**: `TomColorizer.Apply` moves one range
+with `ITextRange::SetRange`, its font following it, and `RangeMode` and the per-run way are gone,
+with the tests that ran both (`TomColorizerTests` and `ColoringSilenceTests` theories became
+single tests, and the window's switch and its test went). A new range and font per run means two
+COM objects made and released per run, against one pair per `Apply`.
+
+### Where the time goes
+
+A keystroke typed as `WM_CHAR`, as medians in the second run (C# excepted, see above), 7.3 to
+9.4 ms in all:
+
+- **RichEdit taking the keystroke:** 2.8 to 3.6 ms (the keystroke's time less the controller's),
+  with UI Automation's cost of the events it raises while JAWS listens;
+- **reading the control's text and finding the change:** 0.8 ms. Reading `Value` copies the whole
+  5,000-line text through `WM_GETTEXT`, then `TextChangeTracker` compares it from both ends: .NET's
+  own work, with RichEdit's copy under it. It doesn't matter at 5,000 lines (step 5 of "Flow for
+  one keystroke" asked);
+- **tokenizing:** 1.9 to 3.1 ms (0.1 ms in C#), TextMateSharp's managed code with Oniguruma's
+  native matching under it; 5.5 to 12 ms at the 95th percentile on the 200-character line;
+- **the TOM calls:** 1.0 to 1.3 ms, RichEdit's, for one run;
+- **the controller's own bookkeeping**, the rest: 0 to 0.6 ms.
+
+So of a median keystroke, RichEdit has about 4 to 5 ms, the tokenizer 2 to 3 ms, and .NET's own
+code, the reading and the bookkeeping, about 1 ms. Page Down is RichEdit's almost entirely: 48 to
+62 ms median, of which the controller is 0.3 ms; the rest is `EM_SCROLL` itself, the repaint
+with it. Opening is the tokenizer's first use. And with a UI Automation client connected, the TOM
+calls are RichEdit's, and they dominate everything.
+
+**A C++ comparison spike** (TOM from C++, tree-sitter's C API for tokenizing) **isn't worth
+doing**: it would be unlikely to change any decision.
+
+- RichEdit's share, the largest, and UI Automation's cost per color are the same from C++: the
+  same control does the same work.
+- .NET's own share is about 1 ms of a keystroke. Reading the whole text could be avoided in C# as
+  well, by reading only around the change.
+- The misses are algorithmic, not .NET's: tokenizing every line a comment changed at once (fixed
+  by tokenizing through the view only, above), and a grammar's first use. A tree-sitter parse is
+  incremental, which would make closing a long comment cheap whatever the language; but
+  tree-sitter's C API can be called from C# just as from C++, so it doesn't need a C++ spike, and
+  TextMate works (below).
+- The only open question a C++ spike would answer, how much of the 2 to 3 ms of tokenizing is
+  TextMateSharp's managed code rather than Oniguruma, a profiler on the C# build answers too.
+
+## Verdict
+
+### Native AOT: kept
+
+The published build is one `punctum.exe` of 15.7 MB with only its `.pdb` beside it, published
+with no trim, AOT or linker warning and nothing suppressed (Task 3). Its smoke run, from a folder
+holding only the executable, tokenizes with TextMateSharp, shows a real window, colors it through
+TOM with the COM source generator's wrappers, and reads a keyword's color back (Task 9). The
+measurements ran in it. The window shows in 61 to 78 ms warm. Native AOT stays; the single-file
+fallback isn't needed.
+
+### TextMate or tree-sitter: TextMate
+
+TextMateSharp 2.0.5 with VS Code's grammars and themes works, under the JIT and under Native AOT,
+and gives VS Code's colors (Task 5). It's fast enough line by line: 0.1 to 3 ms for a typed
+character's line at the median. Tokenizing a whole 5,000-line file takes 0.6 to 1.9 s, so it's
+done in steps while idle (Task 8), and the misses above come from tokenizing too much at once
+after an edit, which the controller can stop doing. Coloring stays on TextMate; tree-sitter isn't
+needed. Kotlin needs a grammar from elsewhere (see "Grammars and themes").
+
+### RichEdit or Scintilla: the measured part
+
+- **Clean:** coloring through TOM leaves the text, the selection, the insertion point, the undo
+  history and the modified flag as they were, and raises no `TextChanged` (Tasks 6 and 7, with
+  tests that fail when the protections are taken out).
+- **Not silent:** every color set raises one or two UI Automation text changes and as many value
+  changes, which UI Automation also passes on as two `EVENT_OBJECT_VALUECHANGE` WinEvents and
+  three others per run, and a focused control's caret is recreated once per `Apply` (Task 7).
+  Clearing `ENM_CHANGE`, `SetNotificationMode`, `WM_SETREDRAW`, the freeze and temporary
+  formatting were tried; none silences them.
+- **Fast enough without UI Automation:** keystrokes at 7 to 9 ms median and 6.5 to 21 ms at the
+  95th percentile, at the budget or within 5 ms of it, the excess being tokenizing a long line;
+  opening within 300 ms except C++ in some runs, by up to 50 ms; Page Down 50 to 60 ms, RichEdit's
+  own. The comment misses are the controller's to fix (above); the ones RichEdit causes are
+  `EM_REPLACESEL`'s, which typing doesn't use.
+- **Slow with UI Automation:** once a UI Automation client has reached the control, every color
+  costs 0.6 to 5 ms, and opening, Page Down and comments miss their budgets by hundreds of
+  milliseconds. Nothing in TOM turns this off; only setting fewer colors reduces it.
+
+So RichEdit passes on cleanness and, without a UI Automation client, on speed; it fails on
+silence, and on speed whenever a client has reached it. Both failures hang on what screen readers
+do, which the manual check below finds out. If a budget is missed even with JAWS and NVDA
+behaving, the comment misses are fixed in the controller; the rest isn't RichEdit's alone.
+
+### The fallbacks, in order
+
+If the manual check finds the events heard or the coloring slow:
+
+1. **RichEdit as it is**, if JAWS and NVDA ignore the events coloring raises (no speech, no
+   stutter, the caret and Say All undisturbed) and neither reaches the control through UI
+   Automation in a way that makes coloring slow. It takes nothing more than Phase 1's controller
+   fix for comments.
+2. **RichEdit with screen reader scripts:** JAWS scripts and an NVDA app module (an add-on) for
+   `punctum.exe` that drop the events coloring raises on the editor's window. From Task 7's counts,
+   they must filter, per color set: on UI Automation, `TextPattern.TextChangedEvent` (20015) and
+   property changes of `ValuePattern.ValueProperty` (30045), one or two of each; on WinEvents,
+   the two `EVENT_OBJECT_VALUECHANGE` and the one each of `0x011E`, `0x011F` and `0x0120` that UI
+   Automation passes on; and, per `Apply` on the focused editor, the caret's `EVENT_OBJECT_HIDE`,
+   `EVENT_OBJECT_DESTROY`, `EVENT_OBJECT_CREATE`, `EVENT_OBJECT_SHOW`, `EVENT_OBJECT_HIDE` and
+   `EVENT_OBJECT_SHOW` (`OBJID_CARET`). Typing raises the same text and value changes, so the
+   scripts must tell coloring's from typing's: the app would have to say when it colors (a window
+   property or a message the scripts read), or the scripts drop changes that leave the text and
+   the caret as they were. The caret recreation is the risk: it's what a real caret change looks
+   like too, so filtering it may hide one the user needs (the focus coming back to the editor),
+   and leaving it may make a screen reader read the line again after each coloring. Scripts also
+   have to be installed, kept working across JAWS and NVDA versions, and do nothing for Narrator.
+   They don't help with UI Automation's cost per color.
+3. **Coloring delayed until typing pauses:** color only what the keystroke itself changed (one run,
+   events no different in kind from typing's own), and everything else, the lines a comment
+   changed and the lines a scroll brought into view, once no key has been pressed for a moment
+   (some 300 to 500 ms), so bursts of events never land between a keystroke and its echo. From
+   Task 10's and these timings: the keystroke stays at 7 to 9 ms; the deferred coloring of the
+   view, some 85 runs, should cost about what Page Down's coloring does plus tokenizing the lines
+   in view, under 15 ms without UI Automation (with Phase 1's fix for comments) but 150 to 370 ms
+   with it, which would then have to be split into steps on idle so the next keystroke doesn't
+   wait. Sighted users see new colors a moment late. The bursts still
+   come, only when the user has stopped; whether that's acceptable is the manual check's question
+   again.
+4. **Scintilla**, WxKit's `StyledTextCtrl`: styling in Scintilla is the control's own drawing and
+   raises no accessibility events, and costs no UI Automation round trips. It has screen reader
+   work of its own: how JAWS and NVDA read wxWidgets' Scintilla (Notepad++ is the editor screen
+   reader users know built on it), its caret and selection, Say All, and Insert+F. Phase 1 would
+   start with making it read well.
+5. **Coloring off, as a setting**, the last resort: the editor stays plain RichEdit, silent. It
+   breaks collaboration between blind and sighted people reading the same code, which is why
+   coloring is in v1 at all.
+
+## JAWS and NVDA
+
+The manual check, by the user, decides the rest of the RichEdit or Scintilla verdict. Run it on
+the published build (`./scripts/Test-Publish.ps1`, then `artifacts/publish/punctum.exe`), with a
+5,000-line C# file open through File, Open (Ctrl+O); any C# file of a few thousand lines will do.
+Run each step with JAWS, then with NVDA, and write down what each said.
+
+- **Coloring time with the screen reader running.** After opening the file, read the status bar
+  (JAWS Insert+Page Down, NVDA Insert+End): "Colored in N ms." Then switch the theme (View, Dark
+  Theme, Ctrl+Shift+D) and read it again. Under 300 ms means coloring runs at full speed; around a
+  second or more means the screen reader has reached the editor through UI Automation, and every
+  color costs a millisecond or more (see "UI Automation makes every color expensive"). Note both
+  times.
+  - JAWS:
+  - NVDA:
+- **Arrowing through colored lines.** Arrow up and down through colored lines: each line reads
+  normally, with no extra speech.
+  - JAWS:
+  - NVDA:
+- **Typing while coloring runs.** Type inside a line, then open a `/*` comment at the start of a
+  line near the top and close it with `*/` at the end of that line: no stray announcements while
+  coloring runs, and the caret and the selection stay where they were.
+  - JAWS:
+  - NVDA:
+- **Page Down.** Press Page Down several times quickly: nothing stutters or repeats.
+  - JAWS:
+  - NVDA:
+- **Say All.** JAWS Say All (Insert+Down Arrow) through a screen of colored code, and NVDA Say
+  All (Insert+Down Arrow) the same way: it reads through without stopping or starting over.
+  - JAWS:
+  - NVDA:
+- **Colors reported.** JAWS Insert+F on a keyword and on a comment, and NVDA Insert+F the same:
+  the color reported matches the theme. In Light+, a keyword such as `class` or `int` is blue
+  (`#0000FF`), one such as `if` or `return` purple (`#AF00DB`), and a comment green (`#008000`);
+  in Dark+ (View, Dark Theme, Ctrl+Shift+D), a comment is `#6A9955`.
+  - JAWS:
+  - NVDA:
+- **Undo.** Type a few characters, then press Ctrl+Z: only the typing is undone, never a color.
+  - JAWS:
+  - NVDA:
+
+Decision, once the results are in (RichEdit as it is, RichEdit with screen reader scripts,
+delayed coloring, Scintilla, or coloring off as a setting; see the verdict):

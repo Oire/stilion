@@ -1,11 +1,12 @@
 # Publishes punctum.exe with ./scripts/Test-Publish.ps1 (which also runs its smoke check), runs it
 # with --measure-coloring, and prints the measurements against the coloring spike's budgets
 # (docs/plans/001-coloring-spike.md): the lines in view colored within 300 ms of opening, and a
-# keystroke colored in under 16 ms at the 95th percentile. The JSON stays in
+# keystroke colored in under 16 ms at the 95th percentile, judged on keystrokes sent as WM_CHAR, as
+# the keyboard types (WriteText and EM_REPLACESEL are printed for comparison). The JSON stays in
 # artifacts/measurements.json. Not run in CI: the numbers depend on the machine.
 param(
     [string]$Runtime = "win-x64",
-    [int]$TimeoutSeconds = 900,
+    [int]$TimeoutSeconds = 1800,
     # Measures the build already in artifacts/publish instead of publishing again.
     [switch]$NoPublish
 )
@@ -25,7 +26,7 @@ if (-not (Test-Path $executable)) { throw "There is no $executable to measure." 
 Remove-Item $output -ErrorAction SilentlyContinue
 $failureFile = Join-Path ([IO.Path]::GetTempPath()) "punctum-measure-coloring.txt"
 Remove-Item $failureFile -ErrorAction SilentlyContinue
-Write-Host "Measuring coloring. This takes a few minutes, with a window opening and closing."
+Write-Host "Measuring coloring. This takes about ten minutes, with a window opening and closing."
 $process = Start-Process $executable -ArgumentList "--measure-coloring", "--out", "`"$output`"" -PassThru
 # Opening the handle now keeps the exit code readable after the process has gone.
 $null = $process.Handle
@@ -70,25 +71,38 @@ Write-Host "Machine: $($measurements.processor), $($measurements.windows), $($me
 $missed = 0
 foreach ($sample in $measurements.samples) {
     Write-Host ""
-    Write-Host "$($sample.language), $($sample.rangeMode):"
+    Write-Host "$($sample.language):"
     if ($sample.openToVisibleColoredMs -gt $openBudget) { $missed++ }
     Write-Host ("  Open to the lines in view colored: {0}, budget $openBudget ms: {1}." -f
         (Format-Ms $sample.openToVisibleColoredMs), (Format-Budget $sample.openToVisibleColoredMs $openBudget))
+    Write-Host ("    Where the time went: the controller {0}, of which finding the lines {1}, tokenizing {2}, TOM {3}; the rest is putting the text into the control." -f
+        (Format-Ms $sample.openControllerMs), (Format-Ms $sample.openReadingMs), (Format-Ms $sample.openTokenizingMs), (Format-Ms $sample.openApplyingMs))
     Write-Host ("  Every line tokenized, in steps while idle: {0} after opening. Tokenizing every line at once takes {1}." -f
         (Format-Ms $sample.openToFullyTokenizedMs), (Format-Ms $sample.fullLoadMs))
-    $keystrokes = [ordered]@{
-        "Typing near the start" = $sample.typingAtStart
-        "Typing in the middle" = $sample.typingInMiddle
-        "Typing near the end" = $sample.typingAtEnd
-        "Typing /* near the top, to the next */" = $sample.commentOpened
-        "Closing it with */" = $sample.commentClosed
-        "Typing /* near the top, to the end of the file" = $sample.commentOpenedToEnd
-        "Closing that one with */" = $sample.commentClosedToEnd
-    }
-    foreach ($title in $keystrokes.Keys) {
-        $series = $keystrokes[$title]
-        if ($series.totalMs.p95 -gt $keystrokeBudget) { $missed++ }
-        Write-Series $title $series $keystrokeBudget
+    # Each keystroke is measured three ways (see KeystrokeMethod). The budget is judged on WM_CHAR,
+    # the way a key typed on the keyboard reaches the control; the other two are for comparison.
+    foreach ($keystrokes in $sample.keystrokes) {
+        $judged = $keystrokes.method -eq "CharMessage"
+        $how = switch ($keystrokes.method) {
+            "CharMessage" { "typed as WM_CHAR, as the keyboard types" }
+            "WriteText" { "written with WriteText, for comparison" }
+            "ReplaceSelection" { "written with EM_REPLACESEL, for comparison" }
+            default { $keystrokes.method }
+        }
+        Write-Host "  Keystrokes $($how):"
+        $series = [ordered]@{
+            "Typing near the start" = $keystrokes.typingAtStart
+            "Typing in the middle" = $keystrokes.typingInMiddle
+            "Typing near the end" = $keystrokes.typingAtEnd
+            "Typing /* near the top, to the next */" = $keystrokes.commentOpened
+            "Closing it with */" = $keystrokes.commentClosed
+            "Typing /* near the top, to the end of the file" = $keystrokes.commentOpenedToEnd
+            "Closing that one with */" = $keystrokes.commentClosedToEnd
+        }
+        foreach ($title in $series.Keys) {
+            if ($judged -and $series[$title].totalMs.p95 -gt $keystrokeBudget) { $missed++ }
+            Write-Series "  $title" $series[$title] ($judged ? $keystrokeBudget : 0)
+        }
     }
     # Page Down has no budget of its own; a keystroke's is the nearest.
     Write-Series "Page Down to colored, no budget of its own" $sample.pageDown 0

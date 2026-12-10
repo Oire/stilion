@@ -248,20 +248,6 @@ public sealed class SpikeWindowTests {
     });
 
     [Fact]
-    public Task SwitchingTheRangeModeColorsTheSameTheOtherWay() => WithWindow(window => {
-        window.ShowText(Sample, ".cs");
-        window.RangeMode.Should().Be(RangeMode.MovedRange);
-        window.Coloring.Mode.Should().Be(RangeMode.MovedRange);
-
-        window.RangeMode = RangeMode.RangePerRun;
-
-        window.Coloring.Mode.Should().Be(RangeMode.RangePerRun);
-        var light = RunsOf(LightPlus);
-        ShownColors(window, light).Should().Equal(light.Select(run => run.Color));
-        ((Action)(() => window.RangeMode = (RangeMode)42)).Should().Throw<ArgumentOutOfRangeException>();
-    });
-
-    [Fact]
     public Task SwitchingTheThemeOrColoringLeavesTheEditingAlone() => WithWindow(window => {
         window.ShowText(Sample, ".cs");
         var editor = window.Editor;

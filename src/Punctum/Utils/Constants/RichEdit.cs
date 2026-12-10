@@ -4,6 +4,13 @@ namespace Oire.Punctum.Utils.Constants;
 /// The Win32 edit and RichEdit messages the coloring code sends to the text control.
 /// </summary>
 internal static class RichEdit {
+    /// <summary>
+    /// <c>WM_CHAR</c> (<c>WinUser.h</c>): a character typed, as <c>TranslateMessage</c> posts it
+    /// after a key press, with the character in <c>wParam</c> and the repeat count in the low word
+    /// of <c>lParam</c>.
+    /// </summary>
+    public const int WmChar = 0x0102;
+
     /// <summary><c>WM_USER</c> (<c>WinUser.h</c>): the first message number a window class may define.</summary>
     public const int WmUser = 0x0400;
 
@@ -24,6 +31,12 @@ internal static class RichEdit {
 
     /// <summary><c>EM_SETMODIFY</c> (<c>WinUser.h</c>): marks the text modified (<c>wParam</c> TRUE) or not.</summary>
     public const int EmSetModify = 0x00B9;
+
+    /// <summary>
+    /// <c>EM_REPLACESEL</c> (<c>WinUser.h</c>): replaces the selection with the text at the pointer
+    /// in <c>lParam</c>, undoably when <c>wParam</c> is TRUE.
+    /// </summary>
+    public const int EmReplaceSel = 0x00C2;
 
     /// <summary><c>EM_GETFIRSTVISIBLELINE</c> (<c>WinUser.h</c>): the first visible line, from 0.</summary>
     public const int EmGetFirstVisibleLine = 0x00CE;
