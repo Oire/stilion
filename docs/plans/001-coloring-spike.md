@@ -99,7 +99,7 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
 - Events are C# events: `TextChanged`, `KeyDown`, `CharTyped`, `SizeChanged`, `MouseWheel`, `Idle`
   on `Window`. `TextCtrl` has no scroll events and no first-visible-line API; use the HWND.
   WxKit already generates the `wxEVT_SCROLLWIN_*` event types and `ScrollWinEvent` but doesn't
-  name them as events on `Window`; Task 12 adds them upstream. wxWidgets itself has no
+  name them as events on `Window`; Task 13 adds them upstream. wxWidgets itself has no
   first-visible-line API for `wxTextCtrl`, so that stays on the HWND.
 - `Window.Freeze()`, `Thaw()`, `IsFrozen`; `BackgroundColor` for the control's background.
 - Every WxKit call happens on the GUI thread; other threads go through `Application.Post`.
@@ -673,7 +673,47 @@ coloring has to be proved silent on both.
   a blank result for each, for the user to fill in.
 - [x] validation commands pass
 
-### Task 12: Add scroll events to WxKit upstream
+### ➕ Task 12: Refuse RichEdit's own UI Automation provider
+
+Task 7 and Task 11 found that RichEdit's own UI Automation provider makes coloring noisy (text and
+value changes for every color run) and slow (0.6 to 5 ms for each color set instead of about
+5 µs, once any UI Automation client touches the control). The user is blind and JAWS is always
+running: the timings with JAWS running are the real case, and the numbers with no client are the
+reference for a sighted user.
+
+#### Files
+- Create: `src/Punctum/Coloring/UiaProviderBlocker.cs` (or a name that fits the code), constants
+  in `Utils/Constants` (`WM_GETOBJECT`, `UiaRootObjectId`)
+- Modify: `src/Punctum/Coloring/ColoringController.cs` or `src/Punctum/Ui/SpikeWindow.cs`,
+  `tests/Punctum.Tests/Accessibility/ColoringSilenceTests.cs`, `docs/spikes/coloring.md`
+
+#### Steps
+- [ ] Subclass the editor's HWND (`SetWindowSubclass` from comctl32, through `LibraryImport` and an
+  `UnmanagedCallersOnly` callback, so it works under Native AOT) and answer `WM_GETOBJECT` with
+  `lParam` `UiaRootObjectId` (-25) with 0, so RichEdit's own provider is never handed out and UI
+  Automation clients use the MSAA-based proxy instead. Pass every other message on, including
+  `WM_GETOBJECT` for `OBJID_CLIENT`. Remove the subclass before the control is destroyed. Check the
+  constants against `WinUser.h` and `UIAutomationCoreApi.h`.
+- [ ] Find out what a UI Automation client then sees: the element's control type, name, Value and
+  Text patterns, and whether typing still raises a text change or value change through the proxy.
+  Record it. If the proxy gives a client much less than RichEdit's own provider (for example no
+  Text pattern), say so plainly: that would cost Narrator and any UI Automation-based screen reader.
+- [ ] Re-run the silence tests with the provider refused. If coloring is then silent on both
+  channels, take `Skip` off them; the control tests must still prove that typing is heard.
+- [ ] Re-run `./scripts/Measure-Coloring.ps1` with JAWS running and record the numbers beside
+  Task 11's, before and after, for each language. Also measure the cost of one color set after a UI
+  Automation client has reached the control, with and without the provider refused.
+- [ ] Check that MSAA still reports the editor's role, name, value and caret (`AccessibilityInfo.Of`
+  and the WinEvent recorder), since JAWS and NVDA read RichEdit through MSAA and TOM.
+- [ ] Update the verdict in `docs/spikes/coloring.md`: whether refusing the provider makes RichEdit
+  silent and fast with JAWS running, what it costs UI Automation clients, and how it changes the
+  order of fallbacks. Add to the manual check: JAWS and NVDA read the editor normally with the
+  provider refused, and Narrator still reads it.
+- [ ] If refusing the provider doesn't help, remove the subclass again, keep the findings and the
+  numbers, and say so in the verdict.
+- [ ] validation commands pass
+
+### Task 13: Add scroll events to WxKit upstream
 
 #### Files
 - In the WxKit repository (see Reference repositories), not this one: the generator tweak that
@@ -696,7 +736,7 @@ coloring has to be proved silent on both.
   it uses WxKit from nuget.org, and Phase 1 adopts the events once a WxKit release has them.
 - [ ] validation commands pass
 
-### Task 13: Update documentation
+### Task 14: Update documentation
 
 #### Steps
 - [ ] README: how to build, run, publish with `./scripts/Test-Publish.ps1`, and measure.
