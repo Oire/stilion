@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using Oire.Punctum.Coloring;
+using Oire.Punctum.Ui;
 using TextMateSharp.Grammars;
 using TextMateSharp.Registry;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
@@ -8,8 +10,10 @@ namespace Oire.Punctum;
 
 /// <summary>
 /// The smoke check, run with <c>--smoke</c>: proves that TextMateSharp loads the C# grammar and the
-/// Light+ theme and tokenizes code as expected, in whatever build runs it. The published build
-/// (Native AOT, if it's kept) is checked this way, from a folder holding only the executable.
+/// Light+ theme and tokenizes code as expected, then that a real <see cref="SpikeWindow"/> colors
+/// code through TOM, in whatever build runs it. The published build (Native AOT, if it's kept) is
+/// checked this way, from a folder holding only the executable: it's what proves the COM source
+/// generator and the TOM vtables work there.
 /// </summary>
 internal static class Smoke {
     /// <summary>
@@ -46,8 +50,18 @@ internal static class Smoke {
     private static readonly TimeSpan LineTimeLimit = TimeSpan.FromSeconds(10);
 
     /// <summary>
+    /// Text the window check reads the color of, as (line counted from 1, text on it): a keyword,
+    /// and a line that is a comment only because the line before it opened one.
+    /// </summary>
+    private static readonly IReadOnlyList<(int Line, string Text)> ColorChecks = [
+        (2, "class"),
+        (4, "and goes on"),
+    ];
+
+    /// <summary>
     /// Loads the C# grammar and the Light+ theme, tokenizes <see cref="Lines"/> and checks
-    /// <paramref name="expectations"/> and the theme's comment color.
+    /// <paramref name="expectations"/> and the theme's comment color, then runs
+    /// <see cref="CheckWindow"/>. Must be called on the GUI thread, inside <c>Application.Run</c>.
     /// </summary>
     /// <param name="expectations">The scopes to check.</param>
     /// <param name="failureFile">
@@ -69,13 +83,70 @@ internal static class Smoke {
             failure = $"The smoke check threw an exception: {ex}";
         }
 
-        if (failure is null) {
+        string? windowFailure;
+        try {
+            windowFailure = CheckWindow();
+        } catch (Exception ex) {
+            // A TOM vtable or a COM wrapper the AOT build got wrong throws here.
+            windowFailure = $"The window check threw an exception: {ex}";
+        }
+
+        if (failure is null && windowFailure is null) {
             return ExitCode.Success;
         }
 
-        File.WriteAllText(failureFile, failure);
+        File.WriteAllText(
+            failureFile,
+            String.Join(Environment.NewLine, new[] { failure, windowFailure }.OfType<string>().Select(text => text.TrimEnd()))
+        );
 
         return ExitCode.Error;
+    }
+
+    /// <summary>
+    /// Shows a <see cref="SpikeWindow"/> holding <see cref="Lines"/>, lets its controller color
+    /// them in Light+, reads colors back through TOM, checks them against what the theme gives the
+    /// tokens there, and closes the window. Must be called on the GUI thread.
+    /// </summary>
+    /// <returns>What failed, or null when every color is the theme's.</returns>
+    internal static string? CheckWindow() {
+        var text = String.Join('\n', Lines);
+        SpikeWindow window = new();
+        try {
+            window.ShowWithEditorFocused();
+            window.Coloring.Load(text);
+            var colorizer = window.Coloring.Colorizer;
+
+            LineTokenizer expected = new(
+                new GrammarCatalog().FindGrammar(".cs") ?? throw new InvalidOperationException("The C# grammar didn't load."),
+                window.Theme
+            );
+            expected.Load(text);
+
+            StringBuilder failures = new();
+            foreach (var (line, part) in ColorChecks) {
+                var position = expected.GetLineStart(line - 1) + Lines[line - 1].IndexOf(part, StringComparison.Ordinal);
+                var color = expected.GetRuns(line - 1, line - 1)
+                    .First(run => run.Start <= position && position < run.Start + run.Length)
+                    .Color;
+                var shown = colorizer.GetColor(position);
+                if (color == window.Theme.DefaultForeground) {
+                    failures.AppendLine(
+                        CultureInfo.InvariantCulture,
+                        $"Window, line {line}, \"{part}\": the theme gives it the default color, which proves nothing."
+                    );
+                } else if (shown != color) {
+                    failures.AppendLine(
+                        CultureInfo.InvariantCulture,
+                        $"Window, line {line}, \"{part}\": TOM reads 0x{shown:X6}, the theme gives 0x{color:X6}."
+                    );
+                }
+            }
+
+            return failures.Length == 0 ? null : failures.ToString();
+        } finally {
+            window.Close(force: true);
+        }
     }
 
     /// <summary>Runs the checks.</summary>

@@ -32,7 +32,7 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
 
 ## Done when
 
-- [ ] the published build (Native AOT, or single-file if AOT was dropped in Task 3) is one
+- [x] the published build (Native AOT, or single-file if AOT was dropped in Task 3) is one
   executable with nothing beside it, published with no trim, AOT or linker warnings, and its
   `--smoke` run, started from a folder holding only the executable, exits 0
   after coloring a sample in a real window and reading a keyword's color back through TOM
@@ -516,22 +516,36 @@ coloring has to be proved silent on both.
 #### Files
 - Modify: `src/Punctum/Ui/SpikeWindow.cs`, `src/Punctum/Smoke.cs`, `src/Punctum/Program.cs`
 - Modify: `tests/Punctum.Tests/Ui/SpikeWindowTests.cs`, `tests/Punctum.Tests/SmokeTests.cs`
+- ➕ Also modified: `src/Punctum/Coloring/ColoringController.cs` (`LastColoringTime` and a
+  `Colored` event, for the status bar) and `docs/spikes/coloring.md` (the window check under AOT)
 
 #### Steps
-- [ ] `SpikeWindow` menus: File → Open (Ctrl+O) loads a file with coloring; View → Dark Theme
+- [x] `SpikeWindow` menus: File → Open (Ctrl+O) loads a file with coloring; View → Dark Theme
   switches between Light+ and Dark+, re-coloring, setting the default color through
   `TomColorizer.SetDefaultColor`, and the background through `BackgroundColor`; View → Coloring
-  turns coloring off and on. Every label goes through `_()`.
-- [ ] The status bar shows the last coloring time in milliseconds.
-- [ ] `--smoke` now runs inside `Application.Run`, as WxKit's `samples/csharp/Editor/Program.cs`
+  turns coloring off and on. Every label goes through `_()`. (➕ For the manual JAWS and NVDA
+  check: File also has Exit (Alt+F4); every menu and item has a mnemonic and every item shows its
+  shortcut (Dark Theme Ctrl+Shift+D, Coloring Ctrl+Shift+C), so no `Window.Accelerators` were
+  needed. The editor gets the focus when the window is shown (`ShowWithEditorFocused`) and after a
+  file opens or the Open dialog is cancelled. Switching the theme or coloring starts a new
+  controller on the same text, which leaves the text, the selection, the undo history and the
+  modified flag alone. A file whose extension has no grammar stays in the theme's default color.
+  The title names the open file.)
+- [x] The status bar shows the last coloring time in milliseconds. (➕ "Colored in 2.4 ms.": from
+  loading, an edit or a look at the view, through tokenizing, to the last color set; a look at
+  the view that set nothing doesn't change it. It's wxWidgets' native status bar, which JAWS reads
+  with Insert+Page Down and NVDA with Insert+End, and it says "Coloring is off." or "This kind of
+  file has no coloring." when that's so.)
+- [x] `--smoke` now runs inside `Application.Run`, as WxKit's `samples/csharp/Editor/Program.cs`
   does: after the tokenizer checks from Task 3, it shows `SpikeWindow` with a short C# sample, lets
   the controller color it, reads one keyword's color back through TOM, checks it against the
   theme, closes the window, and exits 0 (or 1 with the failure file). This is what proves the COM
   source generator and the TOM vtables work in the published build, under Native AOT if it's kept.
-  If the TOM interop fails only under AOT, drop AOT as Task 3 describes and record it.
-- [ ] GUI tests: switching the theme changes the colors, the default color and the background;
+  If the TOM interop fails only under AOT, drop AOT as Task 3 describes and record it. (➕ It
+  passes under Native AOT, so AOT stays. It also checks the line still inside the comment.)
+- [x] GUI tests: switching the theme changes the colors, the default color and the background;
   turning coloring off leaves the text in the default color; the smoke run's window check returns 0
-- [ ] validation commands pass, including `./scripts/Test-Publish.ps1`
+- [x] validation commands pass, including `./scripts/Test-Publish.ps1`
 
 ### Task 10: Measure against the budgets
 

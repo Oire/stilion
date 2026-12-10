@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Oire.Punctum.Coloring.Tom;
 using Oire.Punctum.Editing;
 using TextMateSharp.Grammars;
@@ -81,6 +82,15 @@ internal sealed class ColoringController: IDisposable {
     internal bool IsFullyTokenized => tokenizer.IsFullyTokenized;
 
     /// <summary>
+    /// How long the last coloring took: from loading, an edit or a look at the view, through
+    /// tokenizing, to the last color set. A look at the view that set no color doesn't count.
+    /// </summary>
+    public TimeSpan LastColoringTime { get; private set; }
+
+    /// <summary>Raised after a coloring that <see cref="LastColoringTime"/> tells of: a load, or colors set.</summary>
+    public event EventHandler? Colored;
+
+    /// <summary>
     /// Puts <paramref name="text"/> into the control, with no <see cref="TextCtrl.TextChanged"/>,
     /// colors it all in the theme's default color, then tokenizes and colors the lines in view.
     /// The rest is tokenized in steps when the application is idle.
@@ -95,7 +105,13 @@ internal sealed class ColoringController: IDisposable {
     }
 
     /// <summary>Colors the lines in view, and the margin, that don't show their colors yet.</summary>
-    public void ColorVisibleLines() {
+    public void ColorVisibleLines() => ColorVisibleLines(Stopwatch.GetTimestamp(), isLoad: false);
+
+    /// <summary>
+    /// Colors the lines in view that need it, for work that started at <paramref name="started"/>,
+    /// and reports how long it took when colors were set, or always after a load.
+    /// </summary>
+    private void ColorVisibleLines(long started, bool isLoad) {
         var colorizer = Colorizer;
         var lines = viewport.GetLines(tokenizer.LineCount);
         differences.Clear();
@@ -119,6 +135,11 @@ internal sealed class ColoringController: IDisposable {
         // before, and set again.
         foreach (var (line, runs) in colored) {
             shown.MarkShown(line, runs);
+        }
+
+        if (isLoad || differences.Count > 0) {
+            LastColoringTime = Stopwatch.GetElapsedTime(started);
+            Colored?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -147,11 +168,12 @@ internal sealed class ColoringController: IDisposable {
     /// now (<c>docs/spikes/coloring.md</c>).
     /// </summary>
     private void Reload(string value) {
+        var started = Stopwatch.GetTimestamp();
         changes = new TextChangeTracker(value);
         tokenizer.LoadLines(value);
         Colorizer.SetDefaultColor(theme.DefaultForeground);
         shown.Reset(value, theme.DefaultForeground);
-        ColorVisibleLines();
+        ColorVisibleLines(started, isLoad: true);
     }
 
     /// <summary>
@@ -166,6 +188,7 @@ internal sealed class ColoringController: IDisposable {
             return;
         }
 
+        var started = Stopwatch.GetTimestamp();
         var value = control.Value;
         var change = changes.Update(value);
         if (change is null) {
@@ -174,7 +197,7 @@ internal sealed class ColoringController: IDisposable {
 
         shown.Apply(change);
         shown.Invalidate(tokenizer.Apply(change, value));
-        ColorVisibleLines();
+        ColorVisibleLines(started, isLoad: false);
     }
 
     /// <summary>

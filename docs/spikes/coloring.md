@@ -44,6 +44,12 @@ Machine for the numbers below: 12th Gen Intel Core i7-1270P, Windows 11 build 26
   state carries from line to line), the `string` keyword and a string literal, and that Light+
   colors a comment `#008000`. All pass in the published build, so the embedded grammar and theme
   JSON load and Oniguruma runs under Native AOT.
+- Since Task 9 the smoke run goes on inside `Application.Run`: it shows a real spike window
+  holding those six lines, lets its controller color them in Light+, reads back through TOM the
+  color of the `class` keyword and of the line still inside the comment, and checks them against
+  the theme. This passes in the published build, so the COM source generator's wrappers and the
+  TOM vtables work under Native AOT too, and AOT stays. The whole run, window included, takes
+  about 250 ms published.
 - **TextMateSharp works**, under the JIT and under Native AOT; coloring stays on TextMate, and
   tree-sitter isn't needed.
 - Executable size: 14.1 MB (14,779,392 bytes), WxKit, wxWidgets, Oniguruma and the bundled

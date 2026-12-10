@@ -1,8 +1,14 @@
 using AwesomeAssertions;
+using WxKit;
+using App = Oire.Punctum.Utils.Constants.App;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
 
 namespace Oire.Punctum.Tests;
 
+/// <summary>
+/// The smoke run shows a window, so it runs on the GUI thread, as it does inside
+/// <c>Application.Run</c> in the app.
+/// </summary>
 public sealed class SmokeTests: IDisposable {
     /// <summary>A folder of this test's own, so the real smoke failure file in %TEMP% is never touched.</summary>
     private readonly string folder = Path.Combine(
@@ -17,9 +23,12 @@ public sealed class SmokeTests: IDisposable {
 
     public void Dispose() => Directory.Delete(folder, recursive: true);
 
+    private Task<int> Run(IReadOnlyList<SmokeExpectation> expectations) =>
+        Gui.Run(() => Smoke.Run(expectations, FailureFile));
+
     [Fact]
-    public void PassesWithTheBuiltInExpectations() {
-        var exitCode = Smoke.Run(Smoke.BuiltInExpectations, FailureFile);
+    public async Task PassesWithTheBuiltInExpectations() {
+        var exitCode = await Run(Smoke.BuiltInExpectations);
 
         exitCode.Should().Be(ExitCode.Success, File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : "");
         File.Exists(FailureFile).Should().BeFalse();
@@ -36,20 +45,20 @@ public sealed class SmokeTests: IDisposable {
     }
 
     [Fact]
-    public void DeletesAFailureFileLeftByAnEarlierRun() {
+    public async Task DeletesAFailureFileLeftByAnEarlierRun() {
         File.WriteAllText(FailureFile, "An earlier failure.");
 
-        var exitCode = Smoke.Run(Smoke.BuiltInExpectations, FailureFile);
+        var exitCode = await Run(Smoke.BuiltInExpectations);
 
         exitCode.Should().Be(ExitCode.Success);
         File.Exists(FailureFile).Should().BeFalse();
     }
 
     [Fact]
-    public void FailsAndNamesTheLineAndScopeOfAWrongExpectation() {
+    public async Task FailsAndNamesTheLineAndScopeOfAWrongExpectation() {
         SmokeExpectation wrong = new(4, "and goes on", "string.quoted.double.cs");
 
-        var exitCode = Smoke.Run([.. Smoke.BuiltInExpectations, wrong], FailureFile);
+        var exitCode = await Run([.. Smoke.BuiltInExpectations, wrong]);
 
         exitCode.Should().Be(ExitCode.Error);
         var failure = File.ReadAllText(FailureFile);
@@ -59,18 +68,38 @@ public sealed class SmokeTests: IDisposable {
     }
 
     [Fact]
-    public void FailsOnALineTheSampleDoesNotHave() {
-        var exitCode = Smoke.Run([new(Smoke.Lines.Count + 1, "using", "keyword")], FailureFile);
+    public async Task FailsOnALineTheSampleDoesNotHave() {
+        var exitCode = await Run([new(Smoke.Lines.Count + 1, "using", "keyword")]);
 
         exitCode.Should().Be(ExitCode.Error);
         File.ReadAllText(FailureFile).Should().Contain($"Line {Smoke.Lines.Count + 1}").And.Contain("no such line");
     }
 
     [Fact]
-    public void FailsOnTextTheLineDoesNotContain() {
-        var exitCode = Smoke.Run([new(1, "namespace", "keyword")], FailureFile);
+    public async Task FailsOnTextTheLineDoesNotContain() {
+        var exitCode = await Run([new(1, "namespace", "keyword")]);
 
         exitCode.Should().Be(ExitCode.Error);
         File.ReadAllText(FailureFile).Should().Contain("Line 1").And.Contain("doesn't contain");
+    }
+
+    [Fact]
+    public Task WindowCheckPassesAndClosesItsWindow() => Gui.Run(async () => {
+        // Windows other tests destroyed go when wxWidgets next goes idle.
+        await Gui.WaitUntil(() => Window.FindWindowByLabel(App.Name) is null);
+
+        Smoke.CheckWindow().Should().BeNull();
+
+        await Gui.WaitUntil(() => Window.FindWindowByLabel(App.Name) is null);
+        Gui.TakeUnhandled().Should().BeEmpty();
+    });
+
+    [Fact]
+    public async Task WindowCheckRunsInTheSmokeRun() {
+        // A wrong expectation fails the tokenizer checks, and the window check still runs and passes.
+        var exitCode = await Run([new(1, "namespace", "keyword")]);
+
+        exitCode.Should().Be(ExitCode.Error);
+        File.ReadAllText(FailureFile).Should().NotContain("Window");
     }
 }

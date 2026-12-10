@@ -1,23 +1,48 @@
 using Oire.Punctum.Coloring;
+using Oire.Punctum.Coloring.Tom;
 using TextMateSharp.Grammars;
 using WxKit;
+using static WxKit.Gettext;
 using App = Oire.Punctum.Utils.Constants.App;
 
 namespace Oire.Punctum.Ui;
 
 /// <summary>
 /// The coloring spike's window: one rich text control filling a frame, where the coloring
-/// pipeline is built and measured.
+/// pipeline is built and measured, with a menu to open a file, switch between Light+ and Dark+,
+/// and turn coloring off and on, and a status bar that shows how long the last coloring took.
 /// </summary>
+/// <remarks>
+/// Every menu item has a mnemonic and its shortcut shown. The editor has the focus when the window
+/// is shown with <see cref="ShowWithEditorFocused"/> and after a file opens. The status bar is
+/// the native one, which JAWS reads with Insert+Page Down and NVDA with Insert+End.
+/// </remarks>
 internal sealed class SpikeWindow: Frame {
     /// <summary>The size the window opens at, in device-independent pixels.</summary>
     private static readonly Size InitialSize = new(800, 600);
 
-    /// <summary>The extension of the language the window colors until it can open files.</summary>
+    /// <summary>The extension of the language the window colors until a file is opened.</summary>
     private const string InitialExtension = ".cs";
+
+    // Ids of the commands without a standard one, above the ids wxWidgets keeps for itself.
+    internal const int DarkThemeId = 6001;
+    internal const int ColoringId = 6002;
+
+    private readonly GrammarCatalog catalog = new();
+    private readonly ThemeColors lightPlus;
+    private readonly ThemeColors darkPlus;
+    private readonly MenuItem darkThemeItem;
+    private readonly MenuItem coloringItem;
+    private IGrammar? grammar;
+    private ColoringController? coloring;
+    private bool isDarkTheme;
+    private bool isColoringOn = true;
 
     public SpikeWindow() : base(null, App.Name) {
         Size = FromDip(InitialSize);
+        lightPlus = catalog.LoadTheme(ThemeName.LightPlus);
+        darkPlus = catalog.LoadTheme(ThemeName.DarkPlus);
+        grammar = catalog.FindGrammar(InitialExtension);
 
         // Rich2 is the Windows RichEdit control, which coloring reaches through TOM. On Windows it
         // counts a line break as one character, as Value does, so positions in one are positions in
@@ -27,20 +52,179 @@ internal sealed class SpikeWindow: Frame {
             style: TextCtrlStyle.MultiLine | TextCtrlStyle.Rich2 | TextCtrlStyle.ProcessTab | TextCtrlStyle.DontWrap
         );
 
-        GrammarCatalog catalog = new();
-        Coloring = new ColoringController(
-            Editor,
-            catalog.FindGrammar(InitialExtension)!,
-            catalog.LoadTheme(ThemeName.LightPlus)
-        );
+        Menu file = new();
+        file.Append(StandardId.Open, _("&Open...\tCtrl+O")).Click += (_, _) => ChooseAndOpen();
+        file.AppendSeparator();
+        file.Append(StandardId.Exit, _("E&xit\tAlt+F4")).Click += (_, _) => Close();
+        Menu view = new();
+        darkThemeItem = view.Append(DarkThemeId, _("&Dark Theme\tCtrl+Shift+D"), kind: MenuItemKind.Check);
+        darkThemeItem.Click += (_, _) => IsDarkTheme = !IsDarkTheme;
+        coloringItem = view.Append(ColoringId, _("&Coloring\tCtrl+Shift+C"), kind: MenuItemKind.Check);
+        coloringItem.Click += (_, _) => IsColoringOn = !IsColoringOn;
+        coloringItem.IsChecked = true;
+        MenuBar bar = new();
+        bar.Append(file, _("&File"));
+        bar.Append(view, _("&View"));
+        MenuBar = bar;
+
+        // The native status bar, which screen readers read on request. Menu items have no help
+        // text to show in it.
+        CreateStatusBar();
+
+        Restart();
         // The TOM document is released before the control goes; when the window is destroyed
         // without closing, the controller releases it once the control is gone.
-        Closing += (_, _) => Coloring.Dispose();
+        Closing += (_, _) => coloring?.Dispose();
     }
 
     /// <summary>The text control the code is shown and edited in.</summary>
     internal TextCtrl Editor { get; }
 
     /// <summary>Keeps the editor's lines in view colored.</summary>
-    internal ColoringController Coloring { get; }
+    /// <exception cref="InvalidOperationException">Coloring is off, or the file's language has no grammar.</exception>
+    internal ColoringController Coloring =>
+        coloring ?? throw new InvalidOperationException("Coloring is off, or the file's language has no grammar.");
+
+    /// <summary>The theme the editor is colored with: Light+, or Dark+ when <see cref="IsDarkTheme"/> is set.</summary>
+    internal ThemeColors Theme => isDarkTheme ? darkPlus : lightPlus;
+
+    /// <summary>Whether the editor is colored with Dark+ rather than Light+. Setting it re-colors the text.</summary>
+    internal bool IsDarkTheme {
+        get => isDarkTheme;
+        set {
+            isDarkTheme = value;
+            darkThemeItem.IsChecked = value;
+            Restart();
+        }
+    }
+
+    /// <summary>
+    /// Whether the editor is colored. Turned off, the text is all in the theme's default color, on
+    /// the theme's background.
+    /// </summary>
+    internal bool IsColoringOn {
+        get => isColoringOn;
+        set {
+            isColoringOn = value;
+            coloringItem.IsChecked = value;
+            Restart();
+        }
+    }
+
+    /// <summary>The text the status bar shows.</summary>
+    internal string StatusText => StatusBar?.GetStatusText() ?? String.Empty;
+
+    /// <summary>Shows the window with the focus in the editor, where typing and the screen reader start.</summary>
+    internal void ShowWithEditorFocused() {
+        Show();
+        Editor.SetFocus();
+    }
+
+    /// <summary>
+    /// Shows <paramref name="text"/> in the editor as a file just opened: unmodified, with nothing
+    /// to undo, the insertion point at the start, colored with the grammar for
+    /// <paramref name="extension"/>, and the focus in the editor.
+    /// </summary>
+    /// <param name="text">The file's text; its line breaks may be <c>\r\n</c>, <c>\r</c> or <c>\n</c>.</param>
+    /// <param name="extension">The file's extension with its dot, as <see cref="Path.GetExtension(String)"/> gives it.</param>
+    internal void ShowText(string text, string extension) {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(extension);
+
+        coloring?.Dispose();
+        coloring = null;
+        grammar = catalog.FindGrammar(extension);
+        // The control knows only \n, which keeps its positions and Value's in step.
+        Editor.ChangeValue(text.ReplaceLineEndings("\n"));
+        Editor.EmptyUndoBuffer();
+        Editor.DiscardEdits();
+        Editor.InsertionPoint = 0;
+        Restart();
+        Editor.SetFocus();
+    }
+
+    /// <summary>Opens the file at <paramref name="path"/>, or says why it can't.</summary>
+    internal void Open(string path) {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        string text;
+        try {
+            text = File.ReadAllText(path);
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            MessageBox.Show(
+                _("Punctum couldn't open {0}. {1}", path, error.Message),
+                App.Name,
+                MessageDialogStyle.Ok | MessageDialogStyle.IconError,
+                this
+            );
+            Editor.SetFocus();
+            return;
+        }
+
+        ShowText(text, Path.GetExtension(path));
+        Title = _("{0} - {1}", Path.GetFileName(path), App.Name);
+    }
+
+    /// <summary>Asks for a file and opens it.</summary>
+    private void ChooseAndOpen() {
+        using FileDialog dialog = new(
+            this,
+            _("Open"),
+            wildcard: _("Code files (*.cs;*.php;*.cpp;*.h;*.hpp;*.js)|*.cs;*.php;*.cpp;*.h;*.hpp;*.js|All files (*.*)|*.*"),
+            style: FileDialogStyle.Open | FileDialogStyle.FileMustExist
+        );
+        if (dialog.ShowModal() == StandardId.Ok) {
+            Open(dialog.Path);
+        } else {
+            Editor.SetFocus();
+        }
+    }
+
+    /// <summary>
+    /// Colors the editor from the start for the theme and whether coloring is on: the background,
+    /// then either a new controller, which sets the default color and colors the lines in view, or
+    /// the default color alone. The text, the selection, the undo history and the modified flag
+    /// stay as they are.
+    /// </summary>
+    private void Restart() {
+        if (coloring is not null) {
+            coloring.Colored -= OnColored;
+            coloring.Dispose();
+            coloring = null;
+        }
+
+        var theme = Theme;
+        Editor.BackgroundColor = ToColor(theme.DefaultBackground);
+        if (isColoringOn && grammar is not null) {
+            coloring = new ColoringController(Editor, grammar, theme);
+            coloring.Colored += OnColored;
+            ShowColoringTime(coloring);
+            return;
+        }
+
+        // Through TOM, as the controller would: never through the selection.
+        using (var colorizer = TomColorizer.Attach(Editor)) {
+            colorizer.SetDefaultColor(theme.DefaultForeground);
+        }
+
+        SetStatusText(isColoringOn ? _("This kind of file has no coloring.") : _("Coloring is off."));
+    }
+
+    private void OnColored(object? sender, EventArgs e) {
+        if (sender is ColoringController controller) {
+            ShowColoringTime(controller);
+        }
+    }
+
+    /// <summary>Puts the last coloring time in the status bar, unless it already says that.</summary>
+    private void ShowColoringTime(ColoringController controller) {
+        var text = _("Colored in {0:0.0} ms.", controller.LastColoringTime.TotalMilliseconds);
+        if (!String.Equals(text, StatusText, StringComparison.Ordinal)) {
+            SetStatusText(text);
+        }
+    }
+
+    /// <summary>A <c>COLORREF</c> (<c>0x00BBGGRR</c>) as a <see cref="Color"/>.</summary>
+    private static Color ToColor(int colorRef) =>
+        new((byte)(colorRef & 0xFF), (byte)((colorRef >> 8) & 0xFF), (byte)((colorRef >> 16) & 0xFF));
 }

@@ -11,8 +11,8 @@ internal static class Program {
     /// The main entry point for the application.
     /// </summary>
     /// <param name="args">
-    /// The command line: <c>--smoke</c> runs the smoke check (see <see cref="Smoke"/>) and exits
-    /// with its result, writing a failure to <c>%TEMP%\punctum-smoke.txt</c>.
+    /// The command line: <c>--smoke</c> runs the smoke check (see <see cref="Smoke"/>) inside the
+    /// event loop and exits with its result, writing a failure to <c>%TEMP%\punctum-smoke.txt</c>.
     /// </param>
     [STAThread]
     private static int Main(string[] args) {
@@ -37,18 +37,29 @@ internal static class Program {
             e.Handled = true;
         };
 
-        if (args.Contains(CommandLine.Smoke, StringComparer.Ordinal)) {
-            return Smoke.Run(
-                Smoke.BuiltInExpectations,
-                Path.Combine(Path.GetTempPath(), CommandLine.SmokeFailureFileName)
-            );
-        }
-
+        var smoke = args.Contains(CommandLine.Smoke, StringComparer.Ordinal);
+        var smokeResult = ExitCode.Error;
         try {
-            return Application.Run(() => {
-                var window = new SpikeWindow();
-                window.Show();
+            var loopResult = Application.Run(() => {
+                if (smoke) {
+                    // Inside the event loop, as the window needs it, once the loop has started.
+                    Application.Post(() => {
+                        try {
+                            smokeResult = Smoke.Run(
+                                Smoke.BuiltInExpectations,
+                                Path.Combine(Path.GetTempPath(), CommandLine.SmokeFailureFileName)
+                            );
+                        } finally {
+                            Application.Exit();
+                        }
+                    });
+                    return;
+                }
+
+                new SpikeWindow().ShowWithEditorFocused();
             });
+
+            return smoke && loopResult == ExitCode.Success ? smokeResult : loopResult;
         } catch (Exception ex) {
             Debug.WriteLine($"App startup: unable to initialize the application: {ex}");
 
