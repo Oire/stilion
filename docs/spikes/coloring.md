@@ -169,6 +169,9 @@ expects one keeps a UI Automation client listening.
 
 ### Result: coloring is not silent
 
+(This was with RichEdit's own UI Automation provider. Task 12 refused it, and coloring is now
+silent but for the caret; see "Refusing RichEdit's own UI Automation provider".)
+
 Checked in a Debug build, both `RangeMode`s, with the same counts in each:
 
 - **UI Automation:** for every run whose color changes, RichEdit's provider raises
@@ -198,7 +201,8 @@ Checked in a Debug build, both `RangeMode`s, with the same counts in each:
 `ColoringSilenceTests.ApplyRaisesNothingAScreenReaderAnnounces` (both modes) and
 `SetDefaultColorRaisesNothingAScreenReaderAnnounces` fail for these reasons. They are kept as they
 are, since they state the requirement, but skipped with a "⚠️" reason that names the events and
-counts, so the build stays green while the manual check decides.
+counts, so the build stays green while the manual check decides. (Task 12 took the `Skip` off:
+with RichEdit's own UI Automation provider refused, they pass.)
 
 ### Mitigations tried
 
@@ -578,6 +582,161 @@ doing**: it would be unlikely to change any decision.
 - The only open question a C++ spike would answer, how much of the 2 to 3 ms of tokenizing is
   TextMateSharp's managed code rather than Oniguruma, a profiler on the C# build answers too.
 
+## Refusing RichEdit's own UI Automation provider
+
+Tasks 7 and 11 traced both of coloring's failures to RichEdit's own UI Automation provider: it
+raises a text change and a value change for every color set, and once a UI Automation client has
+asked for it, every color costs 0.6 to 5 ms instead of about 5 µs. So the spike window refuses
+it.
+
+### How
+
+`UiaProviderBlocker` subclasses the editor's window with `SetWindowSubclass` (comctl32, through
+`LibraryImport`; the subclass procedure is a static `UnmanagedCallersOnly` method, so it works
+under Native AOT, which the smoke run checks) and answers `WM_GETOBJECT` (0x003D, `WinUser.h`)
+whose `lParam` is `UiaRootObjectId` (-25, `UIAutomationCoreApi.h`) with 0. Only the low 32 bits
+of `lParam` are compared, since on 64-bit Windows the object ID may come with the sign extended
+or not. Every other message goes on to the control, `WM_GETOBJECT` for `OBJID_CLIENT` (-4)
+included, so MSAA is untouched. A window that answers 0 has no provider of its own, and UI
+Automation reads it through its own proxies instead. The subclass removes itself on
+`WM_NCDESTROY`, as comctl32 asks, and `Dispose` takes it away earlier, handing the provider
+out again to clients that ask from then on. The spike window refuses the provider right after
+creating the editor, before anything can ask for it: a provider already handed out stays in use
+by the client that has it.
+
+### What a UI Automation client sees
+
+Read from another process through the native client, `IUIAutomation` (`CUIAutomation8`, the
+client Narrator uses), with a 520-line C# file open in the Debug build:
+
+- **With RichEdit's own provider:** the provider is msftedit's ("Unidentified Provider
+  (unmanaged:msftedit.DLL)"); a document named "RichEdit Control", with the Value pattern (the
+  whole text, 21,538 characters), Scroll, Text, Text2 and LegacyIAccessible (role document). Typing
+  a character raised 2 text changes; typing `/*` at the start of a line, 85, and closing it with
+  `*/`, 312: coloring's.
+- **With the provider refused:** UI Automation's own "Microsoft: RichEdit Proxy
+  (unmanaged:UIAutomationCore.DLL)". Still a document, with no name (the editor has no label;
+  the MSAA name is empty too), and still the Value, Scroll, Text, Text2 and LegacyIAccessible
+  patterns (role editable text). The Text pattern gives the whole document and the line at the
+  caret, as before. But the Value pattern gives only the first 4,095 characters, and **typing
+  raises no text change and no value change**: only a text selection change, as the caret moves.
+  `/*` and `*/` raised nothing but those either.
+
+The managed client the tests use (`System.Windows.Automation`, in the app's own process, with its
+own client-side proxies) sees much the same: a document with the Text pattern (the whole
+document) and Scroll, no Value pattern, and typing heard as a text selection change at most;
+its name is the whole text, which is the managed proxy's doing.
+
+So the proxy gives a UI Automation client less than RichEdit's own provider: no notice that the
+text changed, and a Value pattern cut at 4,095 characters. That costs a screen reader built on UI
+Automation, Narrator first: it reads the text through the Text pattern as before, and echoes
+typing from the keyboard, but it hears nothing of text that changes without a keystroke of its
+own (an edit the app makes, an undo), and anything that reads the Value pattern gets a truncated
+text. JAWS and NVDA read RichEdit through MSAA and TOM, which the refusal leaves alone (below);
+whether either loses anything is for the manual check, as is how Narrator reads.
+
+### Coloring is silent
+
+The silence tests now run against the spike window with the provider refused, a UI Automation
+client listening throughout, and pass: coloring 100 lines (514 runs) and `SetDefaultColor` raise
+no UI Automation event and no WinEvent a screen reader announces. They aren't skipped any more.
+The control tests prove the recorders still hear: with the provider refused, typing is heard as
+the caret's `EVENT_OBJECT_LOCATIONCHANGE` and an `EVENT_OBJECT_TEXTSELECTIONCHANGED`; with
+RichEdit's own provider handed back for the test (`Dispose`), typing is heard as a UI Automation
+text change and a passed-on `EVENT_OBJECT_VALUECHANGE`, and the very coloring the silence test
+does is heard on both channels (`ApplyIsHeardWithRichEditsOwnProvider`), so it's the refusal that
+makes the difference.
+
+In a diagnostic (Debug, kept out of the repository), the same 514 runs with a UI Automation
+client subscribed: with RichEdit's own provider, 893 to 1,028 UI Automation text changes and as
+many value changes, 1,028 passed-on `EVENT_OBJECT_VALUECHANGE` and 514 each of `0x011E`, `0x011F`
+and `0x0120`; with the provider refused, none of them.
+
+One thing stays, since it's RichEdit's own and not UI Automation's: on the focused control each
+`Apply` or `SetDefaultColor` that changes a color still recreates the caret (`EVENT_OBJECT_HIDE`,
+`EVENT_OBJECT_DESTROY`, `EVENT_OBJECT_CREATE`, `EVENT_OBJECT_SHOW`, with `OBJID_CARET`), once per
+call whatever the number of runs. The tests don't count these as announced; the manual check
+says whether a screen reader reacts.
+
+### What one color costs
+
+The diagnostic colored 514 and then 549 runs in a fresh spike window each time, after
+`AutomationElement.FromHandle` on the editor, as Task 11's did (two rounds each way, JAWS running):
+
+- RichEdit's own provider: 514 runs 297 to 400 ms, 0.6 to 0.8 ms a run; 549 runs 336 to 498 ms;
+- provider refused: 514 runs 2.3 to 3.2 ms, 4.5 to 6.3 µs a run; 549 runs 1.7 to 1.9 ms, the same
+  as with no client at all (2.7 to 3.7 ms before the client).
+
+In the first round with RichEdit's own provider, the 549 runs took 420 ms already before the
+diagnostic's own client asked for anything: JAWS had reached the provider when the window took
+the focus, as Task 11 suspected. With the provider refused, it can't.
+
+### The measurements, before and after
+
+Three runs of `./scripts/Measure-Coloring.ps1` on the published build, on the same machine as
+Task 11's, with JAWS running throughout (not stopped) and NVDA not running. "Before" had
+RichEdit's own provider handed back by a temporary switch, kept out of the repository; the first
+"after" ran the same executable without the switch, and the second is the script run as
+committed, publishing included. Task 11's second run is beside them, because in it JAWS had
+reached the provider for C#. Keystrokes are typed as `WM_CHAR`, 95th percentile at the start,
+middle and end; comments are `/*` to the next `*/` and closing it, then closing one that ran to
+the end of the file; Page Down is median and 95th percentile.
+
+- **C#:**
+  - Task 11, JAWS on the provider: open 1,418.8 ms (TOM 1,167.5 ms); keystrokes 16.0, 14.9 and
+    11.5 ms; comment 55.9 and 104.7 ms, to the end 2,791.6 ms; Page Down 256.5 and 369.1 ms
+    (TOM 163.2 ms for 85 runs);
+  - before: open 76.4 ms (TOM 3.2 ms); keystrokes 9.5, 6.7 and 7.6 ms; comment 24.7 and 7.7 ms,
+    to the end 742.0 ms; Page Down 54.1 and 65.5 ms (TOM 0.2 ms);
+  - after: open 75.3 and 100.8 ms (TOM 3.3 and 5.7 ms); keystrokes 9.6, 9.1 and 7.8 ms, and
+    15.2, 10.9 and 7.5 ms; comment 21.7 and 9.3 ms, and 23.1 and 8.2 ms, to the end 561.3 and
+    752.5 ms; Page Down 67.9 and 79.8 ms, and 67.6 and 83.8 ms (TOM 0.2 ms).
+- **PHP:**
+  - Task 11: open 146.5 ms; keystrokes 11.4, 11.7 and 12.1 ms; comment 37.0 and 32.4 ms, to the
+    end 447.6 ms; Page Down 52.7 and 76.0 ms;
+  - before: open 169.2 ms; keystrokes 16.7, 17.8 and 16.1 ms; comment 18.9 and 30.6 ms, to the
+    end 580.3 ms; Page Down 39.9 and 68.0 ms;
+  - after: open 145.1 and 193.6 ms; keystrokes 17.6, 14.9 and 15.3 ms, and 18.6, 16.8 and
+    14.3 ms; comment 18.9 and 21.8 ms, and 23.2 and 23.9 ms, to the end 608.0 and 557.9 ms; Page
+    Down 61.5 and 118.2 ms, and 50.8 and 63.8 ms.
+- **C++:**
+  - Task 11: open 265.0 ms; keystrokes 13.5, 14.0 and 18.2 ms; comment 38.4 and 5.3 ms, to the
+    end 1,646.5 ms; Page Down 51.2 and 71.7 ms;
+  - before: open 336.3 ms; keystrokes 17.8, 21.1 and 21.9 ms; comment 60.6 and 10.5 ms, to the
+    end 2,210.5 ms; Page Down 49.9 and 86.4 ms;
+  - after: open 364.2 and 328.2 ms; keystrokes 23.5, 22.5 and 21.2 ms, and 15.5, 17.4 and
+    15.6 ms; comment 51.2 and 6.6 ms, and 52.1 and 7.9 ms, to the end 2,112.3 and 2,095.1 ms;
+    Page Down 97.8 and 146.4 ms, and 54.5 and 76.9 ms.
+- **JavaScript:**
+  - Task 11: open 139.0 ms; keystrokes 12.6, 20.8 and 16.5 ms; comment 6.7 and 5.9 ms, to the
+    end 1,408.9 ms; Page Down 61.7 and 82.0 ms;
+  - before: open 155.0 ms; keystrokes 16.1, 15.7 and 17.0 ms; comment 7.6 and 7.8 ms, to the end
+    1,288.4 ms; Page Down 61.7 and 123.6 ms;
+  - after: open 188.7 and 202.9 ms; keystrokes 15.3, 15.3 and 18.3 ms, and 17.7, 14.5 and
+    18.6 ms; comment 5.8 and 4.9 ms, and 6.1 and 5.3 ms, to the end 1,371.4 and 1,391.6 ms; Page
+    Down 87.1 and 120.2 ms, and 72.0 and 87.0 ms.
+
+In none of this task's runs did JAWS reach RichEdit's own provider, the "before" run included:
+the TOM calls took 2.4 to 6.3 ms of opening and 0.2 to 0.3 ms of a Page Down's 56 to 85 runs in
+every language and every run, as without any client. So before and after agree within the noise
+between runs, which this session was larger than Task 11's (its keystrokes were slower in
+"before" too). Whether JAWS reaches the provider depends on what it does when the window takes
+the focus, which the measurements can't force; what refusing the provider changes is the case
+Task 11's C# sample and the diagnostic's first round hit, which it makes impossible: there, one
+color cost 0.6 to 0.8 ms, the opening 1.4 s and each Page Down 256 ms. The budgets missed are
+the ones Task 11 found, none of them the provider's: keystrokes on the 200-character line in PHP,
+C++ and JavaScript (14 to 23.5 ms at the 95th percentile here), the comment cases, and C++'s
+opening (328 to 364 ms here).
+
+### MSAA is unchanged
+
+`WM_GETOBJECT` for `OBJID_CLIENT` still reaches RichEdit, so MSAA reports the editor exactly as
+before, with the provider refused or not (`UiaProviderBlockerTests`, and the diagnostic both
+ways): role editable text (`ROLE_SYSTEM_TEXT`), no name (the spike window's editor has no
+label), the text as its value, focusable; the caret object (`OBJID_CARET`, role caret); and
+typing still raises the caret's location change and a text selection change. `AccessibilityInfo`
+reports the role text, as before.
+
 ## Verdict
 
 ### Native AOT: kept
@@ -603,65 +762,76 @@ needed. Kotlin needs a grammar from elsewhere (see "Grammars and themes").
 - **Clean:** coloring through TOM leaves the text, the selection, the insertion point, the undo
   history and the modified flag as they were, and raises no `TextChanged` (Tasks 6 and 7, with
   tests that fail when the protections are taken out).
-- **Not silent:** every color set raises one or two UI Automation text changes and as many value
-  changes, which UI Automation also passes on as two `EVENT_OBJECT_VALUECHANGE` WinEvents and
-  three others per run, and a focused control's caret is recreated once per `Apply` (Task 7).
-  Clearing `ENM_CHANGE`, `SetNotificationMode`, `WM_SETREDRAW`, the freeze and temporary
-  formatting were tried; none silences them.
-- **Fast enough without UI Automation:** keystrokes at 7 to 9 ms median and 6.5 to 21 ms at the
-  95th percentile, at the budget or within 5 ms of it, the excess being tokenizing a long line;
-  opening within 300 ms except C++ in some runs, by up to 50 ms; Page Down 50 to 60 ms, RichEdit's
-  own. The comment misses are the controller's to fix (above); the ones RichEdit causes are
-  `EM_REPLACESEL`'s, which typing doesn't use.
-- **Slow with UI Automation:** once a UI Automation client has reached the control, every color
-  costs 0.6 to 5 ms, and opening, Page Down and comments miss their budgets by hundreds of
-  milliseconds. Nothing in TOM turns this off; only setting fewer colors reduces it.
+- **Silent, with RichEdit's own UI Automation provider refused** (Task 12): coloring raises no UI
+  Automation event and no WinEvent a screen reader announces, and the silence tests pass. With
+  the provider, every color set raised one or two UI Automation text changes and as many value
+  changes, passed on as WinEvents too (Task 7), and nothing in TOM or the event mask stopped them;
+  refusing the provider does. What stays is RichEdit's own: a focused control's caret is
+  recreated once per `Apply`.
+- **Fast, with JAWS running:** with the provider refused, a UI Automation client can no longer
+  make colors expensive: a color costs about 5 µs after a client has reached the editor, against
+  0.6 to 0.8 ms with RichEdit's own provider. In this task's measurements, with JAWS running, the
+  TOM calls took 2.4 to 6.3 ms of opening and 0.2 to 0.3 ms of a Page Down in every language; the
+  budgets missed are the ones Task 11 found (keystrokes on a long line, the comment cases, C++'s
+  opening), none of them the provider's.
+- **What the refusal costs:** UI Automation clients read the editor through UI Automation's
+  RichEdit proxy, which raises no text change or value change for typing and cuts the Value
+  pattern at 4,095 characters; the Text pattern is whole. That's Narrator's loss, and any other
+  reader built on UI Automation. MSAA, which JAWS and NVDA read RichEdit through with TOM, is
+  unchanged.
 
-So RichEdit passes on cleanness and, without a UI Automation client, on speed; it fails on
-silence, and on speed whenever a client has reached it. Both failures hang on what screen readers
-do, which the manual check below finds out. If a budget is missed even with JAWS and NVDA
-behaving, the comment misses are fixed in the controller; the rest isn't RichEdit's alone.
+So with the provider refused, RichEdit passes on cleanness, on silence but for the caret, and on
+speed, but for the comment cases the controller is to fix and C++'s first opening at the budget.
+What's left is for the manual check: whether JAWS and NVDA read the editor normally, whether the
+caret's recreation is heard, and how Narrator reads it without RichEdit's own provider.
 
 ### The fallbacks, in order
 
-If the manual check finds the events heard or the coloring slow:
+Task 12 put a new first option before Task 11's list, and changed what the others would take:
 
-1. **RichEdit as it is**, if JAWS and NVDA ignore the events coloring raises (no speech, no
-   stutter, the caret and Say All undisturbed) and neither reaches the control through UI
-   Automation in a way that makes coloring slow. It takes nothing more than Phase 1's controller
-   fix for comments.
-2. **RichEdit with screen reader scripts:** JAWS scripts and an NVDA app module (an add-on) for
+1. **RichEdit with its own UI Automation provider refused**, as the spike window has it now, if
+   JAWS and NVDA read the editor normally, neither reacts to the caret's recreation, and Narrator
+   still reads it well enough. It takes nothing more than Phase 1's controller fix for comments,
+   and `UiaProviderBlocker` on the editor.
+2. **RichEdit with the provider refused, and screen reader scripts** for the caret, if a screen
+   reader reacts to its recreation (reading the line again after each coloring): JAWS scripts and
+   an NVDA app module (an add-on) for `punctum.exe` that ignore, on the editor's window, the
+   caret's `EVENT_OBJECT_HIDE`, `EVENT_OBJECT_DESTROY`, `EVENT_OBJECT_CREATE` and
+   `EVENT_OBJECT_SHOW` (`OBJID_CARET`) that come once per coloring while the caret stays where it
+   was. The risk is the same as before: a real caret change looks the same, so the app would have
+   to say when it colors. No UI Automation event needs filtering any more.
+3. **Coloring delayed until typing pauses:** color only the keystroke's own run at once, and the
+   rest once no key has been pressed for a moment (some 300 to 500 ms), so the caret's
+   recreation never lands between a keystroke and its echo. With the provider refused, the
+   deferred coloring of the view costs what Page Down's coloring does, under a millisecond for the
+   TOM calls, plus tokenizing (with Phase 1's fix for comments), so it no longer needs splitting
+   into steps. Sighted users see new colors a moment late.
+4. **RichEdit with its own provider**, if refusing it costs too much (Narrator can't work without
+   text changes, or a screen reader needs the provider): then Task 11's list applies as it was,
+   the provider's events to filter and its cost per color to live with. Its second option, kept
+   here:
+
+   **RichEdit with screen reader scripts:** JAWS scripts and an NVDA app module (an add-on) for
    `punctum.exe` that drop the events coloring raises on the editor's window. From Task 7's counts,
    they must filter, per color set: on UI Automation, `TextPattern.TextChangedEvent` (20015) and
-   property changes of `ValuePattern.ValueProperty` (30045), one or two of each; on WinEvents,
-   the two `EVENT_OBJECT_VALUECHANGE` and the one each of `0x011E`, `0x011F` and `0x0120` that UI
+   property changes of `ValuePattern.ValueProperty` (30045), one or two of each; on WinEvents, the
+   two `EVENT_OBJECT_VALUECHANGE` and the one each of `0x011E`, `0x011F` and `0x0120` that UI
    Automation passes on; and, per `Apply` on the focused editor, the caret's `EVENT_OBJECT_HIDE`,
    `EVENT_OBJECT_DESTROY`, `EVENT_OBJECT_CREATE`, `EVENT_OBJECT_SHOW`, `EVENT_OBJECT_HIDE` and
    `EVENT_OBJECT_SHOW` (`OBJID_CARET`). Typing raises the same text and value changes, so the
    scripts must tell coloring's from typing's: the app would have to say when it colors (a window
-   property or a message the scripts read), or the scripts drop changes that leave the text and
-   the caret as they were. The caret recreation is the risk: it's what a real caret change looks
-   like too, so filtering it may hide one the user needs (the focus coming back to the editor),
-   and leaving it may make a screen reader read the line again after each coloring. Scripts also
-   have to be installed, kept working across JAWS and NVDA versions, and do nothing for Narrator.
-   They don't help with UI Automation's cost per color.
-3. **Coloring delayed until typing pauses:** color only what the keystroke itself changed (one run,
-   events no different in kind from typing's own), and everything else, the lines a comment
-   changed and the lines a scroll brought into view, once no key has been pressed for a moment
-   (some 300 to 500 ms), so bursts of events never land between a keystroke and its echo. From
-   Task 10's and these timings: the keystroke stays at 7 to 9 ms; the deferred coloring of the
-   view, some 85 runs, should cost about what Page Down's coloring does plus tokenizing the lines
-   in view, under 15 ms without UI Automation (with Phase 1's fix for comments) but 150 to 370 ms
-   with it, which would then have to be split into steps on idle so the next keystroke doesn't
-   wait. Sighted users see new colors a moment late. The bursts still
-   come, only when the user has stopped; whether that's acceptable is the manual check's question
-   again.
-4. **Scintilla**, WxKit's `StyledTextCtrl`: styling in Scintilla is the control's own drawing and
+   property or a message the scripts read), or the scripts drop changes that leave the text and the
+   caret as they were. The caret recreation is the risk: it's what a real caret change looks like
+   too, so filtering it may hide one the user needs (the focus coming back to the editor), and
+   leaving it may make a screen reader read the line again after each coloring. Scripts also have to
+   be installed, kept working across JAWS and NVDA versions, and do nothing for Narrator. They don't
+   help with UI Automation's cost per color.
+5. **Scintilla**, WxKit's `StyledTextCtrl`: styling in Scintilla is the control's own drawing and
    raises no accessibility events, and costs no UI Automation round trips. It has screen reader
    work of its own: how JAWS and NVDA read wxWidgets' Scintilla (Notepad++ is the editor screen
    reader users know built on it), its caret and selection, Say All, and Insert+F. Phase 1 would
    start with making it read well.
-5. **Coloring off, as a setting**, the last resort: the editor stays plain RichEdit, silent. It
+6. **Coloring off, as a setting**, the last resort: the editor stays plain RichEdit, silent. It
    breaks collaboration between blind and sighted people reading the same code, which is why
    coloring is in v1 at all.
 
@@ -670,14 +840,17 @@ If the manual check finds the events heard or the coloring slow:
 The manual check, by the user, decides the rest of the RichEdit or Scintilla verdict. Run it on
 the published build (`./scripts/Test-Publish.ps1`, then `artifacts/publish/punctum.exe`), with a
 5,000-line C# file open through File, Open (Ctrl+O); any C# file of a few thousand lines will do.
-Run each step with JAWS, then with NVDA, and write down what each said.
+Run each step with JAWS, then with NVDA, and write down what each said. The build refuses
+RichEdit's own UI Automation provider (see "Refusing RichEdit's own UI Automation provider"), so
+every step also checks that JAWS and NVDA read the editor normally without it; the last step
+checks Narrator, which reads through UI Automation and so loses the most.
 
 - **Coloring time with the screen reader running.** After opening the file, read the status bar
   (JAWS Insert+Page Down, NVDA Insert+End): "Colored in N ms." Then switch the theme (View, Dark
-  Theme, Ctrl+Shift+D) and read it again. Under 300 ms means coloring runs at full speed; around a
-  second or more means the screen reader has reached the editor through UI Automation, and every
-  color costs a millisecond or more (see "UI Automation makes every color expensive"). Note both
-  times.
+  Theme, Ctrl+Shift+D) and read it again. Under 300 ms means coloring runs at full speed. With the
+  provider refused it should always be; around a second or more would mean something still
+  reaches RichEdit's own provider, and every color costs a millisecond or more (see "UI Automation
+  makes every color expensive"). Note both times.
   - JAWS:
   - NVDA:
 - **Arrowing through colored lines.** Arrow up and down through colored lines: each line reads
@@ -705,6 +878,18 @@ Run each step with JAWS, then with NVDA, and write down what each said.
 - **Undo.** Type a few characters, then press Ctrl+Z: only the typing is undone, never a color.
   - JAWS:
   - NVDA:
+- **The caret after coloring.** Rest on a line, then type `/*` at the start of a line above it in
+  view and close it with `*/`: the screen reader doesn't read the current line again by itself
+  when coloring recreates the caret.
+  - JAWS:
+  - NVDA:
+- **Narrator.** With JAWS and NVDA closed, start Narrator (Ctrl+Windows+Enter) and open the same
+  file: the editor is announced as a document; arrowing reads each line; typing echoes the
+  characters; Say All (Narrator+Down Arrow) reads through; nothing stray is spoken while coloring
+  runs. Write down anything missing compared with Notepad, such as text that changes without a
+  keystroke not being read (Ctrl+Z).
+  - Narrator:
 
-Decision, once the results are in (RichEdit as it is, RichEdit with screen reader scripts,
-delayed coloring, Scintilla, or coloring off as a setting; see the verdict):
+Decision, once the results are in (RichEdit with its own UI Automation provider refused, the same
+with screen reader scripts for the caret, delayed coloring, RichEdit with its own provider,
+Scintilla, or coloring off as a setting; see the verdict):

@@ -40,9 +40,11 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
   Light+ or Dark+ theme, and scrolling colors the newly visible lines
 - [x] typing re-colors only what changed: opening a `/*` comment colors the following lines as
   comment, including ones scrolled to afterwards, and closing it restores them
-- [ ] tests prove coloring leaves the text, the modified flag, the undo history and the selection
+- [x] tests prove coloring leaves the text, the modified flag, the undo history and the selection
   unchanged, raises no `TextChanged`, and raises none of the events a screen reader announces
-  (⚠️ all but the last: coloring raises UI Automation text and value changes; see Task 7)
+  (⚠️ until Task 12, coloring raised UI Automation text and value changes, see Task 7; ➕ with
+  RichEdit's own UI Automation provider refused, the silence tests pass. The focused caret is
+  still recreated once per coloring, which the manual check covers)
 - [x] `--measure-coloring` writes timings for each sample language from the published build, and
   `docs/spikes/coloring.md` records them against the budgets: visible lines colored within 300 ms
   of opening; keystroke to colored text under 16 ms at the 95th percentile, at the start, middle and
@@ -686,32 +688,50 @@ reference for a sighted user.
   in `Utils/Constants` (`WM_GETOBJECT`, `UiaRootObjectId`)
 - Modify: `src/Punctum/Coloring/ColoringController.cs` or `src/Punctum/Ui/SpikeWindow.cs`,
   `tests/Punctum.Tests/Accessibility/ColoringSilenceTests.cs`, `docs/spikes/coloring.md`
+- ➕ As done: `UiaProviderBlocker` in `Coloring`, attached in `SpikeWindow`; constants in
+  `Utils/Constants/WindowMessage.cs` (`WM_GETOBJECT`, `WM_NCDESTROY`) and `ObjectId.cs`
+  (`OBJID_CLIENT`, `UiaRootObjectId`); the comctl32 imports in `Coloring/Tom/NativeMethods.cs`;
+  tests in `tests/Punctum.Tests/Coloring/UiaProviderBlockerTests.cs`, with
+  `Accessibility/MsaaReader.cs` and `MsaaObject.cs` (MSAA role, name and value) and
+  `AccessibleObjectFromWindow` in the tests' `NativeMethods.cs`; comments in `ColoringController`
+  and `TomColorizer`
 
 #### Steps
-- [ ] Subclass the editor's HWND (`SetWindowSubclass` from comctl32, through `LibraryImport` and an
+- [x] Subclass the editor's HWND (`SetWindowSubclass` from comctl32, through `LibraryImport` and an
   `UnmanagedCallersOnly` callback, so it works under Native AOT) and answer `WM_GETOBJECT` with
   `lParam` `UiaRootObjectId` (-25) with 0, so RichEdit's own provider is never handed out and UI
   Automation clients use the MSAA-based proxy instead. Pass every other message on, including
   `WM_GETOBJECT` for `OBJID_CLIENT`. Remove the subclass before the control is destroyed. Check the
-  constants against `WinUser.h` and `UIAutomationCoreApi.h`.
-- [ ] Find out what a UI Automation client then sees: the element's control type, name, Value and
+  constants against `WinUser.h` and `UIAutomationCoreApi.h`. (Checked against SDK 10.0.26100.0;
+  the subclass removes itself on `WM_NCDESTROY`, and only `lParam`'s low 32 bits are compared.
+  Works under Native AOT: the smoke run passes.)
+- [x] Find out what a UI Automation client then sees: the element's control type, name, Value and
   Text patterns, and whether typing still raises a text change or value change through the proxy.
   Record it. If the proxy gives a client much less than RichEdit's own provider (for example no
   Text pattern), say so plainly: that would cost Narrator and any UI Automation-based screen reader.
-- [ ] Re-run the silence tests with the provider refused. If coloring is then silent on both
+  (UI Automation's own RichEdit proxy: still a document with Text, Text2, Value, Scroll and
+  LegacyIAccessible, but typing raises no text change and no value change, only a text selection
+  change, and the Value pattern stops at 4,095 characters. Recorded as Narrator's loss.)
+- [x] Re-run the silence tests with the provider refused. If coloring is then silent on both
   channels, take `Skip` off them; the control tests must still prove that typing is heard.
-- [ ] Re-run `./scripts/Measure-Coloring.ps1` with JAWS running and record the numbers beside
+  (Silent on both, `Skip` taken off. Typing is heard as the caret moving and a text selection
+  change; with RichEdit's own provider handed back for a test, the recorders hear typing and the
+  same coloring. The caret is still recreated once per `Apply`, RichEdit's own.)
+- [x] Re-run `./scripts/Measure-Coloring.ps1` with JAWS running and record the numbers beside
   Task 11's, before and after, for each language. Also measure the cost of one color set after a UI
-  Automation client has reached the control, with and without the provider refused.
-- [ ] Check that MSAA still reports the editor's role, name, value and caret (`AccessibilityInfo.Of`
+  Automation client has reached the control, with and without the provider refused. (One color
+  after a client: 0.6 to 0.8 ms with RichEdit's own provider, about 5 µs refused. JAWS reached
+  the provider in some of Task 11's runs but in none of this task's measurement runs, so their
+  before and after agree within the noise.)
+- [x] Check that MSAA still reports the editor's role, name, value and caret (`AccessibilityInfo.Of`
   and the WinEvent recorder), since JAWS and NVDA read RichEdit through MSAA and TOM.
-- [ ] Update the verdict in `docs/spikes/coloring.md`: whether refusing the provider makes RichEdit
+- [x] Update the verdict in `docs/spikes/coloring.md`: whether refusing the provider makes RichEdit
   silent and fast with JAWS running, what it costs UI Automation clients, and how it changes the
   order of fallbacks. Add to the manual check: JAWS and NVDA read the editor normally with the
   provider refused, and Narrator still reads it.
-- [ ] If refusing the provider doesn't help, remove the subclass again, keep the findings and the
-  numbers, and say so in the verdict.
-- [ ] validation commands pass
+- [x] If refusing the provider doesn't help, remove the subclass again, keep the findings and the
+  numbers, and say so in the verdict. (Not needed: it helps, and the subclass stays.)
+- [x] validation commands pass
 
 ### Task 13: Add scroll events to WxKit upstream
 

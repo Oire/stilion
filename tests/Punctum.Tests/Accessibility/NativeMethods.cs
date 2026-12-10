@@ -27,4 +27,12 @@ internal static partial class NativeMethods {
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool UnhookWinEvent(nint hook);
+
+    /// <summary>
+    /// <c>AccessibleObjectFromWindow</c> (<c>oleacc.h</c>): the MSAA object <paramref name="objectId"/>
+    /// of the window, as a screen reader asks for it, AddRef'd.
+    /// </summary>
+    [LibraryImport("oleacc.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial int AccessibleObjectFromWindow(nint window, int objectId, in Guid iid, out nint accessible);
 }

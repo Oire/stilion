@@ -52,6 +52,9 @@ internal sealed class SpikeWindow: Frame {
             this,
             style: TextCtrlStyle.MultiLine | TextCtrlStyle.Rich2 | TextCtrlStyle.ProcessTab | TextCtrlStyle.DontWrap
         );
+        // Before anything can ask for it: RichEdit's own UI Automation provider makes every color
+        // noisy and slow once a client has it (docs/spikes/coloring.md).
+        UiaProviderBlocker = UiaProviderBlocker.Attach(Editor);
 
         Menu file = new();
         file.Append(StandardId.Open, _("&Open...\tCtrl+O")).Click += (_, _) => ChooseAndOpen();
@@ -80,6 +83,9 @@ internal sealed class SpikeWindow: Frame {
 
     /// <summary>The text control the code is shown and edited in.</summary>
     internal TextCtrl Editor { get; }
+
+    /// <summary>Refuses the editor's own UI Automation provider, so UI Automation clients read it through MSAA.</summary>
+    internal UiaProviderBlocker UiaProviderBlocker { get; }
 
     /// <summary>Keeps the editor's lines in view colored.</summary>
     /// <exception cref="InvalidOperationException">Coloring is off, or the file's language has no grammar.</exception>

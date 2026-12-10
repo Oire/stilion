@@ -13,9 +13,11 @@ namespace Oire.Punctum.Coloring;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Every color RichEdit sets raises UI Automation events (<c>docs/spikes/coloring.md</c>), so the
-/// controller never sets a color the text already shows: <see cref="ShownColorTracker"/> keeps
-/// what each line shows, and only the stretches that differ are colored.
+/// Every color RichEdit sets is work, and raised UI Automation events while RichEdit's own UI
+/// Automation provider was in use (the spike window now refuses it, see
+/// <see cref="UiaProviderBlocker"/> and <c>docs/spikes/coloring.md</c>), so the controller never
+/// sets a color the text already shows: <see cref="ShownColorTracker"/> keeps what each line
+/// shows, and only the stretches that differ are colored.
 /// </para>
 /// <para>
 /// Every member must be called on the GUI thread. The controller releases its TOM document when the

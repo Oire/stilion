@@ -168,7 +168,8 @@ internal sealed class TomColorizer: IDisposable {
     /// <remarks>
     /// With <c>ENM_CHANGE</c> off, RichEdit sends no <c>EN_CHANGE</c>, so the control raises no
     /// <see cref="TextCtrl.TextChanged"/> for the colors. It doesn't stop the UI Automation events
-    /// RichEdit raises for each color (<c>docs/spikes/coloring.md</c>).
+    /// RichEdit's own UI Automation provider raises for each color, once a client has it; refusing
+    /// the provider does (<see cref="UiaProviderBlocker"/>, <c>docs/spikes/coloring.md</c>).
     /// </remarks>
     private void Quietly(ITextDocument document, Action color) {
         IsColoring = true;

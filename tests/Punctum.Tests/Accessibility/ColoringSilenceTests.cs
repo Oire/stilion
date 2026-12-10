@@ -12,9 +12,12 @@ namespace Oire.Punctum.Tests.Accessibility;
 
 /// <summary>
 /// Coloring must raise nothing a screen reader announces, on either channel a screen reader hears
-/// an edit control through: MSAA WinEvents, and the UI Automation events of RichEdit's own
-/// provider. The control tests come first, so a recorder that hears nothing can't make a silence
-/// test pass.
+/// an edit control through: MSAA WinEvents, and UI Automation events. The spike window refuses
+/// RichEdit's own UI Automation provider (<see cref="UiaProviderBlocker"/>), which raised a text
+/// change and a value change for every color; UI Automation clients read the editor through UI
+/// Automation's MSAA-based proxy instead. The control tests come first, so a recorder that hears
+/// nothing can't make a silence test pass: typing is heard with the provider refused, and with
+/// RichEdit's own provider handed back, the recorders hear typing and the same coloring.
 /// </summary>
 public sealed class ColoringSilenceTests: IAsyncLifetime {
     /// <summary>A few hundred lines, as GUI tests use, rather than the 5,000 the measurements use.</summary>
@@ -31,20 +34,6 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
     /// so silence can't be waited for, only given time to break.
     /// </summary>
     private static readonly TimeSpan QuietPeriod = TimeSpan.FromMilliseconds(500);
-
-    /// <summary>Why the Apply silence tests are skipped: they fail, and the failure is the spike's finding.</summary>
-    private const string ApplyIsNotSilent =
-        "⚠️ Coloring isn't silent. For every run whose color changes, RichEdit's UI Automation provider raises "
-        + "one or two TextPattern.TextChangedEvent and as many ValuePattern.ValueProperty changes (514 runs: 548 to "
-        + "782 of each), which UI Automation passes on as two EVENT_OBJECT_VALUECHANGE WinEvents per run (1,028); "
-        + "the focused caret is also recreated once. Neither turning off ENM_CHANGE nor temporary formatting "
-        + "silences them. The manual JAWS and NVDA check decides RichEdit or Scintilla (docs/spikes/coloring.md).";
-
-    /// <summary>Why the SetDefaultColor silence test is skipped: it fails, and the failure is the spike's finding.</summary>
-    private const string SetDefaultColorIsNotSilent =
-        "⚠️ Coloring isn't silent. SetDefaultColor raises 2 TextPattern.TextChangedEvent and 2 ValuePattern.ValueProperty "
-        + "changes, passed on as 2 EVENT_OBJECT_VALUECHANGE WinEvents, and recreates the focused caret. The manual "
-        + "JAWS and NVDA check decides RichEdit or Scintilla (docs/spikes/coloring.md).";
 
     private static readonly GrammarCatalog Catalog = new();
     private static readonly ThemeColors LightPlus = Catalog.LoadTheme(ThemeName.LightPlus);
@@ -86,20 +75,22 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
     });
 
     // RichEdit's own WinEvents for a typed character are the caret moving and the text selection
-    // changing; it raises no EVENT_OBJECT_VALUECHANGE of its own (docs/spikes/coloring.md).
+    // changing; it raises no EVENT_OBJECT_VALUECHANGE of its own (docs/spikes/coloring.md). They
+    // come with the UI Automation provider refused, as the spike window has it.
     [Fact]
     public Task WinEventRecorderHearsAWrittenCharacter() => Gui.Run(async () => {
         using WinEventRecorder recorder = new(editorHandle);
 
         Editor.WriteText("x");
 
-        await Gui.WaitUntil(() => recorder.Announced.Any(IsTextSelectionChange));
+        await Gui.WaitUntil(() => recorder.Announced.Any(IsTextSelectionChange) && recorder.Announced.Any(IsCaretMove));
     });
 
-    // With a UI Automation client listening, as a screen reader is, UI Automation passes the
-    // provider's events on as WinEvents too, value changes among them.
+    // With a UI Automation client listening to RichEdit's own provider, as a screen reader would,
+    // UI Automation passes the provider's events on as WinEvents too, value changes among them.
     [Fact]
-    public async Task WinEventRecorderHearsAWrittenCharacterAsAValueChangeWhileUiaListens() {
+    public async Task WinEventRecorderHearsAWrittenCharacterAsAValueChangeFromRichEditsOwnProvider() {
+        await HandRichEditsOwnProviderBack();
         using UiaEventRecorder uiaRecorder = new(editorHandle);
 
         await Gui.Run(async () => {
@@ -112,7 +103,8 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
     }
 
     [Fact]
-    public async Task UiaEventRecorderHearsAWrittenCharacterWithinTheQuietPeriod() {
+    public async Task UiaEventRecorderHearsAWrittenCharacterFromRichEditsOwnProviderWithinTheQuietPeriod() {
+        await HandRichEditsOwnProviderBack();
         using UiaEventRecorder recorder = new(editorHandle);
 
         var writtenAt = await Gui.Run(() => {
@@ -129,7 +121,23 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
         );
     }
 
-    [Fact(Skip = ApplyIsNotSilent)]
+    // The same coloring as the silence test's, with RichEdit's own provider handed back: both
+    // recorders hear it, so it's refusing the provider that makes the silence test pass.
+    [Fact]
+    public async Task ApplyIsHeardWithRichEditsOwnProvider() {
+        await HandRichEditsOwnProviderBack();
+
+        var (winEvents, _, uiaEvents) = await RecordColoring(
+            () => colorizer!.Apply(tokenizer!.GetRuns(0, ColoredLineCount - 1))
+        );
+
+        using (new AssertionScope()) {
+            uiaEvents.Should().Contain(recorded => recorded.Name == "TextPattern.TextChangedEvent");
+            winEvents.Should().Contain(recorded => recorded.EventType == WinEvent.ObjectValueChange);
+        }
+    }
+
+    [Fact]
     public Task ApplyRaisesNothingAScreenReaderAnnounces() => ExpectSilence(() => {
         var runs = tokenizer!.GetRuns(0, ColoredLineCount - 1);
         var keyword = runs.First(run => run.Color != LightPlus.DefaultForeground);
@@ -140,7 +148,7 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
         colorizer.GetColor(keyword.Start).Should().Be(keyword.Color, "coloring did color the text");
     });
 
-    [Fact(Skip = SetDefaultColorIsNotSilent)]
+    [Fact]
     public Task SetDefaultColorRaisesNothingAScreenReaderAnnounces() => ExpectSilence(() => {
         // Dark+'s, not Light+'s: Light+'s default is black, which the text already is, and setting
         // the color it already has would change nothing and so prove nothing.
@@ -155,13 +163,48 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
     private static bool IsTextSelectionChange(RecordedWinEvent recorded) =>
         recorded.EventType == WinEvent.ObjectTextSelectionChanged;
 
+    private static bool IsCaretMove(RecordedWinEvent recorded) =>
+        recorded.EventType == WinEvent.ObjectLocationChange && recorded.ObjectId == WinEvent.ObjectIdCaret;
+
     /// <summary>
-    /// Listens on both channels while <paramref name="color"/> runs on the GUI thread, lets the
-    /// event loop go idle, waits <see cref="QuietPeriod"/>, and expects no event a screen reader
-    /// announces on either. A UI Automation client listens throughout, as a screen reader does, so
-    /// the WinEvents UI Automation passes its provider's events on as are heard too.
+    /// Takes the spike window's refusal away, so UI Automation clients that ask from now on get
+    /// RichEdit's own provider, as they would without <see cref="UiaProviderBlocker"/>.
+    /// </summary>
+    private Task HandRichEditsOwnProviderBack() => Gui.Run(() => window!.UiaProviderBlocker.Dispose());
+
+    /// <summary>
+    /// Expects no event a screen reader announces on either channel while <paramref name="color"/>
+    /// runs (see <see cref="RecordColoring"/>).
     /// </summary>
     private async Task ExpectSilence(Action color) {
+        var (winEvents, announced, uiaEvents) = await RecordColoring(color);
+
+        using (new AssertionScope()) {
+            announced.Should().BeEmpty(
+                "coloring raises no WinEvent a screen reader announces ({0} in all; the first ones: {1})",
+                announced.Count,
+                String.Join(", ", winEvents.Take(12))
+            );
+            uiaEvents.Should().BeEmpty(
+                "coloring raises no UI Automation event a screen reader announces ({0} in all: {1})",
+                uiaEvents.Count,
+                String.Join(", ", uiaEvents.GroupBy(recorded => recorded.Name).Select(group => $"{group.Count()} {group.Key}"))
+            );
+        }
+    }
+
+    /// <summary>
+    /// Listens on both channels while <paramref name="color"/> runs on the GUI thread, lets the
+    /// event loop go idle, and waits <see cref="QuietPeriod"/>. A UI Automation client listens
+    /// throughout, as a screen reader does, so the WinEvents UI Automation passes a provider's
+    /// events on as are heard too.
+    /// </summary>
+    /// <returns>Every WinEvent for the editor, those a screen reader announces, and the UI Automation events.</returns>
+    private async Task<(
+        IReadOnlyList<RecordedWinEvent> WinEvents,
+        IReadOnlyList<RecordedWinEvent> Announced,
+        IReadOnlyList<RecordedUiaEvent> UiaEvents
+    )> RecordColoring(Action color) {
         using UiaEventRecorder uiaRecorder = new(editorHandle);
 
         var (winEvents, announced) = await Gui.Run(async () => {
@@ -181,20 +224,7 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
             await Task.Delay(QuietPeriod);
             return (winEventRecorder.Events, winEventRecorder.Announced);
         });
-        var uiaEvents = uiaRecorder.Events;
-
-        using (new AssertionScope()) {
-            announced.Should().BeEmpty(
-                "coloring raises no WinEvent a screen reader announces ({0} in all; the first ones: {1})",
-                announced.Count,
-                String.Join(", ", winEvents.Take(12))
-            );
-            uiaEvents.Should().BeEmpty(
-                "coloring raises no UI Automation event a screen reader announces ({0} in all: {1})",
-                uiaEvents.Count,
-                String.Join(", ", uiaEvents.GroupBy(recorded => recorded.Name).Select(group => $"{group.Count()} {group.Key}"))
-            );
-        }
+        return (winEvents, announced, uiaRecorder.Events);
     }
 
     /// <summary>Lets the event loop run until the window next goes idle.</summary>
