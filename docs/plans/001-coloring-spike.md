@@ -172,26 +172,26 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
   `src/Punctum/Ui/SpikeWindow.cs`
 
 #### Steps
-- [ ] Copy `.editorconfig`, `.gitattributes`, `global.json` and `GitVersion.yml` from Ondine
+- [x] Copy `.editorconfig`, `.gitattributes`, `global.json` and `GitVersion.yml` from Ondine
   unchanged; copy Ondine's `LICENSE` (Apache 2.0). Add a `.gitignore` for `bin/`, `obj/`,
   `artifacts/`, `TestResults/`, `.vs/`, `*.user`.
-- [ ] Create `Punctum.csproj` from Ondine's, changed to: `OutputType` `WinExe`, `AssemblyName`
+- [x] Create `Punctum.csproj` from Ondine's, changed to: `OutputType` `WinExe`, `AssemblyName`
   `punctum`, `RootNamespace` `Oire.Punctum`, `PublishAot` true, `SelfContained` false with a
   comment saying why (see Decisions), no `PublishSingleFile`, `AllowUnsafeBlocks` true (the COM
   source generator and `LibraryImport` need it); WxKit 0.2.0-preview.3; GitVersion and analyzers as
   Ondine; warnings as errors as Ondine.
-- [ ] `App.cs`: `Name = "Punctum"`, `ManufacturerNameShort = "Oire"`, following Ondine's `App`;
+- [x] `App.cs`: `Name = "Punctum"`, `ManufacturerNameShort = "Oire"`, following Ondine's `App`;
   `ExitCode.cs` copied from Ondine. Every constant the app needs lives in `Utils/Constants`, as in
   Ondine and Sic (see Technical details).
-- [ ] `Program.Main` returns an `ExitCode` and handles unhandled exceptions as Ondine's does (logging
+- [x] `Program.Main` returns an `ExitCode` and handles unhandled exceptions as Ondine's does (logging
   comes in Phase 1; write to `Debug` for now). It opens `SpikeWindow`, a frame titled with
   `App.Name`, holding one `TextCtrl` with the styles listed in Context.
-- [ ] `Punctum.slnx` with `/src/`, `/tests/` (empty for now) and `/solution items/` folders, as
+- [x] `Punctum.slnx` with `/src/`, `/tests/` (empty for now) and `/solution items/` folders, as
   `Ondine.slnx`.
-- [ ] `README.md`: one paragraph saying what the project is and that it's in development, plus how to
+- [x] `README.md`: one paragraph saying what the project is and that it's in development, plus how to
   build. `CLAUDE.md`: Ondine's rules that apply, adapted to this project, and a pointer to
   `docs/plans/000-master-plan.md`.
-- [ ] build and format check pass; the app starts and shows its window
+- [x] build and format check pass; the app starts and shows its window
 
 ### Task 2: Set up the test project and CI
 
