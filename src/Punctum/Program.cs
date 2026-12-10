@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Oire.Punctum.Measuring;
 using Oire.Punctum.Ui;
 using WxKit;
 using CommandLine = Oire.Punctum.Utils.Constants.CommandLine;
@@ -13,6 +14,9 @@ internal static class Program {
     /// <param name="args">
     /// The command line: <c>--smoke</c> runs the smoke check (see <see cref="Smoke"/>) inside the
     /// event loop and exits with its result, writing a failure to <c>%TEMP%\punctum-smoke.txt</c>.
+    /// <c>--measure-coloring --out &lt;file&gt;</c> measures coloring (see
+    /// <see cref="ColoringMeasurer"/>), writes the measurements to the file and exits, writing a
+    /// failure to <c>%TEMP%\punctum-measure-coloring.txt</c>.
     /// </param>
     [STAThread]
     private static int Main(string[] args) {
@@ -38,16 +42,34 @@ internal static class Program {
         };
 
         var smoke = args.Contains(CommandLine.Smoke, StringComparer.Ordinal);
-        var smokeResult = ExitCode.Error;
+        var measure = args.Contains(CommandLine.MeasureColoring, StringComparer.Ordinal);
+        var outIndex = Array.IndexOf(args, CommandLine.Out);
+        var outPath = outIndex >= 0 && outIndex + 1 < args.Length ? args[outIndex + 1] : null;
+        var runResult = ExitCode.Error;
         try {
             var loopResult = Application.Run(() => {
                 if (smoke) {
                     // Inside the event loop, as the window needs it, once the loop has started.
                     Application.Post(() => {
                         try {
-                            smokeResult = Smoke.Run(
+                            runResult = Smoke.Run(
                                 Smoke.BuiltInExpectations,
                                 Path.Combine(Path.GetTempPath(), CommandLine.SmokeFailureFileName)
+                            );
+                        } finally {
+                            Application.Exit();
+                        }
+                    });
+                    return;
+                }
+
+                if (measure) {
+                    Application.Post(async () => {
+                        try {
+                            runResult = await ColoringMeasurer.RunAsync(
+                                MeasuringOptions.Budgets,
+                                outPath,
+                                Path.Combine(Path.GetTempPath(), CommandLine.MeasureColoringFailureFileName)
                             );
                         } finally {
                             Application.Exit();
@@ -59,7 +81,7 @@ internal static class Program {
                 new SpikeWindow().ShowWithEditorFocused();
             });
 
-            return smoke && loopResult == ExitCode.Success ? smokeResult : loopResult;
+            return (smoke || measure) && loopResult == ExitCode.Success ? runResult : loopResult;
         } catch (Exception ex) {
             Debug.WriteLine($"App startup: unable to initialize the application: {ex}");
 

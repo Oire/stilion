@@ -139,22 +139,55 @@ public sealed class SpikeWindowTests {
         window.StatusText.Should().Be("This kind of file has no coloring.");
     });
 
+    /// <summary>The status bar's text for the time <paramref name="window"/>'s controller took on loading.</summary>
+    private static string ColoringTimeText(SpikeWindow window) =>
+        $"Colored in {window.Coloring.LastColoring.Total.TotalMilliseconds.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture)} ms.";
+
     [Fact]
-    public Task ShowsTheLastColoringTimeInTheStatusBar() => WithWindow(window => {
+    public Task ShowsTheColoringTimeInTheStatusBarAfterOpeningAFile() => WithWindow(window => {
         window.ShowText(Sample, ".cs");
 
         window.StatusText.Should().MatchRegex(@"^Colored in \d+[.,]\d ms\.$");
-        window.StatusText.Should().Contain(
-            window.Coloring.LastColoringTime.TotalMilliseconds.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture)
-        );
+        window.StatusText.Should().Be(ColoringTimeText(window));
+    });
 
+    [Fact]
+    public Task LeavesTheStatusBarAloneWhileTypingAndScrolling() =>
+        WithWindow(async window => {
+            window.ShowText(SampleSources.Build(SampleLanguage.CSharp, 300), ".cs");
+            // Whatever the window would put there would differ from this.
+            const string Marker = "Nothing new.";
+            window.SetStatusText(Marker);
+
+            // Typing colors the typed letters, and scrolling colors the lines that come into view,
+            // but a screen reader may announce a change of the status bar, so it doesn't change.
+            window.Editor.SetSelection(0, 0);
+            for (var keystroke = 0; keystroke < 10; keystroke++) {
+                window.Editor.WriteText("x");
+            }
+
+            window.Coloring.LastColoring.RunCount.Should().BePositive("the typing was colored");
+            var applied = window.Coloring.AppliedRunCount;
+            window.Editor.ShowPosition(window.Editor.LastPosition);
+            await Gui.WaitUntil(() => window.Coloring.AppliedRunCount > applied);
+
+            window.StatusText.Should().Be(Marker);
+        });
+
+    [Fact]
+    public Task UpdatesTheStatusBarWhenTheThemeOrColoringSwitches() => WithWindow(window => {
+        window.ShowText(Sample, ".cs");
         window.Editor.SetSelection(0, 0);
         window.Editor.WriteText("x");
 
-        window.StatusText.Should().Contain(
-            window.Coloring.LastColoringTime.TotalMilliseconds.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture),
-            "typing colors the typed letter, and the status bar tells how long it took"
-        );
+        window.IsDarkTheme = true;
+        window.StatusText.Should().Be(ColoringTimeText(window), "switching the theme colors the text again");
+
+        window.IsColoringOn = false;
+        window.StatusText.Should().Be("Coloring is off.");
+
+        window.IsColoringOn = true;
+        window.StatusText.Should().Be(ColoringTimeText(window), "turning coloring on colors the text again");
     });
 
     [Fact]
@@ -212,6 +245,20 @@ public sealed class SpikeWindowTests {
         window.IsColoringOn.Should().BeTrue();
         window.MenuBar!.FindItem(SpikeWindow.ColoringId)!.IsChecked.Should().BeTrue();
         ShownColors(window, dark).Should().Equal(dark.Select(run => run.Color));
+    });
+
+    [Fact]
+    public Task SwitchingTheRangeModeColorsTheSameTheOtherWay() => WithWindow(window => {
+        window.ShowText(Sample, ".cs");
+        window.RangeMode.Should().Be(RangeMode.MovedRange);
+        window.Coloring.Mode.Should().Be(RangeMode.MovedRange);
+
+        window.RangeMode = RangeMode.RangePerRun;
+
+        window.Coloring.Mode.Should().Be(RangeMode.RangePerRun);
+        var light = RunsOf(LightPlus);
+        ShownColors(window, light).Should().Equal(light.Select(run => run.Color));
+        ((Action)(() => window.RangeMode = (RangeMode)42)).Should().Throw<ArgumentOutOfRangeException>();
     });
 
     [Fact]

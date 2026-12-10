@@ -536,6 +536,12 @@ coloring has to be proved silent on both.
   the view that set nothing doesn't change it. It's wxWidgets' native status bar, which JAWS reads
   with Insert+Page Down and NVDA with Insert+End, and it says "Coloring is off." or "This kind of
   file has no coloring." when that's so.)
+- [x] ➕ (Done in Task 10.) The status bar changes only when the text is colored from the start:
+  the window opens, a file is opened, the theme or coloring is switched. Not after a keystroke or
+  a scroll: a screen reader may announce the status bar's change, which would spoil the manual
+  JAWS and NVDA check of coloring. `--measure-coloring` times each keystroke instead. The
+  controller's `Colored` event went with it, and `LastColoringTime` became `LastColoring`, a
+  `ColoringTimes` that also says where the time went (Task 10).
 - [x] `--smoke` now runs inside `Application.Run`, as WxKit's `samples/csharp/Editor/Program.cs`
   does: after the tokenizer checks from Task 3, it shows `SpikeWindow` with a short C# sample, lets
   the controller color it, reads one keyword's color back through TOM, checks it against the
@@ -555,9 +561,17 @@ coloring has to be proved silent on both.
   `src/Punctum/Measuring/MeasurementsJsonContext.cs`, `scripts/Measure-Coloring.ps1`
 - Modify: `src/Punctum/Program.cs`
 - Create: `tests/Punctum.Tests/Measuring/ColoringMeasurerTests.cs`
+- ➕ Also created, one type per file: `src/Punctum/Measuring/SampleMeasurements.cs` (one language
+  and range mode), `TimingSeries.cs` (a repeated timing and where its time went),
+  `Percentiles.cs`, `MeasuringOptions.cs` (what a run measures, so the test can run a short one),
+  and `src/Punctum/Coloring/ColoringTimes.cs` (the controller's time breakdown)
+- ➕ Also modified: `src/Punctum/Coloring/ColoringController.cs` (`LastColoring`,
+  `LoadTokenizedIn`, `ColorVisibleLines` returning its times), `src/Punctum/Ui/SpikeWindow.cs`
+  (`RangeMode`, and the status bar, see Task 9), `src/Punctum/Utils/Constants/CommandLine.cs` and
+  `RichEdit.cs` (`EM_SCROLL`, `SB_PAGEDOWN`), and the tests of the controller and the window
 
 #### Steps
-- [ ] `ColoringMeasurer`, reached with `--measure-coloring --out <file>`: for each language and each
+- [x] `ColoringMeasurer`, reached with `--measure-coloring --out <file>`: for each language and each
   `RangeMode`, opens a 5,000-line sample from `SampleSources` in a real `SpikeWindow` and records:
   - open to viewport colored;
   - the full `Load` time;
@@ -566,19 +580,37 @@ coloring has to be proved silent on both.
     as the 50th and 95th percentiles;
   - typing `/*` near the top, which re-tokenizes to the end of the file, and the closing `*/`;
   - Page Down to colored: 20 scrolls by a screen, timed until the new lines are colored.
-- [ ] ➕ For keystroke to colored and Page Down to colored, also record where the time went: reading
+  (➕ Task 8 tokenizes only up to the view on opening, so "open to viewport colored" is the
+  window's `ShowText` until the view and its margin are colored, with the grammar already loaded;
+  the full `Load` is `LineTokenizer.Load` of the whole file, warm, outside the window; and a third
+  number, ➕ open to every line tokenized in steps while idle, is the controller's
+  `LoadTokenizedIn`. Keystrokes, comments and Page Down start once every line is tokenized. The
+  keystrokes go at the end of a code line near the top, in the middle and in the last block,
+  typing text with no quote or slash, so no state changes. The samples' blocks close their
+  comments within about 50 lines, so `/*` there runs only to the next `*/`; ➕ the same is
+  measured in the sample with its block comments made line comments, where it runs to the end of
+  the file. Each `/*` is typed at the start of the line and closed with `*/` at its end, five
+  times, and the number of lines tokenized again is recorded. Page Down is `EM_SCROLL` with
+  `SB_PAGEDOWN`, timed through `ColorVisibleLines`, as the idle time after it would color.)
+- [x] ➕ For keystroke to colored and Page Down to colored, also record where the time went: reading
   `Value` and `TextChangeTracker.Update`, tokenizing (`LineTokenizer`), and the TOM calls
   (`TomColorizer.Apply`), each as the 50th and 95th percentiles, plus the number of runs set. This
   shows how much of the time is .NET's own and how much is RichEdit and Oniguruma, which a C++
-  build would spend too, to decide whether a C++ comparison spike is worth doing.
-- [ ] `ColoringMeasurements` records, serialized through `MeasurementsJsonContext`, a
+  build would spend too, to decide whether a C++ comparison spike is worth doing. (➕ The
+  controller's `ColoringTimes`, its own total included: a keystroke's or a scroll's time less the
+  controller's is RichEdit taking the write or the scroll, and the controller's less its parts is
+  its own bookkeeping.)
+- [x] `ColoringMeasurements` records, serialized through `MeasurementsJsonContext`, a
   `JsonSerializerContext` (reflection-based JSON fails an AOT build, and is slower anyway).
-- [ ] `scripts/Measure-Coloring.ps1`: runs `./scripts/Test-Publish.ps1`, then the published executable
+- [x] `scripts/Measure-Coloring.ps1`: runs `./scripts/Test-Publish.ps1`, then the published executable
   with `--measure-coloring --out artifacts/measurements.json`, and prints a readable summary
-  against the budgets.
-- [ ] tests: a short measurement run (one language, one `RangeMode`, a few keystrokes) produces JSON
+  against the budgets. (➕ Page Down has no budget of its own; it's printed without a verdict.)
+- [x] tests: a short measurement run (one language, one `RangeMode`, a few keystrokes) produces JSON
   with every field filled, and it round-trips through `MeasurementsJsonContext`
-- [ ] validation commands pass
+- [x] ➕ Task 9's status bar changes only on loading (see Task 9), and its tests check that typing
+  and scrolling leave it alone
+- [x] validation commands pass, including `./scripts/Test-Publish.ps1` and
+  `./scripts/Measure-Coloring.ps1`
 
 ### Task 11: Record the results and the verdict
 

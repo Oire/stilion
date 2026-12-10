@@ -156,6 +156,86 @@ public sealed class ColoringControllerTests {
     });
 
     [Fact]
+    public Task TellsWhenEveryLineIsTokenizedAfterLoading() =>
+        WithWindow(SampleSources.Build(SampleLanguage.CSharp, LineCount), async window => {
+            window.Coloring.LoadTokenizedIn.Should().BeNull("the lines past the view are tokenized when idle");
+
+            await Gui.WaitUntil(() => window.Coloring.IsFullyTokenized);
+
+            window.Coloring.LoadTokenizedIn.Should().NotBeNull().And.BeGreaterThan(window.Coloring.LastColoring.Total);
+        });
+
+    [Fact]
+    public Task TellsAtOnceWhenTheViewHoldsEveryLine() => WithWindow(SampleSources.Build(SampleLanguage.CSharp, 20), window => {
+        window.Coloring.IsFullyTokenized.Should().BeTrue();
+        window.Coloring.LoadTokenizedIn.Should().NotBeNull().And.BeGreaterThanOrEqualTo(window.Coloring.LastColoring.Total);
+    });
+
+    [Fact]
+    public Task TellsWhereTheTimeOfLoadingWent() => WithWindow(SampleSources.Build(SampleLanguage.CSharp, LineCount), window => {
+        var times = window.Coloring.LastColoring;
+
+        times.Reading.Should().BePositive("finding the lines takes time");
+        times.Tokenizing.Should().BePositive("the lines in view were tokenized");
+        times.Applying.Should().BePositive("the default color and the runs were set");
+        times.RunCount.Should().Be(window.Coloring.AppliedRunCount);
+        times.RetokenizedLineCount.Should().Be(0);
+        times.Total.Should().BeGreaterThanOrEqualTo(times.Reading + times.Tokenizing + times.Applying);
+    });
+
+    [Fact]
+    public Task TellsWhereTheTimeOfAKeystrokeWent() =>
+        WithWindow(SampleSources.Build(SampleLanguage.CSharp, LineCount), window => {
+            var editor = window.Editor;
+            var position = editor.Value.IndexOf("var total = 0m;", StringComparison.Ordinal) + "var tot".Length;
+            editor.SetSelection(position, position);
+            window.Coloring.ColorVisibleLines();
+
+            editor.WriteText("x");
+
+            var times = window.Coloring.LastColoring;
+            times.Reading.Should().BePositive("the text was read and compared");
+            times.Tokenizing.Should().BePositive("the line was tokenized again");
+            times.Applying.Should().BePositive("the typed character was colored");
+            times.RunCount.Should().Be(1);
+            times.RetokenizedLineCount.Should().Be(1, "a letter in a word changes no state");
+            times.Total.Should().BeGreaterThanOrEqualTo(times.Reading + times.Tokenizing + times.Applying);
+        });
+
+    [Fact]
+    public Task TellsHowManyLinesAnOpenedCommentTokenizedAgain() =>
+        WithWindow(WithoutBlockComments, async window => {
+            await Gui.WaitUntil(() => window.Coloring.IsFullyTokenized);
+            const int CommentLine = 3;
+
+            Type(window.Editor, Expected(window.Editor).GetLineStart(CommentLine), "/*");
+
+            window.Coloring.LastColoring.RetokenizedLineCount.Should().Be(LineCount - CommentLine, "the comment runs to the end");
+        });
+
+    [Fact]
+    public Task TellsWhatALookAtTheViewSet() =>
+        WithWindow(SampleSources.Build(SampleLanguage.CSharp, LineCount), window => {
+            var coloring = window.Coloring;
+            var afterLoading = coloring.LastColoring;
+            window.Editor.ShowPosition(window.Editor.LastPosition);
+
+            var times = coloring.ColorVisibleLines();
+
+            times.RunCount.Should().BePositive("lines came into view");
+            times.Reading.Should().Be(TimeSpan.Zero, "a look at the view reads no text");
+            times.Tokenizing.Should().BePositive();
+            times.Applying.Should().BePositive();
+            coloring.LastColoring.Should().Be(times);
+
+            var again = coloring.ColorVisibleLines();
+
+            again.RunCount.Should().Be(0, "the lines in view are colored already");
+            coloring.LastColoring.Should().Be(times, "a look that set nothing doesn't count");
+            afterLoading.Should().NotBe(times);
+        });
+
+    [Fact]
     public Task LoadingSetsOnlyTheColorsOtherThanTheDefault() =>
         WithWindow(SampleSources.Build(SampleLanguage.CSharp, LineCount), window => {
             var lines = ColoredLines(window);

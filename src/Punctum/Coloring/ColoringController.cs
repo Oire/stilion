@@ -38,6 +38,7 @@ internal sealed class ColoringController: IDisposable {
     private readonly List<ColorRun> differences = [];
     private TextChangeTracker changes = new(String.Empty);
     private TomColorizer? colorizer;
+    private long loadStarted;
 
     /// <summary>
     /// Starts coloring <paramref name="control"/> with <paramref name="grammar"/> and
@@ -81,14 +82,21 @@ internal sealed class ColoringController: IDisposable {
     /// <summary>Whether every line is tokenized: lines are tokenized in steps after loading.</summary>
     internal bool IsFullyTokenized => tokenizer.IsFullyTokenized;
 
-    /// <summary>
-    /// How long the last coloring took: from loading, an edit or a look at the view, through
-    /// tokenizing, to the last color set. A look at the view that set no color doesn't count.
-    /// </summary>
-    public TimeSpan LastColoringTime { get; private set; }
+    /// <summary>The way <see cref="TomColorizer"/> reaches each run's text.</summary>
+    internal RangeMode Mode => mode;
 
-    /// <summary>Raised after a coloring that <see cref="LastColoringTime"/> tells of: a load, or colors set.</summary>
-    public event EventHandler? Colored;
+    /// <summary>
+    /// How long the last coloring took and where the time went: a load, an edit, or a look at the
+    /// view that set colors. A look at the view that set no color doesn't count.
+    /// </summary>
+    public ColoringTimes LastColoring { get; private set; }
+
+    /// <summary>
+    /// How long after the last load every line was tokenized, the steps taken when idle included:
+    /// set on the load itself when the view holds every line, otherwise at the idle time that
+    /// finds every line tokenized. Null until then.
+    /// </summary>
+    public TimeSpan? LoadTokenizedIn { get; private set; }
 
     /// <summary>
     /// Puts <paramref name="text"/> into the control, with no <see cref="TextCtrl.TextChanged"/>,
@@ -105,29 +113,37 @@ internal sealed class ColoringController: IDisposable {
     }
 
     /// <summary>Colors the lines in view, and the margin, that don't show their colors yet.</summary>
-    public void ColorVisibleLines() => ColorVisibleLines(Stopwatch.GetTimestamp(), isLoad: false);
+    /// <returns>How long it took and where the time went.</returns>
+    public ColoringTimes ColorVisibleLines() => ColorVisibleLines(Stopwatch.GetTimestamp(), default, isEdit: false);
 
     /// <summary>
-    /// Colors the lines in view that need it, for work that started at <paramref name="started"/>,
-    /// and reports how long it took when colors were set, or always after a load.
+    /// Colors the lines in view that need it, for work that started at <paramref name="started"/>
+    /// and has taken <paramref name="before"/> so far. A load or an edit always becomes
+    /// <see cref="LastColoring"/>; a look at the view does when it set colors.
     /// </summary>
-    private void ColorVisibleLines(long started, bool isLoad) {
+    private ColoringTimes ColorVisibleLines(long started, ColoringTimes before, bool isEdit) {
         var colorizer = Colorizer;
         var lines = viewport.GetLines(tokenizer.LineCount);
         differences.Clear();
         List<(int Line, IReadOnlyList<ColorRun> Runs)> colored = [];
+        var tokenizing = before.Tokenizing;
         for (var line = lines.First; line <= lines.Last; line++) {
             if (shown.IsUpToDate(line)) {
                 continue;
             }
 
+            var tokenizingStarted = Stopwatch.GetTimestamp();
             var runs = tokenizer.GetRuns(line, line);
+            tokenizing += Stopwatch.GetElapsedTime(tokenizingStarted);
             shown.AddDifferences(line, runs, differences);
             colored.Add((line, runs));
         }
 
+        var applying = before.Applying;
         if (differences.Count > 0) {
+            var applyingStarted = Stopwatch.GetTimestamp();
             colorizer.Apply(differences, mode);
+            applying += Stopwatch.GetElapsedTime(applyingStarted);
             AppliedRunCount += differences.Count;
         }
 
@@ -137,10 +153,17 @@ internal sealed class ColoringController: IDisposable {
             shown.MarkShown(line, runs);
         }
 
-        if (isLoad || differences.Count > 0) {
-            LastColoringTime = Stopwatch.GetElapsedTime(started);
-            Colored?.Invoke(this, EventArgs.Empty);
+        var times = before with {
+            Total = Stopwatch.GetElapsedTime(started),
+            Tokenizing = tokenizing,
+            Applying = applying,
+            RunCount = differences.Count,
+        };
+        if (isEdit || differences.Count > 0) {
+            LastColoring = times;
         }
+
+        return times;
     }
 
     /// <summary>Stops coloring and releases the TOM document. Call it before the control is destroyed, if it may be.</summary>
@@ -169,11 +192,21 @@ internal sealed class ColoringController: IDisposable {
     /// </summary>
     private void Reload(string value) {
         var started = Stopwatch.GetTimestamp();
+        loadStarted = started;
+        LoadTokenizedIn = null;
         changes = new TextChangeTracker(value);
         tokenizer.LoadLines(value);
+        var reading = Stopwatch.GetElapsedTime(started);
+
+        var applyingStarted = Stopwatch.GetTimestamp();
         Colorizer.SetDefaultColor(theme.DefaultForeground);
+        var applying = Stopwatch.GetElapsedTime(applyingStarted);
+
         shown.Reset(value, theme.DefaultForeground);
-        ColorVisibleLines(started, isLoad: true);
+        ColorVisibleLines(started, new ColoringTimes { Reading = reading, Applying = applying }, isEdit: true);
+        if (tokenizer.IsFullyTokenized) {
+            LoadTokenizedIn = Stopwatch.GetElapsedTime(started);
+        }
     }
 
     /// <summary>
@@ -195,9 +228,17 @@ internal sealed class ColoringController: IDisposable {
             return;
         }
 
+        var reading = Stopwatch.GetElapsedTime(started);
         shown.Apply(change);
-        shown.Invalidate(tokenizer.Apply(change, value));
-        ColorVisibleLines(started, isLoad: false);
+        var tokenizingStarted = Stopwatch.GetTimestamp();
+        var retokenized = tokenizer.Apply(change, value);
+        var tokenizing = Stopwatch.GetElapsedTime(tokenizingStarted);
+        shown.Invalidate(retokenized);
+        ColorVisibleLines(
+            started,
+            new ColoringTimes { Reading = reading, Tokenizing = tokenizing, RetokenizedLineCount = retokenized.Count },
+            isEdit: true
+        );
     }
 
     /// <summary>
@@ -213,7 +254,10 @@ internal sealed class ColoringController: IDisposable {
         ColorVisibleLines();
         if (!tokenizer.IsFullyTokenized && !tokenizer.TokenizeFor(IdleTokenizingTime)) {
             e.IsMoreRequested = true;
+            return;
         }
+
+        LoadTokenizedIn ??= Stopwatch.GetElapsedTime(loadStarted);
     }
 
     /// <summary>

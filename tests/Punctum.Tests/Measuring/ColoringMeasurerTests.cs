@@ -1,0 +1,173 @@
+using System.Text.Json;
+using AwesomeAssertions;
+using Oire.Punctum.Coloring;
+using Oire.Punctum.Coloring.Tom;
+using Oire.Punctum.Measuring;
+using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
+
+namespace Oire.Punctum.Tests.Measuring;
+
+/// <summary>
+/// A short measurement run, on the GUI thread as inside <c>Application.Run</c> in the app: one
+/// language, one range mode, a few hundred lines and a few keystrokes, so it fits in a test.
+/// </summary>
+public sealed class ColoringMeasurerTests: IDisposable {
+    private const int LineCount = 300;
+
+    private static readonly MeasuringOptions ShortRun = new(
+        [SampleLanguage.CSharp],
+        [RangeMode.MovedRange],
+        LineCount,
+        KeystrokeCount: 5,
+        CommentCount: 2,
+        PageDownCount: 3
+    );
+
+    /// <summary>A folder of this test's own, so the real failure file in %TEMP% is never touched.</summary>
+    private readonly string folder = Path.Combine(AppContext.BaseDirectory, "ColoringMeasurerTests", Guid.NewGuid().ToString("N"));
+
+    public ColoringMeasurerTests() => Directory.CreateDirectory(folder);
+
+    private string FailureFile => Path.Combine(folder, "punctum-measure-coloring.txt");
+
+    public void Dispose() => Directory.Delete(folder, recursive: true);
+
+    [Fact]
+    public async Task AShortRunWritesEveryMeasurementAndRoundTrips() {
+        var output = Path.Combine(folder, "out", "measurements.json");
+
+        var exitCode = await Gui.Run(() => ColoringMeasurer.RunAsync(ShortRun, output, FailureFile));
+
+        exitCode.Should().Be(ExitCode.Success, File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : "");
+        File.Exists(FailureFile).Should().BeFalse();
+        var json = await File.ReadAllTextAsync(output, TestContext.Current.CancellationToken);
+        using (var document = JsonDocument.Parse(json)) {
+            ShouldBeFilled(document.RootElement, "measurements");
+        }
+
+        var measurements = ColoringMeasurer.FromJson(json);
+        ColoringMeasurer.ToJson(measurements).Should().Be(json, "the JSON round-trips through MeasurementsJsonContext");
+        measurements.IsNativeAot.Should().BeFalse("the tests run under the JIT");
+        measurements.LineCount.Should().Be(LineCount);
+        var sample = measurements.Samples.Should().ContainSingle().Subject;
+        sample.Language.Should().Be(SampleLanguage.CSharp);
+        sample.RangeMode.Should().Be(RangeMode.MovedRange);
+        sample.OpenToVisibleColoredMs.Should().BePositive();
+        sample.FullLoadMs.Should().BePositive();
+        sample.OpenToFullyTokenizedMs.Should().BePositive();
+        foreach (var typing in new[] { sample.TypingAtStart, sample.TypingInMiddle, sample.TypingAtEnd }) {
+            typing.Count.Should().Be(ShortRun.KeystrokeCount);
+            typing.TotalMs.P50.Should().BePositive();
+            typing.ControllerMs.P50.Should().BePositive();
+            typing.ControllerMs.Max.Should().BeLessThanOrEqualTo(typing.TotalMs.Max, "the controller's part is inside the keystroke's time");
+            typing.RunsSet.P50.Should().Be(1, "a typed character is colored, and nothing else");
+            typing.LinesRetokenized.Max.Should().Be(1, "typing a word changes no state");
+        }
+
+        sample.CommentOpened.Count.Should().Be(ShortRun.CommentCount);
+        sample.CommentOpened.LinesRetokenized.P50.Should().BeGreaterThan(1, "the comment runs to the next */");
+        sample.CommentOpened.LinesRetokenized.Max.Should().BeLessThan(LineCount / 2);
+        var anchor = ColoringMeasurer.FindLinesStartingWith(
+            ColoringMeasurer.WithoutBlockComments(SampleSources.Build(SampleLanguage.CSharp, LineCount)),
+            ColoringMeasurer.GetCommentAnchor(SampleLanguage.CSharp)
+        )[0];
+        sample.CommentOpenedToEnd.LinesRetokenized.P50.Should().Be(LineCount - anchor, "the comment runs to the end");
+        sample.CommentClosedToEnd.LinesRetokenized.P50.Should().Be(LineCount - anchor, "closing it restores every line after it");
+        sample.PageDown.Count.Should().Be(ShortRun.PageDownCount);
+        sample.PageDown.RunsSet.Max.Should().BePositive("scrolling brings lines to color into the margin");
+        sample.PageDown.ReadingMs.Max.Should().Be(0, "scrolling reads no text");
+    }
+
+    [Fact]
+    public async Task FailsWithoutAnOutputFile() {
+        var exitCode = await Gui.Run(() => ColoringMeasurer.RunAsync(ShortRun, null, FailureFile));
+
+        exitCode.Should().Be(ExitCode.Error);
+        File.ReadAllText(FailureFile).Should().Contain("--out");
+    }
+
+    [Fact]
+    public async Task DeletesAStaleFailureFile() {
+        File.WriteAllText(FailureFile, "stale");
+        var output = Path.Combine(folder, "measurements.json");
+        MeasuringOptions tiny = ShortRun with { LineCount = 120, KeystrokeCount = 1, CommentCount = 1, PageDownCount = 1 };
+
+        var exitCode = await Gui.Run(() => ColoringMeasurer.RunAsync(tiny, output, FailureFile));
+
+        exitCode.Should().Be(ExitCode.Success, File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : "");
+        File.Exists(FailureFile).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(nameof(SampleLanguage.CSharp))]
+    [InlineData(nameof(SampleLanguage.Php))]
+    [InlineData(nameof(SampleLanguage.Cpp))]
+    [InlineData(nameof(SampleLanguage.JavaScript))]
+    public void FindsTheCommentLineNearTheTopInTheMiddleAndNearTheEnd(string languageName) {
+        var language = Enum.Parse<SampleLanguage>(languageName);
+        var text = SampleSources.Build(language, MeasuringOptions.Budgets.LineCount);
+
+        var lines = ColoringMeasurer.FindLinesStartingWith(text, ColoringMeasurer.GetCommentAnchor(language));
+
+        lines[0].Should().BeLessThan(20, "near the top");
+        lines.Should().Contain(line => line >= 2_500 && line < 2_600, "one in the middle");
+        lines[^1].Should().BeGreaterThan(MeasuringOptions.Budgets.LineCount - 110, "one in the last block");
+        ColoringMeasurer.FindLinesStartingWith(ColoringMeasurer.WithoutBlockComments(text), ColoringMeasurer.GetCommentAnchor(language))
+            .Should().Equal(lines);
+    }
+
+    [Fact]
+    public void FindsLineBounds() {
+        ColoringMeasurer.GetLineBounds("ab\ncde\n", 0).Should().Be((0, 2));
+        ColoringMeasurer.GetLineBounds("ab\ncde\n", 1).Should().Be((3, 6));
+        ColoringMeasurer.GetLineBounds("ab\ncde\n", 2).Should().Be((7, 7));
+        ((Action)(() => ColoringMeasurer.GetLineBounds("ab", 1))).Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public async Task RejectsOptionsThatMeasureNothing() {
+        Func<Task> run = () => ColoringMeasurer.MeasureAsync(ShortRun with { KeystrokeCount = 0 });
+
+        await run.Should().ThrowAsync<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public void TakesPercentilesByNearestRank() {
+        var percentiles = Percentiles.Of(Enumerable.Range(1, 100).Select(value => (double)value).Reverse());
+
+        percentiles.Should().Be(new Percentiles(50, 95, 100));
+        Percentiles.Of([7]).Should().Be(new Percentiles(7, 7, 7));
+        Percentiles.Of([1, 2, 3]).Should().Be(new Percentiles(2, 3, 3));
+        ((Action)(() => Percentiles.Of([]))).Should().Throw<ArgumentException>();
+    }
+
+    /// <summary>Every value in <paramref name="element"/> is there: no null, no empty text or list, no negative number.</summary>
+    private static void ShouldBeFilled(JsonElement element, string path) {
+        switch (element.ValueKind) {
+            case JsonValueKind.Object:
+                element.EnumerateObject().Should().NotBeEmpty(path);
+                foreach (var property in element.EnumerateObject()) {
+                    ShouldBeFilled(property.Value, $"{path}.{property.Name}");
+                }
+
+                break;
+            case JsonValueKind.Array:
+                element.GetArrayLength().Should().BePositive(path);
+                foreach (var item in element.EnumerateArray()) {
+                    ShouldBeFilled(item, $"{path}[]");
+                }
+
+                break;
+            case JsonValueKind.String:
+                element.GetString().Should().NotBeNullOrWhiteSpace(path);
+                break;
+            case JsonValueKind.Number:
+                element.GetDouble().Should().BeGreaterThanOrEqualTo(0, path);
+                break;
+            case JsonValueKind.True or JsonValueKind.False:
+                break;
+            default:
+                throw new InvalidOperationException($"{path} is {element.ValueKind}.");
+        }
+    }
+}

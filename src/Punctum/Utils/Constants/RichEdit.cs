@@ -13,6 +13,12 @@ internal static class RichEdit {
     /// </summary>
     public const int EmLineScroll = 0x00B6;
 
+    /// <summary>
+    /// <c>EM_SCROLL</c> (<c>WinUser.h</c>): scrolls vertically as the scroll bar would, by the
+    /// <c>SB_*</c> action in <c>wParam</c>, such as <see cref="SbPageDown"/>.
+    /// </summary>
+    public const int EmScroll = 0x00B5;
+
     /// <summary><c>EM_GETMODIFY</c> (<c>WinUser.h</c>): nonzero when the text is marked modified.</summary>
     public const int EmGetModify = 0x00B8;
 
@@ -57,4 +63,7 @@ internal static class RichEdit {
     /// wxWidgets turns into <c>TextChanged</c>.
     /// </summary>
     public const int EnmChange = 0x00000001;
+
+    /// <summary><c>SB_PAGEDOWN</c> (<c>WinUser.h</c>): the <see cref="EmScroll"/> action that scrolls down by a screen.</summary>
+    public const int SbPageDown = 3;
 }

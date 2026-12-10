@@ -14,4 +14,19 @@ internal static class CommandLine {
     /// The file in the temporary folder a failed <see cref="Smoke"/> run writes its failure to.
     /// </summary>
     public const string SmokeFailureFileName = "punctum-smoke.txt";
+
+    /// <summary>
+    /// Measures coloring (see <c>ColoringMeasurer</c>) instead of opening the window, writes the
+    /// measurements as JSON to the file after <see cref="Out"/>, and exits.
+    /// </summary>
+    public const string MeasureColoring = "--measure-coloring";
+
+    /// <summary>Followed by the file <see cref="MeasureColoring"/> writes its measurements to.</summary>
+    public const string Out = "--out";
+
+    /// <summary>
+    /// The file in the temporary folder a failed <see cref="MeasureColoring"/> run writes its
+    /// failure to.
+    /// </summary>
+    public const string MeasureColoringFailureFileName = "punctum-measure-coloring.txt";
 }

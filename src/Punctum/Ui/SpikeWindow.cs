@@ -10,7 +10,8 @@ namespace Oire.Punctum.Ui;
 /// <summary>
 /// The coloring spike's window: one rich text control filling a frame, where the coloring
 /// pipeline is built and measured, with a menu to open a file, switch between Light+ and Dark+,
-/// and turn coloring off and on, and a status bar that shows how long the last coloring took.
+/// and turn coloring off and on, and a status bar that shows how long coloring the text took when
+/// it was loaded.
 /// </summary>
 /// <remarks>
 /// Every menu item has a mnemonic and its shortcut shown. The editor has the focus when the window
@@ -37,6 +38,7 @@ internal sealed class SpikeWindow: Frame {
     private ColoringController? coloring;
     private bool isDarkTheme;
     private bool isColoringOn = true;
+    private RangeMode rangeMode = RangeMode.MovedRange;
 
     public SpikeWindow() : base(null, App.Name) {
         Size = FromDip(InitialSize);
@@ -107,6 +109,19 @@ internal sealed class SpikeWindow: Frame {
         set {
             isColoringOn = value;
             coloringItem.IsChecked = value;
+            Restart();
+        }
+    }
+
+    /// <summary>How the controller's colorizer reaches each run's text. Setting it re-colors the text.</summary>
+    internal RangeMode RangeMode {
+        get => rangeMode;
+        set {
+            if (!Enum.IsDefined(value)) {
+                throw new ArgumentOutOfRangeException(nameof(value), value, null);
+            }
+
+            rangeMode = value;
             Restart();
         }
     }
@@ -187,17 +202,13 @@ internal sealed class SpikeWindow: Frame {
     /// stay as they are.
     /// </summary>
     private void Restart() {
-        if (coloring is not null) {
-            coloring.Colored -= OnColored;
-            coloring.Dispose();
-            coloring = null;
-        }
+        coloring?.Dispose();
+        coloring = null;
 
         var theme = Theme;
         Editor.BackgroundColor = ToColor(theme.DefaultBackground);
         if (isColoringOn && grammar is not null) {
-            coloring = new ColoringController(Editor, grammar, theme);
-            coloring.Colored += OnColored;
+            coloring = new ColoringController(Editor, grammar, theme, rangeMode);
             ShowColoringTime(coloring);
             return;
         }
@@ -210,15 +221,14 @@ internal sealed class SpikeWindow: Frame {
         SetStatusText(isColoringOn ? _("This kind of file has no coloring.") : _("Coloring is off."));
     }
 
-    private void OnColored(object? sender, EventArgs e) {
-        if (sender is ColoringController controller) {
-            ShowColoringTime(controller);
-        }
-    }
-
-    /// <summary>Puts the last coloring time in the status bar, unless it already says that.</summary>
+    /// <summary>
+    /// Puts the time the controller took to color the text in the status bar, unless it already
+    /// says that. Only on loading: a file opened, the theme or coloring switched. Not after typing
+    /// or scrolling, since a screen reader may announce the status bar's change, which would mix
+    /// with what it says of the typing (<c>--measure-coloring</c> times each keystroke instead).
+    /// </summary>
     private void ShowColoringTime(ColoringController controller) {
-        var text = _("Colored in {0:0.0} ms.", controller.LastColoringTime.TotalMilliseconds);
+        var text = _("Colored in {0:0.0} ms.", controller.LastColoring.Total.TotalMilliseconds);
         if (!String.Equals(text, StatusText, StringComparison.Ordinal)) {
             SetStatusText(text);
         }

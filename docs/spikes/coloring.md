@@ -292,3 +292,39 @@ it returns -1 for a valid line, once (seen with 300 lines, line 150, the view sh
 32); `GetLineLength` goes through it. Asking `EM_GETLINECOUNT` first makes it work, since that
 lays out every line. `Viewport` goes from characters to lines (`EM_EXLINEFROMCHAR`), which works,
 and the tests find line starts and line numbers from the text.
+
+## How coloring is measured
+
+`./scripts/Measure-Coloring.ps1` publishes the app, runs the published executable with
+`--measure-coloring --out artifacts/measurements.json`, and prints the numbers against the
+budgets. `ColoringMeasurer` opens each language's 5,000-line sample in a real spike window, once
+with each `RangeMode`, and records:
+
+- open to the lines in view colored: the window's `ShowText`, with the language's grammar already
+  loaded, until the lines in view and their margin are colored;
+- the full `Load`: `LineTokenizer.Load` of the whole file at once, outside the window, after a
+  shorter load has compiled the grammar's expressions;
+- open to every line tokenized, in steps while idle (the controller's `LoadTokenizedIn`): what
+  tokenizing only up to the view (see "Tokenizer timings") moves out of the way of opening;
+- keystrokes: 200 characters each at the end of a code line near the top, in the middle and in
+  the last block, written with `WriteText`, which raises `TextChanged` as typing does, and timed
+  from the write to the last color set; the text typed has no quote or slash, so no state changes;
+- `/*` typed at the start of a code line near the top, timing the `*`, and `*/` typed at its end,
+  timing the `/`, five times each. The samples close their block comments within about 50 lines,
+  so this comment runs only to the next `*/`; the same is measured in the sample with its block
+  comments made line comments, where it runs to the end of the file;
+- Page Down: 20 scrolls by a screen from the top (`EM_SCROLL` with `SB_PAGEDOWN`), each timed until
+  `ColorVisibleLines` has colored what came into view, as the idle time after a Page Down would.
+
+Keystrokes, comments and Page Down start once every line is tokenized; repainting isn't timed.
+Each timing is kept as its median, 95th percentile and slowest, with where the time went
+(`ColoringTimes`): reading the control's `Value` and finding the change, tokenizing
+(`LineTokenizer`, with Oniguruma underneath), and the TOM calls (`TomColorizer.Apply`), plus the
+colors set and the lines tokenized again. The controller's own total is kept too: a keystroke's
+or a scroll's time less the controller's is RichEdit taking the write or the scroll (with any
+repaint it does at once), and the controller's less its three parts is its own bookkeeping.
+
+The spike window's status bar shows how long coloring took only when the text is colored from
+the start (the window opens, a file is opened, the theme or coloring is switched), not after
+typing or scrolling: a screen reader may announce the status bar's change, which would mix with
+what it says while coloring runs. The measurements time each keystroke instead.
