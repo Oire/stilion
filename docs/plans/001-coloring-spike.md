@@ -132,6 +132,9 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
   (unless Task 3 drops it) and `SelfContained` false, as Ondine: a Native AOT publish is
   self-contained anyway, and a
   self-contained app can't be referenced by the framework-dependent test executable (NETSDK1151).
+  ➕ Task 3 found that the SDK refuses an AOT publish of a project that says `SelfContained` false
+  (NETSDK1102), so the project also sets `PublishSelfContained` true, which applies only to
+  `dotnet publish`.
 - Colors go on through TOM ranges, never through selection plus `EM_SETCHARFORMAT`: moving the
   selection makes screen readers announce it. That includes the default text color for a theme.
 - The tokenizer and change tracking are plain .NET with no WxKit reference, so the Engine can take
@@ -224,15 +227,16 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
 - Create: `tests/Punctum.Tests/SmokeTests.cs`
 
 #### Steps
-- [ ] Add `TextMateSharp`, `TextMateSharp.Grammars` and `StaticLink.libonigwrap` at the versions in
+- [x] Add `TextMateSharp`, `TextMateSharp.Grammars` and `StaticLink.libonigwrap` at the versions in
   Context. Set `<TrimmerSingleWarn>false</TrimmerSingleWarn>` so each trim warning shows on its own
   instead of one summary warning per package.
-- [ ] `Smoke.Run(expectations, failureFile)`, reached with `--smoke`: loads the C# grammar and the
+- [x] `Smoke.Run(expectations, failureFile)`, reached with `--smoke`: loads the C# grammar and the
   Light+ theme from `TextMateSharp.Grammars`, tokenizes a few known lines (including a line that
   opens a `/*` comment and the next line inside it), checks the scopes in `expectations`, and returns
   `ExitCode.Success`, or `ExitCode.Error` with the failure written to `failureFile`. `--smoke` passes the built-in
-  expectations and `%TEMP%\punctum-smoke.txt`.
-- [ ] `scripts/Test-Publish.ps1`, modeled on WxKit's `scripts/test-aot.ps1`:
+  expectations and `%TEMP%\punctum-smoke.txt`. (➕ An expectation is a `SmokeExpectation` record,
+  in a file of its own; `--smoke` and the failure file's name are in `Utils/Constants/CommandLine`.)
+- [x] `scripts/Test-Publish.ps1`, modeled on WxKit's `scripts/test-aot.ps1`:
   - publishes `src/Punctum` for `win-x64` with `-c Release -o artifacts/publish`;
   - fails on any `warning IL\d+` or `warning LNK\d+` in the output (a C runtime mismatch between
     `StaticLink.libonigwrap` and WxKit's static libraries shows up as LNK4098 or LNK2038);
@@ -243,22 +247,23 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
     as WxKit's script does; fails unless the exit code is 0, printing the failure file if there is
     one;
   - reports the executable's size.
-- [ ] If the publish warns or the smoke run fails, try TextMateSharp 3.0.0-preview.1 once. Suppress
-  a trim warning only when it's understood and harmless, each with a comment saying why.
-- [ ] If AOT still fails (within the limits in Development approach), drop it: set `PublishAot`
+- [x] If the publish warns or the smoke run fails, try TextMateSharp 3.0.0-preview.1 once. Suppress
+  a trim warning only when it's understood and harmless, each with a comment saying why. (Not
+  needed: 2.0.5 published with no warning and passed the smoke run.)
+- [x] If AOT still fails (within the limits in Development approach), drop it: set `PublishAot`
   false and publish as Ondine does, single-file and framework-dependent, with
   `PublishReadyToRun` true for startup and `IncludeNativeLibrariesForSelfExtract` true so the
   native libraries stay inside the one executable; remove `StaticLink.libonigwrap` and
   `TrimmerSingleWarn`. `Test-Publish.ps1` publishes whichever mode the project file sets, and its
   checks stay the same. The smoke run must then pass in that mode; if TextMateSharp fails even
-  there, this is where the plan stops.
-- [ ] Start `docs/spikes/coloring.md` with a "TextMateSharp and Native AOT" section: versions,
+  there, this is where the plan stops. (Not needed: Native AOT is kept.)
+- [x] Start `docs/spikes/coloring.md` with a "TextMateSharp and Native AOT" section: versions,
   warnings seen and how each was handled, AOT kept or dropped and why, executable size, startup
   time to the window, result.
-- [ ] tests (non-AOT): `Smoke.Run` returns 0 with the built-in expectations; with a wrong expectation
+- [x] tests (non-AOT): `Smoke.Run` returns 0 with the built-in expectations; with a wrong expectation
   it returns 1 and writes a failure file that names the line and scope, in a test folder rather
   than the real `%TEMP%`
-- [ ] validation commands pass, including `./scripts/Test-Publish.ps1`
+- [x] validation commands pass, including `./scripts/Test-Publish.ps1`
 
 ### Task 4: Track each edit as one changed range
 

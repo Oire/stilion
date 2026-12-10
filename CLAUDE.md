@@ -87,7 +87,11 @@ run `dotnet format Punctum.slnx` before pushing.
 - `WxKit` is pinned to `0.2.0-preview.3`; its positions are `int`.
 - `PublishAot` is true: one `punctum.exe` with nothing beside it. `SelfContained` stays false
   because a self-contained app can't be referenced by the framework-dependent test executable
-  (NETSDK1151); an AOT publish is self-contained anyway.
+  (NETSDK1151). `PublishSelfContained` is true, because the SDK refuses a Native AOT publish that
+  isn't self-contained (NETSDK1102); it applies only to `dotnet publish`.
+- `TextMateSharp` and `TextMateSharp.Grammars` are pinned to `2.0.5`, with `StaticLink.libonigwrap`
+  `1.0.11.3`, which links Oniguruma into the AOT executable; its `Onigwrap` dependency must match
+  TextMateSharp's. `./scripts/Test-Publish.ps1` publishes and runs `--smoke` from an empty folder.
 
 ## Error handling at startup
 

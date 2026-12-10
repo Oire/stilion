@@ -8,6 +8,9 @@
     <!-- A Native AOT publish is self-contained anyway. A self-contained app can't be referenced by
          the framework-dependent test executable (NETSDK1151), so the project says false. -->
     <SelfContained>false</SelfContained>
+    <!-- The SDK refuses a Native AOT publish that isn't self-contained (NETSDK1102). This applies
+         only to dotnet publish, so builds and the test project's reference stay as above. -->
+    <PublishSelfContained>true</PublishSelfContained>
     <!-- One punctum.exe with nothing beside it: WxKit links statically under Native AOT. The
          coloring spike (docs/plans/001-coloring-spike.md) settles whether AOT stays. -->
     <PublishAot>true</PublishAot>
@@ -41,6 +44,9 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- The gettext domain is App.Name; WxKit's default would be the assembly name, punctum. -->
     <WxKitTranslationDomain>Punctum</WxKitTranslationDomain>
+    <!-- Each trim warning on its own line, instead of one summary warning per package, so every
+         one can be understood and handled. -->
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
@@ -62,6 +68,13 @@
     <PackageReference Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="11.0.100" PrivateAssets="all" />
     <!-- Pinned exact: moving it is a deliberate change. 0.2 is where WxKit is heading. -->
     <PackageReference Include="WxKit" Version="0.2.0-preview.3" />
+    <!-- TextMate grammars and themes, as VS Code uses them, for syntax coloring. -->
+    <PackageReference Include="TextMateSharp" Version="2.0.5" />
+    <PackageReference Include="TextMateSharp.Grammars" Version="2.0.5" />
+    <!-- Static Oniguruma (the regex engine TextMate grammars need) for Native AOT, so it links
+         into punctum.exe instead of shipping libonigwrap.dll beside it. Its Onigwrap dependency,
+         1.0.11, is the one TextMateSharp 2.0.5 depends on. -->
+    <PackageReference Include="StaticLink.libonigwrap" Version="1.0.11.3" />
   </ItemGroup>
 
   <ItemGroup>
