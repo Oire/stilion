@@ -345,20 +345,24 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
   `src/Punctum/Coloring/Tom/ITextRange.cs`, `src/Punctum/Coloring/Tom/ITextFont.cs`,
   `src/Punctum/Coloring/Tom/RangeMode.cs`, `src/Punctum/Coloring/Tom/TomColorizer.cs`
 - Create: `tests/Punctum.Tests/Coloring/TomColorizerTests.cs`
+- ➕ `TomColorizer` also has `GetColor(position)`, reading a color back through TOM (the tests,
+  and Task 9's smoke run), `IsColoring` (see the `TextChanged` step), and an internal `IsFrozen`,
+  TOM's freeze count, for the error-path test, which checks it as well as wx's `Window.IsFrozen`
+  (wx doesn't see `ITextDocument::Freeze`).
 
 #### Steps
-- [ ] Declare the TOM interfaces with `[GeneratedComInterface]` in the vtable order of `tom.h` (see
+- [x] Declare the TOM interfaces with `[GeneratedComInterface]` in the vtable order of `tom.h` (see
   Technical details): only the methods we call are typed, every other slot is a placeholder in its
   exact position. `ITextDocument`, `ITextRange` and `ITextFont` derive from `IDispatch`, which the
   generator doesn't model, so each starts with four placeholder slots. `tom.h`'s `long` is `int` in
   C#. Typed: `ITextDocument` `Freeze`, `Unfreeze`, `Undo`, `Range`; `ITextRange` `GetFont`,
   `SetRange`; `ITextFont` `GetForeColor`, `SetForeColor`.
-- [ ] `TomColorizer.Attach(TextCtrl)`: sends `EM_GETOLEINTERFACE` to `NativeHandle`, calls
+- [x] `TomColorizer.Attach(TextCtrl)`: sends `EM_GETOLEINTERFACE` to `NativeHandle`, calls
   `Marshal.QueryInterface` on the returned pointer with `ITextDocument`'s IID, wraps the result with
   `StrategyBasedComWrappers.GetOrCreateObjectForComInstance`, and releases both raw pointers (no
   `IRichEditOle` declaration is needed). A failure throws with a message naming the step that
   failed. `Dispose` releases the document and must be called before the control is destroyed.
-- [ ] `TomColorizer.Apply(IEnumerable<ColorRun>, RangeMode)`: calls `ITextDocument.Freeze`,
+- [x] `TomColorizer.Apply(IEnumerable<ColorRun>, RangeMode)`: calls `ITextDocument.Freeze`,
   suspends undo with `Undo(tomSuspend)`, remembers the modified flag (`EM_GETMODIFY`), sets each
   run's color through `ITextFont.SetForeColor`, then restores the modified flag (`EM_SETMODIFY`),
   resumes undo with `Undo(tomResume)`, and calls `Unfreeze`, all in `finally` so an exception never
@@ -366,12 +370,12 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
   `ITextDocument.Range` per run, or one range moved with `SetRange`. Both stay until Task 11
   measures them in the published build. Every range and font object is released at once with
   `ComObject.FinalRelease`, so thousands of them don't wait for the finalizer and skew the timings.
-- [ ] `TomColorizer.SetDefaultColor(COLORREF)`: sets the whole story's color the same way, for a
+- [x] `TomColorizer.SetDefaultColor(COLORREF)`: sets the whole story's color the same way, for a
   theme's default foreground, so text not yet colored isn't black on a dark background.
-- [ ] GUI tests, success cases (both `RangeMode`s): after `Apply`, `GetForeColor` read back at
+- [x] GUI tests, success cases (both `RangeMode`s): after `Apply`, `GetForeColor` read back at
   several positions is the run's color; the text is unchanged; `SetDefaultColor` colors text no run
   covered
-- [ ] GUI tests, the clean-control rules, each with its baseline first:
+- [x] GUI tests, the clean-control rules, each with its baseline first:
   - call `EmptyUndoBuffer` and check `CanUndo` is false; after `Apply` it's still false;
   - `IsModified` is still false after `Apply`, and still true when it was true;
   - without coloring, a character written with `WriteText` at the insertion point can be undone on
@@ -379,11 +383,13 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
   - the selection and insertion point are unchanged;
   - a counter on the control's `TextChanged` stays at zero during `Apply`. If RichEdit does raise
     it, record that in `docs/spikes/coloring.md` and keep an ignore flag for the controller (tested
-    in Task 8).
-- [ ] GUI tests, error paths: `Attach` to a plain `MultiLine` control without `Rich2` throws, naming
+    in Task 8). (➕ RichEdit does: `EN_CHANGE` for every color set, so `TextChanged` once per run.
+    Recorded; the flag is `TomColorizer.IsColoring`, and the test checks every such event comes
+    while it's true.)
+- [x] GUI tests, error paths: `Attach` to a plain `MultiLine` control without `Rich2` throws, naming
   the failing step; `Apply` with a run sequence that throws partway leaves `IsFrozen` false, undo
   resumed (a written character then undoes on its own) and the modified flag restored
-- [ ] validation commands pass
+- [x] validation commands pass
 
 ### Task 7: Prove coloring raises nothing a screen reader announces
 

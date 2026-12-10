@@ -100,3 +100,39 @@ name from a call's. Checked with the bundled grammars:
   `meta.definition.method.js` (class and object methods), and a call inside
   `meta.function-call.js`. An arrow function assigned to a variable is a declaration too:
   `meta.definition.variable.js` with `entity.name.function.js`.
+
+## Coloring through TOM
+
+`TomColorizer` gets the control's `ITextDocument` through `EM_GETOLEINTERFACE` and colors runs
+through `ITextRange` and `ITextFont`. The TOM interfaces are declared with `[GeneratedComInterface]`,
+slot by slot in `tom.h`'s order (Windows SDK 10.0.26100.0), the methods not called as placeholders.
+
+### What the GUI tests prove
+
+Checked in a Debug build, with both ways of reaching runs (`RangeMode.RangePerRun`, a new range
+per run, and `RangeMode.MovedRange`, one range moved with `SetRange`, whose font follows it):
+
+- the colors read back through TOM are the runs' colors, and `SetDefaultColor` colors what no run
+  covers; the text is unchanged;
+- with undo collection suspended (`ITextDocument::Undo(tomSuspend)`), an empty undo history stays
+  empty, and Undo after coloring removes only the character written before it. Without the
+  suspension, the same tests fail: the colors go into the undo history;
+- the modified flag stays clear, or set, as it was. Setting a color marks the control modified, so
+  `TomColorizer` saves the flag with `EM_GETMODIFY` and puts it back with `EM_SETMODIFY`;
+- the selection and the insertion point don't move;
+- when the runs throw partway, the document is unfrozen, undo collection is resumed, and the
+  modified flag is put back.
+
+### TextChanged is raised while coloring
+
+RichEdit sends `EN_CHANGE` for every color set through TOM, even with undo suspended and the
+document frozen, so wxWidgets raises `TextChanged` once per run (and once for `SetDefaultColor`),
+synchronously, while `Apply` runs. wxWidgets knows of this for fonts: `wxTextCtrl::SetFont` blocks
+`wxEVT_TEXT` while it sets one, for the same reason. The text doesn't change.
+
+As the plan says for this case, `TomColorizer.IsColoring` is true while `Apply` or
+`SetDefaultColor` runs, and the controller (Task 8) ignores `TextChanged` while it is. One event
+per run also costs time: each goes through wxWidgets' event dispatch and into managed code. If the
+measurements (Tasks 10 and 11) show that it matters, the option is to clear `ENM_CHANGE` from the
+control's event mask (`EM_GETEVENTMASK`, `EM_SETEVENTMASK`) while coloring and put it back after,
+so RichEdit sends no `EN_CHANGE` at all.
