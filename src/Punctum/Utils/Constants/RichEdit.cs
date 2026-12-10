@@ -53,6 +53,13 @@ internal static class RichEdit {
     public const int EmGetOleInterface = WmUser + 60;
 
     /// <summary>
+    /// <c>EM_PASTESPECIAL</c> (<c>richedit.h</c>, <c>WM_USER + 64</c>): pastes the clipboard's data
+    /// in the clipboard format in <c>wParam</c>, such as <see cref="ClipboardFormat.UnicodeText"/>,
+    /// undoably; <c>lParam</c> may be 0.
+    /// </summary>
+    public const int EmPasteSpecial = WmUser + 64;
+
+    /// <summary>
     /// <c>EM_SETEVENTMASK</c> (<c>richedit.h</c>, <c>WM_USER + 69</c>): sets the notifications the
     /// control sends its parent to the <c>ENM_*</c> flags in <c>lParam</c>; returns the old mask.
     /// </summary>

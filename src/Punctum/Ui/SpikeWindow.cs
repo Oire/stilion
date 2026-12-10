@@ -1,5 +1,6 @@
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Coloring.Tom;
+using Oire.Punctum.Utils.Constants;
 using TextMateSharp.Grammars;
 using WxKit;
 using static WxKit.Gettext;
@@ -56,6 +57,8 @@ internal sealed class SpikeWindow: Frame {
         // Before anything can ask for it: RichEdit's own UI Automation provider makes every color
         // noisy and slow once a client has it (docs/spikes/coloring.md).
         UiaProviderBlocker = UiaProviderBlocker.Attach(Editor);
+        // Every paste is plain text, in the format of the text around it.
+        Editor.Bind(EventType.ControlTextPaste, OnPaste);
         // The editor has no name: it fills the frame, with no label before it, and wxWidgets'
         // SetAccessibleName replaces RichEdit's MSAA object, whose role then reads as a client
         // area rather than text. Phase 1 names it through MSAA's Dynamic Annotation
@@ -232,7 +235,8 @@ internal sealed class SpikeWindow: Frame {
     /// when it went (another theme's colors, or the syntax colors from before coloring was turned
     /// off), sets the theme's default color again. As the controller does, an edit with anything to
     /// redo before or after it (<c>EM_CANREDO</c>) is taken for an undo or a redo; anything else
-    /// is typed or pasted, which takes the format of the text around it, the default color.
+    /// is typed or pasted as plain text (<see cref="OnPaste"/>), which takes the format of the text
+    /// around it, the default color.
     /// </summary>
     private void OnTextChangedWithoutColoring(object? sender, CommandEventArgs e) {
         e.Skip();
@@ -242,6 +246,21 @@ internal sealed class SpikeWindow: Frame {
             SetDefaultColor();
         }
     }
+
+    /// <summary>
+    /// Pastes the clipboard's text alone (<c>EM_PASTESPECIAL</c> with <c>CF_UNICODETEXT</c>), so it
+    /// takes the format of the text around it, as typing does. Left to itself, RichEdit pastes the
+    /// richest format on the clipboard, the rich text Visual Studio, WordPad and Word put there,
+    /// with its colors, background, font, size, bold and italic, which coloring doesn't set back
+    /// and a screen reader may announce.
+    /// </summary>
+    /// <remarks>
+    /// Ctrl+V, Shift+Insert and the context menu's Paste all go through wxWidgets' Paste, which
+    /// sends the control <c>WM_PASTE</c>; wxWidgets raises it as this event first, and handling it
+    /// keeps <c>WM_PASTE</c> from RichEdit. Text dragged in and dropped doesn't come here.
+    /// </remarks>
+    private void OnPaste(object? sender, CommandEventArgs e) =>
+        NativeMethods.SendMessage(Editor.NativeHandle, RichEdit.EmPasteSpecial, ClipboardFormat.UnicodeText, 0);
 
     /// <summary>
     /// Sets the theme's default color on all of the text, through TOM, as the controller would:

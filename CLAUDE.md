@@ -97,6 +97,12 @@ order, and the JAWS and NVDA manual check. Read it before changing how the edito
   (`EM_CANREDO`) forgets what every line shows (`ShownColorTracker.Forget`) and recolors the view.
   With no controller (coloring off, or no grammar), the spike window sets the default color again
   after such an edit.
+- **Every paste is plain text.** RichEdit pastes the richest format on the clipboard, rich text with
+  its colors, background, font and bold, which coloring doesn't set back. Every paste (Ctrl+V,
+  Shift+Insert, the context menu) reaches wxWidgets' `wxEVT_TEXT_PASTE` first; the spike window
+  handles it with `EM_PASTESPECIAL` and `CF_UNICODETEXT`, so pasted text takes the format around it.
+  Text dragged in and dropped still comes in rich: the fix is an `IRichEditOleCallback` of our own
+  whose `QueryAcceptData` asks for plain text, in place of wxWidgets' (Phase 1).
 - **RichEdit's own UI Automation provider is refused.** `UiaProviderBlocker` subclasses the
   editor's window and answers `WM_GETOBJECT` for `UiaRootObjectId` with 0, so UI Automation
   clients read the editor through UI Automation's own RichEdit proxy. `SpikeWindow` attaches it

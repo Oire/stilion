@@ -330,6 +330,16 @@ RichEdit's own UI Automation provider refused. The first edit after an undo is t
 With coloring off, or for a file with no grammar, there is no controller: the spike window takes an
 edit for an undo or a redo the same way and sets the theme's default color on all of the text again,
 or a deleted line would come back in its syntax colors, or in Light+'s near black on Dark+.
+A paste is plain text, or it wouldn't take the format around it: RichEdit pastes the richest format
+on the clipboard, and Visual Studio, WordPad and Word put rich text there. wxWidgets' OLE callback
+leaves the choice to RichEdit (`QueryAcceptData` returns `E_NOTIMPL`), so code copied from Visual
+Studio came in with its syntax colors, wrong with coloring off, and with its background, font, size,
+bold and italic with coloring on, which the controller doesn't set back and a screen reader may
+announce. Ctrl+V, Shift+Insert and the context menu's Paste all call wxWidgets' `Paste`, which
+sends `WM_PASTE`, raised first as `wxEVT_TEXT_PASTE`; the spike window handles it and pastes with
+`EM_PASTESPECIAL` and `CF_UNICODETEXT`, so `WM_PASTE` never reaches RichEdit. Text dragged in and
+dropped doesn't go that way and still comes in rich; Phase 1 replaces wxWidgets' callback with one
+whose `QueryAcceptData` asks for `CF_UNICODETEXT`, which covers both.
 Coloring a line compares the tokenizer's runs with what it shows and sets only the stretches that
 differ. So typing a letter inside a word sets one run, the letter's, and scrolling back to lines
 already colored sets none; the controller tests check both with a count of the runs set.

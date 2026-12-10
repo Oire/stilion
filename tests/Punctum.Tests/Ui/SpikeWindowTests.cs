@@ -1,3 +1,4 @@
+using System.Text;
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Coloring.Tom;
@@ -362,6 +363,83 @@ public sealed class SpikeWindowTests {
         var light = RunsOf(LightPlus);
         ShownColors(window, light).Should().Equal(light.Select(run => run.Color));
     });
+
+    /// <summary>The name RichEdit registers its rich text clipboard format under (<c>CF_RTF</c>, <c>richedit.h</c>).</summary>
+    private const string RichTextFormat = "Rich Text Format";
+
+    /// <summary>The text <see cref="PastedRichText"/> holds, as plain text.</summary>
+    private const string PastedText = "red ";
+
+    /// <summary>
+    /// <see cref="PastedText"/> as rich text, as Visual Studio, WordPad and Word copy it: red,
+    /// highlighted in yellow, bold, italic, in Courier New at 20 points.
+    /// </summary>
+    private const string PastedRichText =
+        @"{\rtf1\ansi\deff0{\fonttbl{\f0 Courier New;}}{\colortbl;\red255\green0\blue0;\red255\green255\blue0;}"
+        + @"\f0\fs40\cf1\highlight2\b\i red }";
+
+    /// <summary>
+    /// Puts <see cref="PastedRichText"/> on the clipboard with <see cref="PastedText"/> beside it,
+    /// runs <paramref name="body"/>, and puts back the text the clipboard had, or empties it.
+    /// </summary>
+    /// <remarks>
+    /// Another application may have the clipboard open for a moment after it changes, as clipboard
+    /// history does, so each step is tried until it works. The content is flushed, so the test
+    /// process doesn't own the clipboard when it exits.
+    /// </remarks>
+    private static async Task WithRichTextOnClipboard(Func<Task> body) {
+        var saved = Clipboard.GetText();
+        ClipboardContent content = new() { Text = PastedText };
+        // RichEdit reads the rich text up to its terminating null.
+        content.Add(DataFormat.Named(RichTextFormat), Encoding.ASCII.GetBytes(PastedRichText + "\0"));
+        try {
+            await Gui.WaitUntil(() => Clipboard.SetContent(content) && Clipboard.Flush());
+            Clipboard.HasData(DataFormat.Named(RichTextFormat)).Should().BeTrue();
+            await body();
+        } finally {
+            await Gui.WaitUntil(() => saved is null ? ClearClipboard() : Clipboard.SetText(saved) && Clipboard.Flush());
+        }
+    }
+
+    /// <summary>Empties the clipboard; whether it is empty now.</summary>
+    private static bool ClearClipboard() {
+        Clipboard.Clear();
+        return !Clipboard.HasText;
+    }
+
+    // RichEdit pastes the richest format on the clipboard, rich text before plain text, with its
+    // colors and fonts. Ctrl+V, Shift+Insert and the context menu's Paste all call Paste; every
+    // paste must take the format of the text before it, here the comment's color with coloring on,
+    // the default color with it off or with no grammar.
+    [Theory]
+    [InlineData(".cs", true)]
+    [InlineData(".cs", false)]
+    [InlineData(".unknown", true)]
+    public Task PastingRichTextPastesItAsPlainText(string extension, bool isColoringOn) => WithWindow(window =>
+        WithRichTextOnClipboard(async () => {
+            window.ShowText(Sample, extension);
+            window.IsColoringOn = isColoringOn;
+            var editor = window.Editor;
+            var position = Sample.IndexOf("a comment", StringComparison.Ordinal);
+            var before = editor.GetStyle(position - 1);
+            editor.SetSelection(position, position);
+
+            // Tried again while another application has the clipboard open.
+            await Gui.WaitUntil(() => {
+                editor.Paste();
+                return editor.Value != Sample;
+            });
+
+            editor.Value.Should().Be(Sample.Insert(position, PastedText));
+            editor.CanUndo.Should().BeTrue("the paste is undoable");
+            before.Should().NotBeNull();
+            for (var i = position; i < position + PastedText.Length; i++) {
+                editor.GetStyle(i).Should().Be(before, "the pasted text takes the format of the text before it");
+            }
+
+            editor.Undo();
+            editor.Value.Should().Be(Sample);
+        }));
 
     [Fact]
     public Task RejectsMissingArguments() => WithWindow(window => {
