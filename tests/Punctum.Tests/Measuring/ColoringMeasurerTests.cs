@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Measuring;
 using Oire.Punctum.Ui;
+using WxKit;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
 
 namespace Oire.Punctum.Tests.Measuring;
@@ -121,6 +122,62 @@ public sealed class ColoringMeasurerTests: IDisposable {
 
         exitCode.Should().Be(ExitCode.Success, File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : "");
         File.Exists(FailureFile).Should().BeFalse();
+    }
+
+    // The last sample closes its window before the measurements are written: in the app, with no
+    // window left, wxWidgets would end the event loop while the writing waits, and the run with
+    // it. The harness's own hidden frame hides that, so the measurer's window is looked for by name.
+    [Fact]
+    public async Task KeepsAWindowOpenWhileWritingTheMeasurementsAndClosesItAfter() {
+        var output = Path.Combine(folder, "measurements.json");
+        MeasuringOptions tiny = ShortRun with {
+            LineCount = 120,
+            KeystrokeCount = 1,
+            CommentCount = 1,
+            PageDownCount = 1,
+        };
+        List<bool> keptOpen = [];
+
+        var exitCode = await Gui.Run(async () => {
+            var result = await ColoringMeasurer.RunAsync(tiny, output, FailureFile, async (path, text) => {
+                // Long enough for the idle time in which wxWidgets destroys a closed window.
+                await Task.Delay(100);
+                keptOpen.Add(Window.FindWindowByName(ColoringMeasurer.KeeperName, null) is not null);
+                await File.WriteAllTextAsync(path, text);
+            });
+            await Gui.WaitUntil(() => Window.FindWindowByName(ColoringMeasurer.KeeperName, null) is null);
+            return result;
+        });
+
+        exitCode.Should().Be(ExitCode.Success, File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : "");
+        keptOpen.Should().Equal([true], "a window was kept open while the measurements were written");
+        File.Exists(output).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task KeepsAWindowOpenWhileWritingAFailure() {
+        List<bool> keptOpen = [];
+
+        var exitCode = await Gui.Run(async () => {
+            var result = await ColoringMeasurer.RunAsync(ShortRun, null, FailureFile, async (path, text) => {
+                await Task.Delay(100);
+                keptOpen.Add(Window.FindWindowByName(ColoringMeasurer.KeeperName, null) is not null);
+                await File.WriteAllTextAsync(path, text);
+            });
+            await Gui.WaitUntil(() => Window.FindWindowByName(ColoringMeasurer.KeeperName, null) is null);
+            return result;
+        });
+
+        exitCode.Should().Be(ExitCode.Error);
+        keptOpen.Should().Equal([true], "a window was kept open while the failure was written");
+        File.ReadAllText(FailureFile).Should().Contain("--out");
+    }
+
+    [Fact]
+    public async Task RejectsAMissingWriter() {
+        var run = () => Gui.Run(() => ColoringMeasurer.RunAsync(ShortRun, null, FailureFile, null!));
+
+        await run.Should().ThrowAsync<ArgumentNullException>().WithParameterName("write");
     }
 
     [Theory]

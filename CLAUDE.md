@@ -92,7 +92,9 @@ order, and the JAWS and NVDA manual check. Read it before changing how the edito
   (`TextChange.IncludingSlide`) and colors every character it could have slid over. Text pasted or
   typed over a selection takes one format, all of it, so the controller remembers the selection (at
   idle time, before each key, after each edit) and an edit that touches it recolors all of it, even
-  where the texts agree.
+  where the texts agree. An undo or a redo brings text back in its old formats, wider than the
+  change and even with the text unchanged, so an edit with anything to redo before or after it
+  (`EM_CANREDO`) forgets what every line shows (`ShownColorTracker.Forget`) and recolors the view.
 - **RichEdit's own UI Automation provider is refused.** `UiaProviderBlocker` subclasses the
   editor's window and answers `WM_GETOBJECT` for `UiaRootObjectId` with 0, so UI Automation
   clients read the editor through UI Automation's own RichEdit proxy. `SpikeWindow` attaches it

@@ -42,6 +42,7 @@ internal sealed class ColoringController: IDisposable {
     private long loadStarted;
     private int selectionStart;
     private int selectionLength;
+    private bool canRedo;
 
     /// <summary>
     /// Starts coloring <paramref name="control"/> with <paramref name="grammar"/> and
@@ -200,6 +201,7 @@ internal sealed class ColoringController: IDisposable {
         LoadTokenizedIn = null;
         changes = new TextChangeTracker(value);
         RememberSelection();
+        canRedo = control.CanRedo;
         tokenizer.LoadLines(value);
         var reading = Stopwatch.GetElapsedTime(started);
 
@@ -224,10 +226,14 @@ internal sealed class ColoringController: IDisposable {
     /// texts put it. It's also taken with the selection it replaced, as remembered before it
     /// (<see cref="RememberSelection"/>): the control gives text written over a selection one
     /// format, all of it, so every character of it may show another color, even where the texts
-    /// agree, and even when the text is the same. Coloring raises no
+    /// agree, and even when the text is the same. An undo or a redo brings back text in the formats
+    /// it had, over a span wider than the change (all the text a paste replaced), whatever coloring
+    /// has set since, a theme switch included, even when the text is the same: what every line
+    /// shows is forgotten, and the lines in view are colored all over again, which costs about
+    /// 5 µs a color (<c>docs/spikes/coloring.md</c>). Coloring raises no
     /// <see cref="TextCtrl.TextChanged"/>, since <see cref="TomColorizer"/> turns <c>ENM_CHANGE</c>
-    /// off, and should RichEdit send one anyway, with nothing selected, the text hasn't changed and
-    /// there's nothing to do.
+    /// off, and should RichEdit send one anyway, with nothing selected and no undo or redo, the text
+    /// hasn't changed and there's nothing to do.
     /// </remarks>
     private void OnTextChanged(object? sender, CommandEventArgs e) {
         e.Skip();
@@ -239,19 +245,31 @@ internal sealed class ColoringController: IDisposable {
         var value = control.Value;
         var change = changes.Update(value, selectionStart, selectionLength)?.IncludingSlide(value);
         RememberSelection();
-        if (change is null) {
+        // An undo leaves something to redo, and a redo starts with something to redo. So does the
+        // first edit after an undo, which then colors more than it needs to.
+        var isUndoOrRedo = canRedo;
+        canRedo = control.CanRedo;
+        isUndoOrRedo |= canRedo;
+        if (change is null && !isUndoOrRedo) {
             return;
         }
 
         var reading = Stopwatch.GetElapsedTime(started);
-        LineRange retokenized;
-        TimeSpan tokenizing;
+        var retokenizedCount = 0;
+        var tokenizing = TimeSpan.Zero;
         try {
-            shown.Apply(change);
-            var tokenizingStarted = Stopwatch.GetTimestamp();
-            retokenized = tokenizer.Apply(change, value);
-            tokenizing = Stopwatch.GetElapsedTime(tokenizingStarted);
-            shown.Invalidate(retokenized);
+            if (change is not null) {
+                shown.Apply(change);
+                var tokenizingStarted = Stopwatch.GetTimestamp();
+                var retokenized = tokenizer.Apply(change, value);
+                tokenizing = Stopwatch.GetElapsedTime(tokenizingStarted);
+                shown.Invalidate(retokenized);
+                retokenizedCount = retokenized.Count;
+            }
+
+            if (isUndoOrRedo) {
+                shown.Forget();
+            }
         } catch {
             // The shadow copy has the new text already, and the lines may not: start all three
             // over from the text, so the next edit is compared with what they hold.
@@ -261,7 +279,7 @@ internal sealed class ColoringController: IDisposable {
 
         ColorVisibleLines(
             started,
-            new ColoringTimes { Reading = reading, Tokenizing = tokenizing, RetokenizedLineCount = retokenized.Count },
+            new ColoringTimes { Reading = reading, Tokenizing = tokenizing, RetokenizedLineCount = retokenizedCount },
             isEdit: true
         );
     }

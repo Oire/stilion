@@ -7,6 +7,8 @@ using Oire.Punctum.Coloring;
 using Oire.Punctum.Coloring.Tom;
 using Oire.Punctum.Ui;
 using TextMateSharp.Grammars;
+using WxKit;
+using App = Oire.Punctum.Utils.Constants.App;
 using CommandLine = Oire.Punctum.Utils.Constants.CommandLine;
 using ControlText = Oire.Punctum.Utils.Constants.ControlText;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
@@ -50,6 +52,12 @@ internal static class ColoringMeasurer {
     private static readonly TimeSpan TokenizingTimeout = TimeSpan.FromMinutes(2);
 
     /// <summary>
+    /// The name of the hidden window that keeps the event loop running until the measurements, or
+    /// what failed, are written.
+    /// </summary>
+    internal const string KeeperName = "punctum-measuring";
+
+    /// <summary>
     /// Measures with <paramref name="options"/> and writes the measurements as JSON to
     /// <paramref name="outputPath"/>, or what failed to <paramref name="failureFile"/>.
     /// </summary>
@@ -59,28 +67,53 @@ internal static class ColoringMeasurer {
     /// Where to write what failed. It's deleted first, so it exists only after a failed run.
     /// </param>
     /// <returns><see cref="ExitCode.Success"/>, or <see cref="ExitCode.Error"/> when the run failed.</returns>
-    public static async Task<int> RunAsync(MeasuringOptions options, string? outputPath, string failureFile) {
+    public static Task<int> RunAsync(MeasuringOptions options, string? outputPath, string failureFile) =>
+        RunAsync(options, outputPath, failureFile, (path, text) => File.WriteAllTextAsync(path, text));
+
+    /// <summary>
+    /// <see cref="RunAsync(MeasuringOptions, String, String)"/>, writing each file with
+    /// <paramref name="write"/>, which takes its path and its text.
+    /// </summary>
+    /// <remarks>
+    /// wxWidgets ends the event loop once the last top-level window is gone, and each sample closes
+    /// its window before the next opens: a hidden window of its own, named
+    /// <see cref="KeeperName"/>, keeps the loop running while the files are written, so the
+    /// continuation after the writing runs and the run ends with its result.
+    /// </remarks>
+    internal static async Task<int> RunAsync(
+        MeasuringOptions options,
+        string? outputPath,
+        string failureFile,
+        Func<string, string, Task> write
+    ) {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrEmpty(failureFile);
+        ArgumentNullException.ThrowIfNull(write);
 
         File.Delete(failureFile);
+        Frame keeper = new(null, App.Name);
+        keeper.Name = KeeperName;
         try {
-            if (String.IsNullOrEmpty(outputPath)) {
-                throw new ArgumentException(
-                    $"{CommandLine.MeasureColoring} needs {CommandLine.Out} and the file to write the measurements to.",
-                    nameof(outputPath)
-                );
-            }
+            try {
+                if (String.IsNullOrEmpty(outputPath)) {
+                    throw new ArgumentException(
+                        $"{CommandLine.MeasureColoring} needs {CommandLine.Out} and the file to write the measurements to.",
+                        nameof(outputPath)
+                    );
+                }
 
-            var measurements = await MeasureAsync(options);
-            var path = Path.GetFullPath(outputPath);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await File.WriteAllTextAsync(path, ToJson(measurements));
-            return ExitCode.Success;
-        } catch (Exception ex) {
-            // The published executable has no console: the failure file is where it reports.
-            await File.WriteAllTextAsync(failureFile, $"Measuring coloring failed: {ex}");
-            return ExitCode.Error;
+                var measurements = await MeasureAsync(options);
+                var path = Path.GetFullPath(outputPath);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                await write(path, ToJson(measurements));
+                return ExitCode.Success;
+            } catch (Exception ex) {
+                // The published executable has no console: the failure file is where it reports.
+                await write(failureFile, $"Measuring coloring failed: {ex}");
+                return ExitCode.Error;
+            }
+        } finally {
+            keeper.Destroy();
         }
     }
 

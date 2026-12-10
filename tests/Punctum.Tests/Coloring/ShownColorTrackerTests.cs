@@ -287,6 +287,31 @@ public sealed class ShownColorTrackerTests {
     }
 
     [Fact]
+    public void ForgetMakesEveryStretchOfEveryLineDiffer() {
+        Reset(Text);
+        tracker.MarkShown(0, [new ColorRun(0, 4, Blue), new ColorRun(4, 6, Default)]);
+        tracker.MarkShown(1, [new ColorRun(0, 10, Default)]);
+
+        tracker.Forget();
+
+        Enumerable.Range(0, 4).Should().OnlyContain(line => !tracker.IsUpToDate(line) && tracker.GetShown(line).Count == 0);
+        Differences(0, new ColorRun(0, 4, Blue), new ColorRun(4, 6, Default))
+            .Should().Equal(new ColorRun(0, 4, Blue), new ColorRun(4, 6, Default));
+        Differences(1, new ColorRun(0, 10, Default)).Should().Equal(new ColorRun(11, 10, Default));
+    }
+
+    [Fact]
+    public void AnEditAfterForgetShowsTheTypedTextAsUnknownAndTheRestStillDiffers() {
+        Reset(Text);
+        tracker.Forget();
+
+        Edit("int ab = 1;\nint b = 2;\n\nend");
+
+        tracker.GetShown(0).Should().Equal(new ColorRun(5, 1, Unknown));
+        Differences(0, new ColorRun(0, 11, Default)).Should().Equal(new ColorRun(0, 11, Default));
+    }
+
+    [Fact]
     public void RefusesAnEditWhenTheTokenizerIsOutOfStep() {
         Reset(Text);
         lines.LoadLines("one line");

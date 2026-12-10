@@ -53,9 +53,12 @@ public sealed class ColoringControllerTests {
         return Task.CompletedTask;
     });
 
-    /// <summary>The colors a fresh tokenizer gives the text the control holds now.</summary>
-    private static LineTokenizer Expected(TextCtrl editor) {
-        LineTokenizer tokenizer = new(CSharp, LightPlus);
+    /// <summary>
+    /// The colors a fresh tokenizer gives the text the control holds now, in
+    /// <paramref name="theme"/>, Light+ by default.
+    /// </summary>
+    private static LineTokenizer Expected(TextCtrl editor, ThemeColors? theme = null) {
+        LineTokenizer tokenizer = new(CSharp, theme ?? LightPlus);
         tokenizer.Load(editor.Value);
         return tokenizer;
     }
@@ -114,6 +117,11 @@ public sealed class ColoringControllerTests {
     /// </summary>
     private static async Task SelectAndWaitForIdle(TextCtrl editor, int start, int end) {
         editor.SetSelection(start, end);
+        await WaitForIdle(editor);
+    }
+
+    /// <summary>Waits for the idle time, in which the controller colors what needs it in view.</summary>
+    private static async Task WaitForIdle(TextCtrl editor) {
         var idleCount = 0;
         void OnIdle(object? sender, IdleEventArgs e) {
             e.Skip();
@@ -408,6 +416,61 @@ public sealed class ColoringControllerTests {
 
             editor.Value.Should().Be("class C {\n    string s = \"red\";\n\n}");
             ShouldShowTheirColors(window, Expected(editor), new LineRange(1, 3));
+        });
+
+    // RichEdit's undo brings back the replaced text in the formats it had, Light+'s here, though
+    // the text is the same and nothing was selected before the undo.
+    [Fact]
+    public Task UndoingAPasteOfTheSameTextAfterAThemeSwitchColorsItInTheNewTheme() =>
+        WithWindow("class C {\n    string s = \"red\";\n}", async window => {
+            var editor = window.Editor;
+            var text = editor.Value;
+            const string Selected = "string s = \"red\";";
+            var start = text.IndexOf(Selected, StringComparison.Ordinal);
+            await SelectAndWaitForIdle(editor, start, start + Selected.Length);
+            editor.WriteText(Selected);
+            window.IsDarkTheme = true;
+            ShouldShowTheirColors(window, Expected(editor, DarkPlus), new LineRange(0, 2));
+
+            editor.Undo();
+            await WaitForIdle(editor);
+
+            editor.Value.Should().Be(text, "the text is the same");
+            ShouldShowTheirColors(window, Expected(editor, DarkPlus), new LineRange(0, 2));
+        });
+
+    // The undo brings back all of the replaced lines in the formats they had when they were
+    // replaced, never colored then, though comparing the texts finds only the first character
+    // changed; the redo brings back the pasted lines as they were when undone.
+    [Fact]
+    public Task UndoingAndRedoingAReplacementColorsAllOfTheTextItBringsBack() =>
+        WithWindow(Sample, async window => {
+            var editor = window.Editor;
+            var text = editor.Value;
+            var original = Expected(editor);
+            var first = FirstLineWithColors(original, ColoredLines(window).Last + 20);
+            var last = first + 10;
+            ShouldNotBeColored(window, original, first);
+            var start = original.GetLineStart(first);
+            var end = original.GetLineStart(last + 1) - 1;
+            editor.SetSelection(start, end);
+            editor.WriteText("x" + text[start..end]);
+            await ScrollToAndWait(window, Expected(editor), start);
+            ShouldShowTheirColors(window, Expected(editor), new LineRange(first, last));
+
+            editor.Undo();
+            editor.ShowPosition(start);
+            await WaitForIdle(editor);
+
+            editor.Value.Should().Be(text);
+            ShouldShowTheirColors(window, original, new LineRange(first, last));
+
+            editor.Redo();
+            editor.ShowPosition(start);
+            await WaitForIdle(editor);
+
+            editor.Value.Should().Be(text[..start] + "x" + text[start..]);
+            ShouldShowTheirColors(window, Expected(editor), new LineRange(first, last));
         });
 
     // A grammar that fails once, while an edit is applied: the controller starts over from the

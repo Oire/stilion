@@ -76,6 +76,19 @@ internal sealed class ShownColorTracker(LineTokenizer lines) {
     }
 
     /// <summary>
+    /// Forgets what every line shows, so coloring a line sets all of its colors: after an undo or a
+    /// redo, which brings back text in the formats it had, over a span wider than the change found
+    /// by comparing the texts, and whatever coloring has set since.
+    /// </summary>
+    public void Forget() {
+        for (var line = 0; line < shown.Count; line++) {
+            // No run: nothing is known to be shown, so every stretch differs.
+            shown[line] = [];
+            upToDate[line] = false;
+        }
+    }
+
+    /// <summary>
     /// Applies one edit as the control did: the text before and after the change keeps the colors
     /// it showed, lines after it move, and the inserted text shows <see cref="UnknownColor"/>. The
     /// lines the change touched no longer show their colors. Call it before

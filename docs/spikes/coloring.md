@@ -319,6 +319,14 @@ same text is pasted over itself) may show another color too: the controller reme
 at each idle time, before each key and after each edit, and an edit that touches it, its slide
 included (pasting `s;\n` over `s;` before a line break puts the new line break past the selection),
 counts the whole selection as replaced (`TextChangeTracker.Update(newText, selectionStart, selectionLength)`).
+An undo or a redo brings text back in the formats it had when it went, over all the text it brings
+back, which the comparison may find mostly unchanged, and whatever coloring has set since: undoing a
+paste of the same text after switching to Dark+ brought back Light+'s colors with no change to the
+text at all. RichEdit's undo leaves something to redo, and a redo starts with something to redo
+(`EM_CANREDO`), so the controller takes an edit with either for an undo or a redo, whichever way it
+came (a key, the context menu, `EM_UNDO`), forgets what every line shows
+(`ShownColorTracker.Forget`) and colors the lines in view all over again, at about 5 µs a color with
+RichEdit's own UI Automation provider refused. The first edit after an undo is taken for one too.
 Coloring a line compares the tokenizer's runs with what it shows and sets only the stretches that
 differ. So typing a letter inside a word sets one run, the letter's, and scrolling back to lines
 already colored sets none; the controller tests check both with a count of the runs set.
