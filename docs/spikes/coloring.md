@@ -71,7 +71,7 @@ Machine for the numbers below: 12th Gen Intel Core i7-1270P, Windows 11 build 26
 - A grammar is found through the language that claims the extension, then that language's
   grammar. `RegistryOptions.GetScopeByExtension` can't be used: it returns the first grammar of the
   package the language is in, not the language's own, so `.cpp` gets `source.c` and `.js` gets
-  `source.js.jsx`.
+  `source.js.jsx` (reported as danipen/TextMateSharp#148).
 - PHP files use `text.html.php`, as VS Code does: a PHP file is HTML until `<?php`, and
   `text.html.php` embeds `source.php` inside `<?php ... ?>`. The PHP language's first grammar,
   `source.php`, doesn't know `<?php` at all.
@@ -352,7 +352,8 @@ that. wxWidgets' `XYToPosition` (`PositionFromColumnAndLine` in WxKit) asks `EM_
 it returns -1 for a valid line, once (seen with 300 lines, line 150, the view showing lines 0 to
 32); `GetLineLength` goes through it. Asking `EM_GETLINECOUNT` first makes it work, since that
 lays out every line. `Viewport` goes from characters to lines (`EM_EXLINEFROMCHAR`), which works,
-and the tests find line starts and line numbers from the text.
+and the tests find line starts and line numbers from the text. Reported as
+wxWidgets/wxWidgets#27500.
 
 ### Scroll events in WxKit
 
@@ -721,7 +722,8 @@ and on the manual Narrator check.
 The editor has no accessible name, on either channel, though CLAUDE.md wants every input control
 named: it fills the frame, with no label before it. This is a spike shortcut, and the Phase 1
 editor gets a name. wxWidgets' `SetAccessibleName` won't do: tried in the review of the spike, it
-replaces RichEdit's MSAA object, whose role then reads as a client area rather than editable text.
+replaces RichEdit's MSAA object, whose role then reads as a client area rather than editable text
+(reported as wxWidgets/wxWidgets#27501).
 MSAA's Dynamic Annotation (`IAccPropServices::SetHwndPropStr` with `PROPID_ACC_NAME`) names the
 window without replacing anything, and UI Automation's proxy reads the MSAA name; not tried yet.
 
