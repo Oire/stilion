@@ -108,6 +108,28 @@ public sealed class ColoringControllerTests {
     }
 
     /// <summary>
+    /// Selects the text from <paramref name="start"/> up to <paramref name="end"/> and waits for
+    /// the idle time after it, as a selection made with the keyboard or the mouse has before the
+    /// paste or the typing that replaces it.
+    /// </summary>
+    private static async Task SelectAndWaitForIdle(TextCtrl editor, int start, int end) {
+        editor.SetSelection(start, end);
+        var idleCount = 0;
+        void OnIdle(object? sender, IdleEventArgs e) {
+            e.Skip();
+            idleCount++;
+        }
+
+        editor.Idle += OnIdle;
+        try {
+            // Two, so the controller's own handler has had one whichever runs first.
+            await Gui.WaitUntil(() => idleCount >= 2);
+        } finally {
+            editor.Idle -= OnIdle;
+        }
+    }
+
+    /// <summary>
     /// Scrolls to <paramref name="position"/> and waits until the lines in view show
     /// <paramref name="expected"/>'s colors.
     /// </summary>
@@ -329,6 +351,45 @@ public sealed class ColoringControllerTests {
 
             Type(editor, position, "\"");
 
+            ShouldShowTheirColors(window, Expected(editor), new LineRange(1, 1));
+        });
+
+    // RichEdit gives text written over a selection one format, all of it, as a plain-text paste
+    // does: here the string literal, which comparing the texts finds unchanged, takes the format
+    // the selection started with.
+    [Fact]
+    public Task PastingOverASelectionColorsAllOfThePastedText() =>
+        WithWindow("class C {\n    string s = \"red\";\n}", async window => {
+            var editor = window.Editor;
+            const string Selected = "string s = \"red\";";
+            var start = editor.Value.IndexOf(Selected, StringComparison.Ordinal);
+            await SelectAndWaitForIdle(editor, start, start + Selected.Length);
+
+            editor.WriteText("string t = \"red\";");
+
+            editor.Value.Should().Contain("string t = \"red\";");
+            ShouldShowTheirColors(window, Expected(editor), new LineRange(1, 1));
+
+            // The selection is gone: a character typed next is the only one colored.
+            var position = editor.Value.IndexOf("t =", StringComparison.Ordinal) + 1;
+            var before = window.Coloring.AppliedRunCount;
+            Type(editor, position, "x");
+            window.Coloring.AppliedRunCount.Should().Be(before + 1, "only the typed character's color was unknown");
+            ShouldShowTheirColors(window, Expected(editor), new LineRange(1, 1));
+        });
+
+    [Fact]
+    public Task PastingTheSameTextOverASelectionColorsItAgain() =>
+        WithWindow("class C {\n    string s = \"red\";\n}", async window => {
+            var editor = window.Editor;
+            var text = editor.Value;
+            const string Selected = "string s = \"red\";";
+            var start = text.IndexOf(Selected, StringComparison.Ordinal);
+            await SelectAndWaitForIdle(editor, start, start + Selected.Length);
+
+            editor.WriteText(Selected);
+
+            editor.Value.Should().Be(text, "the text is the same");
             ShouldShowTheirColors(window, Expected(editor), new LineRange(1, 1));
         });
 

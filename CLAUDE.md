@@ -89,7 +89,10 @@ order, and the JAWS and NVDA manual check. Read it before changing how the edito
   tokenizer's alone), and the controller colors only the stretches that differ. RichEdit gives a
   typed character the format of the one before it, which may not be where comparing the texts put
   the edit (typing `=` after `x ` in `x = 1`), so the controller takes each change with its slide
-  (`TextChange.IncludingSlide`) and colors every character it could have slid over.
+  (`TextChange.IncludingSlide`) and colors every character it could have slid over. Text pasted or
+  typed over a selection takes one format, all of it, so the controller remembers the selection (at
+  idle time, before each key, after each edit) and an edit that touches it recolors all of it, even
+  where the texts agree.
 - **RichEdit's own UI Automation provider is refused.** `UiaProviderBlocker` subclasses the
   editor's window and answers `WM_GETOBJECT` for `UiaRootObjectId` with 0, so UI Automation
   clients read the editor through UI Automation's own RichEdit proxy. `SpikeWindow` attaches it

@@ -40,6 +40,8 @@ internal sealed class ColoringController: IDisposable {
     private TextChangeTracker changes = new(String.Empty);
     private TomColorizer? colorizer;
     private long loadStarted;
+    private int selectionStart;
+    private int selectionLength;
 
     /// <summary>
     /// Starts coloring <paramref name="control"/> with <paramref name="grammar"/> and
@@ -61,6 +63,7 @@ internal sealed class ColoringController: IDisposable {
         colorizer = TomColorizer.Attach(control);
 
         control.TextChanged += OnTextChanged;
+        control.KeyDown += OnKeyDown;
         control.Idle += OnIdle;
         control.SizeChanged += OnSizeChanged;
         control.Disposed += OnControlDisposed;
@@ -176,6 +179,7 @@ internal sealed class ColoringController: IDisposable {
 
         if (!control.IsDisposed) {
             control.TextChanged -= OnTextChanged;
+            control.KeyDown -= OnKeyDown;
             control.Idle -= OnIdle;
             control.SizeChanged -= OnSizeChanged;
             control.Disposed -= OnControlDisposed;
@@ -195,6 +199,7 @@ internal sealed class ColoringController: IDisposable {
         loadStarted = started;
         LoadTokenizedIn = null;
         changes = new TextChangeTracker(value);
+        RememberSelection();
         tokenizer.LoadLines(value);
         var reading = Stopwatch.GetElapsedTime(started);
 
@@ -216,9 +221,13 @@ internal sealed class ColoringController: IDisposable {
     /// <remarks>
     /// The change is taken with its slide (<see cref="TextChange.SlideLength"/>): the control gives
     /// a typed character the format of the one before it, which may not be where comparing the
-    /// texts put it. Coloring raises no <see cref="TextCtrl.TextChanged"/>, since
-    /// <see cref="TomColorizer"/> turns <c>ENM_CHANGE</c> off, and should RichEdit send one anyway,
-    /// the text hasn't changed and there's nothing to do.
+    /// texts put it. It's also taken with the selection it replaced, as remembered before it
+    /// (<see cref="RememberSelection"/>): the control gives text written over a selection one
+    /// format, all of it, so every character of it may show another color, even where the texts
+    /// agree, and even when the text is the same. Coloring raises no
+    /// <see cref="TextCtrl.TextChanged"/>, since <see cref="TomColorizer"/> turns <c>ENM_CHANGE</c>
+    /// off, and should RichEdit send one anyway, with nothing selected, the text hasn't changed and
+    /// there's nothing to do.
     /// </remarks>
     private void OnTextChanged(object? sender, CommandEventArgs e) {
         e.Skip();
@@ -228,7 +237,8 @@ internal sealed class ColoringController: IDisposable {
 
         var started = Stopwatch.GetTimestamp();
         var value = control.Value;
-        var change = changes.Update(value)?.IncludingSlide(value);
+        var change = changes.Update(value, selectionStart, selectionLength)?.IncludingSlide(value);
+        RememberSelection();
         if (change is null) {
             return;
         }
@@ -266,6 +276,7 @@ internal sealed class ColoringController: IDisposable {
             return;
         }
 
+        RememberSelection();
         ColorVisibleLines();
         if (!tokenizer.IsFullyTokenized && !tokenizer.TokenizeFor(IdleTokenizingTime)) {
             e.IsMoreRequested = true;
@@ -273,6 +284,31 @@ internal sealed class ColoringController: IDisposable {
         }
 
         LoadTokenizedIn ??= Stopwatch.GetElapsedTime(loadStarted);
+    }
+
+    /// <summary>
+    /// Before the control handles a key, which may paste or type over the selection: remembers the
+    /// selection, in case it changed since the last idle time (keys pressed faster than the
+    /// application goes idle).
+    /// </summary>
+    private void OnKeyDown(object? sender, KeyEventArgs e) {
+        e.Skip();
+        if (colorizer is not null) {
+            RememberSelection();
+        }
+    }
+
+    /// <summary>
+    /// Remembers the selection, which the next edit may replace: after loading, after each edit, at
+    /// each idle time (which follows a selection made with the mouse or the keyboard, before a menu
+    /// or a context menu can paste over it) and before each key. Only a selection made by code and
+    /// replaced before the next idle time goes unseen; one that is no longer there only makes the
+    /// change wider (<see cref="TextChangeTracker.Update(String, Int32, Int32)"/>), which colors more,
+    /// not less.
+    /// </summary>
+    private void RememberSelection() {
+        selectionStart = control.SelectionStart;
+        selectionLength = control.SelectionLength;
     }
 
     /// <summary>

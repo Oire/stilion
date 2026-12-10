@@ -51,18 +51,71 @@ internal sealed class TextChangeTracker(string text) {
             suffix--;
         }
 
-        var removed = oldSpan[prefix..^suffix];
-        var inserted = newSpan[prefix..^suffix];
+        return Create(oldSpan, newSpan, prefix, oldSpan.Length - suffix);
+    }
+
+    /// <summary>
+    /// Like <see cref="Update(String)"/>, for an edit made while <paramref name="selectionLength"/>
+    /// characters at <paramref name="selectionStart"/> were selected. The control gives text that
+    /// replaces a selection one format, all of it, so when the edit touches the selection, or the
+    /// text is the same (text pasted over itself), the whole selection counts as replaced, even
+    /// where the two texts agree.
+    /// </summary>
+    /// <remarks>
+    /// A selection that no longer is (one remembered before a change it missed) only makes the
+    /// change wider than it was: what it says is still true of the two texts.
+    /// </remarks>
+    /// <param name="newText">The whole text after the edit.</param>
+    /// <param name="selectionStart">Where the selection started, in the text before the edit.</param>
+    /// <param name="selectionLength">How many characters were selected; 0 for none.</param>
+    /// <returns>
+    /// The range that changed, or <see langword="null"/> when the text is the same and nothing was
+    /// selected.
+    /// </returns>
+    public TextChange? Update(string newText, int selectionStart, int selectionLength) {
+        ArgumentNullException.ThrowIfNull(newText);
+
+        var oldText = Text;
+        var change = Update(newText);
+
+        // Only the part of the selection inside the old text.
+        var start = Math.Clamp(selectionStart, 0, oldText.Length);
+        var end = (int)Math.Clamp((long)selectionStart + selectionLength, start, oldText.Length);
+        if (start == end) {
+            return change;
+        }
+
+        if (change is not null) {
+            var changeEnd = change.Start + change.RemovedLength;
+            if (end < change.Start || changeEnd < start) {
+                // An edit elsewhere: the selection wasn't what it replaced.
+                return change;
+            }
+
+            start = Math.Min(start, change.Start);
+            end = Math.Max(end, changeEnd);
+        }
+
+        return Create(oldText, newText, start, end);
+    }
+
+    /// <summary>
+    /// The change that replaced the old text from <paramref name="start"/> up to
+    /// <paramref name="oldEnd"/>, the two texts being the same before and after it.
+    /// </summary>
+    private static TextChange Create(ReadOnlySpan<char> oldText, ReadOnlySpan<char> newText, int start, int oldEnd) {
+        var removed = oldText[start..oldEnd];
+        var inserted = newText[start..(oldEnd + newText.Length - oldText.Length)];
 
         return new TextChange(
-            Start: prefix,
+            Start: start,
             RemovedLength: removed.Length,
             InsertedText: inserted.ToString(),
-            FirstLine: oldSpan[..prefix].Count(ControlText.LineBreak),
+            FirstLine: oldText[..start].Count(ControlText.LineBreak),
             RemovedLineCount: removed.Count(ControlText.LineBreak),
             InsertedLineCount: inserted.Count(ControlText.LineBreak)
         ) {
-            SlideLength = GetSlideLength(oldSpan, newSpan, prefix, removed.Length, inserted.Length),
+            SlideLength = GetSlideLength(oldText, newText, start, removed.Length, inserted.Length),
         };
     }
 

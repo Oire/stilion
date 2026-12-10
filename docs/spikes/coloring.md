@@ -313,6 +313,11 @@ in the variable's color, while the comparison says the second was. So an inserti
 that could have been made further left counts the characters it could have slid over as inserted too
 (`TextChange.SlideLength`), and a replacement, whose start can't be told, its line up to it; before
 the review of the spike, the typed `=` kept its neighbor's color until the file was opened again.
+Text pasted or typed over a selection takes one format, all of it, so the parts the comparison finds
+unchanged (`"red";` when `string t = "red";` replaces `string s = "red";`, or all of it when the
+same text is pasted over itself) may show another color too: the controller remembers the selection
+at each idle time, before each key and after each edit, and an edit that touches it counts the whole
+selection as replaced (`TextChangeTracker.Update(newText, selectionStart, selectionLength)`).
 Coloring a line compares the tokenizer's runs with what it shows and sets only the stretches that
 differ. So typing a letter inside a word sets one run, the letter's, and scrolling back to lines
 already colored sets none; the controller tests check both with a count of the runs set.

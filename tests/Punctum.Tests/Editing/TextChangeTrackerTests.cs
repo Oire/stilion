@@ -242,13 +242,114 @@ public sealed class TextChangeTrackerTests {
             .Should().Be(NewText);
     }
 
+    /// <summary>
+    /// Tracks <paramref name="oldText"/>, updates it to <paramref name="newText"/>, made while
+    /// <paramref name="selectionLength"/> characters at <paramref name="selectionStart"/> were
+    /// selected, and returns the change.
+    /// </summary>
+    private static TextChange ChangeOverSelection(string oldText, string newText, int selectionStart, int selectionLength) {
+        TextChangeTracker tracker = new(oldText);
+
+        var change = tracker.Update(newText, selectionStart, selectionLength);
+
+        change.Should().NotBeNull();
+        tracker.Text.Should().Be(newText);
+        oldText.Remove(change!.Start, change.RemovedLength).Insert(change.Start, change.InsertedText)
+            .Should().Be(newText);
+
+        return change;
+    }
+
+    // Pasting "string t = 1;" over "string s = 1;": the texts differ only in "s", but the paste
+    // gave all of it one format.
+    [Fact]
+    public void TextPastedOverASelectionReplacesAllOfIt() {
+        const string OldText = "a\n  string s = 1;\nb";
+        var start = OldText.IndexOf("string", StringComparison.Ordinal);
+
+        var change = ChangeOverSelection(OldText, "a\n  string t = 1;\nb", start, "string s = 1;".Length);
+
+        change.Should().Be(new TextChange(start, 13, "string t = 1;", 1, 0, 0) { SlideLength = 2 });
+    }
+
+    [Fact]
+    public void TheSameTextPastedOverASelectionReplacesItAll() {
+        const string Text = "a\n  string s = 1;\nb";
+        var start = Text.IndexOf("string", StringComparison.Ordinal);
+
+        var change = ChangeOverSelection(Text, Text, start, "string s = 1;".Length);
+
+        change.Should().Be(new TextChange(start, 13, "string s = 1;", 1, 0, 0) { SlideLength = 2 });
+    }
+
+    [Fact]
+    public void TextPastedOverASelectionThatSpansLinesReplacesAllOfIt() {
+        // "line\nsecond line\nthird" is selected and replaced with "X\nthird".
+        var change = ChangeOverSelection(ThreeLines, "first X\nthird line", 6, 22);
+
+        change.Should().Be(new TextChange(6, 22, "X\nthird", 0, 2, 1) { SlideLength = 6 });
+    }
+
+    [Fact]
+    public void TypingOverASelectionReplacesAllOfIt() {
+        // "ab" is selected in "xaby" and "b" typed over it.
+        var change = ChangeOverSelection("xaby", "xby", 1, 2);
+
+        change.Should().Be(new TextChange(1, 2, "b", 0, 0, 0) { SlideLength = 1 });
+    }
+
+    [Fact]
+    public void AChangeWiderThanTheSelectionKeepsItsWidth() {
+        // A selection remembered too early, inside what really changed.
+        var change = ChangeOverSelection(ThreeLines, "first X line", 8, 2);
+
+        change.Should().Be(new TextChange(6, 22, "X", 0, 2, 0) { SlideLength = 6 });
+    }
+
+    [Fact]
+    public void ASelectionTheChangeDoesNotTouchIsIgnored() {
+        TextChangeTracker tracker = new(ThreeLines);
+
+        // "first" is selected, and "X" typed in "second".
+        tracker.Update("first line\nsecoXnd line\nthird line", 0, 5).Should().Be(new TextChange(15, 0, "X", 1, 0, 0));
+    }
+
+    [Fact]
+    public void ASelectionTheChangeTouchesCounts() {
+        // "first" is selected, and "X" written right after it, as a selection no longer there.
+        var change = ChangeOverSelection(ThreeLines, "firstX line\nsecond line\nthird line", 0, 5);
+
+        change.Should().Be(new TextChange(0, 5, "firstX", 0, 0, 0));
+    }
+
+    [Fact]
+    public void NoSelectionIsTheSameAsUpdate() {
+        TextChangeTracker tracker = new(ThreeLines);
+
+        tracker.Update("first line\nsecoXnd line\nthird line", 15, 0).Should().Be(new TextChange(15, 0, "X", 1, 0, 0));
+        tracker.Update("first line\nsecoXnd line\nthird line", 3, 0).Should().BeNull();
+    }
+
+    [Fact]
+    public void OnlyThePartOfASelectionInsideTheOldTextCounts() {
+        // A selection remembered before the text got shorter reaches past its end.
+        var change = ChangeOverSelection("ab", "ab", 1, 10);
+
+        change.Should().Be(new TextChange(1, 1, "b", 0, 0, 0) { SlideLength = 1 });
+        new TextChangeTracker("ab").Update("ab", 5, 3).Should().BeNull("the selection is past the end");
+        new TextChangeTracker("ab").Update("ab", -3, 2).Should().BeNull("the selection is before the start");
+        new TextChangeTracker("ab").Update("ab", 1, Int32.MaxValue).Should().NotBeNull("the length doesn't overflow");
+    }
+
     [Fact]
     public void NullTextThrows() {
         var construct = () => new TextChangeTracker(null!);
         var update = () => new TextChangeTracker("").Update(null!);
+        var updateOverSelection = () => new TextChangeTracker("").Update(null!, 0, 0);
 
         construct.Should().Throw<ArgumentNullException>();
         update.Should().Throw<ArgumentNullException>();
+        updateOverSelection.Should().Throw<ArgumentNullException>();
         ((Func<TextChange>)(() => new TextChange(0, 0, "x", 0, 0, 0).IncludingSlide(null!)))
             .Should().Throw<ArgumentNullException>();
     }
