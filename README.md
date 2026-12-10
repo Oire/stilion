@@ -26,8 +26,8 @@ For now the app is the spike's window: one editor that colors C#, PHP, C++ and J
 - File, Open (Ctrl+O) opens a file.
 - View, Dark Theme (Ctrl+Shift+D) switches between the Light+ and Dark+ themes.
 - View, Coloring (Ctrl+Shift+C) turns coloring off and on.
-- The status bar says how long coloring took when a file opens or the theme or coloring is
-  switched.
+- The status bar names the theme and says how long coloring took when a file opens or the theme
+  or coloring is switched.
 
 ## Testing
 

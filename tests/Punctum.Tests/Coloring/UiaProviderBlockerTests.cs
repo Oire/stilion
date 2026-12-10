@@ -11,12 +11,20 @@ namespace Oire.Punctum.Tests.Coloring;
 
 /// <summary>
 /// The spike window refuses its editor's own UI Automation provider, and UI Automation clients and
-/// screen readers still find the editor: UI Automation through its MSAA-based proxy, MSAA as
-/// before. That coloring is then silent is in <see cref="ColoringSilenceTests"/>.
+/// screen readers still find the editor: UI Automation through its own RichEdit proxy
+/// (UIAutomationCore), MSAA as before. That coloring is then silent is in
+/// <see cref="ColoringSilenceTests"/>.
 /// </summary>
 public sealed class UiaProviderBlockerTests {
     /// <summary>A few short lines, with the line breaks the control keeps.</summary>
     private const string Text = "class Sample {\n    int count; // a note\n}";
+
+    /// <summary>
+    /// What the editor answers <c>WM_GETOBJECT</c> for <c>UiaRootObjectId</c> with, the object ID
+    /// sign-extended in <c>lParam</c>, as UI Automation sends it.
+    /// </summary>
+    private static long AskForTheProvider(nint handle) =>
+        TomNativeMethods.SendMessage(handle, WindowMessage.WmGetObject, 0, ObjectId.UiaRoot);
 
     [Fact]
     public Task TheSpikeWindowRefusesItsEditorsOwnProvider() => Gui.Run(() => {
@@ -26,11 +34,7 @@ public sealed class UiaProviderBlockerTests {
 
             window.UiaProviderBlocker.IsBlocking.Should().BeTrue();
             UiaProviderBlocker.IsSubclassed(handle).Should().BeTrue();
-            // UI Automation asks with the object ID in lParam; on 64-bit Windows it may come with or
-            // without the sign extended.
-            ((long)TomNativeMethods.SendMessage(handle, WindowMessage.WmGetObject, 0, ObjectId.UiaRoot)).Should().Be(0);
-            ((long)TomNativeMethods.SendMessage(handle, WindowMessage.WmGetObject, 0, unchecked((nint)(uint)ObjectId.UiaRoot)))
-                .Should().Be(0);
+            AskForTheProvider(handle).Should().Be(0);
         } finally {
             window.Destroy();
         }
@@ -78,10 +82,10 @@ public sealed class UiaProviderBlockerTests {
             var handle = window.Editor.NativeHandle;
 
             var client = MsaaReader.Read(handle, ObjectId.Client);
-            var caret = MsaaReader.Read(handle, WinEvent.ObjectIdCaret);
+            var caret = MsaaReader.Read(handle, ObjectId.Caret);
 
             client.Role.Should().Be(MsaaReader.RoleText);
-            client.Name.Should().BeNullOrEmpty("the spike window's editor has no label");
+            client.Name.Should().BeNullOrEmpty("the spike window's editor has no name yet (docs/spikes/coloring.md)");
             client.Value.Should().NotBeNull();
             // RichEdit's own line break is \r.
             client.Value!.ReplaceLineEndings("\n").TrimEnd('\n').Should().Be(Text);
@@ -104,7 +108,7 @@ public sealed class UiaProviderBlockerTests {
 
             await Gui.WaitUntil(() =>
                 recorder.Announced.Any(recorded =>
-                    recorded.EventType == WinEvent.ObjectLocationChange && recorded.ObjectId == WinEvent.ObjectIdCaret
+                    recorded.EventType == WinEvent.ObjectLocationChange && recorded.ObjectId == ObjectId.Caret
                 )
                 && recorder.Announced.Any(recorded => recorded.EventType == WinEvent.ObjectTextSelectionChanged)
             );
@@ -113,6 +117,10 @@ public sealed class UiaProviderBlockerTests {
         }
     });
 
+    // RichEdit answers the request with a provider of its own, so the 0 the blocker answers is the
+    // blocker's. RichEdit releases what it handed out when its window goes, as a UI Automation
+    // provider must. (It answers 0 itself when the object ID comes zero-extended, so that form,
+    // which the blocker refuses too, can't be told apart here.)
     [Fact]
     public Task DisposeHandsTheProviderBack() => Gui.Run(() => {
         SpikeWindow window = new();
@@ -124,13 +132,15 @@ public sealed class UiaProviderBlockerTests {
 
             blocker.IsBlocking.Should().BeFalse();
             UiaProviderBlocker.IsSubclassed(window.Editor.NativeHandle).Should().BeFalse();
+            AskForTheProvider(window.Editor.NativeHandle).Should().NotBe(0, "RichEdit hands out its own provider");
         } finally {
             window.Destroy();
         }
     });
 
-    // The subclass removes itself on WM_NCDESTROY, as comctl32 asks, so destroying the control
-    // first is fine, and Dispose afterwards does nothing.
+    // Destroying the control with the subclass in place is fine, and Dispose afterwards does
+    // nothing. That the subclass removes itself on WM_NCDESTROY, as comctl32 asks, isn't tested:
+    // once the window is gone there's no handle left to ask about it.
     [Fact]
     public Task TheControlCanBeDestroyedWithTheProviderRefused() => Gui.Run(async () => {
         Frame frame = new(null, "Refused");

@@ -14,13 +14,17 @@ namespace Oire.Punctum.Coloring;
 /// </remarks>
 /// <param name="control">A <c>MultiLine</c> <c>Rich2</c> text control.</param>
 internal sealed class Viewport(TextCtrl control) {
-    /// <summary>How many lines past each edge of the view are colored too, so a short scroll shows colored lines at once.</summary>
+    /// <summary>
+    /// How many lines past each edge of the view are colored too, so a short scroll shows colored
+    /// lines at once.
+    /// </summary>
     public const int Margin = 50;
 
     private readonly TextCtrl control = control ?? throw new ArgumentNullException(nameof(control));
 
     /// <summary>The first line in view, counted from 0 (<c>EM_GETFIRSTVISIBLELINE</c>).</summary>
-    public int FirstVisibleLine => (int)NativeMethods.SendMessage(control.NativeHandle, RichEdit.EmGetFirstVisibleLine, 0, 0);
+    public int FirstVisibleLine =>
+        (int)NativeMethods.SendMessage(control.NativeHandle, RichEdit.EmGetFirstVisibleLine, 0, 0);
 
     /// <summary>
     /// The last line in view, counted from 0: the line of the character nearest the bottom left

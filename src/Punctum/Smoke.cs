@@ -4,6 +4,7 @@ using Oire.Punctum.Coloring;
 using Oire.Punctum.Ui;
 using TextMateSharp.Grammars;
 using TextMateSharp.Registry;
+using ControlText = Oire.Punctum.Utils.Constants.ControlText;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
 
 namespace Oire.Punctum;
@@ -68,9 +69,21 @@ internal static class Smoke {
     /// Where to write what failed. It's deleted first, so it exists only after a failed run.
     /// </param>
     /// <returns><see cref="ExitCode.Success"/>, or <see cref="ExitCode.Error"/> when a check failed.</returns>
-    public static int Run(IReadOnlyList<SmokeExpectation> expectations, string failureFile) {
+    public static int Run(IReadOnlyList<SmokeExpectation> expectations, string failureFile) =>
+        Run(expectations, failureFile, CheckWindow);
+
+    /// <summary>
+    /// <see cref="Run(IReadOnlyList{SmokeExpectation}, String)"/> with <paramref name="checkWindow"/>
+    /// in place of <see cref="CheckWindow"/>, so a test can see it runs and reports.
+    /// </summary>
+    internal static int Run(
+        IReadOnlyList<SmokeExpectation> expectations,
+        string failureFile,
+        Func<string?> checkWindow
+    ) {
         ArgumentNullException.ThrowIfNull(expectations);
         ArgumentException.ThrowIfNullOrEmpty(failureFile);
+        ArgumentNullException.ThrowIfNull(checkWindow);
 
         File.Delete(failureFile);
 
@@ -85,7 +98,7 @@ internal static class Smoke {
 
         string? windowFailure;
         try {
-            windowFailure = CheckWindow();
+            windowFailure = checkWindow();
         } catch (Exception ex) {
             // A TOM vtable or a COM wrapper the AOT build got wrong throws here.
             windowFailure = $"The window check threw an exception: {ex}";
@@ -97,7 +110,10 @@ internal static class Smoke {
 
         File.WriteAllText(
             failureFile,
-            String.Join(Environment.NewLine, new[] { failure, windowFailure }.OfType<string>().Select(text => text.TrimEnd()))
+            String.Join(
+                Environment.NewLine,
+                new[] { failure, windowFailure }.OfType<string>().Select(text => text.TrimEnd())
+            )
         );
 
         return ExitCode.Error;
@@ -110,7 +126,7 @@ internal static class Smoke {
     /// </summary>
     /// <returns>What failed, or null when every color is the theme's.</returns>
     internal static string? CheckWindow() {
-        var text = String.Join('\n', Lines);
+        var text = String.Join(ControlText.LineBreak, Lines);
         SpikeWindow window = new();
         try {
             window.ShowWithEditorFocused();
@@ -118,14 +134,16 @@ internal static class Smoke {
             var colorizer = window.Coloring.Colorizer;
 
             LineTokenizer expected = new(
-                new GrammarCatalog().FindGrammar(".cs") ?? throw new InvalidOperationException("The C# grammar didn't load."),
+                new GrammarCatalog().FindGrammar(".cs")
+                    ?? throw new InvalidOperationException("The C# grammar didn't load."),
                 window.Theme
             );
             expected.Load(text);
 
             StringBuilder failures = new();
             foreach (var (line, part) in ColorChecks) {
-                var position = expected.GetLineStart(line - 1) + Lines[line - 1].IndexOf(part, StringComparison.Ordinal);
+                var position = expected.GetLineStart(line - 1)
+                    + Lines[line - 1].IndexOf(part, StringComparison.Ordinal);
                 var color = expected.GetRuns(line - 1, line - 1)
                     .First(run => run.Start <= position && position < run.Start + run.Length)
                     .Color;
@@ -210,16 +228,10 @@ internal static class Smoke {
             return $"{where}: no token covers column {column + 1}.";
         }
 
-        if (token.Scopes.Any(scope => Matches(scope, expectation.Scope))) {
+        if (token.Scopes.Any(scope => ThemeColors.ScopeMatches(scope, expectation.Scope))) {
             return null;
         }
 
         return $"{where}: expected scope {expectation.Scope}, got {String.Join(" ", token.Scopes)}.";
     }
-
-    /// <summary>Whether <paramref name="scope"/> is <paramref name="selector"/> or one of its children.</summary>
-    private static bool Matches(string scope, string selector) =>
-        scope.Length == selector.Length
-            ? String.Equals(scope, selector, StringComparison.Ordinal)
-            : scope.StartsWith(selector + ".", StringComparison.Ordinal);
 }

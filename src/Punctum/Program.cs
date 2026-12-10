@@ -41,14 +41,11 @@ internal static class Program {
             e.Handled = true;
         };
 
-        var smoke = args.Contains(CommandLine.Smoke, StringComparer.Ordinal);
-        var measure = args.Contains(CommandLine.MeasureColoring, StringComparer.Ordinal);
-        var outIndex = Array.IndexOf(args, CommandLine.Out);
-        var outPath = outIndex >= 0 && outIndex + 1 < args.Length ? args[outIndex + 1] : null;
+        var options = StartupOptions.Parse(args);
         var runResult = ExitCode.Error;
         try {
             var loopResult = Application.Run(() => {
-                if (smoke) {
+                if (options.IsSmoke) {
                     // Inside the event loop, as the window needs it, once the loop has started.
                     Application.Post(() => {
                         try {
@@ -63,12 +60,12 @@ internal static class Program {
                     return;
                 }
 
-                if (measure) {
+                if (options.IsMeasuringColoring) {
                     Application.Post(async () => {
                         try {
                             runResult = await ColoringMeasurer.RunAsync(
                                 MeasuringOptions.Budgets,
-                                outPath,
+                                options.OutputPath,
                                 Path.Combine(Path.GetTempPath(), CommandLine.MeasureColoringFailureFileName)
                             );
                         } finally {
@@ -81,7 +78,7 @@ internal static class Program {
                 new SpikeWindow().ShowWithEditorFocused();
             });
 
-            return (smoke || measure) && loopResult == ExitCode.Success ? runResult : loopResult;
+            return options.GetExitCode(loopResult, runResult);
         } catch (Exception ex) {
             Debug.WriteLine($"App startup: unable to initialize the application: {ex}");
 

@@ -1,6 +1,6 @@
 # Normalize everything to LF in the repository and in the working tree. Windows tooling
 # (Visual Studio, MSBuild, PowerShell 7, dotnet format) reads LF without complaint. There is no
-# CRLF exception: Ondine has no batch files, the one thing cmd.exe misreads with LF endings.
+# CRLF exception: the repository has no batch files, the one thing cmd.exe misreads with LF endings.
 * text=auto eol=lf
 
 # Binary: never touched by EOL normalization.

@@ -15,10 +15,25 @@ namespace Oire.Punctum.Tests.Accessibility;
 /// an edit control through: MSAA WinEvents, and UI Automation events. The spike window refuses
 /// RichEdit's own UI Automation provider (<see cref="UiaProviderBlocker"/>), which raised a text
 /// change and a value change for every color; UI Automation clients read the editor through UI
-/// Automation's MSAA-based proxy instead. The control tests come first, so a recorder that hears
-/// nothing can't make a silence test pass: typing is heard with the provider refused, and with
-/// RichEdit's own provider handed back, the recorders hear typing and the same coloring.
+/// Automation's own RichEdit proxy (UIAutomationCore) instead. The control tests come first, so a
+/// recorder that hears nothing can't make a silence test pass: typing is heard on MSAA with the
+/// provider refused, and with RichEdit's own provider handed back, both recorders hear typing and
+/// the same coloring.
 /// </summary>
+/// <remarks>
+/// <para>
+/// With the provider refused, the UI Automation half of a silence test proves little: the managed
+/// client in this process reads the editor through the managed proxy of its own, which raises no
+/// event for typing either. That the native proxy Narrator gets raises nothing for coloring rests
+/// on Task 12's run with a native client from another process (<c>docs/spikes/coloring.md</c>)
+/// and on the manual Narrator check.
+/// </para>
+/// <para>
+/// The spike window's coloring is turned off before the text goes in, so the only coloring is the
+/// test's own: its controller would otherwise take the first typed character for the whole text
+/// inserted, and color the view while the control tests listen to typing.
+/// </para>
+/// </remarks>
 public sealed class ColoringSilenceTests: IAsyncLifetime {
     /// <summary>A few hundred lines, as GUI tests use, rather than the 5,000 the measurements use.</summary>
     private const int SampleLineCount = 300;
@@ -52,11 +67,13 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
     /// </summary>
     public async ValueTask InitializeAsync() {
         var text = SampleSources.Build(SampleLanguage.CSharp, SampleLineCount);
-        tokenizer = new LineTokenizer(Catalog.FindGrammar(SampleSources.GetExtension(SampleLanguage.CSharp))!, LightPlus);
+        var grammar = Catalog.FindGrammar(SampleSources.GetExtension(SampleLanguage.CSharp))!;
+        tokenizer = new LineTokenizer(grammar, LightPlus);
         tokenizer.Load(text);
 
         editorHandle = await Gui.Run(() => {
             window = new SpikeWindow();
+            window.IsColoringOn = false;
             window.Show();
             Editor.ChangeValue(text);
             Editor.EmptyUndoBuffer();
@@ -98,7 +115,9 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
 
             Editor.WriteText("x");
 
-            await Gui.WaitUntil(() => recorder.Announced.Any(recorded => recorded.EventType == WinEvent.ObjectValueChange));
+            await Gui.WaitUntil(() =>
+                recorder.Announced.Any(recorded => recorded.EventType == WinEvent.ObjectValueChange)
+            );
         });
     }
 
@@ -164,7 +183,7 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
         recorded.EventType == WinEvent.ObjectTextSelectionChanged;
 
     private static bool IsCaretMove(RecordedWinEvent recorded) =>
-        recorded.EventType == WinEvent.ObjectLocationChange && recorded.ObjectId == WinEvent.ObjectIdCaret;
+        recorded.EventType == WinEvent.ObjectLocationChange && recorded.ObjectId == ObjectId.Caret;
 
     /// <summary>
     /// Takes the spike window's refusal away, so UI Automation clients that ask from now on get
@@ -188,7 +207,10 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
             uiaEvents.Should().BeEmpty(
                 "coloring raises no UI Automation event a screen reader announces ({0} in all: {1})",
                 uiaEvents.Count,
-                String.Join(", ", uiaEvents.GroupBy(recorded => recorded.Name).Select(group => $"{group.Count()} {group.Key}"))
+                String.Join(
+                    ", ",
+                    uiaEvents.GroupBy(recorded => recorded.Name).Select(group => $"{group.Count()} {group.Key}")
+                )
             );
         }
     }

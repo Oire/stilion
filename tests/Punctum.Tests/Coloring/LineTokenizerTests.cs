@@ -92,9 +92,11 @@ public sealed class LineTokenizerTests {
         var runs = tokenizer.GetRuns(2, 2);
 
         // "private" and "string" are both keywords, and the blanks between and after them join them.
-        runs.Should().Contain(new ColorRun(lineStart + line.IndexOf("private", StringComparison.Ordinal), "private string ".Length, Keyword));
+        var keyword = lineStart + line.IndexOf("private", StringComparison.Ordinal);
+        runs.Should().Contain(new ColorRun(keyword, "private string ".Length, Keyword));
         // The quotes and the text between them are three tokens of one color.
-        runs.Should().Contain(new ColorRun(lineStart + line.IndexOf('"', StringComparison.Ordinal), "\"hello\"".Length, StringLiteral));
+        var literal = lineStart + line.IndexOf('"', StringComparison.Ordinal);
+        runs.Should().Contain(new ColorRun(literal, "\"hello\"".Length, StringLiteral));
     }
 
     [Fact]
@@ -115,6 +117,24 @@ public sealed class LineTokenizerTests {
             position.Should().Be(tokenizer.GetLineStart(line) + lines[line].Length);
             runs.Zip(runs.Skip(1)).Should().NotContain(pair => pair.First.Color == pair.Second.Color);
         }
+    }
+
+    [Fact]
+    public void GivesALinesRunsRelativeToItsStartAndItsLength() {
+        LineTokenizer tokenizer = new(CSharp, LightPlus);
+        tokenizer.LoadLines(Small);
+        var lines = Small.Split('\n');
+
+        var runs = tokenizer.GetLineRuns(2);
+
+        tokenizer.TokenizedLineCount.Should().Be(3, "the lines up to it are tokenized first");
+        var start = tokenizer.GetLineStart(2);
+        runs.Should().Equal(Load(Small).GetRuns(2, 2).Select(run => run with { Start = run.Start - start }));
+        Enumerable.Range(0, lines.Length).Select(tokenizer.GetLineLength)
+            .Should().Equal(lines.Select(line => line.Length));
+        ((Func<int>)(() => tokenizer.GetLineLength(lines.Length))).Should().Throw<ArgumentOutOfRangeException>();
+        Func<IReadOnlyList<ColorRun>> before = () => tokenizer.GetLineRuns(-1);
+        before.Should().Throw<ArgumentOutOfRangeException>();
     }
 
     [Fact]
@@ -139,7 +159,10 @@ public sealed class LineTokenizerTests {
         var text = SampleSources.Build(SampleLanguage.CSharp, 300);
         var tokenizer = Load(text);
         TextChangeTracker tracker = new(text);
-        var line = Array.FindIndex(text.Split('\n'), line => line.Contains("var total = 0m;", StringComparison.Ordinal));
+        var line = Array.FindIndex(
+            text.Split('\n'),
+            line => line.Contains("var total = 0m;", StringComparison.Ordinal)
+        );
         var position = text.IndexOf("var total = 0m;", StringComparison.Ordinal) + "var ".Length;
         var newText = text.Remove(position, "total".Length).Insert(position, "sum");
 
@@ -161,7 +184,8 @@ public sealed class LineTokenizerTests {
         var changed = Edit(tokenizer, tracker, newText);
 
         changed.First.Should().Be(2);
-        tokenizer.GetRuns(40, 40).Should().Equal(before.Select(run => run with { Start = run.Start + Inserted.Length }));
+        tokenizer.GetRuns(40, 40)
+            .Should().Equal(before.Select(run => run with { Start = run.Start + Inserted.Length }));
         ShouldMatchAFreshLoad(tokenizer, newText);
     }
 
@@ -458,7 +482,8 @@ public sealed class LineTokenizerTests {
         ((Action)(() => tokenizer.Load(null!))).Should().Throw<ArgumentNullException>();
         ((Action)(() => tokenizer.LoadLines(null!))).Should().Throw<ArgumentNullException>();
         ((Action)(() => tokenizer.Apply(null!, Small))).Should().Throw<ArgumentNullException>();
-        ((Action)(() => tokenizer.Apply(new TextChange(0, 0, "x", 0, 0, 0), null!))).Should().Throw<ArgumentNullException>();
+        Action noText = () => tokenizer.Apply(new TextChange(0, 0, "x", 0, 0, 0), null!);
+        noText.Should().Throw<ArgumentNullException>();
     }
 
     [Fact]

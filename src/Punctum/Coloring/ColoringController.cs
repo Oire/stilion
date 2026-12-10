@@ -34,7 +34,7 @@ internal sealed class ColoringController: IDisposable {
     private readonly TextCtrl control;
     private readonly ThemeColors theme;
     private readonly LineTokenizer tokenizer;
-    private readonly ShownColorTracker shown = new();
+    private readonly ShownColorTracker shown;
     private readonly Viewport viewport;
     private readonly List<ColorRun> differences = [];
     private TextChangeTracker changes = new(String.Empty);
@@ -56,17 +56,23 @@ internal sealed class ColoringController: IDisposable {
         this.control = control;
         this.theme = theme;
         tokenizer = new LineTokenizer(grammar, theme);
+        shown = new ShownColorTracker(tokenizer);
         viewport = new Viewport(control);
         colorizer = TomColorizer.Attach(control);
 
         control.TextChanged += OnTextChanged;
         control.Idle += OnIdle;
-        control.SizeChanged += OnViewportMayHaveMoved;
-        control.MouseWheel += OnViewportMayHaveMoved;
-        control.KeyDown += OnViewportMayHaveMoved;
+        control.SizeChanged += OnSizeChanged;
         control.Disposed += OnControlDisposed;
 
-        Reload(control.Value);
+        try {
+            Reload(control.Value);
+        } catch {
+            // Nothing may stay subscribed to the control, nor the TOM document held, for a
+            // controller no one has.
+            Dispose();
+            throw;
+        }
     }
 
     /// <summary>The colorizer, for reading colors back (tests and the smoke run).</summary>
@@ -126,7 +132,7 @@ internal sealed class ColoringController: IDisposable {
             }
 
             var tokenizingStarted = Stopwatch.GetTimestamp();
-            var runs = tokenizer.GetRuns(line, line);
+            var runs = tokenizer.GetLineRuns(line);
             tokenizing += Stopwatch.GetElapsedTime(tokenizingStarted);
             shown.AddDifferences(line, runs, differences);
             colored.Add((line, runs));
@@ -159,7 +165,10 @@ internal sealed class ColoringController: IDisposable {
         return times;
     }
 
-    /// <summary>Stops coloring and releases the TOM document. Call it before the control is destroyed, if it may be.</summary>
+    /// <summary>
+    /// Stops coloring and releases the TOM document. Call it before the control is destroyed, if it
+    /// may be.
+    /// </summary>
     public void Dispose() {
         if (colorizer is null) {
             return;
@@ -168,9 +177,7 @@ internal sealed class ColoringController: IDisposable {
         if (!control.IsDisposed) {
             control.TextChanged -= OnTextChanged;
             control.Idle -= OnIdle;
-            control.SizeChanged -= OnViewportMayHaveMoved;
-            control.MouseWheel -= OnViewportMayHaveMoved;
-            control.KeyDown -= OnViewportMayHaveMoved;
+            control.SizeChanged -= OnSizeChanged;
             control.Disposed -= OnControlDisposed;
         }
 
@@ -195,7 +202,7 @@ internal sealed class ColoringController: IDisposable {
         Colorizer.SetDefaultColor(theme.DefaultForeground);
         var applying = Stopwatch.GetElapsedTime(applyingStarted);
 
-        shown.Reset(value, theme.DefaultForeground);
+        shown.Reset(theme.DefaultForeground);
         ColorVisibleLines(started, new ColoringTimes { Reading = reading, Applying = applying }, isEdit: true);
         if (tokenizer.IsFullyTokenized) {
             LoadTokenizedIn = Stopwatch.GetElapsedTime(started);
@@ -206,27 +213,42 @@ internal sealed class ColoringController: IDisposable {
     /// After an edit: re-tokenizes from the changed line, marks the lines whose colors may have
     /// changed, and colors those in view. The rest are colored when they come into view.
     /// </summary>
+    /// <remarks>
+    /// The change is taken with its slide (<see cref="TextChange.SlideLength"/>): the control gives
+    /// a typed character the format of the one before it, which may not be where comparing the
+    /// texts put it. Coloring raises no <see cref="TextCtrl.TextChanged"/>, since
+    /// <see cref="TomColorizer"/> turns <c>ENM_CHANGE</c> off, and should RichEdit send one anyway,
+    /// the text hasn't changed and there's nothing to do.
+    /// </remarks>
     private void OnTextChanged(object? sender, CommandEventArgs e) {
         e.Skip();
-        // Coloring raises no TextChanged (TomColorizer turns ENM_CHANGE off), but should RichEdit
-        // send one anyway, the text hasn't changed.
-        if (colorizer is null || colorizer.IsColoring) {
+        if (colorizer is null) {
             return;
         }
 
         var started = Stopwatch.GetTimestamp();
         var value = control.Value;
-        var change = changes.Update(value);
+        var change = changes.Update(value)?.IncludingSlide(value);
         if (change is null) {
             return;
         }
 
         var reading = Stopwatch.GetElapsedTime(started);
-        shown.Apply(change);
-        var tokenizingStarted = Stopwatch.GetTimestamp();
-        var retokenized = tokenizer.Apply(change, value);
-        var tokenizing = Stopwatch.GetElapsedTime(tokenizingStarted);
-        shown.Invalidate(retokenized);
+        LineRange retokenized;
+        TimeSpan tokenizing;
+        try {
+            shown.Apply(change);
+            var tokenizingStarted = Stopwatch.GetTimestamp();
+            retokenized = tokenizer.Apply(change, value);
+            tokenizing = Stopwatch.GetElapsedTime(tokenizingStarted);
+            shown.Invalidate(retokenized);
+        } catch {
+            // The shadow copy has the new text already, and the lines may not: start all three
+            // over from the text, so the next edit is compared with what they hold.
+            Reload(value);
+            throw;
+        }
+
         ColorVisibleLines(
             started,
             new ColoringTimes { Reading = reading, Tokenizing = tokenizing, RetokenizedLineCount = retokenized.Count },
@@ -240,7 +262,7 @@ internal sealed class ColoringController: IDisposable {
     /// </summary>
     private void OnIdle(object? sender, IdleEventArgs e) {
         e.Skip();
-        if (colorizer is null || colorizer.IsColoring) {
+        if (colorizer is null) {
             return;
         }
 
@@ -254,12 +276,13 @@ internal sealed class ColoringController: IDisposable {
     }
 
     /// <summary>
-    /// On a resize, a wheel turn and a key press: colors what has come into view. A key press or a
-    /// wheel turn scrolls only after its handler; the idle time after it catches that.
+    /// On a resize, whose new size is in place when this runs: colors what has come into view. A
+    /// key press or a wheel turn scrolls only after its handler, so the idle time after it colors
+    /// what it brought into view.
     /// </summary>
-    private void OnViewportMayHaveMoved(object? sender, NativeEventArgs e) {
+    private void OnSizeChanged(object? sender, NativeEventArgs e) {
         e.Skip();
-        if (colorizer is not null && !colorizer.IsColoring) {
+        if (colorizer is not null) {
             ColorVisibleLines();
         }
     }

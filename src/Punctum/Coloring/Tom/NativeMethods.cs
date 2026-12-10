@@ -17,7 +17,10 @@ internal static partial class NativeMethods {
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     internal static partial nint SendMessage(nint hWnd, int msg, nint wParam, out nint lParam);
 
-    /// <summary><c>SendMessageW</c> (<c>WinUser.h</c>), for a message that takes a <c>POINTL*</c> in <c>lParam</c>.</summary>
+    /// <summary>
+    /// <c>SendMessageW</c> (<c>WinUser.h</c>), for a message that takes a <c>POINTL*</c> in
+    /// <c>lParam</c>.
+    /// </summary>
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     internal static partial nint SendMessage(nint hWnd, int msg, nint wParam, in PointL lParam);

@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
-using TomConstants = Oire.Punctum.Utils.Constants.Tom;
 
 namespace Oire.Punctum.Coloring.Tom;
 
@@ -29,14 +28,6 @@ internal sealed class TomColorizer: IDisposable {
         this.handle = handle;
         this.document = document;
     }
-
-    /// <summary>
-    /// True while <see cref="Apply"/> or <see cref="SetDefaultColor"/> runs. RichEdit would send
-    /// <c>EN_CHANGE</c> for every color it sets, even with undo suspended, and the control would
-    /// raise <see cref="TextCtrl.TextChanged"/> once per run; coloring turns <c>ENM_CHANGE</c> off
-    /// while it runs, so it doesn't. This stays for whoever needs to know coloring is under way.
-    /// </summary>
-    public bool IsColoring { get; private set; }
 
     /// <summary>
     /// Whether the document is frozen, so the control doesn't redraw: true while
@@ -76,13 +67,14 @@ internal sealed class TomColorizer: IDisposable {
         var result = NativeMethods.SendMessage(handle, RichEdit.EmGetOleInterface, 0, out var richEditOle);
         if (result == 0 || richEditOle == 0) {
             throw new InvalidOperationException(
-                "Attaching TOM: EM_GETOLEINTERFACE gave no IRichEditOle; the text control isn't a RichEdit (Rich2) control."
+                "Attaching TOM: EM_GETOLEINTERFACE gave no IRichEditOle; "
+                    + "the text control isn't a RichEdit (Rich2) control."
             );
         }
 
         nint documentPointer = 0;
         try {
-            Guid iid = new(TomConstants.IidTextDocument);
+            Guid iid = new(TextObjectModel.IidTextDocument);
             var hresult = Marshal.QueryInterface(richEditOle, in iid, out documentPointer);
             if (hresult < 0 || documentPointer == 0) {
                 throw new InvalidOperationException(
@@ -130,7 +122,7 @@ internal sealed class TomColorizer: IDisposable {
     /// <param name="color">The color as a <c>COLORREF</c> (<c>0x00BBGGRR</c>).</param>
     public void SetDefaultColor(int color) {
         var document = Document;
-        Quietly(document, () => SetColor(document, 0, TomConstants.Forward, color));
+        Quietly(document, () => SetColor(document, 0, TextObjectModel.Forward, color));
     }
 
     /// <summary>Reads back the color of the character at <paramref name="position"/>.</summary>
@@ -161,40 +153,37 @@ internal sealed class TomColorizer: IDisposable {
     }
 
     /// <summary>
-    /// Runs <paramref name="color"/> with <see cref="IsColoring"/> set, the document frozen, undo
-    /// collection suspended, the modified flag saved and <c>ENM_CHANGE</c> off, and puts all five
-    /// back however <paramref name="color"/> ends.
+    /// Runs <paramref name="color"/> with the document frozen, undo collection suspended, the
+    /// modified flag saved and <c>ENM_CHANGE</c> off, and puts all four back however
+    /// <paramref name="color"/> ends.
     /// </summary>
     /// <remarks>
-    /// With <c>ENM_CHANGE</c> off, RichEdit sends no <c>EN_CHANGE</c>, so the control raises no
-    /// <see cref="TextCtrl.TextChanged"/> for the colors. It doesn't stop the UI Automation events
+    /// RichEdit sends <c>EN_CHANGE</c> for every color it sets, even with undo suspended, and the
+    /// control would raise <see cref="TextCtrl.TextChanged"/> once per run. With <c>ENM_CHANGE</c>
+    /// off, RichEdit sends none, so the control raises no <see cref="TextCtrl.TextChanged"/> for
+    /// the colors. It doesn't stop the UI Automation events
     /// RichEdit's own UI Automation provider raises for each color, once a client has it; refusing
     /// the provider does (<see cref="UiaProviderBlocker"/>, <c>docs/spikes/coloring.md</c>).
     /// </remarks>
     private void Quietly(ITextDocument document, Action color) {
-        IsColoring = true;
+        document.Freeze();
         try {
-            document.Freeze();
+            document.Undo(TextObjectModel.Suspend);
             try {
-                document.Undo(TomConstants.Suspend);
+                var modified = NativeMethods.SendMessage(handle, RichEdit.EmGetModify, 0, 0) != 0;
+                var eventMask = NativeMethods.SendMessage(handle, RichEdit.EmGetEventMask, 0, 0);
+                NativeMethods.SendMessage(handle, RichEdit.EmSetEventMask, 0, eventMask & ~RichEdit.EnmChange);
                 try {
-                    var modified = NativeMethods.SendMessage(handle, RichEdit.EmGetModify, 0, 0) != 0;
-                    var eventMask = NativeMethods.SendMessage(handle, RichEdit.EmGetEventMask, 0, 0);
-                    NativeMethods.SendMessage(handle, RichEdit.EmSetEventMask, 0, eventMask & ~RichEdit.EnmChange);
-                    try {
-                        color();
-                    } finally {
-                        NativeMethods.SendMessage(handle, RichEdit.EmSetEventMask, 0, eventMask);
-                        NativeMethods.SendMessage(handle, RichEdit.EmSetModify, modified ? 1 : 0, 0);
-                    }
+                    color();
                 } finally {
-                    document.Undo(TomConstants.Resume);
+                    NativeMethods.SendMessage(handle, RichEdit.EmSetEventMask, 0, eventMask);
+                    NativeMethods.SendMessage(handle, RichEdit.EmSetModify, modified ? 1 : 0, 0);
                 }
             } finally {
-                document.Unfreeze();
+                document.Undo(TextObjectModel.Resume);
             }
         } finally {
-            IsColoring = false;
+            document.Unfreeze();
         }
     }
 

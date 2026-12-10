@@ -33,7 +33,9 @@ internal sealed class WinEventRecorder: IDisposable {
     /// <exception cref="InvalidOperationException">Not on the GUI thread, or the hook couldn't be set.</exception>
     public WinEventRecorder(nint window) {
         if (!Application.IsGuiThread) {
-            throw new InvalidOperationException("A WinEvent recorder must be created on the GUI thread, whose message loop delivers its events.");
+            throw new InvalidOperationException(
+                "A WinEvent recorder must be created on the GUI thread, whose message loop delivers its events."
+            );
         }
 
         this.window = window;
@@ -71,7 +73,15 @@ internal sealed class WinEventRecorder: IDisposable {
         GC.KeepAlive(callback);
     }
 
-    private void OnEvent(nint eventHook, uint eventType, nint eventWindow, int objectId, int childId, uint threadId, uint time) {
+    private void OnEvent(
+        nint eventHook,
+        uint eventType,
+        nint eventWindow,
+        int objectId,
+        int childId,
+        uint threadId,
+        uint time
+    ) {
         // Out of context, the callback runs on the GUI thread's message loop, so no lock is needed.
         if (eventHook == hook && eventWindow == window) {
             events.Add(new RecordedWinEvent(eventType, objectId, childId));

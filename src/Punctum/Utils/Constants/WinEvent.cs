@@ -17,11 +17,14 @@ internal static class WinEvent {
 
     /// <summary>
     /// <c>EVENT_OBJECT_LOCATIONCHANGE</c> (<c>WinUser.h</c>): an object moved; with
-    /// <see cref="ObjectIdCaret"/>, the caret moved.
+    /// <see cref="ObjectId.Caret"/>, the caret moved.
     /// </summary>
     public const uint ObjectLocationChange = 0x800B;
 
-    /// <summary><c>EVENT_OBJECT_VALUECHANGE</c> (<c>WinUser.h</c>): an object's value, an edit control's text, changed.</summary>
+    /// <summary>
+    /// <c>EVENT_OBJECT_VALUECHANGE</c> (<c>WinUser.h</c>): an object's value, an edit control's
+    /// text, changed.
+    /// </summary>
     public const uint ObjectValueChange = 0x800E;
 
     /// <summary><c>EVENT_OBJECT_TEXTSELECTIONCHANGED</c> (<c>WinUser.h</c>): the text selection changed.</summary>
@@ -29,7 +32,4 @@ internal static class WinEvent {
 
     /// <summary><c>EVENT_OBJECT_CONTENTSCROLLED</c> (<c>WinUser.h</c>): a window's content scrolled.</summary>
     public const uint ObjectContentScrolled = 0x8015;
-
-    /// <summary><c>OBJID_CARET</c> (<c>WinUser.h</c>, <c>0xFFFFFFF8</c>): the object ID of the caret.</summary>
-    public const int ObjectIdCaret = -8;
 }

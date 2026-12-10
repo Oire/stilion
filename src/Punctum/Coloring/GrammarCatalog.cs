@@ -30,7 +30,9 @@ internal sealed class GrammarCatalog {
     }
 
     /// <summary>The TextMate scope of the grammar for files with <paramref name="extension"/>.</summary>
-    /// <param name="extension">The extension with its dot, as <see cref="Path.GetExtension(String)"/> gives it; any case.</param>
+    /// <param name="extension">
+    /// The extension with its dot, as <see cref="Path.GetExtension(String)"/> gives it; any case.
+    /// </param>
     /// <returns>The scope, such as <c>source.cs</c>, or null when no bundled grammar takes the extension.</returns>
     public string? FindScope(string extension) {
         ArgumentNullException.ThrowIfNull(extension);
@@ -61,7 +63,10 @@ internal sealed class GrammarCatalog {
         return scope is null ? null : registry.LoadGrammar(scope);
     }
 
-    /// <summary>Loads one of the bundled themes, such as <see cref="ThemeName.LightPlus"/> or <see cref="ThemeName.DarkPlus"/>.</summary>
+    /// <summary>
+    /// Loads one of the bundled themes, such as <see cref="ThemeName.LightPlus"/> or
+    /// <see cref="ThemeName.DarkPlus"/>.
+    /// </summary>
     /// <param name="name">The theme.</param>
     /// <returns>The theme's colors.</returns>
     /// <exception cref="InvalidOperationException">The theme isn't bundled.</exception>

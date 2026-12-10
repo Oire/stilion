@@ -52,12 +52,14 @@ Machine for the numbers below: 12th Gen Intel Core i7-1270P, Windows 11 build 26
   about 250 ms published.
 - **TextMateSharp works**, under the JIT and under Native AOT; coloring stays on TextMate, and
   tree-sitter isn't needed.
-- Executable size: 14.1 MB (14,779,392 bytes), WxKit, wxWidgets, Oniguruma and the bundled
-  grammars and themes included.
-- Startup time to the window, from starting the published executable with no arguments until its
-  process has a main window: 196 ms on the first (cold) start, then 61 to 78 ms. The whole `--smoke`
-  run (start, grammar and theme load, tokenizing, exit) takes 68 to 75 ms published, against 176 to
-  255 ms for the Debug build under the JIT.
+- Executable size at Task 3: 14.1 MB (14,779,392 bytes), WxKit, wxWidgets, Oniguruma and the
+  bundled grammars and themes included; 15.7 MB once the window, the measurer and the UI
+  Automation work were added (Task 12).
+- Startup time to the window at Task 3, before the window had menus, themes and a controller,
+  from starting the published executable with no arguments until its process has a main window:
+  196 ms on the first (cold) start, then 61 to 78 ms; not measured since. At Task 3, before the
+  smoke run showed a window, the whole `--smoke` run (start, grammar and theme load, tokenizing,
+  exit) took 68 to 75 ms published, against 176 to 255 ms for the Debug build under the JIT.
 
 ## Grammars and themes
 
@@ -145,7 +147,9 @@ controller (Task 8) to ignore `TextChanged` by. Task 7 went further: `TomColoriz
 and puts the mask back after, also when the runs throw, so RichEdit sends no `EN_CHANGE` and the
 control raises no `TextChanged` for colors at all (549 runs: 549 events before, none after). That
 also saves a trip through wxWidgets' event dispatch and into managed code per run. It doesn't stop
-the events a screen reader hears (see the next section). `IsColoring` stays.
+the events a screen reader hears (see the next section). With no `TextChanged` raised while
+coloring, `IsColoring` guarded nothing (and an edit's text, compared with the shadow copy, would
+have been unchanged anyway), so it was removed in the review of the spike.
 
 ## WinEvents and UI Automation events raised during coloring
 
@@ -253,8 +257,25 @@ The COM `IUIAutomation` fallback wasn't needed.
 together. `Viewport` reads the lines in view from the control (`EM_GETFIRSTVISIBLELINE`, and
 `EM_CHARFROMPOS` at the bottom left of the client area followed by `EM_EXLINEFROMCHAR`), and the
 controller keeps those lines and 50 more on each side colored. It colors after every
-`TextChanged`, and checks the view on `Idle`, `SizeChanged`, `MouseWheel` and `KeyDown`; a key or
-a wheel turn scrolls only after its handler, so the idle time after it is what catches the scroll.
+`TextChanged`, and checks the view on `Idle` and `SizeChanged`, whose new size is in place when
+its handler runs. A key or a wheel turn scrolls only after its handler, so the idle time after it
+is what catches the keyboard and the wheel. (Until the review of the spike the controller also
+looked on `KeyDown` and `MouseWheel`, where the view hadn't moved yet.)
+
+### Soft line breaks
+
+`Viewport` takes its line numbers from RichEdit (`EM_GETFIRSTVISIBLELINE`, `EM_EXLINEFROMCHAR`),
+and RichEdit ends a line at a soft line break, VT (U+000B), as well as at a paragraph break. In a
+rich text control Shift+Enter types one, and wxWidgets' `GetRange` passes it through (it maps only
+`\r` to `\n`), while `LineTokenizer`, `ShownColorTracker` and `TextChangeTracker` split lines at
+`\n` alone. So each soft break above the view puts the control's line numbers one ahead of the
+tokenizer's: the 50-line margin hides up to 50 of them, and beyond that the lines in view go
+uncolored. A VT inside a line also reaches the grammar as an ordinary character. `ShowText`'s
+`ReplaceLineEndings` leaves VT alone, so only typed or pasted ones do this. This rests on
+RichEdit's documented line breaking and wasn't tried in the spike. A known gap for Phase 1:
+either refuse the soft break (handle Shift+Enter and insert `\n`, and replace VT in pasted text),
+or have `Viewport` map the control's lines to the text's through character positions
+(`EM_GETFIRSTVISIBLELINE`, then `EM_LINEINDEX`, then the text line holding that position).
 
 ### Tokenizer timings
 
@@ -279,15 +300,22 @@ to the full `Load` time above).
 
 ### No color set twice
 
-Every color RichEdit sets raises UI Automation events (see above), so the controller never sets
-one the text already shows. `ShownColorTracker` keeps, per line, the colors shown and whether
-they are the tokenizer's current ones. After `SetDefaultColor` every line shows the default
-color, so coloring a line sets only its runs in other colors. An edit keeps the colors shown
-around it and moves the lines after it; the text it inserted shows whatever RichEdit gave it (the
-format next to it), which isn't predicted, so it's always colored. Coloring a line compares the
-tokenizer's runs with what it shows and sets only the stretches that differ. So typing a letter
-inside a word sets one run, the letter's, and scrolling back to lines already colored sets none;
-the controller tests check both with a count of the runs set.
+Every color RichEdit sets is work, and while RichEdit's own UI Automation provider was in use it
+raised UI Automation events (see above; Task 12 refused the provider), so the controller never sets
+one the text already shows. `ShownColorTracker` keeps, per line of the tokenizer's (it keeps no line
+starts of its own), the colors shown and whether they are the tokenizer's current ones. After
+`SetDefaultColor` every line shows the default color, so coloring a line sets only its runs in other
+colors. An edit keeps the colors shown around it and moves the lines after it; the text it inserted
+shows whatever RichEdit gave it (the format next to it), which isn't predicted, so it's always
+colored. Comparing two texts puts an edit as far right as it goes, but RichEdit gives a typed
+character the format of the one before it: typing `=` after `x ` in `x = 1` inserts the first `=`,
+in the variable's color, while the comparison says the second was. So an insertion or a deletion
+that could have been made further left counts the characters it could have slid over as inserted too
+(`TextChange.SlideLength`), and a replacement, whose start can't be told, its line up to it; before
+the review of the spike, the typed `=` kept its neighbor's color until the file was opened again.
+Coloring a line compares the tokenizer's runs with what it shows and sets only the stretches that
+differ. So typing a letter inside a word sets one run, the letter's, and scrolling back to lines
+already colored sets none; the controller tests check both with a count of the runs set.
 
 ### RichEdit's EM_LINEINDEX and wxWidgets
 
@@ -315,9 +343,9 @@ from its scroll bars, so on Windows:
   `WM_VSCROLL`.
 - A handler must call `Skip`, or the control doesn't scroll.
 
-So the events replace none of the controller's checks: `KeyDown`, `MouseWheel` and `Idle` still
-catch the keyboard, the wheel and the control's own scrolling; the events only add the scroll bar,
-which today only `Idle` catches. The spike keeps using WxKit from nuget.org, and Phase 1 adds the
+So the events replace none of the controller's checks: `Idle` still catches the keyboard, the
+wheel and the control's own scrolling; the events only add the scroll bar, which today `Idle`
+catches too. The spike keeps using WxKit from nuget.org, and Phase 1 adds the
 events once a WxKit release has them.
 
 ## How coloring is measured
@@ -374,9 +402,10 @@ what it says while coloring runs. The measurements time each keystroke instead.
 - **JAWS was running** (`jfw.exe`) throughout, as it was for Task 10's numbers, and wasn't stopped:
   this is the maintainer's machine, and the editor is for people who run a screen reader. NVDA
   wasn't running. Task 7 found that RichEdit raises UI Automation events for every edit and every
-  color set while a UI Automation client listens, so RichEdit's share of every number below
-  includes what that costs with JAWS running. It costs far more once a client has connected to
-  the control itself; see "UI Automation makes every color expensive" below.
+  color set while a UI Automation client listens, so RichEdit's share of a number includes that
+  cost where JAWS had reached the control's own provider (C# in the second run, see below). It
+  costs far more once a client has connected to the control itself; see "UI Automation makes every
+  color expensive" below. Task 12 refused the provider, which ends both.
 - Two runs. The first measured both `RangeMode`s and the three ways of typing; the second, after
   `RangeMode.RangePerRun` was removed, the code as it is now. The numbers below are from the
   second run unless they say otherwise, with the first run's beside them where they differ: the
@@ -395,13 +424,14 @@ character here), applies the control's default style with `SetStyle` only if one
 is), sets a counter so it raises exactly one `TextChanged` for the `EN_CHANGE` RichEdit sends,
 remembers the length for its text limit handling, and sends one `EM_REPLACESEL` with `wParam`
 TRUE, so the edit can be undone. It doesn't stream the text in and does no other work. A key typed
-on the keyboard takes another way: `WM_KEYDOWN` (the controller looks at the view on `KeyDown`),
+on the keyboard takes another way: `WM_KEYDOWN` (the controller looked at the view on `KeyDown`
+then; it no longer does),
 then `TranslateMessage` posts `WM_CHAR`, which wxWidgets' window procedure turns into `CharTyped`
 (`wxWindowMSW::HandleChar`; `wxTextCtrl::OnChar` lets ordinary characters through) before passing
 it to RichEdit's own typing code; RichEdit sends `EN_CHANGE`, and the controller colors. The
 measurement sends `WM_CHAR` with `SendMessage` to the control's window, which goes through the same
-window procedure; it leaves out the `WM_KEYDOWN`, whose handler costs a fraction of a millisecond
-when nothing new has come into view.
+window procedure; it leaves out the `WM_KEYDOWN`, whose handler then cost a fraction of a
+millisecond when nothing new had come into view.
 
 Keystrokes near the start, in the middle and near the end, 95th percentile:
 
@@ -459,7 +489,8 @@ The budgets: the lines in view colored within 300 ms of opening; keystroke to co
   - Page Down: median 52.7 ms, 95th percentile 76.0 ms.
 - **C++:**
   - open: 265.0 ms, met (first run: 340.3 and 350.1 ms, missed by up to 50.1 ms; Task 10: 303 and
-    313 ms), so C++ sits at the budget;
+    313 ms; Task 12: 328.2 and 364.2 ms), so C++'s opening is around the budget and over it in
+    most runs;
   - keystrokes: 13.5, 14.0 and 18.2 ms, the last missed by 2.2 ms (first run: 19.7, 15.1 and
     18.1 ms);
   - `/*` to the next `*/`, 85 lines: 38.4 ms, missed by 22.4 ms (first run: 50.4 ms); closing it:
@@ -493,8 +524,9 @@ Budgets missed, then: keystrokes in PHP, C++ and JavaScript by up to 5 ms at the
 in one run or the other; `/*` to the next `*/` in C#, PHP and C++ by 3 to 34 ms, and closing it
 in PHP by 7 to 16 ms; closing a
 comment that runs to the end of the file in every language, by 0.4 to 1.6 s; C++'s opening, by
-up to 50 ms in some runs. And everything RichEdit does, once a UI Automation client has connected
-to the control.
+up to 50 ms in some runs (28 to 64 ms in both of Task 12's). And, before Task 12 refused
+RichEdit's own provider, everything RichEdit does once a UI Automation client had connected to
+the control.
 
 ### Typing /* and the option for Phase 1
 
@@ -518,6 +550,10 @@ can start tokenizing a long line from the state at its start only up to the care
 it isn't worth it before real files say so.
 
 ### UI Automation makes every color expensive
+
+(This was with RichEdit's own UI Automation provider. Task 12 refused it, so a client can no
+longer reach it and one color costs about 5 µs whatever is running; see "Refusing RichEdit's own
+UI Automation provider".)
 
 In the second run, and in the first run's first sample, the TOM calls for C# took hundreds of
 times what they took for the other languages: Page Down's colors (85 runs) 163 ms median against
@@ -543,9 +579,10 @@ evidently reached that way, most likely by JAWS itself when the window first too
 Whether JAWS or NVDA do that in ordinary use is for the manual check, which the spike window's
 status bar makes measurable: it shows the time the first coloring took.
 
-What it would cost a user: opening a file, about a second for the lines in view; each Page Down,
-150 to 370 ms; each keystroke, 2 to 3 ms more; a `/*`, 40 to 100 ms. The controller already sets
-only colors that differ (`ShownColorTracker`), which is what keeps typing usable even so.
+What it cost a user, with the provider: opening a file, about a second for the lines in view; each
+Page Down, 150 to 370 ms; each keystroke, 2 to 3 ms more; a `/*`, 40 to 100 ms. The controller
+already sets only colors that differ (`ShownColorTracker`), which is what keeps typing usable even
+so.
 
 ### One range or a range per run
 
@@ -572,7 +609,7 @@ A keystroke typed as `WM_CHAR`, as medians in the second run (C# excepted, see a
 9.4 ms in all:
 
 - **RichEdit taking the keystroke:** 2.8 to 3.6 ms (the keystroke's time less the controller's),
-  with UI Automation's cost of the events it raises while JAWS listens;
+  with, at Task 11, UI Automation's cost of the events it raised while JAWS listened;
 - **reading the control's text and finding the change:** 0.8 ms. Reading `Value` copies the whole
   5,000-line text through `WM_GETTEXT`, then `TextChangeTracker` compares it from both ends: .NET's
   own work, with RichEdit's copy under it. It doesn't matter at 5,000 lines (step 5 of "Flow for
@@ -586,13 +623,15 @@ So of a median keystroke, RichEdit has about 4 to 5 ms, the tokenizer 2 to 3 ms,
 code, the reading and the bookkeeping, about 1 ms. Page Down is RichEdit's almost entirely: 48 to
 62 ms median, of which the controller is 0.3 ms; the rest is `EM_SCROLL` itself, the repaint
 with it. Opening is the tokenizer's first use. And with a UI Automation client connected, the TOM
-calls are RichEdit's, and they dominate everything.
+calls are RichEdit's, and they dominate everything; that was before Task 12 refused RichEdit's
+own provider.
 
 **A C++ comparison spike** (TOM from C++, tree-sitter's C API for tokenizing) **isn't worth
 doing**: it would be unlikely to change any decision.
 
-- RichEdit's share, the largest, and UI Automation's cost per color are the same from C++: the
-  same control does the same work.
+- RichEdit's share, the largest, is the same from C++: the same control does the same work.
+  UI Automation's cost per color would have been the same too; with the provider refused, it's
+  gone.
 - .NET's own share is about 1 ms of a keystroke. Reading the whole text could be avoided in C# as
   well, by reading only around the change.
 - The misses are algorithmic, not .NET's: tokenizing every line a comment changed at once (fixed
@@ -636,37 +675,56 @@ client Narrator uses), with a 520-line C# file open in the Debug build:
   a character raised 2 text changes; typing `/*` at the start of a line, 85, and closing it with
   `*/`, 312: coloring's.
 - **With the provider refused:** UI Automation's own "Microsoft: RichEdit Proxy
-  (unmanaged:UIAutomationCore.DLL)". Still a document, with no name (the editor has no label;
-  the MSAA name is empty too), and still the Value, Scroll, Text, Text2 and LegacyIAccessible
-  patterns (role editable text). The Text pattern gives the whole document and the line at the
-  caret, as before. But the Value pattern gives only the first 4,095 characters, and **typing
-  raises no text change and no value change**: only a text selection change, as the caret moves.
-  `/*` and `*/` raised nothing but those either.
+  (unmanaged:UIAutomationCore.DLL)". Still a document, with no name (the editor has no label; the
+  MSAA name is empty too; a spike shortcut, see below), and still the Value, Scroll, Text, Text2 and
+  LegacyIAccessible patterns (role editable text). The Text pattern gives the whole document and the
+  line at the caret, as before. But the Value pattern gives only the first 4,095 characters, and
+  **typing raises no text change and no value change**: only a text selection change, as the caret
+  moves. `/*` and `*/` raised nothing but those either.
 
 The managed client the tests use (`System.Windows.Automation`, in the app's own process, with its
 own client-side proxies) sees much the same: a document with the Text pattern (the whole
-document) and Scroll, no Value pattern, and typing heard as a text selection change at most;
-its name is the whole text, which is the managed proxy's doing.
+document) and Scroll, no Value pattern; its name is the whole text, which is the managed proxy's
+doing. It hears nothing of typing: in the review of the spike, a test waiting for a text
+selection change after a written character got none in 10 seconds. So with the provider refused,
+the UI Automation half of the silence tests can't hear anything either way; that coloring raises
+no UI Automation event then rests on the native client's run above (and the diagnostic below),
+and on the manual Narrator check.
+
+The editor has no accessible name, on either channel, though CLAUDE.md wants every input control
+named: it fills the frame, with no label before it. This is a spike shortcut, and the Phase 1
+editor gets a name. wxWidgets' `SetAccessibleName` won't do: tried in the review of the spike, it
+replaces RichEdit's MSAA object, whose role then reads as a client area rather than editable text.
+MSAA's Dynamic Annotation (`IAccPropServices::SetHwndPropStr` with `PROPID_ACC_NAME`) names the
+window without replacing anything, and UI Automation's proxy reads the MSAA name; not tried yet.
 
 So the proxy gives a UI Automation client less than RichEdit's own provider: no notice that the
 text changed, and a Value pattern cut at 4,095 characters. That costs a screen reader built on UI
 Automation, Narrator first: it reads the text through the Text pattern as before, and echoes
 typing from the keyboard, but it hears nothing of text that changes without a keystroke of its
 own (an edit the app makes, an undo), and anything that reads the Value pattern gets a truncated
-text. JAWS and NVDA read RichEdit through MSAA and TOM, which the refusal leaves alone (below);
-whether either loses anything is for the manual check, as is how Narrator reads.
+text. Other UI Automation clients, not only screen readers (Voice Access, for one), may lose the
+text-change notices too. MSAA, which JAWS and NVDA read RichEdit through with TOM, is unchanged
+(below). But JAWS was seen asking for RichEdit's own provider when the window took the focus
+(Task 11, and the diagnostic below), so it may use it, for the echo of typing or for text changed
+by an undo, which the proxy doesn't report; whether JAWS or NVDA loses anything is open until the
+manual check, as is how Narrator reads.
 
 ### Coloring is silent
 
 The silence tests now run against the spike window with the provider refused, a UI Automation
 client listening throughout, and pass: coloring 100 lines (514 runs) and `SetDefaultColor` raise
 no UI Automation event and no WinEvent a screen reader announces. They aren't skipped any more.
-The control tests prove the recorders still hear: with the provider refused, typing is heard as
-the caret's `EVENT_OBJECT_LOCATIONCHANGE` and an `EVENT_OBJECT_TEXTSELECTIONCHANGED`; with
+The control tests prove the recorders still hear: with the provider refused, typing is heard on
+MSAA as the caret's `EVENT_OBJECT_LOCATIONCHANGE` and an `EVENT_OBJECT_TEXTSELECTIONCHANGED` (the
+managed UI Automation client hears nothing then, see above); with
 RichEdit's own provider handed back for the test (`Dispose`), typing is heard as a UI Automation
 text change and a passed-on `EVENT_OBJECT_VALUECHANGE`, and the very coloring the silence test
 does is heard on both channels (`ApplyIsHeardWithRichEditsOwnProvider`), so it's the refusal that
-makes the difference.
+makes the difference. The fixture turns the spike window's own coloring off before it puts the
+text in: until the review of the spike it didn't, and the window's controller took the first
+typed character for the whole text inserted and colored the view while those control tests
+listened. With it off they still pass, so typing alone is heard.
 
 In a diagnostic (Debug, kept out of the repository), the same 514 runs with a UI Automation
 client subscribed: with RichEdit's own provider, 893 to 1,028 UI Automation text changes and as
@@ -753,8 +811,8 @@ opening (328 to 364 ms here).
 
 `WM_GETOBJECT` for `OBJID_CLIENT` still reaches RichEdit, so MSAA reports the editor exactly as
 before, with the provider refused or not (`UiaProviderBlockerTests`, and the diagnostic both
-ways): role editable text (`ROLE_SYSTEM_TEXT`), no name (the spike window's editor has no
-label), the text as its value, focusable; the caret object (`OBJID_CARET`, role caret); and
+ways): role editable text (`ROLE_SYSTEM_TEXT`), no name (the spike window's editor has none yet,
+see above), the text as its value, focusable; the caret object (`OBJID_CARET`, role caret); and
 typing still raises the caret's location change and a text selection change. `AccessibilityInfo`
 reports the role text, as before.
 
@@ -766,8 +824,9 @@ The published build is one `punctum.exe` of 15.7 MB with only its `.pdb` beside 
 with no trim, AOT or linker warning and nothing suppressed (Task 3). Its smoke run, from a folder
 holding only the executable, tokenizes with TextMateSharp, shows a real window, colors it through
 TOM with the COM source generator's wrappers, and reads a keyword's color back (Task 9). The
-measurements ran in it. The window shows in 61 to 78 ms warm. Native AOT stays; the single-file
-fallback isn't needed.
+measurements ran in it. The window showed in 61 to 78 ms warm at Task 3, before it had menus,
+themes and a controller; not measured since. Native AOT stays; the single-file fallback isn't
+needed.
 
 ### TextMate or tree-sitter: TextMate
 
@@ -775,7 +834,8 @@ TextMateSharp 2.0.5 with VS Code's grammars and themes works, under the JIT and 
 and gives VS Code's colors (Task 5). It's fast enough line by line: 0.1 to 3 ms for a typed
 character's line at the median. Tokenizing a whole 5,000-line file takes 0.6 to 1.9 s, so it's
 done in steps while idle (Task 8), and the misses above come from tokenizing too much at once
-after an edit, which the controller can stop doing. Coloring stays on TextMate; tree-sitter isn't
+after an edit, which the controller can stop doing, and from re-tokenizing very long lines (see
+"Typing /* and the option for Phase 1"). Coloring stays on TextMate; tree-sitter isn't
 needed. Kotlin needs a grammar from elsewhere (see "Grammars and themes").
 
 ### RichEdit or Scintilla: the measured part
@@ -797,14 +857,19 @@ needed. Kotlin needs a grammar from elsewhere (see "Grammars and themes").
   opening), none of them the provider's.
 - **What the refusal costs:** UI Automation clients read the editor through UI Automation's
   RichEdit proxy, which raises no text change or value change for typing and cuts the Value
-  pattern at 4,095 characters; the Text pattern is whole. That's Narrator's loss, and any other
-  reader built on UI Automation. MSAA, which JAWS and NVDA read RichEdit through with TOM, is
-  unchanged.
+  pattern at 4,095 characters; the Text pattern is whole. That's Narrator's loss, and that of
+  any other UI Automation client, screen reader or not (Voice Access, for one). MSAA, which JAWS
+  and NVDA read RichEdit through with TOM, is unchanged; but JAWS was seen asking for RichEdit's
+  own provider, so whether JAWS loses anything, such as the echo of typing or text changed by an
+  undo, is open until the manual check.
 
 So with the provider refused, RichEdit passes on cleanness, on silence but for the caret, and on
-speed, but for the comment cases the controller is to fix and C++'s first opening at the budget.
-What's left is for the manual check: whether JAWS and NVDA read the editor normally, whether the
-caret's recreation is heard, and how Narrator reads it without RichEdit's own provider.
+speed but for misses that are the tokenizer's, not RichEdit's: the comment cases, which the
+controller is to fix; keystrokes on a 200-character line in PHP, C++ and JavaScript, up to 7.5 ms
+over; and C++'s first opening, 28 to 64 ms over (the grammar's first use). What's left is for the
+manual check: whether JAWS and NVDA read the editor normally, echo typing and read an undo
+without RichEdit's own provider, whether the caret's recreation is heard, and how Narrator reads
+it.
 
 ### The fallbacks, in order
 
@@ -867,11 +932,11 @@ every step also checks that JAWS and NVDA read the editor normally without it; t
 checks Narrator, which reads through UI Automation and so loses the most.
 
 - **Coloring time with the screen reader running.** After opening the file, read the status bar
-  (JAWS Insert+Page Down, NVDA Insert+End): "Colored in N ms." Then switch the theme (View, Dark
-  Theme, Ctrl+Shift+D) and read it again. Under 300 ms means coloring runs at full speed. With the
-  provider refused it should always be; around a second or more would mean something still
-  reaches RichEdit's own provider, and every color costs a millisecond or more (see "UI Automation
-  makes every color expensive"). Note both times.
+  (JAWS Insert+Page Down, NVDA Insert+End): "Light+, colored in N ms." Then switch the theme (View,
+  Dark Theme, Ctrl+Shift+D) and read it again: "Dark+, colored in N ms." Under 300 ms means coloring
+  runs at full speed. With the provider refused it should always be; around a second or more would
+  mean something still reaches RichEdit's own provider, and every color costs a millisecond or more
+  (see "UI Automation makes every color expensive"). Note both times.
   - JAWS:
   - NVDA:
 - **Arrowing through colored lines.** Arrow up and down through colored lines: each line reads
@@ -897,6 +962,12 @@ checks Narrator, which reads through UI Automation and so loses the most.
   - JAWS:
   - NVDA:
 - **Undo.** Type a few characters, then press Ctrl+Z: only the typing is undone, never a color.
+  - JAWS:
+  - NVDA:
+- **Typing echo and undo without RichEdit's own provider.** JAWS was seen asking for RichEdit's
+  own UI Automation provider, which this build refuses. Type a word and delete its last letter
+  with Backspace: each character typed and the one deleted is echoed. Then press Ctrl+Z: the
+  screen reader says what the undo put back, as it does in Notepad.
   - JAWS:
   - NVDA:
 - **The caret after coloring.** Rest on a line, then type `/*` at the start of a line above it in

@@ -101,8 +101,17 @@ internal static class Gui {
     /// Lets the event loop run until <paramref name="condition"/> holds, such as until a window
     /// wxWidgets destroys at idle time is gone.
     /// </summary>
-    public static async Task WaitUntil(Func<bool> condition) {
-        var deadline = DateTime.UtcNow + Timeout;
+    public static Task WaitUntil(Func<bool> condition) => WaitUntil(condition, Timeout);
+
+    /// <summary>
+    /// Lets the event loop run until <paramref name="condition"/> holds, for up to
+    /// <paramref name="timeout"/>. A wait that may time out without failing the test, inside a
+    /// <see cref="Run(Action)"/> body, takes a timeout well under <see cref="Timeout"/>, so it
+    /// ends before the body does.
+    /// </summary>
+    /// <exception cref="TimeoutException">The condition didn't hold in time.</exception>
+    public static async Task WaitUntil(Func<bool> condition, TimeSpan timeout) {
+        var deadline = DateTime.UtcNow + timeout;
         while (!condition()) {
             if (DateTime.UtcNow > deadline) {
                 throw new TimeoutException("The condition did not hold in time.");

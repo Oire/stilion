@@ -94,12 +94,30 @@ public sealed class SmokeTests: IDisposable {
         Gui.TakeUnhandled().Should().BeEmpty();
     });
 
+    // A wrong expectation fails the tokenizer checks, and the window check still runs, and what
+    // it reports goes beside theirs.
     [Fact]
-    public async Task WindowCheckRunsInTheSmokeRun() {
-        // A wrong expectation fails the tokenizer checks, and the window check still runs and passes.
-        var exitCode = await Run([new(1, "namespace", "keyword")]);
+    public async Task WindowCheckRunsAfterAFailedTokenizerCheckAndReports() {
+        var windowChecks = 0;
+        string? CheckWindow() {
+            windowChecks++;
+            return "Window, line 9: a window failure.";
+        }
+
+        var exitCode = await Gui.Run(() => Smoke.Run([new(1, "namespace", "keyword")], FailureFile, CheckWindow));
 
         exitCode.Should().Be(ExitCode.Error);
-        File.ReadAllText(FailureFile).Should().NotContain("Window");
+        windowChecks.Should().Be(1);
+        File.ReadAllText(FailureFile).Should().Contain("Line 1").And.Contain("Window, line 9: a window failure.");
+    }
+
+    [Fact]
+    public async Task FailsWhenOnlyTheWindowCheckFails() {
+        static string? CheckWindow() => throw new InvalidOperationException("TOM broke.");
+
+        var exitCode = await Gui.Run(() => Smoke.Run(Smoke.BuiltInExpectations, FailureFile, CheckWindow));
+
+        exitCode.Should().Be(ExitCode.Error);
+        File.ReadAllText(FailureFile).Should().Contain("The window check threw an exception").And.Contain("TOM broke.");
     }
 }

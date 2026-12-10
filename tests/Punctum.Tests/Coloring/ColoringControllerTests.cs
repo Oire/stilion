@@ -22,7 +22,13 @@ public sealed class ColoringControllerTests {
     private static readonly ThemeColors LightPlus = Catalog.LoadTheme(ThemeName.LightPlus);
     private static readonly ThemeColors DarkPlus = Catalog.LoadTheme(ThemeName.DarkPlus);
 
-    /// <summary>C# with its block comments made line comments, so a typed <c>/*</c> runs to the end of the file.</summary>
+    /// <summary>A few hundred lines of C#.</summary>
+    private static string Sample { get; } = SampleSources.Build(SampleLanguage.CSharp, LineCount);
+
+    /// <summary>
+    /// C# with its block comments made line comments, so a typed <c>/*</c> runs to the end of the
+    /// file.
+    /// </summary>
     private static string WithoutBlockComments { get; } =
         SampleSources.Build(SampleLanguage.CSharp, LineCount).Replace("/*", "//", StringComparison.Ordinal)
             .Replace("*/", "//", StringComparison.Ordinal);
@@ -65,7 +71,8 @@ public sealed class ColoringControllerTests {
         var colorizer = window.Coloring.Colorizer;
         foreach (var run in expected.GetRuns(lines.First, lines.Last)) {
             colorizer.GetColor(run.Start).Should().Be(run.Color, $"the run at {run.Start} starts in its color");
-            colorizer.GetColor(run.Start + run.Length - 1).Should().Be(run.Color, $"the run at {run.Start} ends in its color");
+            colorizer.GetColor(run.Start + run.Length - 1)
+                .Should().Be(run.Color, $"the run at {run.Start} ends in its color");
         }
     }
 
@@ -88,22 +95,29 @@ public sealed class ColoringControllerTests {
     }
 
     /// <summary>The lines the controller keeps colored now.</summary>
-    private static LineRange ColoredLines(SpikeWindow window) => new Viewport(window.Editor).GetLines(window.Editor.LineCount);
+    private static LineRange ColoredLines(SpikeWindow window) =>
+        new Viewport(window.Editor).GetLines(window.Editor.LineCount);
 
-    /// <summary>Writes <paramref name="text"/> at <paramref name="position"/> as typing does, raising <see cref="TextCtrl.TextChanged"/>.</summary>
+    /// <summary>
+    /// Writes <paramref name="text"/> at <paramref name="position"/> as typing does, raising
+    /// <see cref="TextCtrl.TextChanged"/>.
+    /// </summary>
     private static void Type(TextCtrl editor, int position, string text) {
         editor.SetSelection(position, position);
         editor.WriteText(text);
     }
 
-    /// <summary>Scrolls to <paramref name="position"/> and waits until the lines in view show <paramref name="expected"/>'s colors.</summary>
+    /// <summary>
+    /// Scrolls to <paramref name="position"/> and waits until the lines in view show
+    /// <paramref name="expected"/>'s colors.
+    /// </summary>
     private static async Task ScrollToAndWait(SpikeWindow window, LineTokenizer expected, int position) {
         window.Editor.ShowPosition(position);
         await Gui.WaitUntil(() => ShowTheirColors(window, expected, ColoredLines(window)));
     }
 
     [Fact]
-    public Task ColorsTheLinesInViewAfterLoading() => WithWindow(SampleSources.Build(SampleLanguage.CSharp, LineCount), window => {
+    public Task ColorsTheLinesInViewAfterLoading() => WithWindow(Sample, window => {
         var expected = Expected(window.Editor);
         var lines = ColoredLines(window);
         lines.First.Should().Be(0);
@@ -149,8 +163,9 @@ public sealed class ColoringControllerTests {
         });
 
     [Fact]
-    public Task TokenizesTheRestWhenIdle() => WithWindow(SampleSources.Build(SampleLanguage.CSharp, LineCount), async window => {
-        window.Coloring.IsFullyTokenized.Should().BeFalse("only the lines up to the end of the view are tokenized on loading");
+    public Task TokenizesTheRestWhenIdle() => WithWindow(Sample, async window => {
+        window.Coloring.IsFullyTokenized
+            .Should().BeFalse("only the lines up to the end of the view are tokenized on loading");
 
         await Gui.WaitUntil(() => window.Coloring.IsFullyTokenized);
     });
@@ -166,13 +181,15 @@ public sealed class ColoringControllerTests {
         });
 
     [Fact]
-    public Task TellsAtOnceWhenTheViewHoldsEveryLine() => WithWindow(SampleSources.Build(SampleLanguage.CSharp, 20), window => {
-        window.Coloring.IsFullyTokenized.Should().BeTrue();
-        window.Coloring.LoadTokenizedIn.Should().NotBeNull().And.BeGreaterThanOrEqualTo(window.Coloring.LastColoring.Total);
-    });
+    public Task TellsAtOnceWhenTheViewHoldsEveryLine() =>
+        WithWindow(SampleSources.Build(SampleLanguage.CSharp, 20), window => {
+            window.Coloring.IsFullyTokenized.Should().BeTrue();
+            window.Coloring.LoadTokenizedIn
+                .Should().NotBeNull().And.BeGreaterThanOrEqualTo(window.Coloring.LastColoring.Total);
+        });
 
     [Fact]
-    public Task TellsWhereTheTimeOfLoadingWent() => WithWindow(SampleSources.Build(SampleLanguage.CSharp, LineCount), window => {
+    public Task TellsWhereTheTimeOfLoadingWent() => WithWindow(Sample, window => {
         var times = window.Coloring.LastColoring;
 
         times.Reading.Should().BePositive("finding the lines takes time");
@@ -210,7 +227,8 @@ public sealed class ColoringControllerTests {
 
             Type(window.Editor, Expected(window.Editor).GetLineStart(CommentLine), "/*");
 
-            window.Coloring.LastColoring.RetokenizedLineCount.Should().Be(LineCount - CommentLine, "the comment runs to the end");
+            window.Coloring.LastColoring.RetokenizedLineCount
+                .Should().Be(LineCount - CommentLine, "the comment runs to the end");
         });
 
     [Fact]
@@ -284,6 +302,88 @@ public sealed class ColoringControllerTests {
             ShouldShowTheirColors(window, Expected(editor), new LineRange(line, line));
         });
 
+    // Comparing the texts puts the typed "=" after the "=" that was there, but RichEdit inserted it
+    // before, after the space, and gave it the space's format: the variable's color, since blanks
+    // join the run before them. The controller must color it all the same.
+    [Fact]
+    public Task TypingACharacterEqualToTheOneAfterItColorsTheTypedOne() =>
+        WithWindow("class C {\n    void M() {\n        x = 1;\n    }\n}", window => {
+            var editor = window.Editor;
+            var position = editor.Value.IndexOf("x = 1", StringComparison.Ordinal) + "x ".Length;
+            var expected = Expected(editor);
+            var space = position - 1;
+            var variable = expected.GetRuns(2, 2).First(run => run.Start <= space && space < run.Start + run.Length);
+            variable.Color.Should().NotBe(LightPlus.DefaultForeground, "the space after x shows the variable's color");
+
+            Type(editor, position, "=");
+
+            editor.Value.Should().Contain("x == 1;");
+            ShouldShowTheirColors(window, Expected(editor), new LineRange(2, 2));
+        });
+
+    [Fact]
+    public Task TypingAQuoteBeforeAQuoteColorsTheTypedOne() =>
+        WithWindow("class C {\n    string s = \"abc\";\n}", window => {
+            var editor = window.Editor;
+            var position = editor.Value.IndexOf('"', StringComparison.Ordinal);
+
+            Type(editor, position, "\"");
+
+            ShouldShowTheirColors(window, Expected(editor), new LineRange(1, 1));
+        });
+
+    // A grammar that fails once, while an edit is applied: the controller starts over from the
+    // control's text, so the edits after it are compared with what the lines hold, and colored.
+    [Fact]
+    public Task ColorsTheEditsAfterOneThatFailed() => WithWindow("", window => {
+        var editor = window.Editor;
+        window.Coloring.Dispose();
+        FailingGrammar grammar = new(CSharp);
+        editor.ChangeValue("class A {}\nclass B {}\nclass C {}");
+        using ColoringController coloring = new(editor, grammar, LightPlus);
+
+        grammar.FailuresLeft = 1;
+        Type(editor, 0, "x");
+
+        Gui.TakeUnhandled().Should().ContainSingle().Which.Message.Should().Be("The grammar failed.");
+        grammar.FailuresLeft.Should().Be(0, "the failure was used");
+        Type(editor, editor.Value.IndexOf("class B", StringComparison.Ordinal), "/*");
+        Type(editor, editor.Value.Length, " // the end");
+        Gui.TakeUnhandled().Should().BeEmpty();
+        var expected = Expected(editor);
+        foreach (var run in expected.GetRuns(0, expected.LineCount - 1)) {
+            var colorizer = coloring.Colorizer;
+            colorizer.GetColor(run.Start).Should().Be(run.Color, $"the run at {run.Start} starts in its color");
+            colorizer.GetColor(run.Start + run.Length - 1)
+                .Should().Be(run.Color, $"the run at {run.Start} ends in its color");
+        }
+    });
+
+    // A controller whose first coloring fails is never handed out: nothing of it may stay
+    // listening to the control.
+    [Fact]
+    public Task AControllerThatFailsToStartLeavesTheControlAlone() => WithWindow("", async window => {
+        var editor = window.Editor;
+        window.Coloring.Dispose();
+        editor.ChangeValue("class A {}");
+        FailingGrammar grammar = new(CSharp) { FailuresLeft = Int32.MaxValue };
+
+        var start = () => new ColoringController(editor, grammar, LightPlus);
+
+        start.Should().Throw<InvalidOperationException>().WithMessage("The grammar failed.");
+        grammar.FailuresLeft = 0;
+        var asked = grammar.TokenizedLineCount;
+        Type(editor, 0, "x");
+        editor.Size = new Size(editor.Size.Width - 10, editor.Size.Height - 10);
+        var idle = false;
+        void OnIdle(object? sender, IdleEventArgs e) => idle = true;
+        window.Idle += OnIdle;
+        await Gui.WaitUntil(() => idle);
+        window.Idle -= OnIdle;
+        grammar.TokenizedLineCount.Should().Be(asked, "no edit, resize or idle time reached the failed controller");
+        Gui.TakeUnhandled().Should().BeEmpty();
+    });
+
     [Fact]
     public Task TypingABlockCommentColorsTheLinesAfterItAsCommentAndClosingItRestoresThem() =>
         WithWindow(WithoutBlockComments, async window => {
@@ -341,7 +441,7 @@ public sealed class ColoringControllerTests {
         });
 
     [Fact]
-    public Task LoadingAgainStartsOver() => WithWindow(SampleSources.Build(SampleLanguage.CSharp, LineCount), async window => {
+    public Task LoadingAgainStartsOver() => WithWindow(Sample, async window => {
         await ScrollToAndWait(window, Expected(window.Editor), window.Editor.LastPosition);
         const string Small = "// a comment\nclass Small {\n    string text = \"hello\";\n}";
 
@@ -381,17 +481,32 @@ public sealed class ColoringControllerTests {
         colorizer.Should().Throw<ObjectDisposedException>();
     });
 
+    // On closing, before the control goes: not only once the control is destroyed, which
+    // DestroyingTheWindowReleasesTheTomDocument covers.
     [Fact]
     public Task ClosingTheWindowReleasesTheTomDocument() => Gui.Run(async () => {
         SpikeWindow window = new();
         window.Show();
         window.Coloring.Load(SampleSources.Build(SampleLanguage.CSharp, LineCount));
+        bool? releasedOnClosing = null;
+        bool? editorGone = null;
+        // After the window's own handler, which releases it.
+        window.Closing += (_, _) => {
+            try {
+                _ = window.Coloring.Colorizer;
+                releasedOnClosing = false;
+            } catch (ObjectDisposedException) {
+                releasedOnClosing = true;
+            }
+
+            editorGone = window.Editor.IsDisposed;
+        };
 
         window.Close(force: true);
         await Gui.WaitUntil(() => window.IsDisposed);
 
-        var colorizer = () => window.Coloring.Colorizer;
-        colorizer.Should().Throw<ObjectDisposedException>();
+        releasedOnClosing.Should().BeTrue("the TOM document is released while the window closes");
+        editorGone.Should().BeFalse("the editor was still there then");
     });
 
     [Fact]
@@ -399,9 +514,12 @@ public sealed class ColoringControllerTests {
         var editor = window.Editor;
         window.Coloring.Dispose();
 
-        ((Func<ColoringController>)(() => new ColoringController(null!, CSharp, LightPlus))).Should().Throw<ArgumentNullException>();
-        ((Func<ColoringController>)(() => new ColoringController(editor, null!, LightPlus))).Should().Throw<ArgumentNullException>();
-        ((Func<ColoringController>)(() => new ColoringController(editor, CSharp, null!))).Should().Throw<ArgumentNullException>();
+        Func<ColoringController> noControl = () => new ColoringController(null!, CSharp, LightPlus);
+        Func<ColoringController> noGrammar = () => new ColoringController(editor, null!, LightPlus);
+        Func<ColoringController> noTheme = () => new ColoringController(editor, CSharp, null!);
+        noControl.Should().Throw<ArgumentNullException>();
+        noGrammar.Should().Throw<ArgumentNullException>();
+        noTheme.Should().Throw<ArgumentNullException>();
 
         using ColoringController coloring = new(editor, CSharp, LightPlus);
         ((Action)(() => coloring.Load(null!))).Should().Throw<ArgumentNullException>();

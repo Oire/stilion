@@ -29,12 +29,18 @@ internal static class MsaaReader {
     public static MsaaObject Read(nint window, int objectId) {
         var result = NativeMethods.AccessibleObjectFromWindow(window, objectId, in IidAccessible, out var pointer);
         if (result < 0 || pointer == 0) {
-            throw new InvalidOperationException($"AccessibleObjectFromWindow returned 0x{result:X8} for object {objectId}.");
+            throw new InvalidOperationException(
+                $"AccessibleObjectFromWindow returned 0x{result:X8} for object {objectId}."
+            );
         }
 
         try {
             dynamic accessible = Marshal.GetObjectForIUnknown(pointer);
-            return new MsaaObject((int)accessible.accRole[ChildIdSelf], accessible.accName[ChildIdSelf], accessible.accValue[ChildIdSelf]);
+            return new MsaaObject(
+                (int)accessible.accRole[ChildIdSelf],
+                accessible.accName[ChildIdSelf],
+                accessible.accValue[ChildIdSelf]
+            );
         } finally {
             Marshal.Release(pointer);
         }

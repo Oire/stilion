@@ -1,8 +1,8 @@
 namespace Oire.Punctum.Utils.Constants;
 
 /// <summary>
-/// Window messages, from <c>WinUser.h</c>, that the editor's text control is answered or watched
-/// for, rather than sent.
+/// Window messages, from <c>WinUser.h</c>, that the editor's text control is sent, answered or
+/// watched for. The edit and RichEdit messages are in <see cref="RichEdit"/>.
 /// </summary>
 internal static class WindowMessage {
     /// <summary>
@@ -17,4 +17,11 @@ internal static class WindowMessage {
     /// destroyed, where a window subclass removes itself.
     /// </summary>
     public const int WmNcDestroy = 0x0082;
+
+    /// <summary>
+    /// <c>WM_CHAR</c> (<c>WinUser.h</c>): a character typed, as <c>TranslateMessage</c> posts it
+    /// after a key press, with the character in <c>wParam</c> and the repeat count in the low word
+    /// of <c>lParam</c>.
+    /// </summary>
+    public const int WmChar = 0x0102;
 }

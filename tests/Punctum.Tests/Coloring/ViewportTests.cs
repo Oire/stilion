@@ -8,7 +8,10 @@ namespace Oire.Punctum.Tests.Coloring;
 public sealed class ViewportTests {
     private const int LineCount = 300;
 
-    /// <summary>Shows a spike window holding <paramref name="text"/>, runs <paramref name="body"/>, and cleans up.</summary>
+    /// <summary>
+    /// Shows a spike window holding <paramref name="text"/>, runs <paramref name="body"/>, and
+    /// cleans up.
+    /// </summary>
     private static Task WithViewport(string text, Func<TextCtrl, Viewport, Task> body) => Gui.Run(async () => {
         SpikeWindow window = new();
         try {
@@ -24,7 +27,8 @@ public sealed class ViewportTests {
     public Task AfterLoadingTheViewStartsAtTheFirstLine() =>
         WithViewport(SampleSources.Build(SampleLanguage.CSharp, LineCount), (_, viewport) => {
             viewport.FirstVisibleLine.Should().Be(0);
-            viewport.LastVisibleLine.Should().BeInRange(10, LineCount - 2, "the window shows more than a few lines and fewer than all");
+            viewport.LastVisibleLine
+                .Should().BeInRange(10, LineCount - 2, "the window shows more than a few lines and fewer than all");
             viewport.GetLines(LineCount).Should().Be(new LineRange(0, viewport.LastVisibleLine + Viewport.Margin));
             return Task.CompletedTask;
         });
@@ -55,7 +59,8 @@ public sealed class ViewportTests {
             await Gui.WaitUntil(() => viewport.LastVisibleLine == LineCount - 1);
 
             viewport.FirstVisibleLine.Should().BeGreaterThan(LineCount / 2);
-            viewport.GetLines(LineCount).Should().Be(new LineRange(viewport.FirstVisibleLine - Viewport.Margin, LineCount - 1));
+            viewport.GetLines(LineCount)
+                .Should().Be(new LineRange(viewport.FirstVisibleLine - Viewport.Margin, LineCount - 1));
         });
 
     [Fact]

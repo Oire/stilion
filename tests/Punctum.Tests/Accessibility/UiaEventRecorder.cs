@@ -31,7 +31,9 @@ internal sealed class UiaEventRecorder: IDisposable {
     /// <exception cref="InvalidOperationException">On the GUI thread.</exception>
     public UiaEventRecorder(nint window) {
         if (Application.IsGuiThread) {
-            throw new InvalidOperationException("A UI Automation recorder on the GUI thread would deadlock; create it on the test thread.");
+            throw new InvalidOperationException(
+                "A UI Automation recorder on the GUI thread would deadlock; create it on the test thread."
+            );
         }
 
         element = AutomationElement.FromHandle(window);
@@ -39,7 +41,12 @@ internal sealed class UiaEventRecorder: IDisposable {
         onPropertyChanged = (_, _) => Record(ValueChanged);
 
         Automation.AddAutomationEventHandler(TextPattern.TextChangedEvent, element, TreeScope.Element, onEvent);
-        Automation.AddAutomationEventHandler(TextPattern.TextSelectionChangedEvent, element, TreeScope.Element, onEvent);
+        Automation.AddAutomationEventHandler(
+            TextPattern.TextSelectionChangedEvent,
+            element,
+            TreeScope.Element,
+            onEvent
+        );
         Automation.AddAutomationPropertyChangedEventHandler(
             element,
             TreeScope.Element,

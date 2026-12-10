@@ -55,6 +55,10 @@ internal sealed class SpikeWindow: Frame {
         // Before anything can ask for it: RichEdit's own UI Automation provider makes every color
         // noisy and slow once a client has it (docs/spikes/coloring.md).
         UiaProviderBlocker = UiaProviderBlocker.Attach(Editor);
+        // The editor has no name: it fills the frame, with no label before it, and wxWidgets'
+        // SetAccessibleName replaces RichEdit's MSAA object, whose role then reads as a client
+        // area rather than text. Phase 1 names it through MSAA's Dynamic Annotation
+        // (docs/spikes/coloring.md).
 
         Menu file = new();
         file.Append(StandardId.Open, _("&Open...\tCtrl+O")).Click += (_, _) => ChooseAndOpen();
@@ -84,7 +88,10 @@ internal sealed class SpikeWindow: Frame {
     /// <summary>The text control the code is shown and edited in.</summary>
     internal TextCtrl Editor { get; }
 
-    /// <summary>Refuses the editor's own UI Automation provider, so UI Automation clients read it through MSAA.</summary>
+    /// <summary>
+    /// Refuses the editor's own UI Automation provider, so UI Automation clients read it through UI
+    /// Automation's own RichEdit proxy.
+    /// </summary>
     internal UiaProviderBlocker UiaProviderBlocker { get; }
 
     /// <summary>Keeps the editor's lines in view colored.</summary>
@@ -133,7 +140,9 @@ internal sealed class SpikeWindow: Frame {
     /// <paramref name="extension"/>, and the focus in the editor.
     /// </summary>
     /// <param name="text">The file's text; its line breaks may be <c>\r\n</c>, <c>\r</c> or <c>\n</c>.</param>
-    /// <param name="extension">The file's extension with its dot, as <see cref="Path.GetExtension(String)"/> gives it.</param>
+    /// <param name="extension">
+    /// The file's extension with its dot, as <see cref="Path.GetExtension(String)"/> gives it.
+    /// </param>
     internal void ShowText(string text, string extension) {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(extension);
@@ -168,8 +177,10 @@ internal sealed class SpikeWindow: Frame {
             return;
         }
 
-        ShowText(text, Path.GetExtension(path));
+        // Before the text is shown and colored: the screen reader reads the title when the window
+        // comes back to the front, which may be before then.
         Title = _("{0} - {1}", Path.GetFileName(path), App.Name);
+        ShowText(text, Path.GetExtension(path));
     }
 
     /// <summary>Asks for a file and opens it.</summary>
@@ -177,7 +188,9 @@ internal sealed class SpikeWindow: Frame {
         using FileDialog dialog = new(
             this,
             _("Open"),
-            wildcard: _("Code files (*.cs;*.php;*.cpp;*.h;*.hpp;*.js)|*.cs;*.php;*.cpp;*.h;*.hpp;*.js|All files (*.*)|*.*"),
+            wildcard: _(
+                "Code files (*.cs;*.php;*.cpp;*.h;*.hpp;*.js)|*.cs;*.php;*.cpp;*.h;*.hpp;*.js|All files (*.*)|*.*"
+            ),
             style: FileDialogStyle.Open | FileDialogStyle.FileMustExist
         );
         if (dialog.ShowModal() == StandardId.Ok) {
@@ -214,13 +227,17 @@ internal sealed class SpikeWindow: Frame {
     }
 
     /// <summary>
-    /// Puts the time the controller took to color the text in the status bar, unless it already
-    /// says that. Only on loading: a file opened, the theme or coloring switched. Not after typing
-    /// or scrolling, since a screen reader may announce the status bar's change, which would mix
-    /// with what it says of the typing (<c>--measure-coloring</c> times each keystroke instead).
+    /// Puts the theme and the time the controller took to color the text in the status bar, unless
+    /// it already says that: the theme, since switching it by its shortcut says nothing else. Only
+    /// on loading: a file opened, the theme or coloring switched. Not after typing or scrolling,
+    /// since a screen reader may announce the status bar's change, which would mix with what it
+    /// says of the typing (<c>--measure-coloring</c> times each keystroke instead).
     /// </summary>
     private void ShowColoringTime(ColoringController controller) {
-        var text = _("Colored in {0:0.0} ms.", controller.LastColoring.Total.TotalMilliseconds);
+        var milliseconds = controller.LastColoring.Total.TotalMilliseconds;
+        var text = isDarkTheme
+            ? _("Dark+, colored in {0:0.0} ms.", milliseconds)
+            : _("Light+, colored in {0:0.0} ms.", milliseconds);
         if (!String.Equals(text, StatusText, StringComparison.Ordinal)) {
             SetStatusText(text);
         }

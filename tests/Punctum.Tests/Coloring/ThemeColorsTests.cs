@@ -52,11 +52,24 @@ public sealed class ThemeColorsTests {
         inCSharp.Should().NotBe(0xDB00AF);
     }
 
+    // The cache must tell scopes apart by all of them, not by the innermost alone: the same
+    // innermost scope under different parents has different colors, asked in either order.
     [Fact]
-    public void GivesTheSameColorFromTheCache() {
-        List<string> scopes = ["source.cs", "comment.block.cs"];
+    public void CachesColorsByAllTheScopes() {
+        ThemeColors cppFirst = Catalog.LoadTheme(ThemeName.LightPlus);
+        ThemeColors csharpFirst = Catalog.LoadTheme(ThemeName.LightPlus);
+        List<string> inCpp = ["source.cpp", "keyword.operator.new"];
+        List<string> inCSharp = ["source.cs", "keyword.operator.new"];
 
-        LightPlus.GetColor(scopes).Should().Be(LightPlus.GetColor(scopes)).And.Be(0x008000);
+        var cpp = cppFirst.GetColor(inCpp);
+        var csharp = cppFirst.GetColor(inCSharp);
+        csharpFirst.GetColor(inCSharp).Should().Be(csharp);
+        csharpFirst.GetColor(inCpp).Should().Be(cpp);
+
+        cpp.Should().Be(0xDB00AF);
+        csharp.Should().NotBe(cpp);
+        cppFirst.GetColor(inCpp).Should().Be(cpp, "asked again, from the cache");
+        cppFirst.GetColor(inCSharp).Should().Be(csharp, "asked again, from the cache");
     }
 
     [Fact]

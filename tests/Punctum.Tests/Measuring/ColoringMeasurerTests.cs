@@ -2,6 +2,7 @@ using System.Text.Json;
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Measuring;
+using Oire.Punctum.Ui;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
 
 namespace Oire.Punctum.Tests.Measuring;
@@ -23,7 +24,11 @@ public sealed class ColoringMeasurerTests: IDisposable {
     );
 
     /// <summary>A folder of this test's own, so the real failure file in %TEMP% is never touched.</summary>
-    private readonly string folder = Path.Combine(AppContext.BaseDirectory, "ColoringMeasurerTests", Guid.NewGuid().ToString("N"));
+    private readonly string folder = Path.Combine(
+        AppContext.BaseDirectory,
+        "ColoringMeasurerTests",
+        Guid.NewGuid().ToString("N")
+    );
 
     public ColoringMeasurerTests() => Directory.CreateDirectory(folder);
 
@@ -66,11 +71,15 @@ public sealed class ColoringMeasurerTests: IDisposable {
             ColoringMeasurer.GetCommentAnchor(SampleLanguage.CSharp)
         )[0];
         foreach (var keystrokes in sample.Keystrokes) {
-            foreach (var typing in new[] { keystrokes.TypingAtStart, keystrokes.TypingInMiddle, keystrokes.TypingAtEnd }) {
+            TimingSeries[] typings = [keystrokes.TypingAtStart, keystrokes.TypingInMiddle, keystrokes.TypingAtEnd];
+            foreach (var typing in typings) {
                 typing.Count.Should().Be(ShortRun.KeystrokeCount);
                 typing.TotalMs.P50.Should().BePositive();
                 typing.ControllerMs.P50.Should().BePositive();
-                typing.ControllerMs.Max.Should().BeLessThanOrEqualTo(typing.TotalMs.Max, "the controller's part is inside the keystroke's time");
+                typing.ControllerMs.Max.Should().BeLessThanOrEqualTo(
+                    typing.TotalMs.Max,
+                    "the controller's part is inside the keystroke's time"
+                );
                 typing.RunsSet.P50.Should().Be(1, "a typed character is colored, and nothing else");
                 typing.LinesRetokenized.Max.Should().Be(1, "typing a word changes no state");
             }
@@ -78,8 +87,10 @@ public sealed class ColoringMeasurerTests: IDisposable {
             keystrokes.CommentOpened.Count.Should().Be(ShortRun.CommentCount);
             keystrokes.CommentOpened.LinesRetokenized.P50.Should().BeGreaterThan(1, "the comment runs to the next */");
             keystrokes.CommentOpened.LinesRetokenized.Max.Should().BeLessThan(LineCount / 2);
-            keystrokes.CommentOpenedToEnd.LinesRetokenized.P50.Should().Be(LineCount - anchor, "the comment runs to the end");
-            keystrokes.CommentClosedToEnd.LinesRetokenized.P50.Should().Be(LineCount - anchor, "closing it restores every line after it");
+            keystrokes.CommentOpenedToEnd.LinesRetokenized.P50
+                .Should().Be(LineCount - anchor, "the comment runs to the end");
+            keystrokes.CommentClosedToEnd.LinesRetokenized.P50
+                .Should().Be(LineCount - anchor, "closing it restores every line after it");
         }
 
         sample.PageDown.Count.Should().Be(ShortRun.PageDownCount);
@@ -99,7 +110,12 @@ public sealed class ColoringMeasurerTests: IDisposable {
     public async Task DeletesAStaleFailureFile() {
         File.WriteAllText(FailureFile, "stale");
         var output = Path.Combine(folder, "measurements.json");
-        MeasuringOptions tiny = ShortRun with { LineCount = 120, KeystrokeCount = 1, CommentCount = 1, PageDownCount = 1 };
+        MeasuringOptions tiny = ShortRun with {
+            LineCount = 120,
+            KeystrokeCount = 1,
+            CommentCount = 1,
+            PageDownCount = 1,
+        };
 
         var exitCode = await Gui.Run(() => ColoringMeasurer.RunAsync(tiny, output, FailureFile));
 
@@ -121,7 +137,7 @@ public sealed class ColoringMeasurerTests: IDisposable {
         lines[0].Should().BeLessThan(20, "near the top");
         lines.Should().Contain(line => line >= 2_500 && line < 2_600, "one in the middle");
         lines[^1].Should().BeGreaterThan(MeasuringOptions.Budgets.LineCount - 110, "one in the last block");
-        ColoringMeasurer.FindLinesStartingWith(ColoringMeasurer.WithoutBlockComments(text), ColoringMeasurer.GetCommentAnchor(language))
+        ColoringMeasurer.FindAnchorLines(ColoringMeasurer.WithoutBlockComments(text), language)
             .Should().Equal(lines);
     }
 
@@ -133,17 +149,70 @@ public sealed class ColoringMeasurerTests: IDisposable {
         ((Action)(() => ColoringMeasurer.GetLineBounds("ab", 1))).Should().Throw<ArgumentOutOfRangeException>();
     }
 
-    [Fact]
-    public async Task RejectsOptionsThatMeasureNothing() {
-        Func<Task> run = () => ColoringMeasurer.MeasureAsync(ShortRun with { KeystrokeCount = 0 });
+    [Theory]
+    [InlineData(nameof(MeasuringOptions.LineCount))]
+    [InlineData(nameof(MeasuringOptions.KeystrokeCount))]
+    [InlineData(nameof(MeasuringOptions.CommentCount))]
+    [InlineData(nameof(MeasuringOptions.PageDownCount))]
+    public async Task RejectsOptionsThatMeasureNothing(string count) {
+        var options = count switch {
+            nameof(MeasuringOptions.LineCount) => ShortRun with { LineCount = 0 },
+            nameof(MeasuringOptions.KeystrokeCount) => ShortRun with { KeystrokeCount = 0 },
+            nameof(MeasuringOptions.CommentCount) => ShortRun with { CommentCount = 0 },
+            _ => ShortRun with { PageDownCount = 0 },
+        };
 
-        await run.Should().ThrowAsync<ArgumentOutOfRangeException>();
+        Func<Task> run = () => ColoringMeasurer.MeasureAsync(options);
+
+        (await run.Should().ThrowAsync<ArgumentOutOfRangeException>()).Which.Message.Should().Contain(count);
     }
+
+    [Fact]
+    public void RejectsASampleWithNoLineToTypeTheCommentOn() {
+        var find = () => ColoringMeasurer.FindAnchorLines("using System;\nclass Sample {}", SampleLanguage.CSharp);
+
+        find.Should().Throw<InvalidOperationException>().WithMessage("*CSharp*no line starting with \"namespace \"*");
+    }
+
+    // A /* that opens no comment (here, typed inside a verbatim string) would time a keystroke
+    // that changes nothing; the measurer says so rather than record it.
+    [Fact]
+    public Task FailsWhenTheCommentOpensNoComment() => Gui.Run(() => {
+        SpikeWindow window = new();
+        try {
+            window.Show();
+            window.ShowText("class Sample {\n    string text = @\"\nnamespace inside\n\";\n}", ".cs");
+
+            var measure = () => ColoringMeasurer.MeasureComments(window, KeystrokeMethod.CharMessage, 2, 1);
+
+            measure.Should().Throw<InvalidOperationException>().WithMessage("*line 3 opened no comment*");
+        } finally {
+            window.Destroy();
+        }
+    });
+
+    // A keystroke the controller doesn't color before it returns can't be timed to its color.
+    [Fact]
+    public Task FailsWhenAKeystrokeIsNotColoredBeforeItReturns() => Gui.Run(() => {
+        SpikeWindow window = new();
+        try {
+            window.Show();
+            window.ShowText("class Sample {}", ".cs");
+            window.Coloring.Dispose();
+
+            var time = () => ColoringMeasurer.TimeKeystroke(window, KeystrokeMethod.WriteText, 'x');
+
+            time.Should().Throw<InvalidOperationException>().WithMessage("*WriteText wasn't colored*");
+        } finally {
+            window.Destroy();
+        }
+    });
 
     [Fact]
     public async Task RejectsKeystrokesWithNoWayOfTyping() {
         Func<Task> none = () => ColoringMeasurer.MeasureAsync(ShortRun with { KeystrokeMethods = [] });
-        Func<Task> undefined = () => ColoringMeasurer.MeasureAsync(ShortRun with { KeystrokeMethods = [(KeystrokeMethod)99] });
+        Func<Task> undefined = () =>
+            ColoringMeasurer.MeasureAsync(ShortRun with { KeystrokeMethods = [(KeystrokeMethod)99] });
 
         await none.Should().ThrowAsync<ArgumentOutOfRangeException>();
         await undefined.Should().ThrowAsync<ArgumentOutOfRangeException>();
@@ -159,7 +228,10 @@ public sealed class ColoringMeasurerTests: IDisposable {
         ((Action)(() => Percentiles.Of([]))).Should().Throw<ArgumentException>();
     }
 
-    /// <summary>Every value in <paramref name="element"/> is there: no null, no empty text or list, no negative number.</summary>
+    /// <summary>
+    /// Every value in <paramref name="element"/> is there: no null, no empty text or list, no
+    /// negative number.
+    /// </summary>
     private static void ShouldBeFilled(JsonElement element, string path) {
         switch (element.ValueKind) {
             case JsonValueKind.Object:

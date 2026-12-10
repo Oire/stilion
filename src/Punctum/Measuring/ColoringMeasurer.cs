@@ -8,8 +8,10 @@ using Oire.Punctum.Coloring.Tom;
 using Oire.Punctum.Ui;
 using TextMateSharp.Grammars;
 using CommandLine = Oire.Punctum.Utils.Constants.CommandLine;
+using ControlText = Oire.Punctum.Utils.Constants.ControlText;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
 using RichEdit = Oire.Punctum.Utils.Constants.RichEdit;
+using WindowMessage = Oire.Punctum.Utils.Constants.WindowMessage;
 
 namespace Oire.Punctum.Measuring;
 
@@ -38,7 +40,10 @@ internal static class ColoringMeasurer {
     /// <summary>What the keystrokes type, over and over: no quote, slash or bracket, so no state changes.</summary>
     private const string TypedText = "total = count + 42; ";
 
-    /// <summary>How many lines the tokenizer is warmed up with before the full load is timed: more than one sample block.</summary>
+    /// <summary>
+    /// How many lines the tokenizer is warmed up with before the full load is timed: more than one
+    /// sample block.
+    /// </summary>
     private const int WarmUpLineCount = 200;
 
     /// <summary>How long the idle tokenizing of one sample may take before the run gives up.</summary>
@@ -50,7 +55,9 @@ internal static class ColoringMeasurer {
     /// </summary>
     /// <param name="options">What to measure.</param>
     /// <param name="outputPath">The JSON file; its folder is created if needed. Null or empty fails the run.</param>
-    /// <param name="failureFile">Where to write what failed. It's deleted first, so it exists only after a failed run.</param>
+    /// <param name="failureFile">
+    /// Where to write what failed. It's deleted first, so it exists only after a failed run.
+    /// </param>
     /// <returns><see cref="ExitCode.Success"/>, or <see cref="ExitCode.Error"/> when the run failed.</returns>
     public static async Task<int> RunAsync(MeasuringOptions options, string? outputPath, string failureFile) {
         ArgumentNullException.ThrowIfNull(options);
@@ -145,11 +152,7 @@ internal static class ColoringMeasurer {
     ) {
         var extension = SampleSources.GetExtension(language);
         var text = SampleSources.Build(language, options.LineCount);
-        var anchor = GetCommentAnchor(language);
-        var anchorLines = FindLinesStartingWith(text, anchor);
-        if (anchorLines.Count == 0) {
-            throw new InvalidOperationException($"The {language} sample has no line starting with \"{anchor}\".");
-        }
+        var anchorLines = FindAnchorLines(text, language);
 
         var fullLoad = MeasureFullLoad(catalog, theme, language, extension, text);
 
@@ -170,9 +173,11 @@ internal static class ColoringMeasurer {
             var pageDown = MeasurePageDown(window, options.PageDownCount);
             await LetTheWindowSettle();
             var middle = anchorLines.FirstOrDefault(line => line >= options.LineCount / 2, anchorLines[^1]);
-            List<(KeystrokeMethod Method, TimingSeries Opened, TimingSeries Closed, TimingSeries[] Typing)> keystrokes = [];
+            List<(KeystrokeMethod Method, TimingSeries Opened, TimingSeries Closed, TimingSeries[] Typing)>
+                keystrokes = [];
             foreach (var method in options.KeystrokeMethods) {
-                var (commentOpened, commentClosed) = MeasureComments(window, method, anchorLines[0], options.CommentCount);
+                var (commentOpened, commentClosed) =
+                    MeasureComments(window, method, anchorLines[0], options.CommentCount);
                 await LetTheWindowSettle();
                 List<TimingSeries> typing = [];
                 foreach (var line in new[] { anchorLines[0], middle, anchorLines[^1] }) {
@@ -186,7 +191,7 @@ internal static class ColoringMeasurer {
             var withoutBlockComments = WithoutBlockComments(text);
             window.ShowText(withoutBlockComments, extension);
             await WaitUntilTokenized(window);
-            var anchorToEnd = FindLinesStartingWith(withoutBlockComments, anchor)[0];
+            var anchorToEnd = FindAnchorLines(withoutBlockComments, language)[0];
             List<KeystrokeMeasurements> measured = [];
             foreach (var (method, opened, closed, typing) in keystrokes) {
                 var (openedToEnd, closedToEnd) = MeasureComments(window, method, anchorToEnd, options.CommentCount);
@@ -242,7 +247,10 @@ internal static class ColoringMeasurer {
         return Stopwatch.GetElapsedTime(started);
     }
 
-    /// <summary>Scrolls down by a screen <paramref name="count"/> times from the top, timing each until what came into view is colored.</summary>
+    /// <summary>
+    /// Scrolls down by a screen <paramref name="count"/> times from the top, timing each until what
+    /// came into view is colored.
+    /// </summary>
     private static TimingSeries MeasurePageDown(SpikeWindow window, int count) {
         var editor = window.Editor;
         var coloring = window.Coloring;
@@ -287,7 +295,7 @@ internal static class ColoringMeasurer {
     /// comment and the one that closes it, then puts the line back as it was.
     /// </summary>
     /// <exception cref="InvalidOperationException">The <c>/*</c> opened no comment.</exception>
-    private static (TimingSeries Opened, TimingSeries Closed) MeasureComments(
+    internal static (TimingSeries Opened, TimingSeries Closed) MeasureComments(
         SpikeWindow window,
         KeystrokeMethod method,
         int line,
@@ -326,8 +334,14 @@ internal static class ColoringMeasurer {
     /// Types <paramref name="character"/> at the insertion point with <paramref name="method"/> and
     /// times it until the controller has colored it.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The controller hadn't colored the character when the keystroke returned.</exception>
-    private static (TimeSpan Total, ColoringTimes Times) TimeKeystroke(SpikeWindow window, KeystrokeMethod method, char character) {
+    /// <exception cref="InvalidOperationException">
+    /// The controller hadn't colored the character when the keystroke returned.
+    /// </exception>
+    internal static (TimeSpan Total, ColoringTimes Times) TimeKeystroke(
+        SpikeWindow window,
+        KeystrokeMethod method,
+        char character
+    ) {
         var editor = window.Editor;
         var coloring = window.Coloring;
         var runsBefore = coloring.AppliedRunCount;
@@ -340,7 +354,7 @@ internal static class ColoringMeasurer {
                 NativeMethods.SendMessage(editor.NativeHandle, RichEdit.EmReplaceSel, 1, character.ToString());
                 break;
             case KeystrokeMethod.CharMessage:
-                NativeMethods.SendMessage(editor.NativeHandle, RichEdit.WmChar, character, 1);
+                NativeMethods.SendMessage(editor.NativeHandle, WindowMessage.WmChar, character, 1);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(method), method, null);
@@ -358,13 +372,19 @@ internal static class ColoringMeasurer {
         return (total, coloring.LastColoring);
     }
 
-    /// <summary>Scrolls the line holding <paramref name="position"/> to the top of the view and colors what came into view, untimed.</summary>
+    /// <summary>
+    /// Scrolls the line holding <paramref name="position"/> to the top of the view and colors what
+    /// came into view, untimed.
+    /// </summary>
     private static void ShowLine(SpikeWindow window, int position) {
         window.Editor.ShowPosition(position);
         window.Coloring.ColorVisibleLines();
     }
 
-    /// <summary>Waits until the controller has tokenized every line, and returns how long that took after loading.</summary>
+    /// <summary>
+    /// Waits until the controller has tokenized every line, and returns how long that took after
+    /// loading.
+    /// </summary>
     private static async Task<TimeSpan> WaitUntilTokenized(SpikeWindow window) {
         var coloring = window.Coloring;
         var started = Stopwatch.GetTimestamp();
@@ -374,7 +394,9 @@ internal static class ColoringMeasurer {
             }
 
             if (Stopwatch.GetElapsedTime(started) > TokenizingTimeout) {
-                throw new TimeoutException($"The lines weren't all tokenized within {TokenizingTimeout.TotalSeconds} seconds.");
+                throw new TimeoutException(
+                    $"The lines weren't all tokenized within {TokenizingTimeout.TotalSeconds} seconds."
+                );
             }
 
             // The controller tokenizes when the application is idle, which it is while this waits.
@@ -385,7 +407,23 @@ internal static class ColoringMeasurer {
     /// <summary>Lets the event loop run for a moment, so the window repaints and pending events are handled.</summary>
     private static Task LetTheWindowSettle() => Task.Delay(50);
 
-    /// <summary>The lines of <paramref name="text"/>, counted from 0, that start with <paramref name="prefix"/>.</summary>
+    /// <summary>
+    /// The lines of <paramref name="text"/>, a <paramref name="language"/> sample, that start with
+    /// its <see cref="GetCommentAnchor"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No line does.</exception>
+    internal static List<int> FindAnchorLines(string text, SampleLanguage language) {
+        var anchor = GetCommentAnchor(language);
+        var lines = FindLinesStartingWith(text, anchor);
+        return lines.Count > 0
+            ? lines
+            : throw new InvalidOperationException($"The {language} sample has no line starting with \"{anchor}\".");
+    }
+
+    /// <summary>
+    /// The lines of <paramref name="text"/>, counted from 0, that start with
+    /// <paramref name="prefix"/>.
+    /// </summary>
     internal static List<int> FindLinesStartingWith(string text, string prefix) {
         List<int> found = [];
         var line = 0;
@@ -395,7 +433,7 @@ internal static class ColoringMeasurer {
                 found.Add(line);
             }
 
-            var lineBreak = text.IndexOf('\n', start);
+            var lineBreak = text.IndexOf(ControlText.LineBreak, start);
             if (lineBreak < 0) {
                 return found;
             }
@@ -405,17 +443,20 @@ internal static class ColoringMeasurer {
         }
     }
 
-    /// <summary>Where <paramref name="line"/> of <paramref name="text"/> starts, and where it ends, before its line break.</summary>
+    /// <summary>
+    /// Where <paramref name="line"/> of <paramref name="text"/> starts, and where it ends, before
+    /// its line break.
+    /// </summary>
     internal static (int Start, int End) GetLineBounds(string text, int line) {
         var start = 0;
         for (var current = 0; current < line; current++) {
-            start = text.IndexOf('\n', start) + 1;
+            start = text.IndexOf(ControlText.LineBreak, start) + 1;
             if (start == 0) {
                 throw new ArgumentOutOfRangeException(nameof(line), line, "The text has fewer lines.");
             }
         }
 
-        var end = text.IndexOf('\n', start);
+        var end = text.IndexOf(ControlText.LineBreak, start);
         return (start, end < 0 ? text.Length : end);
     }
 

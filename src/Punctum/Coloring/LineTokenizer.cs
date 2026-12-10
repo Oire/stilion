@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Oire.Punctum.Editing;
+using Oire.Punctum.Utils.Constants;
 using TextMateSharp.Grammars;
 
 namespace Oire.Punctum.Coloring;
@@ -12,7 +13,7 @@ namespace Oire.Punctum.Coloring;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Lines are separated by <c>\n</c> alone, as the RichEdit control gives its text. A text of
+/// Lines are separated by <see cref="ControlText.LineBreak"/> alone. A text of
 /// <c>n</c> line breaks has <c>n + 1</c> lines; an empty text has one empty line. A line's runs
 /// cover all of it but its line break; neighbors of the same color are merged, and blanks between
 /// tokens join the run before them.
@@ -26,7 +27,6 @@ namespace Oire.Punctum.Coloring;
 /// </para>
 /// </remarks>
 internal sealed class LineTokenizer {
-    private const char LineBreak = '\n';
 
     /// <summary>
     /// How long one line may take to tokenize. TextMateSharp stops a line that takes longer and
@@ -79,10 +79,10 @@ internal sealed class LineTokenizer {
         this.text = text;
         lines.Clear();
         lines.Add(new TokenizedLine { Start = 0 });
-        var position = text.IndexOf(LineBreak);
+        var position = text.IndexOf(ControlText.LineBreak);
         while (position >= 0) {
             lines.Add(new TokenizedLine { Start = position + 1 });
-            position = text.IndexOf(LineBreak, position + 1);
+            position = text.IndexOf(ControlText.LineBreak, position + 1);
         }
 
         TokenizedLineCount = 0;
@@ -124,7 +124,8 @@ internal sealed class LineTokenizer {
         if (change.FirstLine + change.RemovedLineCount >= lines.Count) {
             throw new ArgumentOutOfRangeException(
                 nameof(change),
-                $"The change ends on line {change.FirstLine + change.RemovedLineCount}, but the document has {lines.Count} lines."
+                $"The change ends on line {change.FirstLine + change.RemovedLineCount}, "
+                    + $"but the document has {lines.Count} lines."
             );
         }
 
@@ -146,10 +147,10 @@ internal sealed class LineTokenizer {
         // The changed lines: the first starts where it did, and each of the others after a line
         // break of the inserted text.
         lines[first].Start = firstStart;
-        var breakAt = change.InsertedText.IndexOf(LineBreak);
+        var breakAt = change.InsertedText.IndexOf(ControlText.LineBreak);
         for (var line = first + 1; line <= lastChanged; line++) {
             lines[line].Start = change.Start + breakAt + 1;
-            breakAt = change.InsertedText.IndexOf(LineBreak, breakAt + 1);
+            breakAt = change.InsertedText.IndexOf(ControlText.LineBreak, breakAt + 1);
         }
 
         var shift = change.InsertedText.Length - change.RemovedLength;
@@ -204,6 +205,19 @@ internal sealed class LineTokenizer {
         return result;
     }
 
+    /// <summary>
+    /// The colors of <paramref name="line"/>, relative to its start, tokenizing first whatever
+    /// lines up to it aren't yet.
+    /// </summary>
+    /// <param name="line">The line, counted from 0.</param>
+    public IReadOnlyList<ColorRun> GetLineRuns(int line) {
+        ArgumentOutOfRangeException.ThrowIfNegative(line);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(line, lines.Count);
+
+        TokenizeThrough(line);
+        return lines[line].Runs;
+    }
+
     /// <summary>Where <paramref name="line"/> starts in the document.</summary>
     /// <param name="line">The line, counted from 0.</param>
     public int GetLineStart(int line) {
@@ -212,6 +226,18 @@ internal sealed class LineTokenizer {
 
         return lines[line].Start;
     }
+
+    /// <summary>How long <paramref name="line"/> is, without its line break.</summary>
+    /// <param name="line">The line, counted from 0.</param>
+    public int GetLineLength(int line) {
+        ArgumentOutOfRangeException.ThrowIfNegative(line);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(line, lines.Count);
+
+        return GetLineEnd(line) - lines[line].Start;
+    }
+
+    /// <summary>Where <paramref name="line"/> ends in the document, before its line break.</summary>
+    private int GetLineEnd(int line) => line + 1 < lines.Count ? lines[line + 1].Start - 1 : text.Length;
 
     /// <summary>Tokenizes the lines not yet tokenized up to <paramref name="lastLine"/>.</summary>
     private void TokenizeThrough(int lastLine) {
@@ -229,8 +255,7 @@ internal sealed class LineTokenizer {
     /// <returns>The state at the end of the line.</returns>
     private IStateStack Tokenize(int line, IStateStack? startState) {
         var entry = lines[line];
-        var end = line + 1 < lines.Count ? lines[line + 1].Start - 1 : text.Length;
-        var length = end - entry.Start;
+        var length = GetLineEnd(line) - entry.Start;
         var result = grammar.TokenizeLine(text.AsMemory(entry.Start, length), startState, LineTimeLimit);
 
         var lineText = text.AsSpan(entry.Start, length);
@@ -263,7 +288,10 @@ internal sealed class LineTokenizer {
         return result.RuleStack;
     }
 
-    /// <summary>Adds a run to <see cref="runBuffer"/>, merging it with the one before when it has the same color.</summary>
+    /// <summary>
+    /// Adds a run to <see cref="runBuffer"/>, merging it with the one before when it has the same
+    /// color.
+    /// </summary>
     private void AddRun(int start, int length, int color) {
         if (runBuffer.Count > 0 && runBuffer[^1].Color == color) {
             var last = runBuffer[^1];

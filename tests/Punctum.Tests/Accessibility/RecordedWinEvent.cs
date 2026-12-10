@@ -16,11 +16,14 @@ internal sealed record RecordedWinEvent(uint EventType, int ObjectId, int ChildI
             or WinEvent.ObjectSelection
             or WinEvent.ObjectTextSelectionChanged
             or WinEvent.ObjectContentScrolled => true,
-        WinEvent.ObjectLocationChange => ObjectId == WinEvent.ObjectIdCaret,
+        WinEvent.ObjectLocationChange => ObjectId == Oire.Punctum.Utils.Constants.ObjectId.Caret,
         _ => false,
     };
 
-    /// <summary>The event by its <c>WinUser.h</c> name where it's one of those named in <see cref="WinEvent"/>, for messages.</summary>
+    /// <summary>
+    /// The event by its <c>WinUser.h</c> name where it's one of those named in
+    /// <see cref="WinEvent"/>, for messages.
+    /// </summary>
     public override string ToString() {
         var name = EventType switch {
             WinEvent.ObjectValueChange => "EVENT_OBJECT_VALUECHANGE",

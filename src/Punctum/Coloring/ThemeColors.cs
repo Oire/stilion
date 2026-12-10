@@ -153,8 +153,11 @@ internal sealed class ThemeColors {
         return false;
     }
 
-    /// <summary>Whether <paramref name="scope"/> is <paramref name="selector"/> or one of its children.</summary>
-    private static bool ScopeMatches(string scope, string selector) =>
+    /// <summary>
+    /// Whether <paramref name="scope"/> is <paramref name="selector"/> or one of its children, as a
+    /// TextMate selector matches a scope. The smoke check judges scopes by it too.
+    /// </summary>
+    internal static bool ScopeMatches(string scope, string selector) =>
         scope.Length == selector.Length
             ? String.Equals(scope, selector, StringComparison.Ordinal)
             : scope.Length > selector.Length

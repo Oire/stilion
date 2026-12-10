@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
-using TomConstants = Oire.Punctum.Utils.Constants.Tom;
+using Oire.Punctum.Utils.Constants;
 
 namespace Oire.Punctum.Coloring.Tom;
 
@@ -14,7 +14,7 @@ namespace Oire.Punctum.Coloring.Tom;
 /// <see cref="SetForeColor"/> are left out: nothing after the last declared slot is ever called.
 /// </remarks>
 [GeneratedComInterface]
-[Guid(TomConstants.IidTextFont)]
+[Guid(TextObjectModel.IidTextFont)]
 internal partial interface ITextFont {
     /// <summary>Slot 3, <c>IDispatch::GetTypeInfoCount</c>.</summary>
     void UnusedGetTypeInfoCount();

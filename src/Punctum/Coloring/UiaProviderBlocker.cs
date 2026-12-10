@@ -9,8 +9,10 @@ namespace Oire.Punctum.Coloring;
 /// <summary>
 /// Refuses a RichEdit text control's own UI Automation provider: the control's window is
 /// subclassed, and <c>WM_GETOBJECT</c> for <c>UiaRootObjectId</c> is answered with 0, so UI
-/// Automation clients read the control through UI Automation's MSAA-based proxy instead. Every
-/// other message, <c>WM_GETOBJECT</c> for <c>OBJID_CLIENT</c> among them, goes on to the control.
+/// Automation clients read the control through UI Automation's own RichEdit proxy
+/// (UIAutomationCore) instead, which keeps the Text pattern but raises no text or value change for
+/// typing. Every other message, <c>WM_GETOBJECT</c> for <c>OBJID_CLIENT</c> among them, goes on to
+/// the control.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -48,13 +50,17 @@ internal sealed unsafe class UiaProviderBlocker: IDisposable {
     /// control. Call it before any UI Automation client can reach the control, right after creating
     /// it: a provider already handed out stays in use by the client that has it.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The control has no window, or the subclass couldn't be set.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The control has no window, or the subclass couldn't be set.
+    /// </exception>
     public static UiaProviderBlocker Attach(TextCtrl control) {
         ArgumentNullException.ThrowIfNull(control);
 
         var handle = control.NativeHandle;
         if (handle == 0) {
-            throw new InvalidOperationException("Refusing the UI Automation provider: the text control has no window handle.");
+            throw new InvalidOperationException(
+                "Refusing the UI Automation provider: the text control has no window handle."
+            );
         }
 
         if (!NativeMethods.SetWindowSubclass(handle, &SubclassProc, SubclassId, 0)) {
@@ -84,7 +90,14 @@ internal sealed unsafe class UiaProviderBlocker: IDisposable {
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
-    private static nint SubclassProc(nint window, int message, nint wParam, nint lParam, nuint subclassId, nuint referenceData) {
+    private static nint SubclassProc(
+        nint window,
+        int message,
+        nint wParam,
+        nint lParam,
+        nuint subclassId,
+        nuint referenceData
+    ) {
         // WM_GETOBJECT's object ID is a 32-bit value; on 64-bit Windows lParam may carry it with
         // or without the sign extended, so only the low 32 bits are compared.
         if (message == WindowMessage.WmGetObject && unchecked((int)lParam) == ObjectId.UiaRoot) {

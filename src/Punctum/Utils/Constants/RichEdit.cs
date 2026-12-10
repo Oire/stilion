@@ -4,21 +4,8 @@ namespace Oire.Punctum.Utils.Constants;
 /// The Win32 edit and RichEdit messages the coloring code sends to the text control.
 /// </summary>
 internal static class RichEdit {
-    /// <summary>
-    /// <c>WM_CHAR</c> (<c>WinUser.h</c>): a character typed, as <c>TranslateMessage</c> posts it
-    /// after a key press, with the character in <c>wParam</c> and the repeat count in the low word
-    /// of <c>lParam</c>.
-    /// </summary>
-    public const int WmChar = 0x0102;
-
     /// <summary><c>WM_USER</c> (<c>WinUser.h</c>): the first message number a window class may define.</summary>
     public const int WmUser = 0x0400;
-
-    /// <summary>
-    /// <c>EM_LINESCROLL</c> (<c>WinUser.h</c>): scrolls by <c>wParam</c> characters and
-    /// <c>lParam</c> lines.
-    /// </summary>
-    public const int EmLineScroll = 0x00B6;
 
     /// <summary>
     /// <c>EM_SCROLL</c> (<c>WinUser.h</c>): scrolls vertically as the scroll bar would, by the
@@ -77,6 +64,9 @@ internal static class RichEdit {
     /// </summary>
     public const int EnmChange = 0x00000001;
 
-    /// <summary><c>SB_PAGEDOWN</c> (<c>WinUser.h</c>): the <see cref="EmScroll"/> action that scrolls down by a screen.</summary>
+    /// <summary>
+    /// <c>SB_PAGEDOWN</c> (<c>WinUser.h</c>): the <see cref="EmScroll"/> action that scrolls down
+    /// by a screen.
+    /// </summary>
     public const int SbPageDown = 3;
 }

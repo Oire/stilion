@@ -27,7 +27,9 @@ public sealed class SampleSourcesTests {
 
     [Fact]
     public void CoversEveryLanguage() =>
-        SampleSources.Languages.Should().BeEquivalentTo([SampleLanguage.CSharp, SampleLanguage.Php, SampleLanguage.Cpp, SampleLanguage.JavaScript]);
+        SampleSources.Languages.Should().BeEquivalentTo(
+            [SampleLanguage.CSharp, SampleLanguage.Php, SampleLanguage.Cpp, SampleLanguage.JavaScript]
+        );
 
     [Theory]
     [MemberData(nameof(Languages))]
@@ -41,7 +43,8 @@ public sealed class SampleSourcesTests {
         foreach (var lineCount in new[] { 1, 2, 50, 99, 250, 5_000 }) {
             var text = SampleSources.Build(language, lineCount);
 
-            text.Count(character => character == '\n').Should().Be(lineCount - 1, $"{lineCount} lines have {lineCount - 1} line breaks");
+            text.Count(character => character == '\n')
+                .Should().Be(lineCount - 1, $"{lineCount} lines have {lineCount - 1} line breaks");
             text.Should().NotContain("\r");
         }
     }
@@ -87,7 +90,10 @@ public sealed class SampleSourcesTests {
 
         for (var line = 0; line < block; line++) {
             tokens[block + line].Select(token => String.Join(' ', token.Scopes))
-                .Should().Equal(tokens[line].Select(token => String.Join(' ', token.Scopes)), $"line {line + 1} of each block");
+                .Should().Equal(
+                    tokens[line].Select(token => String.Join(' ', token.Scopes)),
+                    $"line {line + 1} of each block"
+                );
         }
     }
 
@@ -105,7 +111,9 @@ public sealed class SampleSourcesTests {
         Enumerable.Range(0, lines.Length).Should().Contain(line =>
             !lines[line].Contains("/*", StringComparison.Ordinal)
             && !String.IsNullOrWhiteSpace(lines[line])
-            && tokens[line].All(token => token.Scopes.Any(scope => scope.StartsWith("comment.block", StringComparison.Ordinal)))
+            && tokens[line].All(token =>
+                token.Scopes.Any(scope => scope.StartsWith("comment.block", StringComparison.Ordinal))
+            )
         );
     }
 
@@ -117,9 +125,20 @@ public sealed class SampleSourcesTests {
 
         var scopes = Tokenize(language, text).SelectMany(line => line).SelectMany(token => token.Scopes).ToHashSet();
 
-        string[] wanted = ["keyword", "storage", "string", "constant.numeric", "comment.line", "comment.block", "comment.block.documentation"];
+        string[] wanted = [
+            "keyword",
+            "storage",
+            "string",
+            "constant.numeric",
+            "comment.line",
+            "comment.block",
+            "comment.block.documentation",
+        ];
         foreach (var kind in wanted) {
-            scopes.Should().Contain(scope => scope.StartsWith(kind + ".", StringComparison.Ordinal), $"the {language} sample has {kind}");
+            scopes.Should().Contain(
+                scope => scope.StartsWith(kind + ".", StringComparison.Ordinal),
+                $"the {language} sample has {kind}"
+            );
         }
     }
 

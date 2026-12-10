@@ -65,12 +65,12 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
 
 ### Reference repositories
 
-- **Ondine** (`github.com/Oire/ondine`, locally `C:\repos\Oire\ondine`): the conventions to copy.
+- **Ondine** (`github.com/Oire/ondine`): the conventions to copy.
   Its `CLAUDE.md` holds the rules; `.editorconfig`, `.gitattributes`, `global.json`,
   `GitVersion.yml`, `Ondine.slnx`, `src/Ondine/Ondine.csproj`, `tests/Ondine.Tests/` (custom
   `Program.cs`, `Gui.cs`, `xunit.runner.json`) and `.github/workflows/dotnet.yml` are the files to
   copy and adapt. `src/Ondine/Utils/Constants/App.cs` shows the `App` constants class.
-- **WxKit** (`github.com/trypsynth/wxkit`, locally `C:\repos\Oire\wxkit`):
+- **WxKit** (`github.com/trypsynth/wxkit`):
   `samples/csharp/Editor/EditorFrame.cs` shows a `TextCtrl` editor with menus;
   `samples/csharp/Editor/Program.cs` shows `--smoke` running inside `Application.Run`;
   `tests/WxKit.Tests/Gui.cs` and `Program.cs` are the GUI-thread test harness;
@@ -141,7 +141,8 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
 - Colors go on through TOM ranges, never through selection plus `EM_SETCHARFORMAT`: moving the
   selection makes screen readers announce it. That includes the default text color for a theme.
 - The tokenizer and change tracking are plain .NET with no WxKit reference, so the Engine can take
-  them later; only `Coloring/Tom`, `Viewport` and the controller touch the control.
+  them later; only `Coloring/Tom`, `Viewport` and the controller touch the control. (➕
+  `UiaProviderBlocker`, Task 12, also subclasses the control's window.)
 
 ## Development approach
 
@@ -452,7 +453,8 @@ coloring has to be proved silent on both.
   formatting, so `TomColorizer` keeps ordinary formatting. Recorded in `docs/spikes/coloring.md`.
 - [x] ➕ `TomColorizer` clears `ENM_CHANGE` from the event mask while coloring and puts it back
   (also when the runs throw), so coloring raises no `TextChanged` at all (it raised one per run).
-  Task 8's controller doesn't need to ignore `TextChanged` for colors; `IsColoring` stays.
+  Task 8's controller doesn't need to ignore `TextChanged` for colors; `IsColoring` stays (➕
+  removed in the review of the spike: it guarded nothing).
   `TomColorizerTests` checks it (`RaisesNoTextChangedWhileColoring`, and the throwing-runs test).
 - [x] If `<UseWPF>` brings build or analyzer trouble into the test project, use the COM
   `IUIAutomation` client from `UIAutomationCore` through the COM source generator instead, and note
@@ -554,6 +556,13 @@ coloring has to be proved silent on both.
 - [x] GUI tests: switching the theme changes the colors, the default color and the background;
   turning coloring off leaves the text in the default color; the smoke run's window check returns 0
 - [x] validation commands pass, including `./scripts/Test-Publish.ps1`
+
+⚠️ The spike window's editor has no label and no accessible name, so screen readers announce an
+unnamed document: a spike shortcut. CLAUDE.md's label rule applies from Phase 1's editor, which
+is named through MSAA's Dynamic Annotation, since wxWidgets' `SetAccessibleName` turns RichEdit's
+role into a client area (`docs/spikes/coloring.md`). ➕ After the review of the spike, the status
+bar also names the theme ("Light+, colored in 2.4 ms."), since switching it by its shortcut says
+nothing else, and the title changes before the opened file is shown and colored.
 
 ### Task 10: Measure against the budgets
 
@@ -700,11 +709,12 @@ reference for a sighted user.
 - [x] Subclass the editor's HWND (`SetWindowSubclass` from comctl32, through `LibraryImport` and an
   `UnmanagedCallersOnly` callback, so it works under Native AOT) and answer `WM_GETOBJECT` with
   `lParam` `UiaRootObjectId` (-25) with 0, so RichEdit's own provider is never handed out and UI
-  Automation clients use the MSAA-based proxy instead. Pass every other message on, including
-  `WM_GETOBJECT` for `OBJID_CLIENT`. Remove the subclass before the control is destroyed. Check the
-  constants against `WinUser.h` and `UIAutomationCoreApi.h`. (Checked against SDK 10.0.26100.0;
-  the subclass removes itself on `WM_NCDESTROY`, and only `lParam`'s low 32 bits are compared.
-  Works under Native AOT: the smoke run passes.)
+  Automation clients use a proxy instead (➕ UI Automation's own RichEdit proxy, not an MSAA-based
+  one). Pass every other message on, including `WM_GETOBJECT` for `OBJID_CLIENT`. Remove the
+  subclass before the control is destroyed. Check the constants against `WinUser.h` and
+  `UIAutomationCoreApi.h`. (Checked against SDK 10.0.26100.0; the subclass removes itself on
+  `WM_NCDESTROY`, and only `lParam`'s low 32 bits are compared. Works under Native AOT: the smoke
+  run passes.)
 - [x] Find out what a UI Automation client then sees: the element's control type, name, Value and
   Text patterns, and whether typing still raises a text change or value change through the proxy.
   Record it. If the proxy gives a client much less than RichEdit's own provider (for example no
@@ -786,7 +796,11 @@ reference for a sighted user.
 These live in `Oire.Punctum.Utils.Constants`, as Ondine's and Sic's constants do: `RichEdit`
 (the `EM_*` messages), `Tom` (`tomSuspend`, `tomResume` and the IIDs, as `const string` so
 `[Guid]` attributes can use them) and `WinEvent` (the events and `OBJID_CARET`, which only the
-tests use, through `InternalsVisibleTo`). Names are PascalCase, as Ondine's are, and each doc
+tests use, through `InternalsVisibleTo`). ➕ Also `CommandLine` (Task 3), `WindowMessage` and
+`ObjectId` (Task 12); after the review of the spike, `Tom` became `TextObjectModel` (`Tom` is
+also the `Coloring.Tom` namespace, which C# resolves first there), `OBJID_CARET` moved to
+`ObjectId.Caret` and `WM_CHAR` to `WindowMessage`, and `ControlText.LineBreak` holds the `\n` the
+control's text is split at. Names are PascalCase, as Ondine's are, and each doc
 comment gives the Win32 name and the header it comes from.
 
 - `EM_GETOLEINTERFACE` = `WM_USER + 60` (0x043C); `lParam` receives an `IRichEditOle*`, already
@@ -829,31 +843,34 @@ wrong slot and crashes, or worse, silently does something else. Copy the method 
    `TextChange`.
 3. `LineTokenizer.Apply(change, value)` shifts its line entries, re-tokenizes from the changed line
    until the state settles, and returns the changed lines.
-4. The controller colors the changed lines inside the viewport through `TomColorizer.Apply` and
-   marks the ones outside it as not colored.
+4. The controller compares the changed lines in view with what they show
+   (`ShownColorTracker`), sets only the stretches that differ through `TomColorizer.Apply`, and
+   marks the changed lines outside the view as not colored. (➕ Since Task 8; the rest of the file
+   is tokenized lazily, and lines not yet tokenized when asked for at once.)
 5. Reading `Value` copies the whole text on every keystroke; Task 10 measures whether that matters
    at 5,000 lines.
 
 ### Spike results file
 
 `docs/spikes/coloring.md` sections: TextMateSharp and Native AOT; whether a Kotlin grammar is
-bundled; tokenizer timings; TOM timings per `RangeMode`; WinEvents and UI Automation events raised during coloring (Tasks 6 and
-7); budgets met or missed per language; verdict TextMate or tree-sitter; verdict RichEdit or
-Scintilla; JAWS and NVDA results (filled in by the user).
+bundled; tokenizer timings; TOM timings (per `RangeMode` until Task 11 kept the moved range);
+WinEvents and UI Automation events raised during coloring (Tasks 6 and 7); budgets met or missed per
+language; verdict TextMate or tree-sitter; verdict RichEdit or Scintilla; JAWS and NVDA results
+(filled in by the user).
 
 ## Post-completion
 
-- **JAWS and NVDA check, by the user**, on the published build with a 5,000-line C# sample open:
-  - arrow up and down through colored lines: each line reads normally, with no extra speech;
-  - type inside a line and open and close a `/*` comment: no stray announcements while coloring
-    runs, and the caret and the selection stay where they were;
-  - Page Down several times quickly: nothing stutters or repeats;
-  - JAWS Say All (Insert+Down Arrow) through a screen of colored code;
-  - JAWS Insert+F on a keyword and on a comment: the color reported matches the theme;
-  - Ctrl+Z after typing: only the typing is undone, never a color.
+- **JAWS, NVDA and Narrator check, by the user**: the steps in `docs/spikes/coloring.md`, "JAWS
+  and NVDA" (they include the status-bar timing, the caret after coloring, typing echo and undo
+  without RichEdit's own UI Automation provider, and Narrator with that provider refused).
 - Record the results in `docs/spikes/coloring.md`, then decide RichEdit or Scintilla. If it's
   Scintilla, the Phase 1 plan starts with making `StyledTextCtrl` read well with screen readers.
 - Tick Phase 0 in `docs/plans/000-master-plan.md`, and change later phases if the verdict changes
   them.
 - The repository is local only. Creating it on GitHub (`Oire/punctum`, private until the first
   release) is the user's call; CI only runs once it exists.
+- Rename `master` to `main` before creating the GitHub repository: CI triggers on `main`, and the
+  README says so.
+- Before the repository goes public, replace or qualify the references to Ondine in `docs/plans`
+  (Ondine is private, and CLAUDE.md keeps private repositories out of committed files), or record
+  in CLAUDE.md that `docs/plans` is exempt.

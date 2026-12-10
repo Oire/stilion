@@ -52,7 +52,8 @@ public sealed class GrammarCatalogTests {
         var html = grammar.TokenizeLine("<p>hi</p>", null, TimeSpan.FromSeconds(10));
         var php = grammar.TokenizeLine("<?php echo 1;", html.RuleStack, TimeSpan.FromSeconds(10));
 
-        html.Tokens.SelectMany(token => token.Scopes).Should().Contain(scope => scope.StartsWith("entity.name.tag", StringComparison.Ordinal));
+        html.Tokens.SelectMany(token => token.Scopes)
+            .Should().Contain(scope => scope.StartsWith("entity.name.tag", StringComparison.Ordinal));
         php.Tokens.SelectMany(token => token.Scopes).Should().Contain("source.php");
     }
 

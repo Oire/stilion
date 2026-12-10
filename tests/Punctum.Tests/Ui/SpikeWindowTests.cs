@@ -14,7 +14,16 @@ public sealed class SpikeWindowTests {
     private static readonly ThemeColors LightPlus = Catalog.LoadTheme(ThemeName.LightPlus);
     private static readonly ThemeColors DarkPlus = Catalog.LoadTheme(ThemeName.DarkPlus);
 
-    /// <summary>A keyword, an operator in the default color, a comment and a string, on lines that all fit in view.</summary>
+    /// <summary>
+    /// How long to wait for the system to make the test's window active before skipping: well under
+    /// <see cref="Gui.Timeout"/>.
+    /// </summary>
+    private static readonly TimeSpan ActivationTimeout = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// A keyword, an operator in the default color, a comment and a string, on lines that all fit
+    /// in view.
+    /// </summary>
     private const string Sample = "class Sample {\n    int sum = a + b; // a comment\n    string text = \"hello\";\n}";
 
     /// <summary>Shows a spike window, runs <paramref name="body"/>, and destroys the window.</summary>
@@ -129,7 +138,12 @@ public sealed class SpikeWindowTests {
 
     [Fact]
     public Task LeavesAFileWithNoGrammarInTheDefaultColor() => WithWindow(window => {
+        window.ShowText(Sample, ".cs");
         window.IsDarkTheme = true;
+        // Text put in with no coloring takes the format of the text it replaces, here a keyword's
+        // Dark+ color: the default color must be set, or some of it stays in that color.
+        window.Editor.ChangeValue(Sample);
+        ShownColors(window, RunsOf(DarkPlus)).Should().Contain(color => color != DarkPlus.DefaultForeground);
 
         window.ShowText(Sample, ".unknown");
 
@@ -139,15 +153,21 @@ public sealed class SpikeWindowTests {
         window.StatusText.Should().Be("This kind of file has no coloring.");
     });
 
-    /// <summary>The status bar's text for the time <paramref name="window"/>'s controller took on loading.</summary>
-    private static string ColoringTimeText(SpikeWindow window) =>
-        $"Colored in {window.Coloring.LastColoring.Total.TotalMilliseconds.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture)} ms.";
+    /// <summary>
+    /// The status bar's text for the theme and the time <paramref name="window"/>'s controller took
+    /// on loading.
+    /// </summary>
+    private static string ColoringTimeText(SpikeWindow window) {
+        var time = window.Coloring.LastColoring.Total.TotalMilliseconds
+            .ToString("0.0", System.Globalization.CultureInfo.CurrentCulture);
+        return window.IsDarkTheme ? $"Dark+, colored in {time} ms." : $"Light+, colored in {time} ms.";
+    }
 
     [Fact]
     public Task ShowsTheColoringTimeInTheStatusBarAfterOpeningAFile() => WithWindow(window => {
         window.ShowText(Sample, ".cs");
 
-        window.StatusText.Should().MatchRegex(@"^Colored in \d+[.,]\d ms\.$");
+        window.StatusText.Should().MatchRegex(@"^Light\+, colored in \d+[.,]\d ms\.$");
         window.StatusText.Should().Be(ColoringTimeText(window));
     });
 
@@ -179,15 +199,23 @@ public sealed class SpikeWindowTests {
         window.ShowText(Sample, ".cs");
         window.Editor.SetSelection(0, 0);
         window.Editor.WriteText("x");
+        // Whatever the window puts there differs from this, even a time that rounds the same.
+        const string Marker = "Nothing new.";
+        window.SetStatusText(Marker);
 
         window.IsDarkTheme = true;
         window.StatusText.Should().Be(ColoringTimeText(window), "switching the theme colors the text again");
+        window.StatusText.Should().StartWith("Dark+", "the shortcut says nothing else of the theme");
 
         window.IsColoringOn = false;
         window.StatusText.Should().Be("Coloring is off.");
 
         window.IsColoringOn = true;
         window.StatusText.Should().Be(ColoringTimeText(window), "turning coloring on colors the text again");
+
+        window.SetStatusText(Marker);
+        window.IsDarkTheme = false;
+        window.StatusText.Should().Be(ColoringTimeText(window)).And.StartWith("Light+");
     });
 
     [Fact]
@@ -196,7 +224,7 @@ public sealed class SpikeWindowTests {
 
         var statusBar = AccessibilityInfo.Of(window.StatusBar!);
         statusBar.Role.Should().Be(AccessibleRole.StatusBar, statusBar.ToString());
-        window.StatusBar!.GetStatusText().Should().StartWith("Colored in");
+        window.StatusBar!.GetStatusText().Should().StartWith("Light+, colored in");
     });
 
     [Fact]
@@ -215,7 +243,7 @@ public sealed class SpikeWindowTests {
         ShownColors(window, dark).Should().Equal(dark.Select(run => run.Color));
         window.Editor.BackgroundColor.Should().Be(ToColor(DarkPlus.DefaultBackground));
         DarkPlus.DefaultBackground.Should().NotBe(LightPlus.DefaultBackground);
-        window.StatusText.Should().StartWith("Colored in");
+        window.StatusText.Should().StartWith("Dark+, colored in");
 
         window.ProcessCommand(SpikeWindow.DarkThemeId).Should().BeTrue();
 
@@ -283,7 +311,8 @@ public sealed class SpikeWindowTests {
     /// </summary>
     private static async Task WaitForFocusOrSkip(SpikeWindow window) {
         try {
-            await Gui.WaitUntil(() => window.IsActive);
+            // Well within the test's own time, so the test skips rather than timing out.
+            await Gui.WaitUntil(() => window.IsActive, ActivationTimeout);
         } catch (TimeoutException) {
             Assert.Skip("The system did not make the test's window active.");
         }

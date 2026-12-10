@@ -19,7 +19,9 @@ namespace Oire.Punctum.Coloring;
 /// <see cref="Tom.TomColorizer.SetDefaultColor"/>.
 /// </param>
 /// <param name="RunCount">How many runs were colored: each one a color set.</param>
-/// <param name="RetokenizedLineCount">After an edit, how many lines were tokenized again until the state settled; otherwise 0.</param>
+/// <param name="RetokenizedLineCount">
+/// After an edit, how many lines were tokenized again until the state settled; otherwise 0.
+/// </param>
 internal readonly record struct ColoringTimes(
     TimeSpan Total,
     TimeSpan Reading,

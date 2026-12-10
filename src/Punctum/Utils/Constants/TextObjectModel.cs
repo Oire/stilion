@@ -3,11 +3,17 @@ namespace Oire.Punctum.Utils.Constants;
 /// <summary>
 /// Values and interface IDs of RichEdit's Text Object Model, from <c>tom.h</c>.
 /// </summary>
-internal static class Tom {
-    /// <summary><c>tomSuspend</c> (<c>tom.h</c>): passed to <c>ITextDocument::Undo</c>, suspends undo collection.</summary>
+internal static class TextObjectModel {
+    /// <summary>
+    /// <c>tomSuspend</c> (<c>tom.h</c>): passed to <c>ITextDocument::Undo</c>, suspends undo
+    /// collection.
+    /// </summary>
     public const int Suspend = -9999995;
 
-    /// <summary><c>tomResume</c> (<c>tom.h</c>): passed to <c>ITextDocument::Undo</c>, resumes undo collection.</summary>
+    /// <summary>
+    /// <c>tomResume</c> (<c>tom.h</c>): passed to <c>ITextDocument::Undo</c>, resumes undo
+    /// collection.
+    /// </summary>
     public const int Resume = -9999994;
 
     /// <summary>

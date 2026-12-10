@@ -1,7 +1,6 @@
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Coloring.Tom;
-using Oire.Punctum.Ui;
 using WxKit;
 
 namespace Oire.Punctum.Tests.Coloring;
@@ -25,14 +24,22 @@ public sealed class TomColorizerTests {
     ];
 
     /// <summary>
-    /// Shows a spike window holding <see cref="Text"/>, with an empty undo history and the modified
-    /// flag clear, attaches a colorizer to its editor, runs <paramref name="body"/>, and cleans up.
+    /// Shows a frame with a RichEdit control like the spike window's editor, holding
+    /// <see cref="Text"/>, with an empty undo history and the modified flag clear, attaches a
+    /// colorizer to it, runs <paramref name="body"/>, and cleans up. Not the spike window itself:
+    /// its coloring controller would color the same document, on every edit, beside the colorizer
+    /// tested here.
     /// </summary>
     private static Task WithColorizer(Action<TextCtrl, TomColorizer> body) => Gui.Run(() => {
-        SpikeWindow window = new();
+        Frame window = new(null, "TomColorizerTests");
         try {
+            TextCtrl editor = new(
+                window,
+                style: TextCtrlStyle.MultiLine | TextCtrlStyle.Rich2 | TextCtrlStyle.DontWrap
+            );
+            // As the spike window's editor has it, so a UI Automation client can't make colors slow.
+            UiaProviderBlocker.Attach(editor);
             window.Show();
-            var editor = window.Editor;
             editor.ChangeValue(Text);
             editor.EmptyUndoBuffer();
             editor.DiscardEdits();
@@ -55,7 +62,8 @@ public sealed class TomColorizerTests {
     private static void ShouldHaveTheRunsColors(TomColorizer colorizer) {
         foreach (var run in Runs) {
             colorizer.GetColor(run.Start).Should().Be(run.Color, $"the run at {run.Start} starts in its color");
-            colorizer.GetColor(run.Start + run.Length - 1).Should().Be(run.Color, $"the run at {run.Start} ends in its color");
+            colorizer.GetColor(run.Start + run.Length - 1)
+                .Should().Be(run.Color, $"the run at {run.Start} ends in its color");
         }
     }
 
@@ -213,7 +221,6 @@ public sealed class TomColorizerTests {
             colorizer.SetDefaultColor(Gray);
 
             count.Should().Be(0);
-            colorizer.IsColoring.Should().BeFalse();
 
             // The event mask is put back: a real edit is heard again.
             editor.WriteText("y");
@@ -221,33 +228,6 @@ public sealed class TomColorizerTests {
         } finally {
             editor.TextChanged -= Count;
         }
-    });
-
-    [Fact]
-    public Task IsColoringOnlyWhileColoring() => WithColorizer((_, colorizer) => {
-        List<bool> seen = [];
-        IEnumerable<ColorRun> Watched() {
-            foreach (var run in Runs) {
-                seen.Add(colorizer.IsColoring);
-                yield return run;
-            }
-        }
-
-        colorizer.IsColoring.Should().BeFalse();
-
-        colorizer.Apply(Watched());
-
-        seen.Should().HaveCount(Runs.Length).And.OnlyContain(coloring => coloring);
-        colorizer.IsColoring.Should().BeFalse();
-    });
-
-    [Fact]
-    public Task IsNotColoringAfterTheRunsThrow() => WithColorizer((_, colorizer) => {
-        var apply = () => colorizer.Apply(RunsThatThrowPartway());
-
-        apply.Should().Throw<InvalidOperationException>();
-
-        colorizer.IsColoring.Should().BeFalse();
     });
 
     [Fact]

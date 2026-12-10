@@ -16,9 +16,12 @@ house conventions follow Oire's other .NET apps, [PlanCake](https://github.com/O
 The primary maintainer is blind and uses JAWS. This is not a "nice to have": it drives every
 UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVDA.
 
-- **Labels:** every input control gets a visible `StaticText` label created **immediately
-  before** it; WxKit takes a control's accessible name from the `StaticText` created just before
-  it. Lists also get `Window.SetAccessibleName`, with the label's words.
+- **Labels:** every input control gets a visible `StaticText` label created **immediately before**
+  it; WxKit takes a control's accessible name from the `StaticText` created just before it. Lists
+  also get `Window.SetAccessibleName`, with the label's words. Not a RichEdit editor: wxWidgets'
+  `SetAccessibleName` replaces its MSAA object, and its role then reads as a client area rather than
+  text. The spike window's editor, which fills its frame, has no name yet (a spike shortcut); Phase
+  1's is named through MSAA's Dynamic Annotation (`docs/spikes/coloring.md`).
 - **Keyboard alternatives:** every mouse interaction has a keyboard equivalent. No exceptions.
 - **Confirmations close with Escape, meaning No.**
 - **Never move focus or the selection without saying so.** Work done in the background, such as
@@ -69,8 +72,7 @@ order, and the JAWS and NVDA manual check. Read it before changing how the edito
   prove each of these; keep it that way.
 - **`TextChanged` during coloring.** RichEdit sends `EN_CHANGE` for every color it sets, even with
   undo suspended, so the control would raise `TextChanged` once per run, synchronously, inside
-  `Apply`. With `ENM_CHANGE` off it raises none. `TomColorizer.IsColoring` is true while coloring
-  runs, for anything that needs to know.
+  `Apply`. With `ENM_CHANGE` off it raises none.
 - **COM objects released at once.** Every TOM range and font is released with
   `ComObject.FinalRelease` as soon as it's used, not left to the finalizer. `Range` and `GetFont`
   return through `UniqueComInterfaceMarshaller`, so each call gets a wrapper of its own and a
@@ -83,8 +85,11 @@ order, and the JAWS and NVDA manual check. Read it before changing how the edito
   `Unused<tom.h name>`, each with its slot number (counting `IUnknown`'s three) in its doc
   comment. `tom.h`'s `long` is `int`. Check a new method's slot against `tom.h` before calling it.
 - **Never set a color the text already shows.** Each color set is work for RichEdit;
-  `ShownColorTracker` keeps what each line shows, and the controller colors only the stretches
-  that differ.
+  `ShownColorTracker` keeps what each of the tokenizer's lines shows (the line starts are the
+  tokenizer's alone), and the controller colors only the stretches that differ. RichEdit gives a
+  typed character the format of the one before it, which may not be where comparing the texts put
+  the edit (typing `=` after `x ` in `x = 1`), so the controller takes each change with its slide
+  (`TextChange.IncludingSlide`) and colors every character it could have slid over.
 - **RichEdit's own UI Automation provider is refused.** `UiaProviderBlocker` subclasses the
   editor's window and answers `WM_GETOBJECT` for `UiaRootObjectId` with 0, so UI Automation
   clients read the editor through UI Automation's own RichEdit proxy. `SpikeWindow` attaches it
@@ -95,8 +100,10 @@ order, and the JAWS and NVDA manual check. Read it before changing how the edito
   5 ms instead of about 5 µs, 100 to 1,000 times slower. Nothing in TOM or the event mask stops
   either. With the provider refused, coloring is silent on both channels and fast, and MSAA,
   which JAWS and NVDA read RichEdit through with TOM, is unchanged. The cost is UI Automation
-  clients' (Narrator's): the proxy raises no text change or value change for typing, and its
-  Value pattern stops at 4,095 characters. Every RichEdit editor gets the blocker; taking it off
+  clients' (Narrator's, and others' such as Voice Access): the proxy raises no text change or
+  value change for typing, and its Value pattern stops at 4,095 characters. JAWS was seen asking
+  for RichEdit's own provider, so whether JAWS loses anything (the echo of typing, an undo read
+  back) is open until the manual check. Every RichEdit editor gets the blocker; taking it off
   needs the silence tests and the measurements run again, with JAWS running.
 - **RichEdit lays out lines lazily.** Right after the text changes, `EM_LINEINDEX` returns -1 once
   for a line beyond the view not yet laid out, so WxKit's `PositionFromColumnAndLine` and
@@ -119,10 +126,16 @@ run `dotnet format Punctum.slnx` before pushing.
 - **One type per file, strictly:** every class, record, interface and enum has its own file
   named after it, nested types included.
 - **Naming:** classes that do work end in `-er`/`-or` (`TextChangeTracker`, `TomColorizer`) or in
-  `Service`; records and enums are plain nouns. Windows and dialogs are named after what they are
-  (`SpikeWindow`). No type is named like its namespace, which C# can't resolve.
+  `Service`; records and enums are plain nouns, and so are classes that hold or read something
+  rather than work on it (`GrammarCatalog`, `ThemeColors`, `Viewport`) and the `Smoke` check.
+  Windows and dialogs are named after what they are (`SpikeWindow`). No type is named like its
+  namespace, which C# can't resolve.
 - **Constants** live in `Utils/Constants`: `App`, `ExitCode`, and the Win32 messages and values
-  (PascalCase, each doc comment giving the Win32 name and the header it comes from).
+  (PascalCase, each doc comment giving the Win32 name and the header it comes from), each in the
+  class its kind belongs to (`WindowMessage`, `RichEdit`, `ObjectId`, `WinEvent`,
+  `TextObjectModel`). A Win32 value one test helper alone uses (`MsaaReader`'s roles,
+  `WinEventRecorder`'s hook range) stays in that helper. A constants class is never named like a
+  namespace either (`TextObjectModel`, not `Tom`, beside `Coloring.Tom`).
 - `Utils/Constants/App.cs` is named `App`, not `Application`, on purpose: it would shadow
   `WxKit.Application` in every file that imports the namespace. Import it as
   `using App = Oire.Punctum.Utils.Constants.App;`.
@@ -182,9 +195,10 @@ Microsoft.Testing.Platform (`global.json`), using WxKit's GUI-thread harness.
 - A test that can't pass until a later task is written anyway with `Skip = "Until Task N"`.
 - **GUI tests** run on CI's `windows-latest`, with no screen reader. Show frames at a fixed size,
   use a few hundred lines rather than 5,000, scroll with `ShowPosition` or `EM_LINESCROLL`, and
-  wait with `Gui.WaitUntil`: scrolling this way raises no `SizeChanged`, `MouseWheel` or
-  `KeyDown`, so the coloring comes on `Idle`. Every wait fits inside `Gui.Timeout` (10 seconds) in
-  a Debug build.
+  wait with `Gui.WaitUntil`: scrolling this way raises no `SizeChanged`, so the coloring comes
+  on `Idle`, as it does after a key or a wheel turn. Every wait fits inside `Gui.Timeout` (10
+  seconds) in a Debug build, and a wait that may time out without failing the test (one that
+  skips) takes a shorter timeout of its own, so it ends before the test does.
 - **With JAWS running.** On the developer's machine, GUI tests and measurements run with JAWS
   running: the maintainer always has it on, so that's the real case, and some findings only show
   with a screen reader there (it was JAWS that reached RichEdit's own UI Automation provider). Don't
@@ -197,7 +211,14 @@ Microsoft.Testing.Platform (`global.json`), using WxKit's GUI-thread harness.
   thread: it calls into that thread, so it would deadlock; create, use and dispose it on the test
   thread while the GUI thread runs its loop. Every silence test has control tests beside it that
   prove the recorders hear typing, and hear coloring with RichEdit's own provider handed back
-  (`UiaProviderBlocker.Dispose`), so a deaf recorder can't make silence pass.
+  (`UiaProviderBlocker.Dispose`), so a deaf recorder can't make silence pass. With the provider
+  refused, the managed client hears nothing from UI Automation's proxy, typing included, so only
+  the WinEvent recorder has a control there (`docs/spikes/coloring.md`).
+- **One colorer at a time.** The spike window starts its own `ColoringController` in its
+  constructor. A test that colors through a `TomColorizer` of its own, or listens to typing, turns
+  the window's coloring off first (`IsColoringOn = false`) or uses a bare `Frame` with a
+  `TextCtrl`; text put in with `ChangeValue` goes behind the controller's back, and its first
+  `TextChanged` then takes the whole text for inserted and colors the view.
 
 ## Validation
 
@@ -215,7 +236,7 @@ that may make coloring slower.
 
 ## Public repository
 
-The repository is public. Committed files never name local paths, private repositories or
+The repository will be public. Committed files never name local paths, private repositories or
 private tools. Refer to public repositories by their GitHub address.
 
 ## Keeping this file short

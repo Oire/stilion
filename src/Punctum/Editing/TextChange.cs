@@ -1,3 +1,5 @@
+using Oire.Punctum.Utils.Constants;
+
 namespace Oire.Punctum.Editing;
 
 /// <summary>
@@ -17,4 +19,40 @@ internal sealed record TextChange(
     int FirstLine,
     int RemovedLineCount,
     int InsertedLineCount
-);
+) {
+    /// <summary>
+    /// How many characters before <see cref="Start"/> the edit may really have started. Comparing
+    /// two texts puts a change as far right as it goes, but typing <c>=</c> after <c>x </c> in
+    /// <c>x = 1</c> may as well have inserted the first <c>=</c> as the second, and the control
+    /// gives a typed character the format of the one before it. So for an insertion or a deletion
+    /// that could slide left, this is how far it could; for a replacement, whose start can't be
+    /// told, it reaches back to the start of its line, which covers text pasted over a selection on
+    /// one line that starts like the selection did. 0 when the change can only be where it is.
+    /// </summary>
+    public int SlideLength { get; init; }
+
+    /// <summary>
+    /// The same edit, started <see cref="SlideLength"/> characters earlier: the characters it could
+    /// have slid over count as removed and inserted again, so every character the control may have
+    /// given another format is in it.
+    /// </summary>
+    /// <param name="newText">The whole text after the edit.</param>
+    public TextChange IncludingSlide(string newText) {
+        ArgumentNullException.ThrowIfNull(newText);
+        if (SlideLength == 0) {
+            return this;
+        }
+
+        var start = Start - SlideLength;
+        var slid = newText.AsSpan(start, SlideLength);
+        var breaks = slid.Count(ControlText.LineBreak);
+        return new TextChange(
+            start,
+            RemovedLength + SlideLength,
+            String.Concat(slid, InsertedText),
+            FirstLine - breaks,
+            RemovedLineCount + breaks,
+            InsertedLineCount + breaks
+        );
+    }
+}

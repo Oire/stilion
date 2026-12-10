@@ -11,10 +11,14 @@ internal static class ObjectId {
     /// </summary>
     public const int Client = -4;
 
+    /// <summary><c>OBJID_CARET</c> (<c>WinUser.h</c>, <c>0xFFFFFFF8</c>): the caret.</summary>
+    public const int Caret = -8;
+
     /// <summary>
     /// <c>UiaRootObjectId</c> (<c>UIAutomationCoreApi.h</c>): UI Automation asks for the window's
     /// own UI Automation provider. A window that answers 0 has none, and UI Automation reads it
-    /// through its MSAA-based proxy instead.
+    /// through a proxy of its own instead; for RichEdit, UI Automation's own RichEdit proxy
+    /// (UIAutomationCore).
     /// </summary>
     public const int UiaRoot = -25;
 }

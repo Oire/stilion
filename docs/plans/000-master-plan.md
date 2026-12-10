@@ -29,7 +29,7 @@ v1 does five things:
 - [ ] every phase below has landed
 - [ ] a JAWS user and a sighted user can each open a local, WSL, and SSH project, edit with coloring
   and completions, search, and save, without help
-- [ ] the performance budgets in "Testing" hold in CI
+- [ ] the performance budgets in "Testing" hold in the published build's measurements
 - [ ] the app has an installer, a manual, and at least one translation, and its name has passed a
   trademark search
 
@@ -174,6 +174,9 @@ v1 does five things:
 - Colors go on through RichEdit's TOM (`EM_GETOLEINTERFACE`, `ITextDocument`, `Freeze`,
   `Undo(tomSuspend)`) with the COM source generator, so they never enter the undo history, never
   mark the file changed, never move the selection, and never raise change events.
+- RichEdit's own UI Automation provider is refused on every editor (`UiaProviderBlocker`): with
+  it, every color raised UI Automation text and value changes and cost 0.6 to 5 ms (Phase 0), so
+  the "never raise change events" above holds only with it refused.
 - The theme follows Windows: light, dark, or high contrast (high contrast uses system colors). Any
   theme can be chosen, and VS Code theme files can be imported.
 - Edits are tracked with a shadow copy of the text: comparing from both ends gives the one range
@@ -206,9 +209,10 @@ v1 does five things:
 - A scripted fake language server tests the client; a nightly job smoke-tests the real servers.
 - WxKit's accessibility checks (`AccessibilityInfo`) and captured announcements test what screen
   readers get; each release gets a manual JAWS and NVDA checklist.
-- Performance budgets in CI: the window appears in under 300 ms; a keystroke reaches a colored
-  screen in under 16 ms on a 5,000-line file; the first search result arrives in under 200 ms in a
-  10,000-file project.
+- Performance budgets, measured on the published build by `./scripts/Measure-Coloring.ps1` (not in
+  CI: the numbers depend on the machine; Phase 0): the window appears in under 300 ms; a
+  keystroke reaches a colored screen in under 16 ms on a 5,000-line file; the first search result
+  arrives in under 200 ms in a 10,000-file project.
 
 ### Not in v1
 

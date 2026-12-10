@@ -1,4 +1,5 @@
 using System.Text;
+using Oire.Punctum.Utils.Constants;
 
 namespace Oire.Punctum.Coloring;
 
@@ -12,7 +13,6 @@ namespace Oire.Punctum.Coloring;
 /// ends where it started (no comment, string or brace left open), so it can follow itself.
 /// </remarks>
 internal static class SampleSources {
-    private const char LineBreak = '\n';
 
     /// <summary>The languages there are samples for.</summary>
     public static IReadOnlyList<SampleLanguage> Languages { get; } = Enum.GetValues<SampleLanguage>();
@@ -28,7 +28,7 @@ internal static class SampleSources {
         StringBuilder text = new();
         for (var line = 0; line < lineCount; line++) {
             if (line > 0) {
-                text.Append(LineBreak);
+                text.Append(ControlText.LineBreak);
             }
 
             text.Append(block[line % block.Length]);
@@ -37,7 +37,10 @@ internal static class SampleSources {
         return text.ToString();
     }
 
-    /// <summary>The file extension of <paramref name="language"/>, with its dot, for <see cref="GrammarCatalog"/>.</summary>
+    /// <summary>
+    /// The file extension of <paramref name="language"/>, with its dot, for
+    /// <see cref="GrammarCatalog"/>.
+    /// </summary>
     public static string GetExtension(SampleLanguage language) => language switch {
         SampleLanguage.CSharp => ".cs",
         SampleLanguage.Php => ".php",
@@ -53,7 +56,7 @@ internal static class SampleSources {
         SampleLanguage.Cpp => CppBlock,
         SampleLanguage.JavaScript => JavaScriptBlock,
         _ => throw new ArgumentOutOfRangeException(nameof(language), language, null),
-    }).ReplaceLineEndings("\n").Split(LineBreak);
+    }).ReplaceLineEndings("\n").Split(ControlText.LineBreak);
 
     private const string CSharpBlock = """
         // Inventory: keeps the stock of a small shop.

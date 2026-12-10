@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
-using TomConstants = Oire.Punctum.Utils.Constants.Tom;
+using Oire.Punctum.Utils.Constants;
 
 namespace Oire.Punctum.Coloring.Tom;
 
@@ -16,7 +16,7 @@ namespace Oire.Punctum.Coloring.Tom;
 /// counting <c>IUnknown</c>'s three.
 /// </remarks>
 [GeneratedComInterface]
-[Guid(TomConstants.IidTextDocument)]
+[Guid(TextObjectModel.IidTextDocument)]
 internal partial interface ITextDocument {
     /// <summary>Slot 3, <c>IDispatch::GetTypeInfoCount</c>.</summary>
     void UnusedGetTypeInfoCount();
@@ -82,7 +82,7 @@ internal partial interface ITextDocument {
 
     /// <summary>
     /// Slot 22, <c>Undo</c>: undoes <paramref name="count"/> operations, or, given
-    /// <see cref="TomConstants.Suspend"/> or <see cref="TomConstants.Resume"/>, suspends or resumes
+    /// <see cref="TextObjectModel.Suspend"/> or <see cref="TextObjectModel.Resume"/>, suspends or resumes
     /// undo collection.
     /// </summary>
     /// <returns>How many operations were undone.</returns>
