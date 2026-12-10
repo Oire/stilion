@@ -1,3 +1,5 @@
+using Oire.Punctum.Coloring;
+using TextMateSharp.Grammars;
 using WxKit;
 using App = Oire.Punctum.Utils.Constants.App;
 
@@ -11,6 +13,9 @@ internal sealed class SpikeWindow: Frame {
     /// <summary>The size the window opens at, in device-independent pixels.</summary>
     private static readonly Size InitialSize = new(800, 600);
 
+    /// <summary>The extension of the language the window colors until it can open files.</summary>
+    private const string InitialExtension = ".cs";
+
     public SpikeWindow() : base(null, App.Name) {
         Size = FromDip(InitialSize);
 
@@ -21,8 +26,21 @@ internal sealed class SpikeWindow: Frame {
             this,
             style: TextCtrlStyle.MultiLine | TextCtrlStyle.Rich2 | TextCtrlStyle.ProcessTab | TextCtrlStyle.DontWrap
         );
+
+        GrammarCatalog catalog = new();
+        Coloring = new ColoringController(
+            Editor,
+            catalog.FindGrammar(InitialExtension)!,
+            catalog.LoadTheme(ThemeName.LightPlus)
+        );
+        // The TOM document is released before the control goes; when the window is destroyed
+        // without closing, the controller releases it once the control is gone.
+        Closing += (_, _) => Coloring.Dispose();
     }
 
     /// <summary>The text control the code is shown and edited in.</summary>
     internal TextCtrl Editor { get; }
+
+    /// <summary>Keeps the editor's lines in view colored.</summary>
+    internal ColoringController Coloring { get; }
 }

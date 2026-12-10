@@ -234,3 +234,55 @@ The managed UI Automation client comes into the test project with `<UseWPF>true<
 only there. The one trouble it brought: the WPF SDK drops `System.IO` from the implicit usings,
 because its `Path` clashes with `System.Windows.Shapes.Path`, so the test project puts it back.
 The COM `IUIAutomation` fallback wasn't needed.
+
+## Keeping the view colored
+
+`ColoringController` ties the control, `TextChangeTracker`, `LineTokenizer` and `TomColorizer`
+together. `Viewport` reads the lines in view from the control (`EM_GETFIRSTVISIBLELINE`, and
+`EM_CHARFROMPOS` at the bottom left of the client area followed by `EM_EXLINEFROMCHAR`), and the
+controller keeps those lines and 50 more on each side colored. It colors after every
+`TextChanged`, and checks the view on `Idle`, `SizeChanged`, `MouseWheel` and `KeyDown`; a key or
+a wheel turn scrolls only after its handler, so the idle time after it is what catches the scroll.
+
+### Tokenizer timings
+
+`LineTokenizer.Load` of a 5,000-line sample, in a Release build (JIT, not the published AOT
+executable; Task 10 measures that), four runs each, the first in a fresh process:
+
+- C#: 719 ms the first time, then 437 to 509 ms (an earlier run: 1,161, then 527 to 567 ms);
+- PHP: 896, then 571 to 678 ms;
+- C++: 1,498, then 1,183 to 1,210 ms;
+- JavaScript: 604, then 510 to 518 ms.
+
+Over the 300 ms budget for every language, so loading tokenizes only what the view needs and the
+rest in steps: `LineTokenizer.LoadLines` finds the lines without tokenizing any, `GetRuns`
+tokenizes as far as the lines asked for, and the controller calls `TokenizeFor` with 8 ms at a
+time on `Idle`, asking for more idle time until every line is tokenized. The lines tokenized are
+always the first ones, since each starts in the state the line before ended in. The first 100
+lines take 8 to 11 ms in C#, 12 to 15 ms in PHP, 22 ms in C++ and 10 to 11 ms in JavaScript. An
+edit inside the tokenized lines re-tokenizes until the state settles or the tokenized lines end;
+an edit that reaches past them leaves its lines to be tokenized when asked for. Jumping to the
+end of a file before the idle tokenizing has got there tokenizes the lines up to it at once (up
+to the full `Load` time above).
+
+### No color set twice
+
+Every color RichEdit sets raises UI Automation events (see above), so the controller never sets
+one the text already shows. `ShownColorTracker` keeps, per line, the colors shown and whether
+they are the tokenizer's current ones. After `SetDefaultColor` every line shows the default
+color, so coloring a line sets only its runs in other colors. An edit keeps the colors shown
+around it and moves the lines after it; the text it inserted shows whatever RichEdit gave it (the
+format next to it), which isn't predicted, so it's always colored. Coloring a line compares the
+tokenizer's runs with what it shows and sets only the stretches that differ. So typing a letter
+inside a word sets one run, the letter's, and scrolling back to lines already colored sets none;
+the controller tests check both with a count of the runs set.
+
+### RichEdit's EM_LINEINDEX and wxWidgets
+
+Right after the text changes, RichEdit lays out the lines beyond the view lazily. Asked for the
+start of such a line, `EM_LINEINDEX` returns -1 the first time, and the right position after
+that. wxWidgets' `XYToPosition` (`PositionFromColumnAndLine` in WxKit) asks `EM_LINEINDEX`, so
+it returns -1 for a valid line, once (seen with 300 lines, line 150, the view showing lines 0 to
+32); `GetLineLength` goes through it. Asking `EM_GETLINECOUNT` first makes it work, since that
+lays out every line. `Viewport` goes from characters to lines (`EM_EXLINEFROMCHAR`), which works,
+and the tests find line starts and line numbers from the text.

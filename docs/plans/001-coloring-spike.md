@@ -38,7 +38,7 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
   after coloring a sample in a real window and reading a keyword's color back through TOM
 - [ ] opening a 5,000-line C#, PHP, C++ or JavaScript file shows the visible lines colored with the
   Light+ or Dark+ theme, and scrolling colors the newly visible lines
-- [ ] typing re-colors only what changed: opening a `/*` comment colors the following lines as
+- [x] typing re-colors only what changed: opening a `/*` comment colors the following lines as
   comment, including ones scrolled to afterwards, and closing it restores them
 - [ ] tests prove coloring leaves the text, the modified flag, the undo history and the selection
   unchanged, raises no `TextChanged`, and raises none of the events a screen reader announces
@@ -465,32 +465,51 @@ coloring has to be proved silent on both.
 - Create: `src/Punctum/Coloring/Viewport.cs`, `src/Punctum/Coloring/ColoringController.cs`
 - Modify: `src/Punctum/Ui/SpikeWindow.cs` (create the controller for its text control)
 - Create: `tests/Punctum.Tests/Coloring/ColoringControllerTests.cs`
+- ➕ Also created: `src/Punctum/Coloring/ShownColorTracker.cs` (the colors each line shows, so no
+  color is set twice; see the controller step) and its tests,
+  `tests/Punctum.Tests/Coloring/ViewportTests.cs`, and `src/Punctum/Coloring/Tom/PointL.cs` (the
+  `POINTL` `EM_CHARFROMPOS` takes, with a `SendMessage` overload for it in `NativeMethods`)
+- ➕ Also modified: `src/Punctum/Coloring/LineTokenizer.cs` and its tests (tokenizing in steps,
+  see the `Load` step)
 
 #### Steps
-- [ ] `Viewport`: the first visible line (`EM_GETFIRSTVISIBLELINE`) and the last (the character at
+- [x] `Viewport`: the first visible line (`EM_GETFIRSTVISIBLELINE`) and the last (the character at
   the bottom of the client area through `EM_CHARFROMPOS` with a `POINTL`, then its line through
   `EM_EXLINEFROMCHAR`, which handles positions past 64K), plus a margin of 50 lines on each side.
-- [ ] `ColoringController` ties the control, a `TextChangeTracker`, a `LineTokenizer` and a
-  `TomColorizer` together:
+- [x] `ColoringController` ties the control, a `TextChangeTracker`, a `LineTokenizer` and a
+  `TomColorizer` together (➕ `SpikeWindow` creates it for C# in Light+ and disposes it on
+  `Closing`; when the window is destroyed without closing, the controller releases its TOM
+  document on the control's `Disposed`):
   - on load it calls `LineTokenizer.Load`, sets the theme's default color, then colors the viewport;
-  - it keeps the set of colored lines, and shifts it when lines are inserted or removed;
+  - it keeps the set of colored lines, and shifts it when lines are inserted or removed; (➕
+    every color set raises UI Automation events (Task 7), so it never sets a color the text
+    already shows: `ShownColorTracker` keeps the colors each line shows, the text an edit
+    inserted as unknown, and coloring a line sets only the stretches that differ. Typing a letter
+    inside a word sets one run; scrolling back to colored lines sets none. `AppliedRunCount`
+    counts the runs set, for the tests.)
   - on `TextChanged` it gets the change, applies it to the tokenizer, colors the changed lines that
     fall inside the viewport, and marks the changed lines outside it as not colored;
   - on `Idle`, `SizeChanged`, `MouseWheel` and `KeyDown` it checks the viewport and colors lines
     that came into view and aren't colored;
   - it ignores `TextChanged` while `TomColorizer.Apply` runs, if Task 6 found that it's raised.
     (➕ Task 7: `TomColorizer` turns `ENM_CHANGE` off while coloring, so it isn't raised any more.)
-- [ ] Measure how long `Load` takes on 5,000 lines in a Release build. If it's over 300 ms, color
+- [x] Measure how long `Load` takes on 5,000 lines in a Release build. If it's over 300 ms, color
   the viewport first and tokenize the rest in steps on `Idle`, and record that in
-  `docs/spikes/coloring.md`.
-- [ ] GUI tests (fixed frame size, a few hundred lines from `SampleSources`): after loading, the
+  `docs/spikes/coloring.md`. (➕ Over for all four: 437 to 1,498 ms. `LineTokenizer.LoadLines`
+  finds the lines without tokenizing, `GetRuns` tokenizes as far as asked, and the controller
+  calls `TokenizeFor` 8 ms at a time on `Idle`, asking for more idle time until done.)
+- [x] GUI tests (fixed frame size, a few hundred lines from `SampleSources`): after loading, the
   first visible lines are colored; after scrolling down with `ShowPosition`, the newly visible lines
   are colored
-- [ ] GUI tests, the comment cases: typing `/*` on a visible line near the top colors the visible
+- [x] GUI tests, the comment cases: typing `/*` on a visible line near the top colors the visible
   lines after it as comment; scrolling to the bottom afterwards shows those lines colored as
   comment; typing the closing `*/` restores the following lines, including ones scrolled to
   afterwards
-- [ ] validation commands pass
+- [x] validation commands pass
+- ⚠️ Found on the way: right after the text changes, RichEdit's `EM_LINEINDEX` gives -1 for a
+  line it hasn't laid out yet, the first time it's asked, so wxWidgets' `XYToPosition`
+  (`PositionFromColumnAndLine`) does too. The controller doesn't use it; the tests find line
+  starts from the text. Recorded in `docs/spikes/coloring.md`.
 
 ### Task 9: Make the spike window usable and the smoke run color for real
 

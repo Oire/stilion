@@ -301,12 +301,162 @@ public sealed class LineTokenizerTests {
     }
 
     [Fact]
+    public void LoadTokenizesEveryLine() {
+        var tokenizer = Load(Statements(40));
+
+        tokenizer.TokenizedLineCount.Should().Be(40);
+        tokenizer.IsFullyTokenized.Should().BeTrue();
+    }
+
+    [Fact]
+    public void LoadLinesFindsTheLinesWithoutTokenizingAny() {
+        var text = SampleSources.Build(SampleLanguage.CSharp, 200);
+        LineTokenizer tokenizer = new(CSharp, LightPlus);
+
+        tokenizer.LoadLines(text);
+
+        tokenizer.LineCount.Should().Be(200);
+        tokenizer.TokenizedLineCount.Should().Be(0);
+        tokenizer.IsFullyTokenized.Should().BeFalse();
+        Enumerable.Range(0, tokenizer.LineCount).Select(tokenizer.GetLineStart).Should().Equal(LineStarts(text));
+    }
+
+    [Fact]
+    public void GetRunsTokenizesAsFarAsTheLinesAskedFor() {
+        var text = SampleSources.Build(SampleLanguage.CSharp, 200);
+        LineTokenizer tokenizer = new(CSharp, LightPlus);
+        tokenizer.LoadLines(text);
+
+        var runs = tokenizer.GetRuns(20, 29);
+
+        tokenizer.TokenizedLineCount.Should().Be(30);
+        runs.Should().Equal(Load(text).GetRuns(20, 29));
+    }
+
+    [Fact]
+    public void TokenizeForGoesOnInStepsUntilEveryLineIsTokenized() {
+        var text = SampleSources.Build(SampleLanguage.CSharp, 300);
+        LineTokenizer tokenizer = new(CSharp, LightPlus);
+        tokenizer.LoadLines(text);
+        tokenizer.GetRuns(0, 9);
+
+        // No time at all still tokenizes one line, so every step gets somewhere.
+        tokenizer.TokenizeFor(TimeSpan.Zero).Should().BeFalse();
+        tokenizer.TokenizedLineCount.Should().Be(11);
+
+        var steps = 0;
+        while (!tokenizer.TokenizeFor(TimeSpan.FromMilliseconds(1))) {
+            steps++;
+        }
+
+        steps.Should().BePositive("a millisecond isn't enough for 300 lines");
+        tokenizer.IsFullyTokenized.Should().BeTrue();
+        tokenizer.TokenizeFor(TimeSpan.Zero).Should().BeTrue();
+        ShouldMatchAFreshLoad(tokenizer, text);
+    }
+
+    [Fact]
+    public void AnEditBeyondTheTokenizedLinesTokenizesNothing() {
+        var text = Statements(100);
+        LineTokenizer tokenizer = new(CSharp, LightPlus);
+        tokenizer.LoadLines(text);
+        tokenizer.GetRuns(0, 19);
+        TextChangeTracker tracker = new(text);
+        var newText = text.Insert(text.IndexOf("value60", StringComparison.Ordinal), "/*\n");
+
+        var changed = Edit(tokenizer, tracker, newText);
+
+        changed.Should().Be(new LineRange(60, 61));
+        tokenizer.TokenizedLineCount.Should().Be(20);
+        ShouldMatchAFreshLoad(tokenizer, newText);
+    }
+
+    [Fact]
+    public void AnEditInsideTheTokenizedLinesStopsWhereTheyEnd() {
+        var text = Statements(100);
+        LineTokenizer tokenizer = new(CSharp, LightPlus);
+        tokenizer.LoadLines(text);
+        tokenizer.GetRuns(0, 19);
+        TextChangeTracker tracker = new(text);
+        var newText = text.Insert(tokenizer.GetLineStart(5), "/*\n");
+
+        var changed = Edit(tokenizer, tracker, newText);
+
+        // The comment runs on past line 20, but the lines after it start from line 20's state
+        // when they're tokenized.
+        changed.Should().Be(new LineRange(5, 20));
+        tokenizer.TokenizedLineCount.Should().Be(21);
+        tokenizer.GetRuns(6, 99).Should().OnlyContain(run => run.Color == Comment);
+        ShouldMatchAFreshLoad(tokenizer, newText);
+    }
+
+    [Fact]
+    public void AnEditAcrossTheEndOfTheTokenizedLinesUntokenizesFromWhereItStarts() {
+        var text = Statements(100);
+        LineTokenizer tokenizer = new(CSharp, LightPlus);
+        tokenizer.LoadLines(text);
+        tokenizer.GetRuns(0, 19);
+        TextChangeTracker tracker = new(text);
+        var start = tokenizer.GetLineStart(15);
+        var newText = text.Remove(start, tokenizer.GetLineStart(25) - start).Insert(start, "/*");
+
+        var changed = Edit(tokenizer, tracker, newText);
+
+        changed.Should().Be(new LineRange(15, 15));
+        tokenizer.TokenizedLineCount.Should().Be(15);
+        ShouldMatchAFreshLoad(tokenizer, newText);
+    }
+
+    [Theory]
+    [InlineData(nameof(SampleLanguage.CSharp))]
+    [InlineData(nameof(SampleLanguage.Php))]
+    [InlineData(nameof(SampleLanguage.Cpp))]
+    [InlineData(nameof(SampleLanguage.JavaScript))]
+    public void ManyEditsWhileTokenizingInStepsLeaveWhatAFreshLoadGives(string languageName) {
+        var language = Enum.Parse<SampleLanguage>(languageName);
+        var grammar = Catalog.FindGrammar(SampleSources.GetExtension(language))!;
+        var text = SampleSources.Build(language, 150);
+        LineTokenizer tokenizer = new(grammar, LightPlus);
+        tokenizer.LoadLines(text);
+        TextChangeTracker tracker = new(text);
+        string[] insertions = ["/*", "*/", "\"", "x", "\n", "// ", "<?php ", "?>", "{\n}", "'", "`"];
+        Random random = new(100 + (int)language);
+
+        for (var step = 0; step < 40; step++) {
+            // As the controller does: some lines are colored, and some more tokenized when idle.
+            if (random.Next(3) == 0) {
+                tokenizer.GetRuns(0, random.Next(tokenizer.LineCount));
+            } else if (random.Next(2) == 0) {
+                tokenizer.TokenizeFor(TimeSpan.Zero);
+            }
+
+            var position = random.Next(text.Length + 1);
+            var newText = random.Next(3) == 0 && position < text.Length
+                ? text.Remove(position, Math.Min(random.Next(1, 30), text.Length - position))
+                : text.Insert(position, insertions[random.Next(insertions.Length)]);
+            var change = tracker.Update(newText);
+            if (change is not null) {
+                tokenizer.Apply(change, newText);
+            }
+
+            text = newText;
+        }
+
+        LineTokenizer fresh = new(grammar, LightPlus);
+        fresh.Load(text);
+        tokenizer.LineCount.Should().Be(fresh.LineCount);
+        tokenizer.GetRuns(0, tokenizer.LineCount - 1).Should().Equal(fresh.GetRuns(0, fresh.LineCount - 1));
+        Enumerable.Range(0, tokenizer.LineCount).Select(tokenizer.GetLineStart).Should().Equal(LineStarts(text));
+    }
+
+    [Fact]
     public void RejectsMissingArguments() {
         var tokenizer = Load(Small);
 
         ((Func<LineTokenizer>)(() => new LineTokenizer(null!, LightPlus))).Should().Throw<ArgumentNullException>();
         ((Func<LineTokenizer>)(() => new LineTokenizer(CSharp, null!))).Should().Throw<ArgumentNullException>();
         ((Action)(() => tokenizer.Load(null!))).Should().Throw<ArgumentNullException>();
+        ((Action)(() => tokenizer.LoadLines(null!))).Should().Throw<ArgumentNullException>();
         ((Action)(() => tokenizer.Apply(null!, Small))).Should().Throw<ArgumentNullException>();
         ((Action)(() => tokenizer.Apply(new TextChange(0, 0, "x", 0, 0, 0), null!))).Should().Throw<ArgumentNullException>();
     }
