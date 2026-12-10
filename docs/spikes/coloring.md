@@ -52,3 +52,51 @@ Machine for the numbers below: 12th Gen Intel Core i7-1270P, Windows 11 build 26
   process has a main window: 196 ms on the first (cold) start, then 61 to 78 ms. The whole `--smoke`
   run (start, grammar and theme load, tokenizing, exit) takes 68 to 75 ms published, against 176 to
   255 ms for the Debug build under the JIT.
+
+## Grammars and themes
+
+`GrammarCatalog` finds a file's grammar among the 51 grammar packages bundled in
+`TextMateSharp.Grammars` 2.0.5 (VS Code's own), and loads its themes.
+
+- The extensions the spike needs resolve to: `.cs` to `source.cs`; `.php` to `text.html.php`;
+  `.cpp`, `.h` and `.hpp` to `source.cpp`; `.js` to `source.js`.
+- A grammar is found through the language that claims the extension, then that language's
+  grammar. `RegistryOptions.GetScopeByExtension` can't be used: it returns the first grammar of the
+  package the language is in, not the language's own, so `.cpp` gets `source.c` and `.js` gets
+  `source.js.jsx`.
+- PHP files use `text.html.php`, as VS Code does: a PHP file is HTML until `<?php`, and
+  `text.html.php` embeds `source.php` inside `<?php ... ?>`. The PHP language's first grammar,
+  `source.php`, doesn't know `<?php` at all.
+- **No Kotlin grammar is bundled**: no package claims `.kt` or `.kts`, and VS Code itself ships
+  none. Phase 1 has to source one (a Kotlin TextMate grammar under a license that allows
+  bundling) and load it through `RegistryOptions.LoadFromLocalFile` or from an embedded resource.
+- Themes: Light+ is `#000000` text on `#FFFFFF`, Dark+ `#D4D4D4` on `#1E1E1E`, from each theme's
+  `editor.foreground` and `editor.background`. `ThemeColors` gives a token the color VS Code would:
+  from the outermost scope to the innermost, each scope takes the first theme rule that matches it
+  and its parents, and a rule with a foreground replaces the color so far. For sample code in all
+  four languages, in both themes, this gives the same color as TextMateSharp's own encoded token
+  colors for every token a theme rule colors. A token no rule colors gets `editor.foreground`;
+  TextMateSharp's own default there is the theme's scope-less settings, which Dark+ doesn't have,
+  so it falls back to `#000000`, black on Dark+'s background.
+
+## Function and method declaration scopes
+
+Phase 3's method navigation (F7, Shift+F7) uses the language server's document symbols, and falls
+back to grammar scopes with no server only for the languages whose grammar tells a declaration's
+name from a call's. Checked with the bundled grammars:
+
+- **C#: no.** A method's name is `entity.name.function.cs` both where it's declared and where it's
+  called (`Foo(1)`, `this.Foo<int>(2)`), local functions too, with no enclosing scope that tells
+  them apart. C# navigation needs the language server.
+- **C++: yes, in the name's own scope.** A declared or defined function or method name is
+  `entity.name.function.definition.cpp` (also a prototype in a class body, `void qux();`, and an
+  out-of-class definition, `void B::qux() {}`); a call is `entity.name.function.call.cpp`, and a
+  member call (`p->qux()`) `entity.name.function.member.cpp`.
+- **PHP: yes, through the enclosing scope.** The name is `entity.name.function.php` in both cases,
+  but a declaration (function or method) is inside `meta.function.php`, a function call inside
+  `meta.function-call.php` and a method call inside `meta.method-call.php`.
+- **JavaScript: yes, through the enclosing scope.** The name is `entity.name.function.js` in both
+  cases, but a declaration is inside `meta.definition.function.js` (functions) or
+  `meta.definition.method.js` (class and object methods), and a call inside
+  `meta.function-call.js`. An arrow function assigned to a variable is a declaration too:
+  `meta.definition.variable.js` with `entity.name.function.js`.

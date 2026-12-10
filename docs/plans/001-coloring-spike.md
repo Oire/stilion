@@ -293,28 +293,30 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
 - Create: `src/Punctum/Coloring/ColorRun.cs`, `src/Punctum/Coloring/LineTokenizer.cs`,
   `src/Punctum/Coloring/ThemeColors.cs`, `src/Punctum/Coloring/GrammarCatalog.cs`,
   `src/Punctum/Coloring/SampleSources.cs`
+- ➕ Also created, one type per file: `src/Punctum/Coloring/LineRange.cs` (what `Apply` returns),
+  `src/Punctum/Coloring/TokenizedLine.cs` (a line's entry), `src/Punctum/Coloring/SampleLanguage.cs`
 - Create: `tests/Punctum.Tests/Coloring/LineTokenizerTests.cs`,
   `tests/Punctum.Tests/Coloring/ThemeColorsTests.cs`,
   `tests/Punctum.Tests/Coloring/GrammarCatalogTests.cs`,
   `tests/Punctum.Tests/Coloring/SampleSourcesTests.cs`
 
 #### Steps
-- [ ] `GrammarCatalog`: finds the grammar for a file extension (`.cs`, `.php`, `.cpp`, `.h`, `.hpp`,
+- [x] `GrammarCatalog`: finds the grammar for a file extension (`.cs`, `.php`, `.cpp`, `.h`, `.hpp`,
   `.js`) from `TextMateSharp.Grammars`, and loads the Light+ and Dark+ themes. Note in
   `docs/spikes/coloring.md` whether a Kotlin grammar is bundled; Phase 1 has to source one if not.
-- [ ] `ThemeColors`: turns a token's scopes into a color through the theme, as a Win32 `COLORREF`
+- [x] `ThemeColors`: turns a token's scopes into a color through the theme, as a Win32 `COLORREF`
   (`0x00BBGGRR`), with the theme's default foreground for unmatched scopes; it also exposes the
   theme's default foreground and background.
-- [ ] Note in `docs/spikes/coloring.md`, for each language, whether its grammar gives a function or
+- [x] Note in `docs/spikes/coloring.md`, for each language, whether its grammar gives a function or
   method declaration's name a scope that a call doesn't get (for example
   `entity.name.function.definition.cpp` against `entity.name.function.call.cpp`). Phase 3's
   method navigation (F7, Shift+F7) uses the language server's document symbols, and falls back to
   these scopes with no server only for the languages where they tell declarations from calls.
-- [ ] `SampleSources.Build(language, lineCount)`: a realistic file of exactly `lineCount` lines for
+- [x] `SampleSources.Build(language, lineCount)`: a realistic file of exactly `lineCount` lines for
   C#, PHP, C++ and JavaScript, built by repeating a hand-written block of about 100 lines per
   language. Each block mixes keywords, strings, numbers, single-line comments, multi-line comments
   and doc comments, so the state carries across lines. Tests and the measurements both use it.
-- [ ] `ColorRun`: a record of `Start`, `Length`, `Color`. `LineTokenizer` keeps, for each line, its
+- [x] `ColorRun`: a record of `Start`, `Length`, `Color`. `LineTokenizer` keeps, for each line, its
   start position in the document, the tokenizer state at its end, and its runs relative to the line
   start, with adjacent runs of the same color merged.
   - `Load(string text)` tokenizes the whole text.
@@ -324,16 +326,16 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
     after the change whose end state equals the stored one. It returns the range of lines whose
     colors changed.
   - `GetRuns(firstLine, lastLine)` returns the runs for a range of lines as document positions.
-- [ ] tests, success cases: a C# file's keywords, strings and comments get the theme's colors;
+- [x] tests, success cases: a C# file's keywords, strings and comments get the theme's colors;
   adjacent same-color tokens merge; editing a word inside a line re-tokenizes only that line; after
   inserting text on line 2, `GetRuns` for line 40 returns positions shifted by the inserted length
-- [ ] tests, state and alignment cases: typing `/*` re-tokenizes until the end of the file (or the
+- [x] tests, state and alignment cases: typing `/*` re-tokenizes until the end of the file (or the
   next `*/`) and reports that range; typing the closing `*/` restores the following lines; deleting
   and inserting several lines leave the stored line count and start positions matching `newText`
-- [ ] tests for `GrammarCatalog` (each listed extension resolves, an unknown extension returns none)
+- [x] tests for `GrammarCatalog` (each listed extension resolves, an unknown extension returns none)
   and `SampleSources` (exact line count, each language tokenizes without errors, each contains a
   multi-line comment)
-- [ ] validation commands pass
+- [x] validation commands pass
 
 ### Task 6: Color the RichEdit control through TOM
 
