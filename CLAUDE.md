@@ -95,6 +95,8 @@ order, and the JAWS and NVDA manual check. Read it before changing how the edito
   where the texts agree. An undo or a redo brings text back in its old formats, wider than the
   change and even with the text unchanged, so an edit with anything to redo before or after it
   (`EM_CANREDO`) forgets what every line shows (`ShownColorTracker.Forget`) and recolors the view.
+  With no controller (coloring off, or no grammar), the spike window sets the default color again
+  after such an edit.
 - **RichEdit's own UI Automation provider is refused.** `UiaProviderBlocker` subclasses the
   editor's window and answers `WM_GETOBJECT` for `UiaRootObjectId` with 0, so UI Automation
   clients read the editor through UI Automation's own RichEdit proxy. `SpikeWindow` attaches it

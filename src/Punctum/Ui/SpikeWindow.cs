@@ -38,6 +38,7 @@ internal sealed class SpikeWindow: Frame {
     private ColoringController? coloring;
     private bool isDarkTheme;
     private bool isColoringOn = true;
+    private bool canRedo;
 
     public SpikeWindow() : base(null, App.Name) {
         Size = FromDip(InitialSize);
@@ -203,12 +204,13 @@ internal sealed class SpikeWindow: Frame {
     /// <summary>
     /// Colors the editor from the start for the theme and whether coloring is on: the background,
     /// then either a new controller, which sets the default color and colors the lines in view, or
-    /// the default color alone. The text, the selection, the undo history and the modified flag
-    /// stay as they are.
+    /// the default color alone, set again after each undo or redo. The text, the selection, the
+    /// undo history and the modified flag stay as they are.
     /// </summary>
     private void Restart() {
         coloring?.Dispose();
         coloring = null;
+        Editor.TextChanged -= OnTextChangedWithoutColoring;
 
         var theme = Theme;
         Editor.BackgroundColor = ToColor(theme.DefaultBackground);
@@ -218,12 +220,36 @@ internal sealed class SpikeWindow: Frame {
             return;
         }
 
-        // Through TOM, as the controller would: never through the selection.
-        using (var colorizer = TomColorizer.Attach(Editor)) {
-            colorizer.SetDefaultColor(theme.DefaultForeground);
-        }
+        SetDefaultColor();
+        canRedo = Editor.CanRedo;
+        Editor.TextChanged += OnTextChangedWithoutColoring;
 
         SetStatusText(isColoringOn ? _("This kind of file has no coloring.") : _("Coloring is off."));
+    }
+
+    /// <summary>
+    /// With no controller: after an undo or a redo, which bring text back in the formats it had
+    /// when it went (another theme's colors, or the syntax colors from before coloring was turned
+    /// off), sets the theme's default color again. As the controller does, an edit with anything to
+    /// redo before or after it (<c>EM_CANREDO</c>) is taken for an undo or a redo; anything else
+    /// is typed or pasted, which takes the format of the text around it, the default color.
+    /// </summary>
+    private void OnTextChangedWithoutColoring(object? sender, CommandEventArgs e) {
+        e.Skip();
+        var isUndoOrRedo = canRedo;
+        canRedo = Editor.CanRedo;
+        if (isUndoOrRedo || canRedo) {
+            SetDefaultColor();
+        }
+    }
+
+    /// <summary>
+    /// Sets the theme's default color on all of the text, through TOM, as the controller would:
+    /// never through the selection, and raising no <see cref="TextCtrl.TextChanged"/>.
+    /// </summary>
+    private void SetDefaultColor() {
+        using var colorizer = TomColorizer.Attach(Editor);
+        colorizer.SetDefaultColor(Theme.DefaultForeground);
     }
 
     /// <summary>

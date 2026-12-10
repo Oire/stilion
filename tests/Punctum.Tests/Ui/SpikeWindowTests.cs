@@ -298,6 +298,71 @@ public sealed class SpikeWindowTests {
         editor.CanUndo.Should().BeFalse();
     });
 
+    /// <summary>
+    /// Deletes <see cref="Sample"/>'s line with a string, a step <see cref="TextCtrl.Undo"/> can bring
+    /// back.
+    /// </summary>
+    private static void DeleteTheStringLine(TextCtrl editor) {
+        const string Line = "    string text = \"hello\";\n";
+        var start = editor.Value.IndexOf(Line, StringComparison.Ordinal);
+        editor.Remove(start, start + Line.Length);
+        editor.Value.Should().Be(Sample.Replace(Line, "", StringComparison.Ordinal));
+        editor.CanUndo.Should().BeTrue();
+    }
+
+    // RichEdit's undo brings the line back in the formats it had when it went, a keyword's and a
+    // string's colors among them.
+    [Fact]
+    public Task UndoingWithColoringOffBringsTextBackInTheDefaultColor() => WithWindow(window => {
+        window.ShowText(Sample, ".cs");
+        DeleteTheStringLine(window.Editor);
+
+        window.IsColoringOn = false;
+        window.Editor.Undo();
+
+        window.Editor.Value.Should().Be(Sample);
+        ShownColors(window, RunsOf(LightPlus)).Should().OnlyContain(color => color == LightPlus.DefaultForeground);
+
+        window.Editor.Redo();
+        window.Editor.Undo();
+
+        window.Editor.Value.Should().Be(Sample);
+        ShownColors(window, RunsOf(LightPlus)).Should().OnlyContain(color => color == LightPlus.DefaultForeground);
+    });
+
+    // Light+'s default color, near black, would come back on Dark+'s dark background.
+    [Theory]
+    [InlineData(".cs")]
+    [InlineData(".unknown")]
+    public Task UndoingAfterSwitchingToDarkPlusWithNoColoringBringsTextBackInItsDefaultColor(string extension) =>
+        WithWindow(window => {
+            window.ShowText(Sample, extension);
+            DeleteTheStringLine(window.Editor);
+            window.IsColoringOn = false;
+            window.IsDarkTheme = true;
+
+            window.Editor.Undo();
+
+            window.Editor.Value.Should().Be(Sample);
+            LightPlus.DefaultForeground.Should().NotBe(DarkPlus.DefaultForeground);
+            ShownColors(window, RunsOf(DarkPlus)).Should().OnlyContain(color => color == DarkPlus.DefaultForeground);
+        });
+
+    // Once coloring is back on, the controller alone colors what an undo brings back.
+    [Fact]
+    public Task UndoingAfterTurningColoringBackOnBringsTextBackInItsColors() => WithWindow(window => {
+        window.ShowText(Sample, ".cs");
+        window.IsColoringOn = false;
+        window.IsColoringOn = true;
+        DeleteTheStringLine(window.Editor);
+
+        window.Editor.Undo();
+
+        window.Editor.Value.Should().Be(Sample);
+        var light = RunsOf(LightPlus);
+        ShownColors(window, light).Should().Equal(light.Select(run => run.Color));
+    });
+
     [Fact]
     public Task RejectsMissingArguments() => WithWindow(window => {
         ((Action)(() => window.ShowText(null!, ".cs"))).Should().Throw<ArgumentNullException>();

@@ -327,6 +327,9 @@ text at all. RichEdit's undo leaves something to redo, and a redo starts with so
 came (a key, the context menu, `EM_UNDO`), forgets what every line shows
 (`ShownColorTracker.Forget`) and colors the lines in view all over again, at about 5 µs a color with
 RichEdit's own UI Automation provider refused. The first edit after an undo is taken for one too.
+With coloring off, or for a file with no grammar, there is no controller: the spike window takes an
+edit for an undo or a redo the same way and sets the theme's default color on all of the text again,
+or a deleted line would come back in its syntax colors, or in Light+'s near black on Dark+.
 Coloring a line compares the tokenizer's runs with what it shows and sets only the stretches that
 differ. So typing a letter inside a word sets one run, the letter's, and scrolling back to lines
 already colored sets none; the controller tests check both with a count of the runs set.
