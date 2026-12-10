@@ -9,8 +9,11 @@ minimal window, and measures it. Nothing else of the editor is built yet.
 The pipeline: a `TextCtrl` with `MultiLine | Rich2` (the Windows RichEdit control) shows the text;
 TextMateSharp tokenizes it line by line with VS Code's grammars and themes; the colors are applied
 through RichEdit's Text Object Model (TOM) so they stay out of the undo history, don't mark the text
-modified, don't move the selection, and raise no change events. WxKit's `TextCtrl` has no styling
-API at all, so TOM isn't an optimization here, it's the only way to color the control.
+modified, don't move the selection, and raise no change events. WxKit 0.2.0-preview.3 added
+`TextCtrl.SetStyle`, but on Windows wxWidgets implements it by selecting the range and sending
+`EM_SETCHARFORMAT` (`src/msw/textctrl.cpp`, `MSWSetCharFormat` and `SetStyle`), which moves the
+selection and goes into RichEdit's undo history, so TOM stays the only clean way to color the
+control.
 
 The phase ends with a verdict, written in `docs/spikes/coloring.md`:
 
@@ -76,7 +79,16 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
 - `Window.NativeHandle` (`src/WxKit/Window.cs`) is the HWND on Windows, valid until the window is
   destroyed.
 - `new TextCtrl(parent, value, style: TextCtrlStyle.MultiLine | TextCtrlStyle.Rich2 |
-  TextCtrlStyle.ProcessTab | TextCtrlStyle.DontWrap | TextCtrlStyle.HorizontalScrollBar)`.
+  TextCtrlStyle.ProcessTab | TextCtrlStyle.DontWrap)`. (➕ 0.2.0-preview.2 removed
+  `TextCtrlStyle.HorizontalScrollBar`, which was only another name for `DontWrap`.)
+- ➕ WxKit changed since this plan was written: use 0.2.0-preview.3. Preview 2 renamed event
+  argument classes to `…EventArgs` (`KeyEventArgs`, `MouseEventArgs`, `ScrollWinEventArgs`,
+  `NativeEventArgs`) and `EventType` members to the events they back (`EventType.MenuItemClick`,
+  `EventType.SizeChanged`, `EventType.TextChanged`); `Window`'s own events keep their names.
+  Preview 3 added `Window.Accelerators`, `TextCtrl.SetStyle`/`GetStyle` (not used for coloring, see
+  Overview) and more. Read the release notes (`gh release view v0.2.0-preview.3 -R
+  trypsynth/wxkit`, and preview.2) and the local WxKit source when an API name in this plan doesn't
+  compile. The `ScrollWin*` events now exist on `ScrolledWindow` but still not on `Window`.
 - A Rich2 control on Windows counts a line break as one character, as `Value` does, so positions
   in the control and in `Value` agree (comment in `EditorFrame.cs`).
 - WxKit 0.2 positions are `int`: `InsertionPoint`, `LastPosition`, `LineCount`, `GetLineLength`,
@@ -100,7 +112,7 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
 
 ### Packages (pinned exact, never floating)
 
-- `WxKit` 0.2.0-preview.1, the latest on nuget.org (0.2 is where WxKit is heading; its positions are
+- `WxKit` 0.2.0-preview.3, the latest on nuget.org (0.2 is where WxKit is heading; its positions are
   `int`). Move to a later 0.2 preview when one is published, if it helps.
 - `TextMateSharp` 2.0.5 and `TextMateSharp.Grammars` 2.0.5. If 2.0.5 fails under AOT, try
   3.0.0-preview.1 once before dropping AOT.
@@ -166,7 +178,7 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
 - [ ] Create `Punctum.csproj` from Ondine's, changed to: `OutputType` `WinExe`, `AssemblyName`
   `punctum`, `RootNamespace` `Oire.Punctum`, `PublishAot` true, `SelfContained` false with a
   comment saying why (see Decisions), no `PublishSingleFile`, `AllowUnsafeBlocks` true (the COM
-  source generator and `LibraryImport` need it); WxKit 0.2.0-preview.1; GitVersion and analyzers as
+  source generator and `LibraryImport` need it); WxKit 0.2.0-preview.3; GitVersion and analyzers as
   Ondine; warnings as errors as Ondine.
 - [ ] `App.cs`: `Name = "Punctum"`, `ManufacturerNameShort = "Oire"`, following Ondine's `App`;
   `ExitCode.cs` copied from Ondine. Every constant the app needs lives in `Utils/Constants`, as in
