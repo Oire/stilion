@@ -552,6 +552,11 @@ coloring has to be proved silent on both.
     as the 50th and 95th percentiles;
   - typing `/*` near the top, which re-tokenizes to the end of the file, and the closing `*/`;
   - Page Down to colored: 20 scrolls by a screen, timed until the new lines are colored.
+- [ ] ➕ For keystroke to colored and Page Down to colored, also record where the time went: reading
+  `Value` and `TextChangeTracker.Update`, tokenizing (`LineTokenizer`), and the TOM calls
+  (`TomColorizer.Apply`), each as the 50th and 95th percentiles, plus the number of runs set. This
+  shows how much of the time is .NET's own and how much is RichEdit and Oniguruma, which a C++
+  build would spend too, to decide whether a C++ comparison spike is worth doing.
 - [ ] `ColoringMeasurements` records, serialized through `MeasurementsJsonContext`, a
   `JsonSerializerContext` (reflection-based JSON fails an AOT build, and is slower anyway).
 - [ ] `scripts/Measure-Coloring.ps1`: runs `./scripts/Test-Publish.ps1`, then the published executable
@@ -581,6 +586,17 @@ coloring has to be proved silent on both.
 - [ ] Write the measured part of the RichEdit or Scintilla verdict, from the timings, Task 6's
   clean-control tests and Task 7's silence tests. If a budget is missed, say by how much and what
   was tried.
+- [ ] ➕ Since Task 7 found coloring is not silent, the verdict lists the user's fallbacks in order,
+  each with what it would take: (1) RichEdit as it is, if JAWS and NVDA ignore the events; (2)
+  RichEdit with JAWS scripts and an NVDA app module for `punctum.exe` that filter the events
+  coloring raises, naming exactly which events each must filter (from Task 7's counts) and the
+  risk the caret recreation leaves; (3) coloring beyond the edited line delayed until typing
+  pauses, so bursts of events never land between a keystroke and its echo, using Task 10's
+  timings; (4) Scintilla; (5) coloring off as a setting, the last resort, because it breaks
+  collaboration between blind and sighted people reading the same code.
+- [ ] ➕ Write the time breakdown from Task 10 (.NET's own share against RichEdit's and
+  Oniguruma's), and say whether a C++ comparison spike (TOM from C++, and tree-sitter's C API for
+  tokenizing) would be likely to change any decision.
 - [ ] Add the "JAWS and NVDA" section for the manual check, with the steps from Post-completion and
   a blank result for each, for the user to fill in.
 - [ ] validation commands pass
