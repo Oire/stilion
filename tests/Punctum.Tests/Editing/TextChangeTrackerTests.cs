@@ -322,6 +322,52 @@ public sealed class TextChangeTrackerTests {
         change.Should().Be(new TextChange(0, 5, "firstX", 0, 0, 0));
     }
 
+    // Pasting "s;\n" over "s;" right before a line break: comparing the texts puts the inserted
+    // line break after the one that was there, past the selection, but it may as well have gone
+    // in at the selection's end.
+    [Fact]
+    public void AnInsertionThatMaySlideBackToTheSelectionCountsIt() {
+        const string OldText = "a\n  s;\n}";
+        var start = OldText.IndexOf("s;", StringComparison.Ordinal);
+        TextChangeTracker tracker = new(OldText);
+        tracker.Update("a\n  s;\n\n}").Should().Be(new TextChange(start + 3, 0, "\n", 2, 0, 1) { SlideLength = 1 });
+
+        var change = ChangeOverSelection(OldText, "a\n  s;\n\n}", start, 2);
+
+        change.Should().Be(new TextChange(start, 3, "s;\n\n", 1, 1, 2) { SlideLength = 2 });
+    }
+
+    // Pasting "a" over "abb" in "xabbbbbz": comparing the texts puts the removed "bb" past the
+    // selection, which a slide back reaches.
+    [Fact]
+    public void ADeletionThatMaySlideBackToTheSelectionCountsIt() {
+        TextChangeTracker tracker = new("xabbbbbz");
+        tracker.Update("xabbbz").Should().Be(new TextChange(5, 2, "", 0, 0, 0) { SlideLength = 3 });
+
+        var change = ChangeOverSelection("xabbbbbz", "xabbbz", 1, 3);
+
+        change.Should().Be(new TextChange(1, 6, "abbb", 0, 0, 0) { SlideLength = 1 });
+    }
+
+    // Pasting "ab" plus a repeat of what follows the selection: the slide runs back over several
+    // repeats to the selection's end.
+    [Fact]
+    public void AnInsertionThatSlidesBackOverRepeatsCountsTheSelection() {
+        // "ab" is selected in "xab" + "cdcdcd" and "abcd" pasted over it.
+        var change = ChangeOverSelection("xabcdcdcd", "xabcdcdcdcd", 1, 2);
+
+        change.Start.Should().Be(1, "the whole selection counts as replaced");
+        change.RemovedLength.Should().BeGreaterThanOrEqualTo(2);
+    }
+
+    [Fact]
+    public void AnEditWhoseSlideStopsShortOfTheSelectionIsIgnored() {
+        TextChangeTracker tracker = new("ab xx");
+
+        // "a" is selected, and "x" typed after the "xx": its slide stops at the space.
+        tracker.Update("ab xxx", 0, 1).Should().Be(new TextChange(5, 0, "x", 0, 0, 0) { SlideLength = 2 });
+    }
+
     [Fact]
     public void NoSelectionIsTheSameAsUpdate() {
         TextChangeTracker tracker = new(ThreeLines);

@@ -62,8 +62,17 @@ internal sealed class TextChangeTracker(string text) {
     /// where the two texts agree.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// The edit touches the selection when any place it may have been made, its slide included
+    /// (<see cref="TextChange.SlideLength"/>), does: comparing the texts puts it as far right as it
+    /// goes, which may be past the selection's end when what was pasted ends like the text after
+    /// the selection (a line break pasted before a line break). Text replacing a selection always
+    /// starts at or after the selection's start, so only that end needs the slide.
+    /// </para>
+    /// <para>
     /// A selection that no longer is (one remembered before a change it missed) only makes the
     /// change wider than it was: what it says is still true of the two texts.
+    /// </para>
     /// </remarks>
     /// <param name="newText">The whole text after the edit.</param>
     /// <param name="selectionStart">Where the selection started, in the text before the edit.</param>
@@ -87,7 +96,7 @@ internal sealed class TextChangeTracker(string text) {
 
         if (change is not null) {
             var changeEnd = change.Start + change.RemovedLength;
-            if (end < change.Start || changeEnd < start) {
+            if (end < change.Start - change.SlideLength || changeEnd < start) {
                 // An edit elsewhere: the selection wasn't what it replaced.
                 return change;
             }

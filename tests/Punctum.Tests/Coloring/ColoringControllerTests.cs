@@ -393,6 +393,23 @@ public sealed class ColoringControllerTests {
             ShouldShowTheirColors(window, Expected(editor), new LineRange(1, 1));
         });
 
+    // Comparing the texts puts the pasted line break after the one that was there, past the
+    // selection; the statement before it, which RichEdit gave one format, must be colored all the
+    // same.
+    [Fact]
+    public Task PastingOverASelectionWithALineBreakEqualToTheOneAfterItColorsAllOfIt() =>
+        WithWindow("class C {\n    string s = \"red\";\n}", async window => {
+            var editor = window.Editor;
+            const string Selected = "string s = \"red\";";
+            var start = editor.Value.IndexOf(Selected, StringComparison.Ordinal);
+            await SelectAndWaitForIdle(editor, start, start + Selected.Length);
+
+            editor.WriteText(Selected + "\n");
+
+            editor.Value.Should().Be("class C {\n    string s = \"red\";\n\n}");
+            ShouldShowTheirColors(window, Expected(editor), new LineRange(1, 3));
+        });
+
     // A grammar that fails once, while an edit is applied: the controller starts over from the
     // control's text, so the edits after it are compared with what the lines hold, and colored.
     [Fact]

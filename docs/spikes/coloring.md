@@ -316,8 +316,9 @@ the review of the spike, the typed `=` kept its neighbor's color until the file 
 Text pasted or typed over a selection takes one format, all of it, so the parts the comparison finds
 unchanged (`"red";` when `string t = "red";` replaces `string s = "red";`, or all of it when the
 same text is pasted over itself) may show another color too: the controller remembers the selection
-at each idle time, before each key and after each edit, and an edit that touches it counts the whole
-selection as replaced (`TextChangeTracker.Update(newText, selectionStart, selectionLength)`).
+at each idle time, before each key and after each edit, and an edit that touches it, its slide
+included (pasting `s;\n` over `s;` before a line break puts the new line break past the selection),
+counts the whole selection as replaced (`TextChangeTracker.Update(newText, selectionStart, selectionLength)`).
 Coloring a line compares the tokenizer's runs with what it shows and sets only the stretches that
 differ. So typing a letter inside a word sets one run, the letter's, and scrolling back to lines
 already colored sets none; the controller tests check both with a count of the runs set.
