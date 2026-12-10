@@ -740,21 +740,28 @@ reference for a sighted user.
   names events, and a test in `tests/WxKit.Tests`
 
 #### Steps
-- [ ] In the WxKit repository, update `master` from the `main` remote (`trypsynth/wxkit`) and create
+- [x] In the WxKit repository, update `master` from the `main` remote (`trypsynth/wxkit`) and create
   a branch `scroll-win-events` from it. Follow WxKit's own conventions and
   `docs/design/generator.md` for how events are named.
-- [ ] Name the `wxEVT_SCROLLWIN_*` event types, already generated with `ScrollWinEvent`, as C#
-  events on `Window`, the way WxKit names its other window events.
-- [ ] WxKit GUI test: scrolling a `MultiLine | Rich2` `TextCtrl` raises the event. Find out which
+- [x] Name the `wxEVT_SCROLLWIN_*` event types, already generated with `ScrollWinEvent`, as C#
+  events on `Window`, the way WxKit names its other window events. (➕ `AddEvent` on `wxWindow` in
+  `Tweaks/Windows.cs`, under the names `ScrolledWindow` already had, `ScrollWinLineDown` and the
+  rest, so `ScrolledWindow` inherits them; their event types lose the `ScrolledWindow` prefix, a
+  rename the pull request and the 0.2.0-preview.4 notes list.)
+- [x] WxKit GUI test: scrolling a `MultiLine | Rich2` `TextCtrl` raises the event. Find out which
   kinds of scrolling raise it on Windows (scroll bar, `EM_LINESCROLL`, mouse wheel, keyboard), and
   say so in the event's doc comment: a native control that scrolls itself may not raise it for all
-  of them.
-- [ ] WxKit's own build and tests pass; push the branch to `origin` (`Oire/wxkit`) and open a pull
+  of them. (➕ Scroll bar clicks, the thumb, `ScrollLines`, `ScrollPages` and `AppendText` raise
+  them; the keyboard, the mouse wheel, `ShowPosition`, `EM_LINESCROLL` and `EM_SCROLL` don't; a
+  handler must call `Skip` for the control to scroll. Tests in `EventTests`, and a real click on
+  the scroll bar's arrow in `InputTests`.)
+- [x] WxKit's own build and tests pass; push the branch to `origin` (`Oire/wxkit`) and open a pull
   request from `Oire:scroll-win-events` to `trypsynth/wxkit` `master` with `gh pr create`.
-- [ ] In `docs/spikes/coloring.md`, record the pull request's link and which kinds of scrolling
+  (https://github.com/trypsynth/wxkit/pull/31)
+- [x] In `docs/spikes/coloring.md`, record the pull request's link and which kinds of scrolling
   raise the event. The spike keeps its `Idle`, `SizeChanged`, `MouseWheel` and `KeyDown` checks:
   it uses WxKit from nuget.org, and Phase 1 adopts the events once a WxKit release has them.
-- [ ] validation commands pass
+- [x] validation commands pass
 
 ### Task 14: Update documentation
 

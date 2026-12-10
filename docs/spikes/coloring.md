@@ -299,6 +299,27 @@ it returns -1 for a valid line, once (seen with 300 lines, line 150, the view sh
 lays out every line. `Viewport` goes from characters to lines (`EM_EXLINEFROMCHAR`), which works,
 and the tests find line starts and line numbers from the text.
 
+### Scroll events in WxKit
+
+WxKit 0.2.0-preview.3 raises the `wxEVT_SCROLLWIN_*` events only on `ScrolledWindow`, though
+wxWidgets sends them to any window with scroll bars. The pull request
+<https://github.com/trypsynth/wxkit/pull/31> adds them to `Window` (`ScrollWinLineDown`,
+`ScrollWinPageDown`, `ScrollWinThumbTrack` and the rest), with tests on a `MultiLine | Rich2`
+text control. wxMSW raises them from `WM_VSCROLL` and `WM_HSCROLL`, which RichEdit gets only
+from its scroll bars, so on Windows:
+
+- **Raise them:** clicking the scroll bar's arrows or beside its thumb, dragging the thumb,
+  `ScrollLines` and `ScrollPages`, and `AppendText`, which scrolls a Rich2 control to its end.
+- **Don't:** the keyboard (Page Down, the arrows), the mouse wheel, `ShowPosition`, and RichEdit's
+  own messages, `EM_LINESCROLL` and `EM_SCROLL`, which RichEdit scrolls for without a
+  `WM_VSCROLL`.
+- A handler must call `Skip`, or the control doesn't scroll.
+
+So the events replace none of the controller's checks: `KeyDown`, `MouseWheel` and `Idle` still
+catch the keyboard, the wheel and the control's own scrolling; the events only add the scroll bar,
+which today only `Idle` catches. The spike keeps using WxKit from nuget.org, and Phase 1 adds the
+events once a WxKit release has them.
+
 ## How coloring is measured
 
 `./scripts/Measure-Coloring.ps1` publishes the app, runs the published executable with
