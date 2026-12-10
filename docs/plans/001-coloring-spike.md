@@ -272,20 +272,20 @@ skeleton (solution, conventions, tests, CI) that every later phase builds on.
 - Create: `tests/Punctum.Tests/Editing/TextChangeTrackerTests.cs`
 
 #### Steps
-- [ ] `TextChange`: a record of `Start`, `RemovedLength`, `InsertedText`, `FirstLine` (the line the
+- [x] `TextChange`: a record of `Start`, `RemovedLength`, `InsertedText`, `FirstLine` (the line the
   change starts on), `RemovedLineCount` (line breaks in the removed text) and `InsertedLineCount`
   (line breaks in the inserted text).
-- [ ] `TextChangeTracker`: holds the shadow copy of the text; `Update(string newText)` compares the
+- [x] `TextChangeTracker`: holds the shadow copy of the text; `Update(string newText)` compares the
   new text with the shadow from the start and from the end, returns the single `TextChange` (or
   null when nothing changed), and replaces the shadow. Comparing from both ends must never overlap:
   for "aa" → "aaa" the change is one inserted "a", not a negative range.
-- [ ] tests, success cases: typing a character, deleting, pasting several lines, deleting several
+- [x] tests, success cases: typing a character, deleting, pasting several lines, deleting several
   lines, replacing a selection that spans lines, an edit at the very start and the very end; for
   each, `FirstLine`, `RemovedLineCount` and `InsertedLineCount`
-- [ ] tests, edge cases: no change, empty to text, text to empty, repeated characters ("aa" →
+- [x] tests, edge cases: no change, empty to text, text to empty, repeated characters ("aa" →
   "aaa"), a surrogate pair (emoji) inserted and deleted without splitting it, `\n` only (the control
   gives `\n`, never `\r\n`)
-- [ ] validation commands pass
+- [x] validation commands pass
 
 ### Task 5: Tokenize line by line and stop when the state settles
 
