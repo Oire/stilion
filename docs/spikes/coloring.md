@@ -1,6 +1,6 @@
 # Coloring spike results
 
-What the coloring spike (`docs/plans/001-coloring-spike.md`) found: whether the app publishes as
+What the coloring spike (`docs/plans/completed/001-coloring-spike.md`) found: whether the app publishes as
 Native AOT, whether TextMateSharp is the tokenizer, and whether RichEdit colored through TOM is
 the editor control. Each section is filled in by the task that measures it.
 

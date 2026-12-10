@@ -6,7 +6,8 @@ layout and VS Code themes. .NET 10, Windows x64 only in v1. The interface is bui
 [WxKit](https://github.com/trypsynth/wxkit) (.NET bindings to wxWidgets). Apache 2.0.
 
 The roadmap is `docs/plans/000-master-plan.md`: read it first. Each phase has its own plan in
-`docs/plans/`; the current one is `docs/plans/001-coloring-spike.md`. A plan's Context and
+`docs/plans/`, and finished ones move to `docs/plans/completed/` (Phase 0 is
+`docs/plans/completed/001-coloring-spike.md`). A plan's Context and
 "Decisions already made" sections are binding; read them before changing anything they cover. The
 house conventions follow Oire's other .NET apps, [PlanCake](https://github.com/Oire/plan-cake) and
 [SIC!](https://github.com/Oire/sic).

@@ -1,6 +1,6 @@
 # Publishes punctum.exe with ./scripts/Test-Publish.ps1 (which also runs its smoke check), runs it
 # with --measure-coloring, and prints the measurements against the coloring spike's budgets
-# (docs/plans/001-coloring-spike.md): the lines in view colored within 300 ms of opening, and a
+# (docs/plans/completed/001-coloring-spike.md): the lines in view colored within 300 ms of opening, and a
 # keystroke colored in under 16 ms at the 95th percentile, judged on keystrokes sent as WM_CHAR, as
 # the keyboard types (WriteText and EM_REPLACESEL are printed for comparison). The JSON stays in
 # artifacts/measurements.json. Not run in CI: the numbers depend on the machine.
