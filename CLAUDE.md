@@ -51,6 +51,58 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
 - The tokenizer and change tracking are plain .NET with no WxKit reference, so the Engine can take
   them later. Only the code that drives the text control touches WxKit.
 
+## Coloring
+
+`docs/spikes/coloring.md` holds the coloring spike's results and verdicts: Native AOT kept,
+TextMate rather than tree-sitter, the measured part of RichEdit or Scintilla, the fallbacks in
+order, and the JAWS and NVDA manual check. Read it before changing how the editor is colored.
+
+- **TOM only.** Colors go on through RichEdit's Text Object Model ranges (`TomColorizer`), never
+  through the selection and `EM_SETCHARFORMAT`, and so never through WxKit's `TextCtrl.SetStyle`,
+  which wxWidgets implements that way: moving the selection makes screen readers announce it, and
+  the change goes into the undo history. That includes the theme's default color
+  (`TomColorizer.SetDefaultColor`).
+- **Coloring leaves editing alone.** `TomColorizer` freezes the document, suspends undo
+  (`ITextDocument::Undo` with `tomSuspend`, then `tomResume`), saves the modified flag
+  (`EM_GETMODIFY`) and puts it back (`EM_SETMODIFY`), and turns `ENM_CHANGE` off, each undone in a
+  `finally`. The text, the selection and the insertion point stay as they were. `TomColorizerTests`
+  prove each of these; keep it that way.
+- **`TextChanged` during coloring.** RichEdit sends `EN_CHANGE` for every color it sets, even with
+  undo suspended, so the control would raise `TextChanged` once per run, synchronously, inside
+  `Apply`. With `ENM_CHANGE` off it raises none. `TomColorizer.IsColoring` is true while coloring
+  runs, for anything that needs to know.
+- **COM objects released at once.** Every TOM range and font is released with
+  `ComObject.FinalRelease` as soon as it's used, not left to the finalizer. `Range` and `GetFont`
+  return through `UniqueComInterfaceMarshaller`, so each call gets a wrapper of its own and a
+  release never touches another caller's. `ColoringController` releases its TOM document when the
+  control is destroyed or on `Dispose`, whichever comes first.
+- **The TOM vtable.** `[GeneratedComInterface]` builds the vtable in declaration order, so a
+  missing or misplaced method calls the wrong slot and crashes or, worse, silently does something
+  else. The TOM interfaces in `Coloring/Tom` declare every method of `tom.h` in its exact place,
+  `IDispatch`'s four first: the ones Punctum calls typed, the rest placeholders named
+  `Unused<tom.h name>`, each with its slot number (counting `IUnknown`'s three) in its doc
+  comment. `tom.h`'s `long` is `int`. Check a new method's slot against `tom.h` before calling it.
+- **Never set a color the text already shows.** Each color set is work for RichEdit;
+  `ShownColorTracker` keeps what each line shows, and the controller colors only the stretches
+  that differ.
+- **RichEdit's own UI Automation provider is refused.** `UiaProviderBlocker` subclasses the
+  editor's window and answers `WM_GETOBJECT` for `UiaRootObjectId` with 0, so UI Automation
+  clients read the editor through UI Automation's own RichEdit proxy. `SpikeWindow` attaches it
+  right after creating the editor, before anything can ask for the provider: one already handed out
+  stays in use by the client that has it. Why: with RichEdit's own provider, every color set raises
+  one or two UI Automation text changes and as many value changes, passed on as WinEvents too, and
+  once any UI Automation client, such as JAWS, has touched the control, every color costs 0.6 to
+  5 ms instead of about 5 µs, 100 to 1,000 times slower. Nothing in TOM or the event mask stops
+  either. With the provider refused, coloring is silent on both channels and fast, and MSAA,
+  which JAWS and NVDA read RichEdit through with TOM, is unchanged. The cost is UI Automation
+  clients' (Narrator's): the proxy raises no text change or value change for typing, and its
+  Value pattern stops at 4,095 characters. Every RichEdit editor gets the blocker; taking it off
+  needs the silence tests and the measurements run again, with JAWS running.
+- **RichEdit lays out lines lazily.** Right after the text changes, `EM_LINEINDEX` returns -1 once
+  for a line beyond the view not yet laid out, so WxKit's `PositionFromColumnAndLine` and
+  `GetLineLength` can return -1 for a valid line. `Viewport` goes from characters to lines
+  (`EM_EXLINEFROMCHAR`) instead, and tests find line starts from the text.
+
 ## Code style
 
 `.editorconfig` is authoritative and `dotnet format Punctum.slnx --verify-no-changes` runs in CI;
@@ -128,14 +180,38 @@ Microsoft.Testing.Platform (`global.json`), using WxKit's GUI-thread harness.
 - Code changes come with tests for the new and changed behavior, success and error paths.
   Interface changes add `AccessibilityInfo` checks for the controls they create.
 - A test that can't pass until a later task is written anyway with `Skip = "Until Task N"`.
+- **GUI tests** run on CI's `windows-latest`, with no screen reader. Show frames at a fixed size,
+  use a few hundred lines rather than 5,000, scroll with `ShowPosition` or `EM_LINESCROLL`, and
+  wait with `Gui.WaitUntil`: scrolling this way raises no `SizeChanged`, `MouseWheel` or
+  `KeyDown`, so the coloring comes on `Idle`. Every wait fits inside `Gui.Timeout` (10 seconds) in
+  a Debug build.
+- **With JAWS running.** On the developer's machine, GUI tests and measurements run with JAWS
+  running: the maintainer always has it on, so that's the real case, and some findings only show
+  with a screen reader there (it was JAWS that reached RichEdit's own UI Automation provider). Don't
+  stop it for cleaner numbers; say whether it ran when recording results. CI has no screen reader,
+  so its runs are the reference for a sighted user.
+- **Silence is checked on both channels** a screen reader hears an edit control through: MSAA
+  WinEvents (`WinEventRecorder`, an out-of-context `SetWinEventHook`, created and disposed on the
+  GUI thread) and UI Automation events (`UiaEventRecorder`, the managed client, which comes in
+  through `<UseWPF>` in the test project only). The UI Automation client never runs on the GUI
+  thread: it calls into that thread, so it would deadlock; create, use and dispose it on the test
+  thread while the GUI thread runs its loop. Every silence test has control tests beside it that
+  prove the recorders hear typing, and hear coloring with RichEdit's own provider handed back
+  (`UiaProviderBlocker.Dispose`), so a deaf recorder can't make silence pass.
 
 ## Validation
 
 Before a change is done, these pass:
 
 - `dotnet build Punctum.slnx`
-- `dotnet test --project tests/Punctum.Tests` (once the test project exists)
+- `dotnet test --project tests/Punctum.Tests`
 - `dotnet format Punctum.slnx --verify-no-changes`
+- `./scripts/Test-Publish.ps1` (publish and smoke run), after a change to packages, interop or
+  coloring
+
+`./scripts/Measure-Coloring.ps1` measures coloring against the budgets on the published build; it
+isn't in CI, since the numbers depend on the machine. Run it, with JAWS running, after a change
+that may make coloring slower.
 
 ## Public repository
 

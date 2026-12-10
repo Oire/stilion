@@ -766,12 +766,18 @@ reference for a sighted user.
 ### Task 14: Update documentation
 
 #### Steps
-- [ ] README: how to build, run, publish with `./scripts/Test-Publish.ps1`, and measure.
-- [ ] CLAUDE.md: the coloring rules a later agent needs (TOM only, never the selection, including
+- [x] README: how to build, run, publish with `./scripts/Test-Publish.ps1`, and measure.
+  (Also what's needed to publish, the spike window's menus, and testing.)
+- [x] CLAUDE.md: the coloring rules a later agent needs (TOM only, never the selection, including
   the default color; undo suspended; the modified flag restored; COM objects released at once;
   `TextChanged` during coloring), the TOM vtable gotcha, the GUI test rules from Development
   approach, that silence is checked on both WinEvents and UI Automation (and the UI Automation
   client never runs on the GUI thread), and that `docs/spikes/coloring.md` holds the verdict.
+  (➕ Also the rule from Task 12: `UiaProviderBlocker` refuses RichEdit's own UI Automation
+  provider on every RichEdit editor, and why; that GUI tests and measurements on the developer's
+  machine run with JAWS running, the real case, while CI has no screen reader; RichEdit's lazy
+  layout; and `./scripts/Test-Publish.ps1` and `./scripts/Measure-Coloring.ps1` under Validation.)
+- [x] validation commands pass (the measurements not run again: documentation only)
 
 ## Technical details
 
