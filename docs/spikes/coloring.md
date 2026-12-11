@@ -696,6 +696,33 @@ choice saves is about a millisecond. Phase 1 should still keep the per-key path 
 RichEdit (both classes) destroys and recreates its caret on every arrow press: seven caret
 WinEvents per press, each of which every in-process hook sees.
 
+A second run timed each press against the caret's column, along a 300-character line, with
+wrapping off as in the spike:
+
+- **nothing grows with the column**, in the app or in the time until JAWS starts speaking (55 to
+  82 ms with presses 800 ms apart, near the start of the line and near its end alike);
+- **RichEdit steps at the window's right edge**, about column 143 at 800 pixels: from there it
+  scrolls sideways one character per press and repaints the view while handling the key, about
+  156 repaints along the line, and its key handling goes from about 3.3 to 6.5 ms. The plain
+  `Edit` control scrolls in large jumps, 4 repaints for the whole line. It is RichEdit's own work
+  (posted keys, which JAWS's keyboard hook doesn't see, do the same). A subclass that scrolls a
+  third of the width ahead of the caret, as `Edit` does, removed the step: 4 repaints, key
+  handling flat at about 3 ms. None of `TO_SIMPLELINEBREAK`, `SES_DRAFTMODE`, `SES_NOIME`, plain
+  text mode or a fixed-pitch font changed it, and wrapping removes it. **For Phase 1:** scroll
+  sideways by thirds, which also spares JAWS's screen model a repaint per key;
+- **JAWS sometimes holds a key for about 270 ms, in RichEdit only:** for stretches of about ten
+  minutes, about every other press driven through JAWS's own character scripts was held 260 to
+  295 ms before reaching the control, while the app and JAWS were both nearly idle. It hit every
+  RichEdit variant (its own provider, the provider refused, without wxWidgets, every option
+  tried), never the plain `Edit` control or Scintilla, didn't depend on the column, and in other
+  stretches didn't happen at all. It is inside JAWS, and likely why `Edit` sounds faster than
+  RichEdit; it is worth reporting to Freedom Scientific with these numbers;
+- **Scintilla is fast but silent with JAWS:** wxWidgets' `StyledTextCtrl` (window class
+  `Scintilla`) moved the caret in 2 to 4 ms, flat, but JAWS read nothing in it: it sent the
+  control no messages, and its window text is "stcwindow" rather than the document. Scintilla
+  would need an accessibility provider of Punctum's own before a JAWS user could use it, which
+  makes fallback 5 more expensive than it looked.
+
 **For Phase 1:** wxWidgets sends an `Idle` event after every message that comes from another
 process, so while a UI Automation client listens, `ColoringController.OnIdle` ran about 12 times
 per arrow press, reading the selection and the view each time. It is cheap, but the idle check
