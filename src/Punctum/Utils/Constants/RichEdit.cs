@@ -20,6 +20,12 @@ internal static class RichEdit {
     public const int EmSetModify = 0x00B9;
 
     /// <summary>
+    /// <c>EM_GETLINECOUNT</c> (<c>WinUser.h</c>): how many lines the control has; 1 when it's
+    /// empty.
+    /// </summary>
+    public const int EmGetLineCount = 0x00BA;
+
+    /// <summary>
     /// <c>EM_REPLACESEL</c> (<c>WinUser.h</c>): replaces the selection with the text at the pointer
     /// in <c>lParam</c>, undoably when <c>wParam</c> is TRUE.
     /// </summary>

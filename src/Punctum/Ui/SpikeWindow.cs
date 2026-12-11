@@ -11,8 +11,8 @@ namespace Oire.Punctum.Ui;
 /// <summary>
 /// The coloring spike's window: one rich text control filling a frame, where the coloring
 /// pipeline is built and measured, with a menu to open a file, switch between Light+ and Dark+,
-/// and turn coloring off and on, and a status bar that shows how long coloring the text took when
-/// it was loaded.
+/// and turn coloring off and on, and a status bar that shows the line of the insertion point, how
+/// many lines the text has, and how long coloring the text took when it was loaded.
 /// </summary>
 /// <remarks>
 /// Every menu item has a mnemonic and its shortcut shown. The editor has the focus when the window
@@ -40,6 +40,9 @@ internal sealed class SpikeWindow: Frame {
     private bool isDarkTheme;
     private bool isColoringOn = true;
     private bool canRedo;
+    private string coloringStatus = String.Empty;
+    private int shownLine;
+    private int shownLineCount;
 
     public SpikeWindow() : base(null, App.Name) {
         Size = FromDip(InitialSize);
@@ -82,6 +85,8 @@ internal sealed class SpikeWindow: Frame {
         // The native status bar, which screen readers read on request. Menu items have no help
         // text to show in it.
         CreateStatusBar();
+        // Beside the coloring controller's: each skips the event, so both run.
+        Editor.Idle += OnEditorIdle;
 
         Restart();
         // The TOM document is released before the control goes; when the window is destroyed
@@ -227,7 +232,7 @@ internal sealed class SpikeWindow: Frame {
         canRedo = Editor.CanRedo;
         Editor.TextChanged += OnTextChangedWithoutColoring;
 
-        SetStatusText(isColoringOn ? _("This kind of file has no coloring.") : _("Coloring is off."));
+        ShowColoringStatus(isColoringOn ? _("This kind of file has no coloring.") : _("Coloring is off."));
     }
 
     /// <summary>
@@ -272,17 +277,65 @@ internal sealed class SpikeWindow: Frame {
     }
 
     /// <summary>
-    /// Puts the theme and the time the controller took to color the text in the status bar, unless
-    /// it already says that: the theme, since switching it by its shortcut says nothing else. Only
-    /// on loading: a file opened, the theme or coloring switched. Not after typing or scrolling,
-    /// since a screen reader may announce the status bar's change, which would mix with what it
-    /// says of the typing (<c>--measure-coloring</c> times each keystroke instead).
+    /// Puts the theme and the time the controller took to color the text in the status bar: the
+    /// theme, since switching it by its shortcut says nothing else. Only on loading: a file opened,
+    /// the theme or coloring switched. Not after typing or scrolling, since a screen reader may
+    /// announce the status bar's change, which would mix with what it says of the typing
+    /// (<c>--measure-coloring</c> times each keystroke instead).
     /// </summary>
     private void ShowColoringTime(ColoringController controller) {
         var milliseconds = controller.LastColoring.Total.TotalMilliseconds;
-        var text = isDarkTheme
-            ? _("Dark+, colored in {0:0.0} ms.", milliseconds)
-            : _("Light+, colored in {0:0.0} ms.", milliseconds);
+        ShowColoringStatus(
+            isDarkTheme
+                ? _("Dark+, colored in {0:0.0} ms.", milliseconds)
+                : _("Light+, colored in {0:0.0} ms.", milliseconds)
+        );
+    }
+
+    /// <summary>
+    /// Keeps <paramref name="text"/> as what the status bar says of coloring, and shows it after the
+    /// insertion point's line and the line count, read again since the text may have changed.
+    /// </summary>
+    private void ShowColoringStatus(string text) {
+        coloringStatus = text;
+        (shownLine, shownLineCount) = ReadLines();
+        ShowStatus();
+    }
+
+    /// <summary>
+    /// When the application is idle, after a key, a click or an edit: shows the insertion point's
+    /// line and the line count again if either changed. Not otherwise, so typing within a line or
+    /// scrolling leaves the status bar alone (<see cref="ShowColoringTime"/>).
+    /// </summary>
+    private void OnEditorIdle(object? sender, IdleEventArgs e) {
+        e.Skip();
+        var (line, lineCount) = ReadLines();
+        if (line == shownLine && lineCount == shownLineCount) {
+            return;
+        }
+
+        (shownLine, shownLineCount) = (line, lineCount);
+        ShowStatus();
+    }
+
+    /// <summary>
+    /// The insertion point's line, counted from 0, and how many lines the editor has, read from
+    /// RichEdit (<c>EM_EXLINEFROMCHAR</c> and <c>EM_GETLINECOUNT</c>), which goes from characters to
+    /// lines even where it hasn't laid the lines out yet. An empty editor has one line.
+    /// </summary>
+    private (int Line, int LineCount) ReadLines() {
+        var handle = Editor.NativeHandle;
+        var line = (int)NativeMethods.SendMessage(handle, RichEdit.EmExLineFromChar, 0, Editor.InsertionPoint);
+        var lineCount = (int)NativeMethods.SendMessage(handle, RichEdit.EmGetLineCount, 0, 0);
+        return (line, Math.Max(lineCount, line + 1));
+    }
+
+    /// <summary>
+    /// Puts the line, the line count and what coloring did in the status bar, unless it already says
+    /// that: a screen reader may announce each change.
+    /// </summary>
+    private void ShowStatus() {
+        var text = _("Line {0} of {1}. {2}", shownLine + 1, shownLineCount, coloringStatus);
         if (!String.Equals(text, StatusText, StringComparison.Ordinal)) {
             SetStatusText(text);
         }
