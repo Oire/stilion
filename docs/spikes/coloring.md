@@ -722,6 +722,11 @@ wrapping off as in the spike:
   control no messages, and its window text is "stcwindow" rather than the document. Scintilla
   would need an accessibility provider of Punctum's own before a JAWS user could use it, which
   makes fallback 5 more expensive than it looked.
+- **NVDA is fast in every editor, Scintilla included,** by the user's ear: it reads wxWidgets'
+  Scintilla through `SCI_*` messages, which wxWidgets passes on. JAWS fails because wxWidgets'
+  Scintilla doesn't answer the edit messages native Scintilla does (reported as
+  wxWidgets/wxWidgets#27503). The 30 ms the user hears is JAWS's, so the spike stops chasing
+  milliseconds in the editor; a report to Vispero is drafted with the numbers above.
 
 **For Phase 1:** wxWidgets sends an `Idle` event after every message that comes from another
 process, so while a UI Automation client listens, `ColoringController.OnIdle` ran about 12 times
