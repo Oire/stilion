@@ -19,7 +19,12 @@ Machine for the numbers below: 12th Gen Intel Core i7-1270P, Windows 11 build 26
 - WxKit 0.2.0-preview.3, which links its wxWidgets libraries statically under Native AOT.
 - TextMateSharp 3.0.0-preview.1 wasn't needed, so it wasn't tried. It replaces Onigwrap with
   `GregsEx`, so `StaticLink.libonigwrap` wouldn't apply to it. TextMateSharp 3.0.1 is on nuget.org
-  now too; moving to it is a deliberate change for a later phase, not part of this gate.
+  now too; moving to it is a deliberate change for a later phase, not part of this gate. Why not
+  3.0.1 now: 3.x replaces Oniguruma with its own regex engine, and loading a grammar and
+  tokenizing its first line is several times slower than in 2.0.5
+  (<https://github.com/danipen/TextMateSharp/issues/147>, open). Opening a file is the tightest
+  budget here (C++ already misses it), so 3.x is worth taking once that's fixed; it will also
+  bring the `GetScopeByExtension` fix (below), which is merged for 3.x but not yet released.
 
 ### Warnings and how each was handled
 
@@ -54,7 +59,11 @@ Machine for the numbers below: 12th Gen Intel Core i7-1270P, Windows 11 build 26
   tree-sitter isn't needed.
 - Executable size at Task 3: 14.1 MB (14,779,392 bytes), WxKit, wxWidgets, Oniguruma and the
   bundled grammars and themes included; 15.7 MB once the window, the measurer and the UI
-  Automation work were added (Task 12).
+  Automation work were added (Task 12). Without Native AOT the same app is much bigger, not
+  smaller (measured after the spike, `PublishAot` false, `PublishSingleFile` true,
+  `IncludeNativeLibrariesForSelfExtract` true): 46.0 MB framework-dependent, and 119 MB
+  self-contained, against 15.7 MB with Native AOT. The non-AOT file carries `wxkitnative.dll`
+  and the Windows SDK's .NET projections whole, where Native AOT trims what the app doesn't use.
 - Startup time to the window at Task 3, before the window had menus, themes and a controller,
   from starting the published executable with no arguments until its process has a main window:
   196 ms on the first (cold) start, then 61 to 78 ms; not measured since. At Task 3, before the
@@ -71,7 +80,9 @@ Machine for the numbers below: 12th Gen Intel Core i7-1270P, Windows 11 build 26
 - A grammar is found through the language that claims the extension, then that language's
   grammar. `RegistryOptions.GetScopeByExtension` can't be used: it returns the first grammar of the
   package the language is in, not the language's own, so `.cpp` gets `source.c` and `.js` gets
-  `source.js.jsx` (reported as danipen/TextMateSharp#148).
+  `source.js.jsx` (reported as danipen/TextMateSharp#148, fixed by
+  <https://github.com/danipen/TextMateSharp/pull/150>, merged on December 11, 2026, for the next
+  3.x release; 2.0.5 keeps the bug, so the workaround stays until Punctum moves to 3.x).
 - PHP files use `text.html.php`, as VS Code does: a PHP file is HTML until `<?php`, and
   `text.html.php` embeds `source.php` inside `<?php ... ?>`. The PHP language's first grammar,
   `source.php`, doesn't know `<?php` at all.
@@ -183,7 +194,11 @@ Checked in a Debug build, both `RangeMode`s, with the same counts in each:
   `ValuePattern.ValueProperty` (`UIA_ValueValuePropertyId`, 30045). Coloring the first 100 lines
   in Light+ (514 runs) gave between 548 and 782 of each per `Apply`; coloring 549 runs in Dark+, in
   a separate diagnostic, between 770 and 1,098 of each: never fewer than one per run, at most two.
-  `SetDefaultColor` gave 2 of each. No `TextSelectionChangedEvent`.
+  `SetDefaultColor` gave 2 of each. No `TextSelectionChangedEvent`. In practice neither JAWS nor
+  NVDA spoke any of these: in a later listening test with RichEdit's own provider in place
+  (coloring a line through TOM in a plain test window), both stayed silent. They seem to ignore
+  text and value changes that leave the text as it was. The cost per color, below, was the real
+  problem.
 - **WinEvents passed on by UI Automation:** UI Automation turns each provider event into WinEvents
   too, with positive object IDs (its bridge for MSAA clients): per run, two
   `EVENT_OBJECT_VALUECHANGE` (1,028 for the 514 runs, 2 for `SetDefaultColor`), and one each of
@@ -276,6 +291,18 @@ RichEdit's documented line breaking and wasn't tried in the spike. A known gap f
 either refuse the soft break (handle Shift+Enter and insert `\n`, and replace VT in pasted text),
 or have `Viewport` map the control's lines to the text's through character positions
 (`EM_GETFIRSTVISIBLELINE`, then `EM_LINEINDEX`, then the text line holding that position).
+**Word wrap (Phase 1).** Users must be able to turn word wrap on and off, as every editor does,
+even Windows XP's Notepad; the spike never wraps (`DontWrap`). With wrapping on, RichEdit's line
+messages (`EM_LINEFROMCHAR`, `EM_EXLINEFROMCHAR`, `EM_GETLINECOUNT`, `EM_GETFIRSTVISIBLELINE`)
+count display lines, so a wrapped line counts as two or more (to be confirmed with a test in Phase
+1). Every line number the user sees (the status bar, Go to Line, a language server's diagnostics,
+search results) must come from the text's own lines, the tokenizer's, never from the control's.
+Otherwise wrapping pushes the count up, as in AkelPad 3.x: a compiler reports a syntax error in
+`$x = "hello");` on line 1, but once that line wraps as `$x =` and `"hello");`, the editor's line 1
+is only `$x =`, and the error seems to be on line 2. The spike window's status bar takes the line
+from `EM_EXLINEFROMCHAR` and `EM_GETLINECOUNT`, which is right only because it never wraps; Phase
+1 maps the caret's position to the text's line instead. The same mapping is what `Viewport` needs
+for soft line breaks (above), so one fix serves both.
 
 ### Tokenizer timings
 
@@ -359,7 +386,7 @@ wxWidgets/wxWidgets#27500.
 
 WxKit 0.2.0-preview.3 raises the `wxEVT_SCROLLWIN_*` events only on `ScrolledWindow`, though
 wxWidgets sends them to any window with scroll bars. The pull request
-<https://github.com/trypsynth/wxkit/pull/31> adds them to `Window` (`ScrollWinLineDown`,
+<https://github.com/trypsynth/wxkit/pull/32> (moved from #31) adds them to `Window` (`ScrollWinLineDown`,
 `ScrollWinPageDown`, `ScrollWinThumbTrack` and the rest), with tests on a `MultiLine | Rich2`
 text control. wxMSW raises them from `WM_VSCROLL` and `WM_HSCROLL`, which RichEdit gets only
 from its scroll bars, so on Windows:
@@ -375,6 +402,15 @@ So the events replace none of the controller's checks: `Idle` still catches the 
 wheel and the control's own scrolling; the events only add the scroll bar, which today `Idle`
 catches too. The spike keeps using WxKit from nuget.org, and Phase 1 adds the
 events once a WxKit release has them.
+
+On the other platforms a multi-line text control raises none of these events at all, whatever
+scrolls it: on Linux, tested under X11 and Wayland, because wxGTK raises them only for windows it
+creates with scroll bars of its own, and GTK's text view scrolls itself; on macOS, by the
+maintainer's test, for the same kind of reason (the native text view sits in its own scroll view).
+It could be fixed in wxWidgets, by connecting the text view's own scrolling (GTK's vertical
+adjustment, the macOS scroll view's bounds changes) to these events, but Punctum v1 is Windows only
+and colors on `Idle` anyway, so it doesn't need it. The pull request documents what each platform
+does.
 
 ## How coloring is measured
 
@@ -417,7 +453,10 @@ repaint it does at once), and the controller's less its three parts is its own b
 The spike window's status bar shows how long coloring took only when the text is colored from
 the start (the window opens, a file is opened, the theme or coloring is switched), not after
 typing or scrolling: a screen reader may announce the status bar's change, which would mix with
-what it says while coloring runs. The measurements time each keystroke instead.
+what it says while coloring runs. The measurements time each keystroke instead. Since the spike,
+the status bar also starts with the caret's line and the line count ("Line 12 of 929."), which
+changes only when the line or the count does, so typing within a line and scrolling still leave it
+alone.
 
 ## Results against the budgets
 
@@ -460,6 +499,15 @@ it to RichEdit's own typing code; RichEdit sends `EN_CHANGE`, and the controller
 measurement sends `WM_CHAR` with `SendMessage` to the control's window, which goes through the same
 window procedure; it leaves out the `WM_KEYDOWN`, whose handler then cost a fraction of a
 millisecond when nothing new had come into view.
+
+None of this touches line endings. The control holds a line break as one character, `\n` as
+`Value` gives it, whatever the file has, and Enter inserts one break whether it arrives as
+`WM_KEYDOWN` and `WM_CHAR` or as a measurement's `WM_CHAR`. A file's line endings (LF, CRLF,
+mixed) are the file's: Phase 1 detects them on opening, gives the control the text with `\n`
+(as the spike window already does, `ReplaceLineEndings("\n")`), shows them in the status bar,
+and writes them back on saving, as the master plan says, with a command to change them. Mixed
+line endings need a rule of their own in Phase 1 (keep each, or normalize to the most common and
+say so).
 
 Keystrokes near the start, in the middle and near the end, 95th percentile:
 
@@ -717,21 +765,49 @@ wrapping off as in the spike:
   tried), never the plain `Edit` control or Scintilla, didn't depend on the column, and in other
   stretches didn't happen at all. It is inside JAWS, and likely why `Edit` sounds faster than
   RichEdit; it is worth reporting to Freedom Scientific with these numbers;
-- **Scintilla is fast but silent with JAWS:** wxWidgets' `StyledTextCtrl` (window class
-  `Scintilla`) moved the caret in 2 to 4 ms, flat, but JAWS read nothing in it: it sent the
-  control no messages, and its window text is "stcwindow" rather than the document. Scintilla
-  would need an accessibility provider of Punctum's own before a JAWS user could use it, which
-  makes fallback 5 more expensive than it looked.
-- **NVDA is fast in every editor, Scintilla included,** by the user's ear: it reads wxWidgets'
-  Scintilla through `SCI_*` messages, which wxWidgets passes on. JAWS fails because wxWidgets'
-  Scintilla doesn't answer the edit messages native Scintilla does (reported as
-  wxWidgets/wxWidgets#27503). The 30 ms the user hears is JAWS's, so the spike stops chasing
-  milliseconds in the editor; a report to Vispero is drafted with the numbers above.
+- **Scintilla is fast, and JAWS couldn't follow it:** wxWidgets' `StyledTextCtrl` (window class
+  `Scintilla`) moved the caret in 2 to 4 ms, flat, but JAWS stayed on its first line (see
+  "Scintilla and JAWS" below for why, and the fix).
+- **NVDA is fast in every editor, Scintilla included,** by the user's ear. The 30 ms the user
+  hears is JAWS's, so the spike stops chasing milliseconds in the editor; a report to Vispero is
+  drafted with the numbers above.
 
 **For Phase 1:** wxWidgets sends an `Idle` event after every message that comes from another
 process, so while a UI Automation client listens, `ColoringController.OnIdle` ran about 12 times
 per arrow press, reading the selection and the view each time. It is cheap, but the idle check
 should return at once when neither the selection nor the first visible line has changed.
+
+### Scintilla and JAWS
+
+Investigated after the spike, since Scintilla is a fallback (number 5 below), in wxWidgets' `stc`
+sample built from source, with a log of every call JAWS made into the control:
+
+- **JAWS reads Scintilla through its own module,** `FSDomNodeScintilla.DLL`, loaded into the
+  application, which calls the control's direct function (`SCI_GETDIRECTFUNCTION`), not through
+  window messages or MSAA. It keeps its own idea of the caret and refreshes it only from the
+  `SCN_*` notifications native Scintilla sends its parent window as `WM_NOTIFY`. wxWidgets' port
+  turned those into wxWidgets events only, so JAWS read line 0 on every key, speech and braille
+  alike, while the caret moved. Sending `WM_NOTIFY` to the parent, as native Scintilla does, fixes
+  it: arrows, Insert+Up and braille follow the caret, confirmed by ear
+  (<https://github.com/wxWidgets/wxWidgets/pull/27513>).
+- **Alt didn't reach the menu bar** from wxWidgets' Scintilla: it reported Alt pressed alone as
+  handled, so Windows never saw it (<https://github.com/wxWidgets/wxWidgets/pull/27512>, confirmed
+  by ear).
+- **The edit messages** (`EM_GETSEL` and the rest, and `WM_GETTEXT`), which native Scintilla answers
+  and wxWidgets' didn't, turned out not to matter to JAWS; making wxWidgets' Scintilla answer them
+  is parity only (<https://github.com/wxWidgets/wxWidgets/pull/27505>).
+- **Say All still stops after about two lines,** and every other press reads nothing, even with
+  `WM_NOTIFY`. No call fails and every answer is right; answering the edit messages, sending
+  `SCEN_CHANGE` and the focus commands, and passing on only real edits in `SCN_MODIFIED` changed
+  nothing. Finding it would need the same log around native Scintilla to compare; it's in the
+  Vispero report meanwhile.
+- **JAWS names the configuration after the module that owns the windows,** which in a
+  framework-dependent WxKit application is `wxkitnative.dll`, so all of them share one JAWS
+  configuration (<https://github.com/trypsynth/wxkit/issues/33>). A Native AOT build such as
+  Punctum's should get its own name.
+
+So Scintilla becomes a workable fallback for JAWS users once wxWidgets takes #27513 and #27512 (or
+WxKit carries them), Say All aside.
 
 ## Refusing RichEdit's own UI Automation provider
 
@@ -754,6 +830,12 @@ Automation reads it through its own proxies instead. The subclass removes itself
 out again to clients that ask from then on. The spike window refuses the provider right after
 creating the editor, before anything can ask for it: a provider already handed out stays in use
 by the client that has it.
+
+It would be worth offering in WxKit as an opt-in for `TextCtrl` on Windows, documented with its
+cost: any WxKit application that formats a RichEdit control heavily, or is used with JAWS, pays
+RichEdit's provider's cost per format change, and the fix is a few lines of window subclass that
+every such application would otherwise copy. It must stay opt-in, since UI Automation clients
+such as Narrator lose text change events with it (below).
 
 ### What a UI Automation client sees
 
@@ -799,8 +881,9 @@ text. Other UI Automation clients, not only screen readers (Voice Access, for on
 text-change notices too. MSAA, which JAWS and NVDA read RichEdit through with TOM, is unchanged
 (below). But JAWS was seen asking for RichEdit's own provider when the window took the focus
 (Task 11, and the diagnostic below), so it may use it, for the echo of typing or for text changed
-by an undo, which the proxy doesn't report; whether JAWS or NVDA loses anything is open until the
-manual check, as is how Narrator reads.
+by an undo, which the proxy doesn't report. The manual check settled it: JAWS and NVDA still echo
+typing and Backspace, but none of the three screen readers says what an undo put back, and
+Narrator doesn't read Backspace (see "JAWS and NVDA").
 
 ### Coloring is silent
 
@@ -930,7 +1013,7 @@ after an edit, which the controller can stop doing, and from re-tokenizing very 
 "Typing /* and the option for Phase 1"). Coloring stays on TextMate; tree-sitter isn't
 needed. Kotlin needs a grammar from elsewhere (see "Grammars and themes").
 
-### RichEdit or Scintilla: the measured part
+### RichEdit or Scintilla: RichEdit, with its own UI Automation provider refused
 
 - **Clean:** coloring through TOM leaves the text, the selection, the insertion point, the undo
   history and the modified flag as they were, and raises no `TextChanged` (Tasks 6 and 7, with
@@ -952,16 +1035,15 @@ needed. Kotlin needs a grammar from elsewhere (see "Grammars and themes").
   pattern at 4,095 characters; the Text pattern is whole. That's Narrator's loss, and that of
   any other UI Automation client, screen reader or not (Voice Access, for one). MSAA, which JAWS
   and NVDA read RichEdit through with TOM, is unchanged; but JAWS was seen asking for RichEdit's
-  own provider, so whether JAWS loses anything, such as the echo of typing or text changed by an
-  undo, is open until the manual check.
+  own provider. The manual check answered it: JAWS and NVDA echo typing and Backspace, but none of
+  them says what an undo put back, and Narrator doesn't read Backspace (see "JAWS and NVDA").
 
 So with the provider refused, RichEdit passes on cleanness, on silence but for the caret, and on
 speed but for misses that are the tokenizer's, not RichEdit's: the comment cases, which the
 controller is to fix; keystrokes on a 200-character line in PHP, C++ and JavaScript, up to 7.5 ms
-over; and C++'s first opening, 28 to 64 ms over (the grammar's first use). What's left is for the
-manual check: whether JAWS and NVDA read the editor normally, echo typing and read an undo
-without RichEdit's own provider, whether the caret's recreation is heard, and how Narrator reads
-it.
+over; and C++'s first opening, 28 to 64 ms over (the grammar's first use). The manual check
+then passed on everything but reading an undo back (see "JAWS and NVDA"), and the user chose
+RichEdit with its own provider refused.
 
 ### The fallbacks, in order
 
@@ -1007,8 +1089,9 @@ Task 12 put a new first option before Task 11's list, and changed what the other
 5. **Scintilla**, WxKit's `StyledTextCtrl`: styling in Scintilla is the control's own drawing and
    raises no accessibility events, and costs no UI Automation round trips. It has screen reader
    work of its own: how JAWS and NVDA read wxWidgets' Scintilla (Notepad++ is the editor screen
-   reader users know built on it), its caret and selection, Say All, and Insert+F. Phase 1 would
-   start with making it read well.
+   reader users know built on it), its caret and selection, Say All, and Insert+F. After the
+   spike, JAWS follows it once wxWidgets sends `WM_NOTIFY` (see "Scintilla and JAWS"); Say All
+   still stops early.
 6. **Coloring off, as a setting**, the last resort: the editor stays plain RichEdit, silent. It
    breaks collaboration between blind and sighted people reading the same code, which is why
    coloring is in v1 at all.
@@ -1024,56 +1107,71 @@ every step also checks that JAWS and NVDA read the editor normally without it; t
 checks Narrator, which reads through UI Automation and so loses the most.
 
 - **Coloring time with the screen reader running.** After opening the file, read the status bar
-  (JAWS Insert+Page Down, NVDA Insert+End): "Light+, colored in N ms." Then switch the theme (View,
-  Dark Theme, Ctrl+Shift+D) and read it again: "Dark+, colored in N ms." Under 300 ms means coloring
+  (JAWS Insert+Page Down, NVDA Insert+End): "Line 1 of N. Light+, colored in N ms." Then switch the
+  theme (View, Dark Theme, Ctrl+Shift+D) and read it again: "Line 1 of N. Dark+, colored in N ms."
+  Under 300 ms means coloring
   runs at full speed. With the provider refused it should always be; around a second or more would
   mean something still reaches RichEdit's own provider, and every color costs a millisecond or more
   (see "UI Automation makes every color expensive"). Note both times.
-  - JAWS:
-  - NVDA:
+  - JAWS: under 5 ms in both themes.
+  - NVDA: under 5 ms in both themes.
 - **Arrowing through colored lines.** Arrow up and down through colored lines: each line reads
   normally, with no extra speech.
-  - JAWS:
-  - NVDA:
+  - JAWS: OK.
+  - NVDA: OK.
 - **Typing while coloring runs.** Type inside a line, then open a `/*` comment at the start of a
   line near the top and close it with `*/` at the end of that line: no stray announcements while
   coloring runs, and the caret and the selection stay where they were.
-  - JAWS:
-  - NVDA:
+  - JAWS: OK.
+  - NVDA: OK.
 - **Page Down.** Press Page Down several times quickly: nothing stutters or repeats.
-  - JAWS:
-  - NVDA:
+  - JAWS: OK.
+  - NVDA: OK.
 - **Say All.** JAWS Say All (Insert+Down Arrow) through a screen of colored code, and NVDA Say
   All (Insert+Down Arrow) the same way: it reads through without stopping or starting over.
-  - JAWS:
-  - NVDA:
+  - JAWS: OK in the RichEdit editor. (In wxWidgets' Scintilla, tested separately, Say All stops
+    after about two lines; see "Scintilla and JAWS" above.)
+  - NVDA: OK.
 - **Colors reported.** JAWS Insert+F on a keyword and on a comment, and NVDA Insert+F the same:
   the color reported matches the theme. In Light+, a keyword such as `class` or `int` is blue
   (`#0000FF`), one such as `if` or `return` purple (`#AF00DB`), and a comment green (`#008000`);
   in Dark+ (View, Dark Theme, Ctrl+Shift+D), a comment is `#6A9955`.
-  - JAWS:
-  - NVDA:
+  - JAWS: OK.
+  - NVDA: OK.
 - **Undo.** Type a few characters, then press Ctrl+Z: only the typing is undone, never a color.
-  - JAWS:
-  - NVDA:
+  - JAWS: yes, only the typing is undone.
+  - NVDA: yes.
 - **Typing echo and undo without RichEdit's own provider.** JAWS was seen asking for RichEdit's
   own UI Automation provider, which this build refuses. Type a word and delete its last letter
   with Backspace: each character typed and the one deleted is echoed. Then press Ctrl+Z: the
   screen reader says what the undo put back, as it does in Notepad.
-  - JAWS:
-  - NVDA:
+  - JAWS: typing and Backspace are echoed; Ctrl+Z doesn't say what it put back.
+  - NVDA: the same.
 - **The caret after coloring.** Rest on a line, then type `/*` at the start of a line above it in
   view and close it with `*/`: the screen reader doesn't read the current line again by itself
   when coloring recreates the caret.
-  - JAWS:
-  - NVDA:
+  - JAWS: OK.
+  - NVDA: OK.
 - **Narrator.** With JAWS and NVDA closed, start Narrator (Ctrl+Windows+Enter) and open the same
   file: the editor is announced as a document; arrowing reads each line; typing echoes the
   characters; Say All (Narrator+Down Arrow) reads through; nothing stray is spoken while coloring
   runs. Write down anything missing compared with Notepad, such as text that changes without a
   keystroke not being read (Ctrl+Z).
-  - Narrator:
+  - Narrator: Backspace isn't read, and neither is what Ctrl+Z put back. Both are what UI
+    Automation's RichEdit proxy costs: it raises no text change for edits (see "What a UI
+    Automation client sees").
 
 Decision, once the results are in (RichEdit with its own UI Automation provider refused, the same
 with screen reader scripts for the caret, delayed coloring, RichEdit with its own provider,
-Scintilla, or coloring off as a setting; see the verdict):
+Scintilla, or coloring off as a setting; see the verdict): **RichEdit with its own UI Automation
+provider refused**, the first fallback, chosen by the user after the check.
+
+What the check leaves for Phase 1:
+
+- **Undo isn't read back.** JAWS, NVDA and Narrator don't say what Ctrl+Z put back, and Narrator
+  doesn't read Backspace either: UI Automation's proxy raises no text change for an edit. Punctum
+  knows each change (`TextChangeTracker`), so it can announce an undo or a redo itself through its
+  announcer, as the master plan's `IAnnouncer` allows, taking care not to double what a screen
+  reader already says (JAWS and NVDA echo Backspace themselves).
+- **The caret's recreation per coloring** wasn't heard by either screen reader, so the second
+  fallback's scripts aren't needed.

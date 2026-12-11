@@ -58,8 +58,9 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
 ## Coloring
 
 `docs/spikes/coloring.md` holds the coloring spike's results and verdicts: Native AOT kept,
-TextMate rather than tree-sitter, the measured part of RichEdit or Scintilla, the fallbacks in
-order, and the JAWS and NVDA manual check. Read it before changing how the editor is colored.
+TextMate rather than tree-sitter, RichEdit with its own UI Automation provider refused (the
+user's decision after the JAWS and NVDA manual check), the fallbacks in order, and what Scintilla
+needs for JAWS. Read it before changing how the editor is colored.
 
 - **TOM only.** Colors go on through RichEdit's Text Object Model ranges (`TomColorizer`), never
   through the selection and `EM_SETCHARFORMAT`, and so never through WxKit's `TextCtrl.SetStyle`,
@@ -115,10 +116,11 @@ order, and the JAWS and NVDA manual check. Read it before changing how the edito
   either. With the provider refused, coloring is silent on both channels and fast, and MSAA,
   which JAWS and NVDA read RichEdit through with TOM, is unchanged. The cost is UI Automation
   clients' (Narrator's, and others' such as Voice Access): the proxy raises no text change or
-  value change for typing, and its Value pattern stops at 4,095 characters. JAWS was seen asking
-  for RichEdit's own provider, so whether JAWS loses anything (the echo of typing, an undo read
-  back) is open until the manual check. Every RichEdit editor gets the blocker; taking it off
-  needs the silence tests and the measurements run again, with JAWS running.
+  value change for typing, and its Value pattern stops at 4,095 characters. The manual check
+  found JAWS and NVDA echo typing and Backspace, but no screen reader says what an undo put back
+  (Phase 1 announces it), and Narrator doesn't read Backspace. Every RichEdit editor gets the
+  blocker; taking it off needs the silence tests and the measurements run again, with JAWS
+  running.
 - **RichEdit lays out lines lazily.** Right after the text changes, `EM_LINEINDEX` returns -1 once
   for a line beyond the view not yet laid out, so WxKit's `PositionFromColumnAndLine` and
   `GetLineLength` can return -1 for a valid line. `Viewport` goes from characters to lines
