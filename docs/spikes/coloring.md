@@ -670,6 +670,37 @@ doing**: it would be unlikely to change any decision.
 - The only open question a C++ spike would answer, how much of the 2 to 3 ms of tokenizing is
   TextMateSharp's managed code rather than Oniguruma, a profiler on the C# build answers too.
 
+### Moving the caret with a screen reader
+
+After the spike, the user heard about 30 ms between an arrow key and JAWS speaking, in the spike
+window and in a plain test window alike, against a wish for under 10 ms. A scratch program timed
+the arrow keys from the key to the caret's `EVENT_OBJECT_LOCATIONCHANGE`, with JAWS running, 100
+Right and 100 Left presses for each kind of control, through `SendInput`:
+
+- **the time to move the caret is about 5 to 6 ms, whatever the control:** a plain `Edit` control
+  4.6 ms median, `RichEdit20W` 4.8 to 5.5 ms, `RICHEDIT50W` 5.7 to 6.0 ms, with its own UI
+  Automation provider or with it refused, and with or without a UI Automation client listening;
+  the 95th percentile is 7 to 8.8 ms;
+- **wxWidgets adds under 0.1 ms** (0.03 to 0.06 ms from the queue to the control, 0.01 ms to a C#
+  `KeyDown` handler), and a `RICHEDIT50W` created without wxWidgets is no faster;
+- **`ColoringController` adds nothing measurable** (5.8 against 5.7 ms);
+- **most of those 5 to 6 ms seem to be JAWS's own in-process work:** its low-level keyboard hook
+  takes 1.2 to 2 ms before the key reaches the queue, and handling `WM_KEYDOWN` takes about 3 ms
+  in every control while JAWS's hook DLLs run on the GUI thread and query the caret. That can't
+  be proved without stopping JAWS, which isn't done on this machine.
+
+So the rest of the 30 ms, about 25 ms, comes after the caret has moved: JAWS's handling, the
+synthesizer and the audio output. No change in the editor gets under 10 ms; the most a control
+choice saves is about a millisecond. Phase 1 should still keep the per-key path this cheap.
+
+RichEdit (both classes) destroys and recreates its caret on every arrow press: seven caret
+WinEvents per press, each of which every in-process hook sees.
+
+**For Phase 1:** wxWidgets sends an `Idle` event after every message that comes from another
+process, so while a UI Automation client listens, `ColoringController.OnIdle` ran about 12 times
+per arrow press, reading the selection and the view each time. It is cheap, but the idle check
+should return at once when neither the selection nor the first visible line has changed.
+
 ## Refusing RichEdit's own UI Automation provider
 
 Tasks 7 and 11 traced both of coloring's failures to RichEdit's own UI Automation provider: it
