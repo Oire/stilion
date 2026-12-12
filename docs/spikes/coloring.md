@@ -505,9 +505,9 @@ None of this touches line endings. The control holds a line break as one charact
 `WM_KEYDOWN` and `WM_CHAR` or as a measurement's `WM_CHAR`. A file's line endings (LF, CRLF,
 mixed) are the file's: Phase 1 detects them on opening, gives the control the text with `\n`
 (as the spike window already does, `ReplaceLineEndings("\n")`), shows them in the status bar,
-and writes them back on saving, as the master plan says, with a command to change them. Mixed
-line endings need a rule of their own in Phase 1 (keep each, or normalize to the most common and
-say so).
+and writes them back on saving, as the master plan says, with a command to change them. A file
+with mixed line endings is converted to LF, and the user is told (the user's decision; a setting
+may come later).
 
 Keystrokes near the start, in the middle and near the end, 95th percentile:
 

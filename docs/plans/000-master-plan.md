@@ -124,13 +124,13 @@ v1 does five things:
   closes. Native MDI is out: WxKit doesn't bind it and tabs serve everyone better.
 - The editor is a `TextCtrl` with `MultiLine | Rich2`, the native RichEdit control, with its own UI
   Automation provider refused (Phase 0's verdict, after the JAWS and NVDA check). Encoding (UTF-8
-  with or without BOM, UTF-16) and line endings are kept on save; `.editorconfig` sets indentation;
-  Enter auto-indents; Ctrl+G goes to a line. Word wrap can be turned on and off from the View menu.
-  Every line number the user sees (status bar, Go to Line, diagnostics, search results) counts the
-  file's lines, never wrapped display lines, which RichEdit's line messages count once text wraps.
-  Undo and redo say what they changed, through the announcer, since RichEdit with its provider
-  refused doesn't let screen readers read it. Find and Replace is a modeless Notepad-style dialog
-  with F3 and Shift+F3.
+  with or without BOM, UTF-16) and line endings are kept on save, except mixed line endings, which
+  become LF, and the user is told; `.editorconfig` sets indentation; Enter auto-indents; Ctrl+G goes
+  to a line. Word wrap can be turned on and off from the View menu. Every line number the user sees
+  (status bar, Go to Line, diagnostics, search results) counts the file's lines, never wrapped
+  display lines, which RichEdit's line messages count once text wraps. Undo and redo say what they
+  changed, through the announcer, since RichEdit with its provider refused doesn't let screen
+  readers read it. Find and Replace is a modeless Notepad-style dialog with F3 and Shift+F3.
 - Panes: explorer on the left, a bottom pane for search results and problems. F6 and Shift+F6 cycle
   through them, every pane can be hidden, Escape returns to the editor.
 - Explorer (Ctrl+Shift+E, `TreeCtrl`): folders load on expand; Enter opens, F2 renames, Delete
