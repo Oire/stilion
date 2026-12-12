@@ -1,0 +1,237 @@
+using System.Globalization;
+using System.Text;
+using Oire.Punctum.Coloring;
+using Oire.Punctum.Ui;
+using TextMateSharp.Grammars;
+using TextMateSharp.Registry;
+using ControlText = Oire.Punctum.Utils.Constants.ControlText;
+using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
+
+namespace Oire.Punctum;
+
+/// <summary>
+/// The smoke check, run with <c>--smoke</c>: proves that TextMateSharp loads the C# grammar and the
+/// Light+ theme and tokenizes code as expected, then that a real <see cref="SpikeWindow"/> colors
+/// code through TOM, in whatever build runs it. The published build (Native AOT, if it's kept) is
+/// checked this way, from a folder holding only the executable: it's what proves the COM source
+/// generator and the TOM vtables work there.
+/// </summary>
+internal static class Smoke {
+    /// <summary>
+    /// The C# lines the smoke check tokenizes. Line 3 opens a block comment that line 4 is still
+    /// inside, so the tokenizer state has to carry from one line to the next.
+    /// </summary>
+    internal static readonly IReadOnlyList<string> Lines = [
+        "using System;",
+        "public sealed class Sample {",
+        "    /* A comment that opens here",
+        "       and goes on here. */",
+        "    private const string Text = \"hello\";",
+        "}",
+    ];
+
+    /// <summary>The checks <c>--smoke</c> runs on <see cref="Lines"/>.</summary>
+    internal static readonly IReadOnlyList<SmokeExpectation> BuiltInExpectations = [
+        new(1, "using", "keyword.other.directive.using.cs"),
+        new(2, "class", "storage.type.class.cs"),
+        new(2, "Sample", "entity.name.type.class.cs"),
+        new(3, "A comment", "comment.block.cs"),
+        new(4, "and goes on", "comment.block.cs"),
+        new(5, "string", "keyword.type.string.cs"),
+        new(5, "hello", "string.quoted.double.cs"),
+    ];
+
+    /// <summary>The scopes of a C# block comment, which the theme check colors.</summary>
+    private static readonly List<string> CommentScopes = ["source.cs", "comment.block.cs"];
+
+    /// <summary>The color Light+ gives a comment.</summary>
+    private const string LightPlusCommentColor = "#008000";
+
+    /// <summary>How long one line may take to tokenize; far more than any of these lines need.</summary>
+    private static readonly TimeSpan LineTimeLimit = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Text the window check reads the color of, as (line counted from 1, text on it): a keyword,
+    /// and a line that is a comment only because the line before it opened one.
+    /// </summary>
+    private static readonly IReadOnlyList<(int Line, string Text)> ColorChecks = [
+        (2, "class"),
+        (4, "and goes on"),
+    ];
+
+    /// <summary>
+    /// Loads the C# grammar and the Light+ theme, tokenizes <see cref="Lines"/> and checks
+    /// <paramref name="expectations"/> and the theme's comment color, then runs
+    /// <see cref="CheckWindow"/>. Must be called on the GUI thread, inside <c>Application.Run</c>.
+    /// </summary>
+    /// <param name="expectations">The scopes to check.</param>
+    /// <param name="failureFile">
+    /// Where to write what failed. It's deleted first, so it exists only after a failed run.
+    /// </param>
+    /// <returns><see cref="ExitCode.Success"/>, or <see cref="ExitCode.Error"/> when a check failed.</returns>
+    public static int Run(IReadOnlyList<SmokeExpectation> expectations, string failureFile) =>
+        Run(expectations, failureFile, CheckWindow);
+
+    /// <summary>
+    /// <see cref="Run(IReadOnlyList{SmokeExpectation}, String)"/> with <paramref name="checkWindow"/>
+    /// in place of <see cref="CheckWindow"/>, so a test can see it runs and reports.
+    /// </summary>
+    internal static int Run(
+        IReadOnlyList<SmokeExpectation> expectations,
+        string failureFile,
+        Func<string?> checkWindow
+    ) {
+        ArgumentNullException.ThrowIfNull(expectations);
+        ArgumentException.ThrowIfNullOrEmpty(failureFile);
+        ArgumentNullException.ThrowIfNull(checkWindow);
+
+        File.Delete(failureFile);
+
+        string? failure;
+        try {
+            failure = Check(expectations);
+        } catch (Exception ex) {
+            // Under Native AOT a grammar or theme that fails to load throws here; the failure file
+            // is the only place the published build can report it.
+            failure = $"The smoke check threw an exception: {ex}";
+        }
+
+        string? windowFailure;
+        try {
+            windowFailure = checkWindow();
+        } catch (Exception ex) {
+            // A TOM vtable or a COM wrapper the AOT build got wrong throws here.
+            windowFailure = $"The window check threw an exception: {ex}";
+        }
+
+        if (failure is null && windowFailure is null) {
+            return ExitCode.Success;
+        }
+
+        File.WriteAllText(
+            failureFile,
+            String.Join(
+                Environment.NewLine,
+                new[] { failure, windowFailure }.OfType<string>().Select(text => text.TrimEnd())
+            )
+        );
+
+        return ExitCode.Error;
+    }
+
+    /// <summary>
+    /// Shows a <see cref="SpikeWindow"/> holding <see cref="Lines"/>, lets its controller color
+    /// them in Light+, reads colors back through TOM, checks them against what the theme gives the
+    /// tokens there, and closes the window. Must be called on the GUI thread.
+    /// </summary>
+    /// <returns>What failed, or null when every color is the theme's.</returns>
+    internal static string? CheckWindow() {
+        var text = String.Join(ControlText.LineBreak, Lines);
+        SpikeWindow window = new();
+        try {
+            window.ShowWithEditorFocused();
+            window.Coloring.Load(text);
+            var colorizer = window.Coloring.Colorizer;
+
+            LineTokenizer expected = new(
+                new GrammarCatalog().FindGrammar(".cs")
+                    ?? throw new InvalidOperationException("The C# grammar didn't load."),
+                window.Theme
+            );
+            expected.Load(text);
+
+            StringBuilder failures = new();
+            foreach (var (line, part) in ColorChecks) {
+                var position = expected.GetLineStart(line - 1)
+                    + Lines[line - 1].IndexOf(part, StringComparison.Ordinal);
+                var color = expected.GetRuns(line - 1, line - 1)
+                    .First(run => run.Start <= position && position < run.Start + run.Length)
+                    .Color;
+                var shown = colorizer.GetColor(position);
+                if (color == window.Theme.DefaultForeground) {
+                    failures.AppendLine(
+                        CultureInfo.InvariantCulture,
+                        $"Window, line {line}, \"{part}\": the theme gives it the default color, which proves nothing."
+                    );
+                } else if (shown != color) {
+                    failures.AppendLine(
+                        CultureInfo.InvariantCulture,
+                        $"Window, line {line}, \"{part}\": TOM reads 0x{shown:X6}, the theme gives 0x{color:X6}."
+                    );
+                }
+            }
+
+            return failures.Length == 0 ? null : failures.ToString();
+        } finally {
+            window.Close(force: true);
+        }
+    }
+
+    /// <summary>Runs the checks.</summary>
+    /// <returns>What failed, or null when everything passed.</returns>
+    private static string? Check(IReadOnlyList<SmokeExpectation> expectations) {
+        RegistryOptions options = new(ThemeName.LightPlus);
+        Registry registry = new(options);
+        var grammar = registry.LoadGrammar(options.GetScopeByLanguageId("csharp"));
+        if (grammar is null) {
+            return "The C# grammar didn't load.";
+        }
+
+        List<IToken[]> tokens = [];
+        IStateStack? state = null;
+        foreach (var line in Lines) {
+            var result = grammar.TokenizeLine(line, state, LineTimeLimit);
+            tokens.Add(result.Tokens);
+            state = result.RuleStack;
+        }
+
+        StringBuilder failures = new();
+        foreach (var expectation in expectations) {
+            var failure = CheckExpectation(expectation, tokens);
+            if (failure is not null) {
+                failures.AppendLine(failure);
+            }
+        }
+
+        var theme = registry.GetTheme();
+        var commentColor = theme.Match(CommentScopes)
+            .Where(rule => rule.foreground > 0)
+            .Select(rule => theme.GetColor(rule.foreground))
+            .FirstOrDefault();
+        if (!String.Equals(commentColor, LightPlusCommentColor, StringComparison.OrdinalIgnoreCase)) {
+            failures.AppendLine(
+                CultureInfo.InvariantCulture,
+                $"The Light+ theme colors a comment {commentColor ?? "with no color"}, not {LightPlusCommentColor}."
+            );
+        }
+
+        return failures.Length == 0 ? null : failures.ToString();
+    }
+
+    /// <summary>Checks one expectation against the tokens of every line.</summary>
+    /// <returns>What failed, or null when the expectation holds.</returns>
+    private static string? CheckExpectation(SmokeExpectation expectation, List<IToken[]> tokens) {
+        var where = $"Line {expectation.Line}, \"{expectation.Text}\"";
+        if (expectation.Line < 1 || expectation.Line > Lines.Count) {
+            return $"{where}: the sample has no such line; it has {Lines.Count}.";
+        }
+
+        var text = Lines[expectation.Line - 1];
+        var column = text.IndexOf(expectation.Text, StringComparison.Ordinal);
+        if (column < 0) {
+            return $"{where}: the line \"{text}\" doesn't contain that text.";
+        }
+
+        var token = tokens[expectation.Line - 1]
+            .FirstOrDefault(token => token.StartIndex <= column && column < token.EndIndex);
+        if (token is null) {
+            return $"{where}: no token covers column {column + 1}.";
+        }
+
+        if (token.Scopes.Any(scope => ThemeColors.ScopeMatches(scope, expectation.Scope))) {
+            return null;
+        }
+
+        return $"{where}: expected scope {expectation.Scope}, got {String.Join(" ", token.Scopes)}.";
+    }
+}

@@ -29,16 +29,17 @@ v1 does five things:
 - [ ] every phase below has landed
 - [ ] a JAWS user and a sighted user can each open a local, WSL, and SSH project, edit with coloring
   and completions, search, and save, without help
-- [ ] the performance budgets in "Testing" hold in CI
+- [ ] the performance budgets in "Testing" hold in the published build's measurements
 - [ ] the app has an installer, a manual, and at least one translation, and its name has passed a
   trademark search
 
 ## Phases
 
-- [ ] **Phase 0: coloring spike** (`001-coloring-spike.md`). The riskiest part first, before any UI:
+- [x] **Phase 0: coloring spike** (`completed/001-coloring-spike.md`, results and verdict in
+  `docs/spikes/coloring.md`). The riskiest part first, before any UI:
   TextMateSharp working (under Native AOT if possible), coloring RichEdit through TOM fast enough on 5,000 lines, undo
   history and the modified flag left clean, and JAWS reading normally while coloring runs. Its
-  verdict decides TextMate or tree-sitter, and RichEdit or Scintilla (`StyledTextCtrl`).
+  verdict: Native AOT, TextMate, and RichEdit with its own UI Automation provider refused.
 - [ ] **Phase 1: local editor core.** The Engine project and `LocalWorkspace`; main window, menus,
   status bar; tabs; explorer pane; the editor with encodings, line endings, `.editorconfig`,
   auto-indent, Go to Line, the Find and Replace dialog; coloring from Phase 0 with themes; settings
@@ -63,7 +64,8 @@ v1 does five things:
 
 - C# on .NET 10, WxKit for the UI (our own bindings; we change WxKit when the editor needs it),
   one executable. Native AOT is preferred, not required: if it fights us, the app publishes
-  single-file as Ondine does (Phase 0 decides). Windows only for v1; the Engine and the Agent stay portable.
+  single-file as Ondine does. Phase 0 kept Native AOT: one 15.7 MB executable, against 46 MB
+  single-file without it. Windows only for v1; the Engine and the Agent stay portable.
 - Refractor (prism) speaks announcements, and only speaks when a screen reader is running. The app
   talks to an `IAnnouncer` interface, as Ondine does, so tests capture announcements and the
   backend can change. Ondine announces through WxKit's `LiveRegion` instead; Phase 1 decides
@@ -120,10 +122,15 @@ v1 does five things:
 - Documents are tabs (`Notebook`). Focus stays in the editor; Ctrl+Tab announces the file name, in
   tab order or most-recently-used order (a setting); the Window menu lists open files; Ctrl+W
   closes. Native MDI is out: WxKit doesn't bind it and tabs serve everyone better.
-- The editor is a `TextCtrl` with `MultiLine | Rich2`, the native RichEdit control, unless Phase 0
-  says otherwise. Encoding (UTF-8 with or without BOM, UTF-16) and line endings are kept on save;
-  `.editorconfig` sets indentation; Enter auto-indents; Ctrl+G goes to a line. Find and Replace is
-  a modeless Notepad-style dialog with F3 and Shift+F3.
+- The editor is a `TextCtrl` with `MultiLine | Rich2`, the native RichEdit control, with its own UI
+  Automation provider refused (Phase 0's verdict, after the JAWS and NVDA check). Encoding (UTF-8
+  with or without BOM, UTF-16) and line endings are kept on save, except mixed line endings, which
+  become LF, and the user is told; `.editorconfig` sets indentation; Enter auto-indents; Ctrl+G goes
+  to a line. Word wrap can be turned on and off from the View menu. Every line number the user sees
+  (status bar, Go to Line, diagnostics, search results) counts the file's lines, never wrapped
+  display lines, which RichEdit's line messages count once text wraps. Undo and redo say what they
+  changed, through the announcer, since RichEdit with its provider refused doesn't let screen
+  readers read it. Find and Replace is a modeless Notepad-style dialog with F3 and Shift+F3.
 - Panes: explorer on the left, a bottom pane for search results and problems. F6 and Shift+F6 cycle
   through them, every pane can be hidden, Escape returns to the editor.
 - Explorer (Ctrl+Shift+E, `TreeCtrl`): folders load on expand; Enter opens, F2 renames, Delete
@@ -174,6 +181,9 @@ v1 does five things:
 - Colors go on through RichEdit's TOM (`EM_GETOLEINTERFACE`, `ITextDocument`, `Freeze`,
   `Undo(tomSuspend)`) with the COM source generator, so they never enter the undo history, never
   mark the file changed, never move the selection, and never raise change events.
+- RichEdit's own UI Automation provider is refused on every editor (`UiaProviderBlocker`): with
+  it, every color raised UI Automation text and value changes and cost 0.6 to 5 ms (Phase 0), so
+  the "never raise change events" above holds only with it refused.
 - The theme follows Windows: light, dark, or high contrast (high contrast uses system colors). Any
   theme can be chosen, and VS Code theme files can be imported.
 - Edits are tracked with a shadow copy of the text: comparing from both ends gives the one range
@@ -206,9 +216,10 @@ v1 does five things:
 - A scripted fake language server tests the client; a nightly job smoke-tests the real servers.
 - WxKit's accessibility checks (`AccessibilityInfo`) and captured announcements test what screen
   readers get; each release gets a manual JAWS and NVDA checklist.
-- Performance budgets in CI: the window appears in under 300 ms; a keystroke reaches a colored
-  screen in under 16 ms on a 5,000-line file; the first search result arrives in under 200 ms in a
-  10,000-file project.
+- Performance budgets, measured on the published build by `./scripts/Measure-Coloring.ps1` (not in
+  CI: the numbers depend on the machine; Phase 0): the window appears in under 300 ms; a
+  keystroke reaches a colored screen in under 16 ms on a 5,000-line file; the first search result
+  arrives in under 200 ms in a 10,000-file project.
 
 ### Not in v1
 

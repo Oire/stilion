@@ -1,0 +1,261 @@
+# Punctum — Repo Conventions
+
+Punctum is a light, fast, accessible code editor for Windows, designed with screen reader users
+(JAWS, NVDA) in mind and meant to be just as good for sighted users: syntax coloring, a VS Code-like
+layout and VS Code themes. .NET 10, Windows x64 only in v1. The interface is built with
+[WxKit](https://github.com/trypsynth/wxkit) (.NET bindings to wxWidgets). Apache 2.0.
+
+The roadmap is `docs/plans/000-master-plan.md`: read it first. Each phase has its own plan in
+`docs/plans/`, and finished ones move to `docs/plans/completed/` (Phase 0 is
+`docs/plans/completed/001-coloring-spike.md`). A plan's Context and
+"Decisions already made" sections are binding; read them before changing anything they cover. The
+house conventions follow Oire's other .NET apps, [PlanCake](https://github.com/Oire/plan-cake) and
+[SIC!](https://github.com/Oire/sic).
+
+## Accessibility is load-bearing
+
+The primary maintainer is blind and uses JAWS. This is not a "nice to have": it drives every
+UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVDA.
+
+- **Labels:** every input control gets a visible `StaticText` label created **immediately before**
+  it; WxKit takes a control's accessible name from the `StaticText` created just before it. Lists
+  also get `Window.SetAccessibleName`, with the label's words. Not a RichEdit editor: wxWidgets'
+  `SetAccessibleName` replaces its MSAA object, and its role then reads as a client area rather than
+  text. The spike window's editor, which fills its frame, has no name yet (a spike shortcut); Phase
+  1's is named through MSAA's Dynamic Annotation (`docs/spikes/coloring.md`).
+- **Keyboard alternatives:** every mouse interaction has a keyboard equivalent. No exceptions.
+- **Confirmations close with Escape, meaning No.**
+- **Never move focus or the selection without saying so.** Work done in the background, such as
+  coloring, must stay silent to screen readers.
+- **Messages** announced or shown are short sentences in plain language.
+- **Test with a screen reader** before declaring a UI task done; `AccessibilityInfo.Of(window)`
+  (role, name and state from MSAA, shipped in the WxKit package) covers what tests can check.
+
+## Localization — WxKit gettext
+
+- Every string the user sees goes through `_()` from the start. Import
+  `using static WxKit.Gettext;` and mark strings with `_`, plurals `_n`, context `_p`, both `_pn`.
+- The gettext domain is `App.Name` (`Punctum`); the project sets
+  `<WxKitTranslationDomain>Punctum</WxKitTranslationDomain>`, because WxKit's default is the
+  assembly name, `punctum`.
+- Code that doesn't reference WxKit (the tokenizer, change tracking, later the Engine) gets its
+  own `_` when it first has a user-visible string.
+
+## Threading
+
+- Every WxKit member must be called on the GUI thread, or it throws.
+- `Application.Post(Action)` marshals work onto the GUI thread from any thread; `await` resumes
+  there, because `Application.Run` installs a `SynchronizationContext`.
+
+## Layering
+
+- The projects are App (`src/Punctum`) and Tests (`tests/Punctum.Tests`). The Engine and the
+  Agent projects come with the phases that need them (see the master plan); don't split into more
+  projects for organization's sake.
+- The tokenizer and change tracking are plain .NET with no WxKit reference, so the Engine can take
+  them later. Only the code that drives the text control touches WxKit.
+
+## Coloring
+
+`docs/spikes/coloring.md` holds the coloring spike's results and verdicts: Native AOT kept,
+TextMate rather than tree-sitter, RichEdit with its own UI Automation provider refused (the
+user's decision after the JAWS and NVDA manual check), the fallbacks in order, and what Scintilla
+needs for JAWS. Read it before changing how the editor is colored.
+
+- **TOM only.** Colors go on through RichEdit's Text Object Model ranges (`TomColorizer`), never
+  through the selection and `EM_SETCHARFORMAT`, and so never through WxKit's `TextCtrl.SetStyle`,
+  which wxWidgets implements that way: moving the selection makes screen readers announce it, and
+  the change goes into the undo history. That includes the theme's default color
+  (`TomColorizer.SetDefaultColor`).
+- **Coloring leaves editing alone.** `TomColorizer` freezes the document, suspends undo
+  (`ITextDocument::Undo` with `tomSuspend`, then `tomResume`), saves the modified flag
+  (`EM_GETMODIFY`) and puts it back (`EM_SETMODIFY`), and turns `ENM_CHANGE` off, each undone in a
+  `finally`. The text, the selection and the insertion point stay as they were. `TomColorizerTests`
+  prove each of these; keep it that way.
+- **`TextChanged` during coloring.** RichEdit sends `EN_CHANGE` for every color it sets, even with
+  undo suspended, so the control would raise `TextChanged` once per run, synchronously, inside
+  `Apply`. With `ENM_CHANGE` off it raises none.
+- **COM objects released at once.** Every TOM range and font is released with
+  `ComObject.FinalRelease` as soon as it's used, not left to the finalizer. `Range` and `GetFont`
+  return through `UniqueComInterfaceMarshaller`, so each call gets a wrapper of its own and a
+  release never touches another caller's. `ColoringController` releases its TOM document when the
+  control is destroyed or on `Dispose`, whichever comes first.
+- **The TOM vtable.** `[GeneratedComInterface]` builds the vtable in declaration order, so a
+  missing or misplaced method calls the wrong slot and crashes or, worse, silently does something
+  else. The TOM interfaces in `Coloring/Tom` declare every method of `tom.h` in its exact place,
+  `IDispatch`'s four first: the ones Punctum calls typed, the rest placeholders named
+  `Unused<tom.h name>`, each with its slot number (counting `IUnknown`'s three) in its doc
+  comment. `tom.h`'s `long` is `int`. Check a new method's slot against `tom.h` before calling it.
+- **Never set a color the text already shows.** Each color set is work for RichEdit;
+  `ShownColorTracker` keeps what each of the tokenizer's lines shows (the line starts are the
+  tokenizer's alone), and the controller colors only the stretches that differ. RichEdit gives a
+  typed character the format of the one before it, which may not be where comparing the texts put
+  the edit (typing `=` after `x ` in `x = 1`), so the controller takes each change with its slide
+  (`TextChange.IncludingSlide`) and colors every character it could have slid over. Text pasted or
+  typed over a selection takes one format, all of it, so the controller remembers the selection (at
+  idle time, before each key, after each edit) and an edit that touches it recolors all of it, even
+  where the texts agree. An undo or a redo brings text back in its old formats, wider than the
+  change and even with the text unchanged, so an edit with anything to redo before or after it
+  (`EM_CANREDO`) forgets what every line shows (`ShownColorTracker.Forget`) and recolors the view.
+  With no controller (coloring off, or no grammar), the spike window sets the default color again
+  after such an edit.
+- **Every paste is plain text.** RichEdit pastes the richest format on the clipboard, rich text with
+  its colors, background, font and bold, which coloring doesn't set back. Every paste (Ctrl+V,
+  Shift+Insert, the context menu) reaches wxWidgets' `wxEVT_TEXT_PASTE` first; the spike window
+  handles it with `EM_PASTESPECIAL` and `CF_UNICODETEXT`, so pasted text takes the format around it.
+  Text dragged in and dropped still comes in rich: the fix is an `IRichEditOleCallback` of our own
+  whose `QueryAcceptData` asks for plain text, in place of wxWidgets' (Phase 1).
+- **RichEdit's own UI Automation provider is refused.** `UiaProviderBlocker` subclasses the
+  editor's window and answers `WM_GETOBJECT` for `UiaRootObjectId` with 0, so UI Automation
+  clients read the editor through UI Automation's own RichEdit proxy. `SpikeWindow` attaches it
+  right after creating the editor, before anything can ask for the provider: one already handed out
+  stays in use by the client that has it. Why: with RichEdit's own provider, every color set raises
+  one or two UI Automation text changes and as many value changes, passed on as WinEvents too, and
+  once any UI Automation client, such as JAWS, has touched the control, every color costs 0.6 to
+  5 ms instead of about 5 µs, 100 to 1,000 times slower. Nothing in TOM or the event mask stops
+  either. With the provider refused, coloring is silent on both channels and fast, and MSAA,
+  which JAWS and NVDA read RichEdit through with TOM, is unchanged. The cost is UI Automation
+  clients' (Narrator's, and others' such as Voice Access): the proxy raises no text change or
+  value change for typing, and its Value pattern stops at 4,095 characters. The manual check
+  found JAWS and NVDA echo typing and Backspace, but no screen reader says what an undo put back
+  (Phase 1 announces it), and Narrator doesn't read Backspace. Every RichEdit editor gets the
+  blocker; taking it off needs the silence tests and the measurements run again, with JAWS
+  running.
+- **RichEdit lays out lines lazily.** Right after the text changes, `EM_LINEINDEX` returns -1 once
+  for a line beyond the view not yet laid out, so WxKit's `PositionFromColumnAndLine` and
+  `GetLineLength` can return -1 for a valid line. `Viewport` goes from characters to lines
+  (`EM_EXLINEFROMCHAR`) instead, and tests find line starts from the text.
+
+## Code style
+
+`.editorconfig` is authoritative and `dotnet format Punctum.slnx --verify-no-changes` runs in CI;
+run `dotnet format Punctum.slnx` before pushing.
+
+- File-scoped namespaces; namespaces follow folder names under `Oire.Punctum`.
+- Opening brace on the same line; `catch` / `else` / `finally` on the same line as the closing
+  brace.
+- `public class Foo: Bar`: no space before the colon, one after.
+- Four-space indent, LF line endings everywhere, 120-column soft limit.
+- `TreatWarningsAsErrors` and `MSBuildTreatWarningsAsErrors`, analyzers at `latest`. Suppress
+  anything with a targeted `NoWarn` or attribute and a comment explaining why, never by lowering
+  the bar globally.
+- **One type per file, strictly:** every class, record, interface and enum has its own file
+  named after it, nested types included.
+- **Naming:** classes that do work end in `-er`/`-or` (`TextChangeTracker`, `TomColorizer`) or in
+  `Service`; records and enums are plain nouns, and so are classes that hold or read something
+  rather than work on it (`GrammarCatalog`, `ThemeColors`, `Viewport`) and the `Smoke` check.
+  Windows and dialogs are named after what they are (`SpikeWindow`). No type is named like its
+  namespace, which C# can't resolve.
+- **Constants** live in `Utils/Constants`: `App`, `ExitCode`, and the Win32 messages and values
+  (PascalCase, each doc comment giving the Win32 name and the header it comes from), each in the
+  class its kind belongs to (`WindowMessage`, `RichEdit`, `ObjectId`, `WinEvent`,
+  `TextObjectModel`). A Win32 value one test helper alone uses (`MsaaReader`'s roles,
+  `WinEventRecorder`'s hook range) stays in that helper. A constants class is never named like a
+  namespace either (`TextObjectModel`, not `Tom`, beside `Coloring.Tom`).
+- `Utils/Constants/App.cs` is named `App`, not `Application`, on purpose: it would shadow
+  `WxKit.Application` in every file that imports the namespace. Import it as
+  `using App = Oire.Punctum.Utils.Constants.App;`.
+
+## Layout without a designer
+
+- Sizers only, never pixel positions or fixed control sizes. Sizes and spacing come from `FromDip`
+  or `ConvertDialogToPixels`, so they scale with the DPI.
+- Labels sit before their fields; dialog buttons go in a `StdDialogButtonSizer`.
+
+## Dependencies
+
+- Every package is pinned to an exact version, never floating. Moving one is a deliberate change.
+- `WxKit` is pinned to `0.2.0-preview.3`; its positions are `int`.
+- `PublishAot` is true: one `punctum.exe` with nothing beside it. `SelfContained` stays false
+  because a self-contained app can't be referenced by the framework-dependent test executable
+  (NETSDK1151). `PublishSelfContained` is true, because the SDK refuses a Native AOT publish that
+  isn't self-contained (NETSDK1102); it applies only to `dotnet publish`.
+- `TextMateSharp` and `TextMateSharp.Grammars` are pinned to `2.0.5`, with `StaticLink.libonigwrap`
+  `1.0.11.3`, which links Oniguruma into the AOT executable; its `Onigwrap` dependency must match
+  TextMateSharp's. `./scripts/Test-Publish.ps1` publishes and runs `--smoke` from an empty folder.
+
+## Error handling at startup
+
+`Program.Main` returns an `ExitCode` and installs handlers for `AppDomain.UnhandledException`
+and `TaskScheduler.UnobservedTaskException`: without them, an exception on a background thread
+kills the process with no trace. `Application.UnhandledException` (an exception from an event
+handler on the GUI thread) is reported and marked `Handled`, so the event loop goes on. Logging
+comes in Phase 1; until then these write to `Debug`.
+
+Utility classes report and degrade; they don't show dialogs and don't call `Application.Exit`.
+Deciding to stop is `Program`'s job.
+
+## Versioning
+
+GitVersion owns every version number (`GitVersion.yml`). **Never write a `<Version>` literal
+into a `.csproj`.** Every version has four parts, `X.Y.Z.N`:
+
+- A three-part tag `vX.Y.Z` (annotated, "Start development of version X.Y.Z") **opens a
+  development cycle**. Every commit after it builds as `X.Y.Z.N`, where `N` is the commit
+  distance from that tag.
+- The release commit gets a **four-part tag `vX.Y.Z.N`** with exactly the version that commit
+  builds as. GitVersion doesn't count from a four-part tag; it only marks the commit.
+- The next cycle's three-part tag goes on the next commit, never on the release commit itself.
+
+CI checks out with `fetch-depth: 0` because a shallow clone has no tag history. The SDK is pinned
+by `global.json` (feature band, `rollForward: latestPatch`); bump it deliberately, since a new band
+can bring new analyzer warnings, which are errors here.
+
+## Tests
+
+A single xunit.v3 project, `tests/Punctum.Tests`, with AwesomeAssertions, run on
+Microsoft.Testing.Platform (`global.json`), using WxKit's GUI-thread harness.
+
+- Code changes come with tests for the new and changed behavior, success and error paths.
+  Interface changes add `AccessibilityInfo` checks for the controls they create.
+- A test that can't pass until a later task is written anyway with `Skip = "Until Task N"`.
+- **GUI tests** run on CI's `windows-latest`, with no screen reader. Show frames at a fixed size,
+  use a few hundred lines rather than 5,000, scroll with `ShowPosition` or `EM_LINESCROLL`, and
+  wait with `Gui.WaitUntil`: scrolling this way raises no `SizeChanged`, so the coloring comes
+  on `Idle`, as it does after a key or a wheel turn. Every wait fits inside `Gui.Timeout` (10
+  seconds) in a Debug build, and a wait that may time out without failing the test (one that
+  skips) takes a shorter timeout of its own, so it ends before the test does.
+- **With JAWS running.** On the developer's machine, GUI tests and measurements run with JAWS
+  running: the maintainer always has it on, so that's the real case, and some findings only show
+  with a screen reader there (it was JAWS that reached RichEdit's own UI Automation provider). Don't
+  stop it for cleaner numbers; say whether it ran when recording results. CI has no screen reader,
+  so its runs are the reference for a sighted user.
+- **Silence is checked on both channels** a screen reader hears an edit control through: MSAA
+  WinEvents (`WinEventRecorder`, an out-of-context `SetWinEventHook`, created and disposed on the
+  GUI thread) and UI Automation events (`UiaEventRecorder`, the managed client, which comes in
+  through `<UseWPF>` in the test project only). The UI Automation client never runs on the GUI
+  thread: it calls into that thread, so it would deadlock; create, use and dispose it on the test
+  thread while the GUI thread runs its loop. Every silence test has control tests beside it that
+  prove the recorders hear typing, and hear coloring with RichEdit's own provider handed back
+  (`UiaProviderBlocker.Dispose`), so a deaf recorder can't make silence pass. With the provider
+  refused, the managed client hears nothing from UI Automation's proxy, typing included, so only
+  the WinEvent recorder has a control there (`docs/spikes/coloring.md`).
+- **One colorer at a time.** The spike window starts its own `ColoringController` in its
+  constructor. A test that colors through a `TomColorizer` of its own, or listens to typing, turns
+  the window's coloring off first (`IsColoringOn = false`) or uses a bare `Frame` with a
+  `TextCtrl`; text put in with `ChangeValue` goes behind the controller's back, and its first
+  `TextChanged` then takes the whole text for inserted and colors the view.
+
+## Validation
+
+Before a change is done, these pass:
+
+- `dotnet build Punctum.slnx`
+- `dotnet test --project tests/Punctum.Tests`
+- `dotnet format Punctum.slnx --verify-no-changes`
+- `./scripts/Test-Publish.ps1` (publish and smoke run), after a change to packages, interop or
+  coloring
+
+`./scripts/Measure-Coloring.ps1` measures coloring against the budgets on the published build; it
+isn't in CI, since the numbers depend on the machine. Run it, with JAWS running, after a change
+that may make coloring slower.
+
+## Public repository
+
+The repository will be public. Committed files never name local paths, private repositories or
+private tools. Refer to public repositories by their GitHub address.
+
+## Keeping this file short
+
+This file stays under about 40,000 characters. When it grows past that, each area's details move
+to `docs/architecture/<area>.md`, and this file keeps a list of those files with one line each.

@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Punctum/Punctum.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Punctum.Tests/Punctum.Tests.csproj" />
+  </Folder>
+  <Folder Name="/solution items/">
+    <File Path=".editorconfig" />
+    <File Path=".gitattributes" />
+    <File Path="global.json" />
+    <File Path="GitVersion.yml" />
+    <File Path="README.md" />
+  </Folder>
+</Solution>
