@@ -1,0 +1,626 @@
+# Phase 3: language servers
+
+## Overview
+
+This phase gives Punctum IntelliSense through language servers: completion, signature help, hover,
+go to definition, references, rename, diagnostics with a problems pane, semantic-token coloring, Go to
+Symbol, and method navigation (F7, Shift+F7). It's a hand-written LSP client for the subset the master
+plan lists, talking to one server per language: C# (`csharp-ls` by default), PHP, C++ (`clangd`),
+JavaScript and TypeScript, and Kotlin. Code actions come after v1.
+
+Servers start through `IWorkspace`, so in Phase 4 a remote workspace starts them on the remote
+machine and passes their bytes through a channel of its own, untouched; the client in the app doesn't
+change. Everything the client says to the user goes through the announcer and short sentences, and
+nothing it does in the background is heard.
+
+See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already made" are binding,
+the Interface section's IntelliSense, method navigation and problems pane above all.
+
+**Written before Phases 1 and 2 landed.** This plan names types their plans (`002-local-editor-core.md`,
+`003-navigation-and-search.md`, or their copies in `completed/`) create: `IWorkspace`,
+`LocalWorkspace`, `EditorPage` (with its `Edited` event and `TextChangeTracker`), `Document`,
+`LineMap`, `CommandCatalog`, `EditorContextMenu`, `BottomPane`, `SearchPane`, `FilterListDialog`,
+`IAnnouncer`, `CapturingAnnouncer`, `SettingsService`, `SettingsDialog`, `ColoringController`,
+`ShownColorTracker`, `LineTokenizer`, `ThemeColors`, `ThemeCatalog`. Before Task 1, check each against
+the code and update this plan where they differ (mark the changes with "➕").
+
+## Done when
+
+- [ ] opening a file of a configured language starts its server once, on the first such file; a
+  missing server says so once, with how to install it; a crashed server restarts up to 3 times in 3
+  minutes, then the status bar offers Restart
+- [ ] the completion list opens as the user types (a setting), focus staying in the editor; Up and
+  Down move through it and, with a screen reader running, speak each item and its kind; Tab accepts,
+  Enter accepts only after moving in the list (a setting); an automatically opened list signals with a
+  sound, speech or nothing (a setting); sighted users get a popup with a documentation box and mouse
+  support
+- [ ] signature help is spoken on `(` and `,`; Ctrl+K Ctrl+I opens hover documentation in a read-only
+  text box; F12 goes to the definition; Shift+F12 lists references in the bottom pane; F2 renames
+  across files in one undoable edit per file
+- [ ] diagnostics fill the Problems pane and the status bar's count, are underlined in the editor
+  without a sound or an event a screen reader announces, and F8 and Shift+F8 go to the next or previous
+  problem and speak it; an optional sound plays when the caret lands on a line with an error or warning
+- [ ] semantic tokens color over TextMate's colors in themes that enable semantic highlighting,
+  silently and without breaking the keystroke budget
+- [ ] Ctrl+Shift+O lists the file's symbols; F7 and Shift+F7 move to the next or previous function,
+  method or constructor and speak its name and kind, with TextMate scopes as the fallback where Phase
+  0 found them reliable
+- [ ] a scripted fake language server tests the client in CI; a nightly job smoke-tests the real
+  servers
+- [ ] all validation commands pass
+
+## Validation commands
+
+- build: `dotnet build Punctum.slnx`
+- test: `dotnet test --project tests/Punctum.Tests`
+- Engine tests: `dotnet test --project tests/Punctum.Engine.Tests`
+- format check: `dotnet format Punctum.slnx --verify-no-changes`
+- publish and smoke run: `./scripts/Test-Publish.ps1`
+- measurements (not in CI, with JAWS running): `./scripts/Measure-Performance.ps1`
+- real servers (nightly, or by hand with the servers installed, from Task 18):
+  `dotnet test --project tests/Punctum.Tests -- --filter-trait "Category=RealLanguageServers"`
+
+## Context
+
+### Read first
+
+- `CLAUDE.md`, and the Decisions of the Phase 1 and Phase 2 plans.
+- The Language Server Protocol specification, 3.17 (`microsoft.github.io/language-server-protocol`):
+  the base protocol (`Content-Length` headers), lifecycle, text synchronization, and the requests this
+  phase implements. Positions are zero-based lines and UTF-16 code units by default, which is what .NET
+  strings count.
+- `docs/spikes/coloring.md`, "Function and method declaration scopes": which grammars tell a
+  declaration's name from a call's (C++, PHP and JavaScript do; C# doesn't; Phase 1 added Kotlin's
+  answer).
+
+### Decisions already made (do not revisit)
+
+- **The client is hand-written** (master plan): initialize, didOpen, incremental didChange, didClose,
+  completion, hover, signatureHelp, definition, references, publishDiagnostics, rename, semantic
+  tokens, documentSymbol. Plus what the lifecycle needs: initialized, shutdown, exit, didSave,
+  `$/cancelRequest`, `completionItem/resolve`, and polite answers to the server's own requests
+  (`workspace/configuration` with nulls, `client/registerCapability` accepted, `window/workDoneProgress/create`
+  accepted, `window/showMessageRequest` answered with no choice, `window/showMessage` and
+  `window/logMessage` logged, errors shown once in the status bar).
+- **JSON-RPC lives in the Engine**, under `Oire.Punctum.Engine.JsonRpc`, with framing kept apart from
+  the endpoint: this phase's `Content-Length` framing for LSP, and Phase 4's channel framing for the
+  agent's channel 0 reuse the same endpoint. Messages are serialized through `JsonTypeInfo<T>` from
+  source-generated contexts (Native AOT). The LSP types and the client stay in the app
+  (`Oire.Punctum.Lsp`): the agent passes language-server bytes through without parsing them.
+- **Servers start through the workspace**: `IWorkspace.StartProcessAsync` gives a process's standard
+  input, output and error as streams. `LocalWorkspace` starts a local process; Phase 4's
+  `RemoteWorkspace` starts it on the remote machine and gives a channel's streams.
+- **One server per language per window**, started lazily on the first document of its language, with a
+  command per language from Settings. Large files (over the limit) never go to a server.
+- **Positions** are converted through the document's `LineMap` (text lines at `\n`, UTF-16 columns);
+  the client offers only `utf-16` as the position encoding. URIs come from the workspace
+  (`IWorkspace.ToUri` and `FromUri`): `file:///C:/...` locally, the Linux path remotely.
+- **Default commands** (each changeable in Settings, each with install instructions shown when it's
+  missing): C# `csharp-ls`; PHP `intelephense --stdio`; C and C++ `clangd`; JavaScript and TypeScript
+  `typescript-language-server --stdio`; Kotlin, JetBrains' Kotlin language server if it runs over
+  standard input and output when Task 6 starts, otherwise `kotlin-language-server`. Task 6 checks each
+  default still exists and is maintained, and records what it chose.
+- **Focus stays in the editor** for completion and signature help. Announcements go through
+  `IAnnouncer`; completion items are spoken only while the list is open and the user moves in it.
+  Background work (diagnostics arriving, semantic tokens, underlines) is silent.
+- **F4 and Shift+F4** walk the bottom pane's current result list, whichever of Search and References
+  was filled last (a small `IResultList` both pages implement).
+
+## Development approach
+
+- One task at a time; the validation commands pass before the next task starts.
+- Code changes come with tests for the new and changed behavior, success and error paths, against the
+  scripted fake server (Task 4); interface changes add `AccessibilityInfo` checks and captured
+  announcements.
+- A test that can't pass until a later task is written anyway, with `Skip = "Until Task N"`.
+- Never block the GUI thread on a server: requests are awaited asynchronously, results applied on the
+  GUI thread, and a result that arrives after the document changed is dropped (versions), never
+  applied to the wrong text.
+- Underlines and semantic colors go through `TomColorizer`, under the same rules as coloring
+  (CLAUDE.md, "Coloring"): no undo entry, no modified flag, no selection change, no `TextChanged`, no
+  event a screen reader announces; the silence tests cover them.
+- Follow CLAUDE.md throughout. When scope changes, update this plan: new tasks get a "➕" prefix,
+  blockers a "⚠️" prefix.
+
+## Implementation steps
+
+### Task 1: Start processes and make URIs through the workspace
+
+#### Files
+- Create: `src/Punctum.Engine/Workspaces/IWorkspaceProcess.cs`, `WorkspaceProcessStart.cs`,
+  `LocalWorkspaceProcess.cs`
+- Modify: `src/Punctum.Engine/Workspaces/IWorkspace.cs`, `LocalWorkspace.cs`
+- Create: `tests/Punctum.Engine.Tests/Workspaces/LocalWorkspaceProcessTests.cs`, `WorkspaceUriTests.cs`
+
+#### Steps
+- [ ] `IWorkspace.StartProcessAsync(WorkspaceProcessStart, CancellationToken)`: a command, its
+  arguments (a list, never one joined string), a working folder, extra environment variables. It
+  returns an `IWorkspaceProcess`: `Input`, `Output` and `Error` streams, `WaitForExitAsync`, the exit
+  code, `Kill` (the whole tree), `IAsyncDisposable`. A command that can't be found throws
+  `WorkspaceException` with `WorkspaceError.ToolMissing`.
+- [ ] `LocalWorkspaceProcess`: `Process` with redirected streams, no window, the command found on
+  `PATH` with `PATHEXT` (so `intelephense` finds `intelephense.cmd`), started through `cmd.exe /c`
+  only for `.cmd` and `.bat`, with every argument quoted for it.
+- [ ] `IWorkspace.ToUri(path)` and `FromUri(uri)`: `file:///C:/x/y.cs` locally, with LSP's escaping
+  (a space as `%20`, the drive letter's colon kept, `#` and `%` escaped), round-tripping every path.
+- [ ] tests: a process echoes its input; its exit code and error stream; killing it ends the tree; a
+  missing command gives `ToolMissing`; a `.cmd` on `PATH` starts; URI round trips with spaces, `#`,
+  non-ASCII letters and a UNC path; on Linux, `/home/a b/x.cs`
+- [ ] validation commands pass
+
+### Task 2: Add a JSON-RPC endpoint with `Content-Length` framing
+
+#### Files
+- Create: `src/Punctum.Engine/JsonRpc/JsonRpcEndpoint.cs`, `IMessageFraming.cs`,
+  `ContentLengthFraming.cs`, `JsonRpcError.cs`, `JsonRpcException.cs`, `JsonRpcEnvelope.cs`,
+  `JsonRpcJsonContext.cs`, `IJsonRpcTrace.cs`
+- Create: `tests/Punctum.Engine.Tests/JsonRpc/ContentLengthFramingTests.cs`, `JsonRpcEndpointTests.cs`
+
+#### Steps
+- [ ] `IMessageFraming`: reads and writes whole messages (UTF-8 JSON payloads) on a duplex pair of
+  streams. `ContentLengthFraming`: LSP's base protocol, `Content-Length` and an optional
+  `Content-Type`, `\r\n\r\n`, the payload; a malformed header is a protocol error that closes the
+  connection.
+- [ ] `JsonRpcEndpoint`: requests with integer ids and `SendRequestAsync<TParams, TResult>` taking
+  `JsonTypeInfo<T>`s; notifications; handlers for incoming requests and notifications registered by
+  method name; responses matched by id; cancellation sends `$/cancelRequest` and fails the task with
+  `OperationCanceledException`; an error response throws `JsonRpcException` with its code and message;
+  the connection closing fails every pending request. One reader loop on a background task; writes
+  serialized with a lock; handlers called on the reader's thread, so callers post to the GUI thread.
+- [ ] `IJsonRpcTrace`: every message in and out, for Phase 3's trace setting and the tests.
+- [ ] tests: framing round trips, a payload split across reads, two messages in one read, a non-ASCII
+  payload's length counted in bytes, a bad header; requests and responses out of order; cancellation;
+  an error response; a server request answered by a handler; the stream closing mid-request
+- [ ] validation commands pass, on Linux too
+
+### Task 3: Declare the LSP types and convert positions
+
+#### Files
+- Create: `src/Punctum/Lsp/Protocol/` (one record per file: `Position`, `Range`, `Location`,
+  `TextDocumentIdentifier`, `TextDocumentItem`, `TextDocumentContentChangeEvent`, `InitializeParams`,
+  `ClientCapabilities` and its parts, `ServerCapabilities` and its parts, `CompletionItem`,
+  `CompletionList`, `Hover`, `SignatureHelp`, `Diagnostic`, `DocumentSymbol`, `SymbolInformation`,
+  `WorkspaceEdit`, `TextEdit`, `SemanticTokens`, and the params of each request), `src/Punctum/Lsp/LspJsonContext.cs`,
+  `src/Punctum/Lsp/LspPositions.cs`
+- Create: `tests/Punctum.Tests/Lsp/LspJsonContextTests.cs`, `LspPositionsTests.cs`
+
+#### Steps
+- [ ] The protocol records for the subset in the Decisions, as the 3.17 specification names them,
+  serialized through `LspJsonContext` (camelCase, nulls omitted). Unions (`string | MarkupContent`,
+  `Location | Location[] | LocationLink[]`, `CompletionItem[] | CompletionList`, `TextEdit |
+  InsertReplaceEdit`, `DocumentSymbol[] | SymbolInformation[]`) get small converters registered in the
+  context, AOT-safe.
+- [ ] `LspPositions`: an editor position to an LSP `Position` and back through the document's
+  `LineMap`; a `TextChange` to a `TextDocumentContentChangeEvent`'s range and text, computed against the
+  text before the change (the tracker's old text).
+- [ ] Markdown from hover and documentation turned into plain text for the read-only boxes (headings,
+  lists and code blocks kept readable, links as their text, HTML stripped); a small
+  `MarkdownToText` class in `Lsp`.
+- [ ] tests: real messages from the specification's examples and from `clangd` and
+  `typescript-language-server` traces deserialize; each union both ways; positions with emoji, tabs and
+  CRLF files; a multi-line change's range; markdown samples
+- [ ] validation commands pass, including `./scripts/Test-Publish.ps1` (the converters under Native AOT)
+
+### Task 4: Write a scripted fake language server for the tests
+
+#### Files
+- Create: `tests/Punctum.Tests/Lsp/FakeServer/FakeLanguageServer.cs`, `FakeServerScript.cs`,
+  `FakeServerStep.cs`, `FakeServerRecording.cs`
+- Modify: `tests/Punctum.Tests/Program.cs` (a `--fake-language-server <script>` mode)
+- Create: `tests/Punctum.Tests/Lsp/FakeServer/FakeLanguageServerTests.cs`
+
+#### Steps
+- [ ] `FakeLanguageServer`: speaks the base protocol over a pair of streams, answers `initialize` with
+  the capabilities its script gives, and follows the script: canned responses per method (matching on
+  the request's params where the script says so), notifications to send after a given message
+  (diagnostics after `didChange`), a delay, a crash (exit with a code) after the Nth message. It records
+  every message it receives, in order.
+- [ ] Two ways to run it: in-process over `System.IO.Pipelines` pipes, for most tests; and as a real
+  process, the test executable started with `--fake-language-server <script.json>` (its `Program.cs`
+  runs the fake instead of the tests), for the manager's start, crash and restart tests through
+  `LocalWorkspace`.
+- [ ] tests: the fake answers `initialize`; a scripted response comes back; it records `didOpen` and
+  `didChange`; the process mode crashes when told
+- [ ] validation commands pass
+
+### Task 5: Keep a server in step with the documents
+
+#### Files
+- Create: `src/Punctum/Lsp/LanguageClient.cs`, `src/Punctum/Lsp/OpenDocument.cs`,
+  `src/Punctum/Lsp/LanguageIds.cs`
+- Create: `tests/Punctum.Tests/Lsp/LanguageClientTests.cs`
+
+#### Steps
+- [ ] `LanguageClient` over a `JsonRpcEndpoint`: `initialize` with the client capabilities this phase
+  supports (see Technical details), the workspace folder's URI as the root, `positionEncodings:
+  ["utf-16"]`; `initialized`; `shutdown` then `exit` on disposal, killing the process if it doesn't exit
+  within 2 seconds.
+- [ ] Document sync: `didOpen` with the language id (`LanguageIds`: `csharp`, `php`, `c`, `cpp`,
+  `javascript`, `javascriptreact`, `typescript`, `typescriptreact`, `kotlin`), version 1 and the text;
+  each `TextChange` from the page's `Edited` becomes an incremental `didChange` with the next version,
+  or a full one when the server only takes full sync; `didSave` after saving; `didClose` when the tab
+  closes. Changes are sent in order from a queue off the GUI thread, never blocking typing.
+- [ ] Requests carry the version they were made for; a result for an older version is dropped.
+- [ ] tests (fake server): the initialize exchange and capabilities sent; typing sends incremental
+  changes whose ranges, applied to the old text, give the new text (the fake applies them and compares);
+  a full-sync server gets the whole text; a paste over a selection spanning lines; undo; save and close;
+  shutdown and exit; a server that doesn't exit is killed
+- [ ] validation commands pass
+
+### Task 6: Start servers lazily, report missing ones, restart crashed ones
+
+#### Files
+- Create: `src/Punctum/Lsp/LanguageServerManager.cs`, `src/Punctum/Lsp/LanguageServerState.cs`,
+  `src/Punctum/Lsp/LanguageServerDefaults.cs`, `src/Punctum/Lsp/LspTraceLogger.cs`
+- Create: `src/Punctum/Services/Configuration/LanguageServerSettings.cs`, `LanguageServerCommand.cs`
+- Create: `src/Punctum/Ui/SettingsPages/LanguageServersSettingsPage.cs`
+- Modify: `src/Punctum/Ui/MainWindow.cs` (the status bar), `CommandCatalog.cs`, `SettingsJsonContext.cs`
+- Create: `tests/Punctum.Tests/Lsp/LanguageServerManagerTests.cs`
+
+#### Steps
+- [ ] `LanguageServerManager`, one per window: a document of a language with a command starts that
+  language's server once, through `IWorkspace.StartProcessAsync`, and every later document of it joins
+  the same client. A language with no command, or a large file, gets no server.
+- [ ] A missing command (`ToolMissing`) says once per language per session: "The C# language server,
+  csharp-ls, isn't installed. To install it, run: dotnet tool install --global csharp-ls" in a message
+  box with a Copy Command button (Escape closes it), and logs it.
+- [ ] A server that exits unexpectedly restarts, reopening its documents, up to 3 times in 3 minutes;
+  after that the status bar says "C# language server stopped." and Go, Restart Language Server (also in
+  the command palette) starts it again. Each stop and restart is logged; the user hears only the final
+  stop, once.
+- [ ] Settings: `languageServers.commands` per language (command and arguments) with the defaults from
+  the Decisions, checked at this task's start (record what was chosen); `languageServers.trace` logs
+  every message to `logs\lsp-<language>.log` through `LspTraceLogger`. The settings page lists the
+  languages, each with a labeled command field and an arguments field, and Restart applies changes.
+- [ ] tests (the fake server in process mode): lazy start on the first document only; two documents
+  share one server; a missing command's message once; a crash restarts and reopens documents; the
+  fourth crash in 3 minutes stops and the status bar says so; Restart works; trace writes the log
+- [ ] validation commands pass
+
+### Task 7: Store diagnostics, underline them, and count them
+
+#### Files
+- Create: `src/Punctum/Lsp/DiagnosticStore.cs`, `src/Punctum/Coloring/DiagnosticUnderliner.cs`
+- Modify: `src/Punctum/Coloring/Tom/TomColorizer.cs`, `ITextFont.cs` (type the underline slots),
+  `src/Punctum/Ui/MainWindow.cs` (the problems field)
+- Create: `tests/Punctum.Tests/Lsp/DiagnosticStoreTests.cs`, `tests/Punctum.Tests/Coloring/DiagnosticUnderlinerTests.cs`
+- Modify: `tests/Punctum.Tests/Accessibility/ColoringSilenceTests.cs`
+
+#### Steps
+- [ ] `DiagnosticStore`: per window, the latest `publishDiagnostics` per URI, with each diagnostic's
+  severity, range, message, source and code; it raises `Changed` with the URIs that changed, on the GUI
+  thread. Ranges in an open document shift with its edits until the server publishes again.
+- [ ] `DiagnosticUnderliner`: underlines errors and warnings in view with a wavy underline in red or
+  amber (information and hints get none), through `TomColorizer` (`ITextFont::SetUnderline` with
+  `tomWave`, the color as RichEdit's TOM takes it; check the values in `tom.h` and RichEdit's
+  documentation), with the same freeze, undo suspension, modified flag and event mask as colors, and
+  setting only what differs from what the text shows, as `ShownColorTracker` does for colors.
+- [ ] The status bar's problems field: "2 errors, 1 warning", "No problems", or empty with no server.
+  It changes silently.
+- [ ] tests: the store replaces, clears and shifts ranges with edits; underlining keeps the text,
+  selection, undo history and modified flag (the `TomColorizerTests` checks) and raises nothing a
+  screen reader announces (a silence test beside the coloring ones, with its control test); the status
+  bar's text
+- [ ] validation commands pass
+
+### Task 8: The Problems pane, F8, and the problem sound
+
+#### Files
+- Create: `src/Punctum/Ui/Panes/ProblemsPane.cs`, `src/Punctum/Lsp/ProblemNavigator.cs`,
+  `src/Punctum/Lsp/ProblemSoundPlayer.cs`, `src/Punctum/Sounds/problem.wav` (embedded)
+- Create: `src/Punctum/Services/Configuration/IntelliSenseSettings.cs` (with its first setting,
+  `problemSound`)
+- Modify: `CommandCatalog.cs`, `src/Punctum/Ui/Panes/BottomPane.cs`
+- Create: `tests/Punctum.Tests/Ui/Panes/ProblemsPaneTests.cs`, `tests/Punctum.Tests/Lsp/ProblemNavigatorTests.cs`
+
+#### Steps
+- [ ] `ProblemsPane`, a page of the bottom pane (View, Problems, Ctrl+Shift+M): a tree labeled
+  "Problems", files as roots ("Program.cs, src, 2 errors, 1 warning"), problems under them ("Error:
+  ';' expected. Line 12, column 5. csharp-ls CS1002."), sorted by line; it updates from the store
+  without moving the focus or the selection; Enter opens the problem's location with its range selected.
+- [ ] `ProblemNavigator`: Go, Next Problem (F8) and Previous Problem (Shift+F8): from the caret through
+  the current file's problems, then the next file's, wrapping; it moves the caret to the problem's start,
+  selects its range, and announces "Error: ';' expected. Line 12." (the editor's own reading of the line
+  follows). No problems: "No problems."
+- [ ] `ProblemSoundPlayer`: when the caret moves onto a line with an error or a warning (from another
+  line, not while typing on it), plays a short sound (WxKit `Sound.FromStream` from the embedded WAV,
+  one for errors and a softer one for warnings, made for Punctum or under a license that allows it,
+  credited in `THIRD-PARTY-NOTICES.md`), if the `problemSound` setting is on (default on).
+- [ ] tests: the pane's tree from a store's contents and its updates, without the selection moving;
+  Enter opens; F8 and Shift+F8 order across files and wrapping, with their announcements; the sound
+  plays on arriving at a problem line and not while typing on it (a fake player)
+- [ ] validation commands pass
+
+### Task 9: Complete: request, filter and apply
+
+#### Files
+- Create: `src/Punctum/Lsp/CompletionSession.cs`, `src/Punctum/Lsp/CompletionCandidate.cs`,
+  `src/Punctum/Lsp/SnippetText.cs`
+- Create: `tests/Punctum.Tests/Lsp/CompletionSessionTests.cs`, `SnippetTextTests.cs`
+
+#### Steps
+- [ ] `CompletionSession`: opens at the caret on a trigger (an identifier character typed when the
+  trigger setting is Automatic, a server trigger character, or Ctrl+Space), requests completion, and
+  keeps the items. Typing more filters them on the client (`filterText` or the label, prefix then
+  fuzzy, the server's `sortText` order kept among equals) and asks again only when the list was
+  incomplete. Typing a character that can't be in an identifier, moving the caret off the word, or
+  Escape closes it.
+- [ ] Accepting an item applies its `textEdit` (insert or replace range) or `insertText`, then its
+  `additionalTextEdits` (a `using`, an `import`), as one undoable edit, caret after the inserted text.
+  `SnippetText` turns a snippet into plain text: placeholders become their default text, the caret goes
+  to `$0` (or the first tab stop), choices take their first option; full snippet editing comes after v1.
+- [ ] Items are resolved (`completionItem/resolve`) when shown in the documentation box or spoken, if
+  the server supports it, once each.
+- [ ] tests (fake server): a trigger opens; typing filters and keeps the server's order; an incomplete
+  list asks again; accepting a `textEdit`, a plain `insertText`, a snippet and an item with an extra
+  edit, each undone in one step; non-identifier characters and caret moves close it; a stale response
+  (an older version) is dropped
+- [ ] validation commands pass
+
+### Task 10: The completion popup and its keyboard
+
+#### Files
+- Create: `src/Punctum/Ui/CompletionPopup.cs`, `src/Punctum/Lsp/CompletionFeedback.cs`,
+  `src/Punctum/Sounds/completion.wav` (embedded), `src/Punctum/Ui/SettingsPages/IntelliSenseSettingsPage.cs`
+- Modify: `IntelliSenseSettings.cs` (completion trigger, Enter accepts, feedback mode), `src/Punctum/Ui/EditorPage.cs`
+- Create: `tests/Punctum.Tests/Ui/CompletionPopupTests.cs`, `tests/Punctum.Tests/Lsp/CompletionFeedbackTests.cs`
+
+#### Steps
+- [ ] `CompletionPopup`: a `PopupWindow` (not transient: it must not take the focus) under the caret
+  (`EM_POSFROMCHAR`, flipped above near the screen's bottom), a list of items with their kind and a
+  documentation box beside the selected one, sized with `FromDip`. Mouse: a click selects, a double
+  click accepts, the wheel scrolls. The editor keeps the focus throughout.
+- [ ] While it's open, the editor's key handling routes Up, Down, Page Up, Page Down, Home and End
+  (Home and End only after moving in the list) to the list; Tab always accepts; Enter accepts only
+  after a move in the list when the setting is "after moving" (the default), otherwise always, and
+  otherwise inserts a line break and closes the list; Escape closes it.
+- [ ] `CompletionFeedback`: when the user moves in the list, announce the item and its kind ("ToString,
+  method"), interrupting the previous one; nothing is said for items not moved to. When the list opens
+  by itself, give the feedback mode's signal: a short sound (default), the first item spoken, or
+  nothing. A list opened with Ctrl+Space says the first item.
+- [ ] The IntelliSense settings page: completion trigger (automatic or Ctrl+Space only), Enter accepts
+  (after moving, or always), feedback for a list that opens by itself (sound, speech, silent), and the
+  problem sound from Task 8, each labeled.
+- [ ] tests: the popup never takes the focus (the editor stays focused, MSAA focus too); each key's
+  effect with both Enter settings; announcements per move through `CapturingAnnouncer`; the three
+  feedback modes; mouse selection and acceptance with simulated clicks
+- [ ] validation commands pass
+
+### Task 11: Speak signature help
+
+#### Files
+- Create: `src/Punctum/Lsp/SignatureHelpController.cs`, `src/Punctum/Ui/SignaturePopup.cs`
+- Modify: `CommandCatalog.cs`, `src/Punctum/Ui/EditorPage.cs`
+- Create: `tests/Punctum.Tests/Lsp/SignatureHelpControllerTests.cs`
+
+#### Steps
+- [ ] Typing `(` or `,` (and the server's signature trigger characters) requests signature help; the
+  answer is spoken once: "WriteLine(string value), parameter 1 of 1: value." (the active signature, the
+  active parameter's position and name; its documentation only on request). Typing `)` past the call
+  closes it.
+- [ ] Edit, Parameter Info (Ctrl+Shift+Space) asks again and speaks it; with several signatures, Up and
+  Down while the popup is open move between them and speak each.
+- [ ] `SignaturePopup` shows the same above the caret for sighted users, the active parameter in bold,
+  never taking the focus; Escape closes it.
+- [ ] tests: `(` and `,` speak the right parameter; no answer speaks nothing; Ctrl+Shift+Space speaks
+  again; moving between signatures; the popup never takes the focus
+- [ ] validation commands pass
+
+### Task 12: Show hover documentation
+
+#### Files
+- Create: `src/Punctum/Ui/Dialogs/DocumentationDialog.cs`, `src/Punctum/Lsp/HoverController.cs`
+- Modify: `CommandCatalog.cs`, `src/Punctum/Ui/EditorPage.cs`
+- Create: `tests/Punctum.Tests/Lsp/HoverControllerTests.cs`, `tests/Punctum.Tests/Ui/Dialogs/DocumentationDialogTests.cs`
+
+#### Steps
+- [ ] Edit, Show Documentation (Ctrl+K Ctrl+I): requests hover at the caret and opens
+  `DocumentationDialog`, a read-only multi-line text box labeled "Documentation" with the hover's text
+  (through `MarkdownToText`), the caret at its start, and a Close button; Escape closes it and the focus
+  returns to the editor. No documentation says "No documentation here." and opens nothing.
+- [ ] For mouse users, resting the pointer on a word for half a second shows the same text in a
+  tooltip-style popup that doesn't take the focus.
+- [ ] tests: the dialog's MSAA names (editable text, read-only state); Escape returns the focus; no
+  hover gives the message; the markdown is readable
+- [ ] validation commands pass
+
+### Task 13: Go to definition and find references
+
+#### Files
+- Create: `src/Punctum/Lsp/NavigationController.cs`, `src/Punctum/Ui/Panes/ReferencesPane.cs`,
+  `src/Punctum/Ui/Panes/IResultList.cs`
+- Modify: `src/Punctum/Ui/Panes/SearchPane.cs` (implements `IResultList`), `CommandCatalog.cs`,
+  `src/Punctum/Ui/EditorContextMenu.cs`
+- Create: `tests/Punctum.Tests/Lsp/NavigationControllerTests.cs`, `tests/Punctum.Tests/Ui/Panes/ReferencesPaneTests.cs`
+
+#### Steps
+- [ ] Go, Go to Definition (F12): one location opens its file (or tab) with the symbol selected; several
+  open a `FilterListDialog` of "file, line: preview" to choose from; none says "No definition found."
+  A location outside the folder still opens through the workspace (a framework's source, for example),
+  read-only if it can't be written.
+- [ ] Go, Find All References (Shift+F12): fills `ReferencesPane`, a bottom pane page shaped like the
+  search results (files as roots with counts, references as "Line 12: preview"), and announces "N
+  references in M files." once. Enter opens a reference with it selected.
+- [ ] `IResultList`: the search and references pages both implement it; F4 and Shift+F4 walk the one
+  filled last, as the Decisions say.
+- [ ] The editor's context menu gains Go to Definition, Find All References and Rename Symbol.
+- [ ] tests (fake server): one, several and no definitions; references fill the pane and are announced
+  once; F4 after references walks them, after a new search walks the search
+- [ ] validation commands pass
+
+### Task 14: Rename a symbol across files
+
+#### Files
+- Create: `src/Punctum/Lsp/RenameController.cs`, `src/Punctum/Lsp/WorkspaceEditApplier.cs`,
+  `src/Punctum/Ui/Dialogs/RenameDialog.cs`
+- Modify: `CommandCatalog.cs`, `src/Punctum/Coloring/Tom/ITextDocument.cs` (if `BeginEditCollection` is used)
+- Create: `tests/Punctum.Tests/Lsp/RenameControllerTests.cs`, `WorkspaceEditApplierTests.cs`
+
+#### Steps
+- [ ] Edit, Rename Symbol (F2 in the editor; F2 in the explorer still renames files):
+  `prepareRename` when the server supports it (a symbol that can't be renamed says so); then
+  `RenameDialog`, labeled "New name for X", the current name selected; Escape cancels.
+- [ ] `WorkspaceEditApplier`: applies `changes` or `documentChanges` text edits (resource operations
+  aren't offered in the client capabilities). Each file's edits are applied from last to first, as one
+  undoable edit: through TOM's `BeginEditCollection` and `EndEditCollection` if msftedit groups them
+  (test it), otherwise as one replacement spanning the first edit to the last. A file not open is
+  opened in a tab, edited, and left unsaved, so the user reviews and saves.
+- [ ] It refuses an edit for a document whose version doesn't match, saying "The file changed. Try the
+  rename again." Afterward it announces "Renamed to Y in N places in M files."
+- [ ] tests (fake server): a rename in one open file undone in one step; across an open and a closed
+  file; a refused `prepareRename`; a stale version; the dialog's MSAA names and Escape
+- [ ] validation commands pass
+
+### Task 15: Go to Symbol
+
+#### Files
+- Create: `src/Punctum/Lsp/DocumentSymbols.cs`, `src/Punctum/Ui/Dialogs/GoToSymbolDialog.cs`
+- Modify: `CommandCatalog.cs`
+- Create: `tests/Punctum.Tests/Lsp/DocumentSymbolsTests.cs`, `tests/Punctum.Tests/Ui/Dialogs/GoToSymbolDialogTests.cs`
+
+#### Steps
+- [ ] `DocumentSymbols`: requests `textDocument/documentSymbol` for a document, caches it per version,
+  and flattens `DocumentSymbol` trees (or takes `SymbolInformation` lists) into entries with their
+  container ("Program.Main"), kind, and selection range.
+- [ ] Go, Go to Symbol in File (Ctrl+Shift+O): a `FilterListDialog` labeled "Symbol" and "Symbols", in
+  document order, each with its kind as the secondary text ("Main, method, in Program"); Enter moves
+  the caret to the symbol's name, selected.
+- [ ] With no server for the file, it says "Go to Symbol needs a language server for this file." and
+  opens nothing.
+- [ ] tests (fake server): nested symbols flattened with containers; `SymbolInformation` lists; the
+  cache drops on a new version; Enter selects the name; no server's message
+- [ ] validation commands pass
+
+### Task 16: Move between methods (F7, Shift+F7)
+
+#### Files
+- Create: `src/Punctum/Lsp/MethodNavigator.cs`, `src/Punctum/Coloring/DeclarationScopeScanner.cs`
+- Modify: `src/Punctum/Coloring/LineTokenizer.cs` (the state at a line's start, for scanning),
+  `CommandCatalog.cs`
+- Create: `tests/Punctum.Tests/Lsp/MethodNavigatorTests.cs`, `tests/Punctum.Tests/Coloring/DeclarationScopeScannerTests.cs`
+
+#### Steps
+- [ ] `MethodNavigator`: Go, Next Method (F7) and Previous Method (Shift+F7) move the caret to the start
+  of the next or previous function, method or constructor declaration's name (document symbols of kinds
+  Function, Method and Constructor), and announce its name and kind ("Main, method."). At the last or
+  first, "No more methods."
+- [ ] With no server, `DeclarationScopeScanner` finds declarations through TextMate scopes, tokenizing
+  lines from their start states as far as needed in the direction of travel, only for the languages
+  where Phase 0 (and Phase 1 for Kotlin) found declarations tell apart from calls: C++
+  (`entity.name.function.definition.cpp`), PHP (`entity.name.function.php` inside `meta.function.php`),
+  JavaScript (`entity.name.function.js` inside `meta.definition.function.js`,
+  `meta.definition.method.js`, or `meta.definition.variable.js`). For C# and other languages it says
+  "Method navigation in C# needs the language server."
+- [ ] F9 stays unassigned, for breakpoints later.
+- [ ] tests: with the fake server's symbols, F7 and Shift+F7 order and announcements; without a server,
+  the scanner finds C++, PHP and JavaScript declarations and skips calls, on samples from
+  `SampleSources`; C# without a server gives the message
+- [ ] validation commands pass
+
+### Task 17: Color with semantic tokens
+
+#### Files
+- Create: `src/Punctum/Lsp/SemanticTokensClient.cs`, `src/Punctum/Coloring/SemanticOverlay.cs`,
+  `src/Punctum/Coloring/SemanticTokenScopes.cs`
+- Modify: `src/Punctum/Coloring/ColoringController.cs`, `ThemeColors.cs` (semantic token colors and the
+  theme's `semanticHighlighting` flag)
+- Create: `tests/Punctum.Tests/Lsp/SemanticTokensClientTests.cs`, `tests/Punctum.Tests/Coloring/SemanticOverlayTests.cs`
+
+#### Steps
+- [ ] `SemanticTokensClient`: after the document settles (300 ms without an edit), requests
+  `semanticTokens/full` (or `full/delta` when supported, applying the edits to the previous data),
+  decodes the relative encoding with the server's legend into absolute ranges, and drops answers for
+  older versions.
+- [ ] `SemanticTokenScopes`: a token type and its modifiers to a color, through the theme's
+  `semanticTokenColors` when it has them, otherwise VS Code's standard mapping from semantic token
+  types to TextMate scopes (see Technical details) looked up in the theme. Only themes that enable
+  semantic highlighting (Light+ and Dark+ do) use the overlay.
+- [ ] `SemanticOverlay`: merges with the tokenizer's runs, the semantic color winning within its range;
+  edits shift its ranges and drop the ones they touch until the next answer, so a stale color never
+  lands on new text. `ColoringController` colors the merged runs, setting only what differs, as now.
+- [ ] tests: decoding with emoji and multi-line tokens; delta edits; the mapping in Light+ and Dark+
+  (a class name, a parameter, a property); merging and shifting; the overlay's colors keep the control
+  clean and silent (the existing rules' tests run with an overlay)
+- [ ] Measure keystroke to colored with a server attached (the fake server, answering semantic tokens
+  for the 5,000-line sample) against the 16 ms budget; record the numbers
+- [ ] validation commands pass
+
+### Task 18: Smoke-test the real servers nightly
+
+#### Files
+- Create: `.github/workflows/language-servers.yml`, `tests/Punctum.Tests/Lsp/RealServers/RealLanguageServerTests.cs`,
+  sample projects under `tests/Punctum.Tests/Lsp/RealServers/Samples/` (one small project per language)
+
+#### Steps
+- [ ] `RealLanguageServerTests`, in the `RealLanguageServers` trait (skipped from the normal run): for
+  each default server, open its sample project through `LocalWorkspace` and `LanguageServerManager`,
+  open a file, and check: initialize succeeds; a deliberate error arrives as a diagnostic; completion at
+  a member access returns the expected member; go to definition finds a method; document symbols list
+  the class. A server not installed fails the test with how to install it.
+- [ ] `language-servers.yml`: nightly (`schedule`, plus `workflow_dispatch`) on `windows-latest`:
+  install each server (`dotnet tool install --global csharp-ls`, `npm install -g intelephense
+  typescript-language-server typescript`, clangd from LLVM, the Kotlin server), then run the trait.
+  Pin each server's version in the workflow, so a failure means a server changed, and the version is
+  bumped on purpose.
+- [ ] Run it by hand once with every server installed, and record any server quirk found in this plan
+  (for example a server needing `workspace/configuration` answers).
+- [ ] validation commands pass, and the nightly workflow passes when run with `workflow_dispatch`
+
+### Task 19: Update documentation
+
+#### Steps
+- [ ] README: IntelliSense and its keys (completion, Ctrl+Space, Ctrl+Shift+Space, Ctrl+K Ctrl+I, F12,
+  Shift+F12, F2, F7, Shift+F7, F8, Shift+F8, Ctrl+Shift+O, Ctrl+Shift+M), how to install each default
+  server, the settings.
+- [ ] CLAUDE.md: the JSON-RPC endpoint in the Engine and the LSP client in the app; versions on every
+  request, stale answers dropped; underlines and semantic colors under the coloring rules; completion
+  never takes the focus; the fake server and how to script it; the real-server trait.
+- [ ] Tick Phase 3 in `docs/plans/000-master-plan.md`, and change later phases if this one changed them.
+- [ ] validation commands pass
+
+## Technical details
+
+### Client capabilities offered
+
+`general.positionEncodings: ["utf-16"]`; `textDocument.synchronization` (`didSave`, no `willSave`);
+`completion` (`snippetSupport: true`, `resolveSupport` for `documentation` and `detail`,
+`insertReplaceSupport: true`, `documentationFormat: ["markdown", "plaintext"]`, `contextSupport: true`);
+`hover` (`contentFormat: ["markdown", "plaintext"]`); `signatureHelp` (`parameterInformation.labelOffsetSupport:
+true`, `contextSupport: true`); `definition`, `references`; `documentSymbol`
+(`hierarchicalDocumentSymbolSupport: true`); `rename` (`prepareSupport: true`); `publishDiagnostics`
+(`versionSupport: true`); `semanticTokens` (`requests.full.delta: true`, `formats: ["relative"]`, the
+standard token types and modifiers); `workspace.workspaceEdit` (`documentChanges: true`,
+`resourceOperations: []`); `workspace.configuration: true`; `window.workDoneProgress: true`. No code
+actions, formatting, folding, inlay hints or call hierarchy in v1.
+
+### Semantic token types to TextMate scopes (VS Code's fallbacks)
+
+`namespace` `entity.name.namespace`; `type` `entity.name.type`; `class` `entity.name.type.class`;
+`enum` `entity.name.type.enum`; `interface` `entity.name.type.interface`; `struct`
+`entity.name.type.struct`; `typeParameter` `entity.name.type.parameter`; `parameter`
+`variable.parameter`; `variable` `variable.other.readwrite`; `property` `variable.other.property`;
+`enumMember` `variable.other.enummember`; `function` `entity.name.function`; `method`
+`entity.name.function.member`; `macro` `entity.name.function.preprocessor`; `keyword` `keyword.control`;
+`comment` `comment`; `string` `string`; `number` `constant.numeric`; `regexp` `constant.regexp`;
+`operator` `keyword.operator`; with the `readonly` modifier on a variable, `variable.other.constant`.
+Check this table against VS Code's `tokenClassificationRegistry` defaults before relying on it.
+
+### Flow of one keystroke with a server
+
+1. The user types; RichEdit changes; the page's tracker gives a `TextChange` (`Edited`).
+2. The coloring controller colors, as before; nothing below waits for a server.
+3. `LanguageClient` queues an incremental `didChange` (version N) and a background task sends it.
+4. If the character triggers completion or signature help, the request (for version N) goes after the
+   change; its answer is posted to the GUI thread and dropped if the version moved on.
+5. 300 ms after the last edit, semantic tokens are requested; diagnostics arrive whenever the server
+   publishes them; both are applied silently to the lines in view.
+
+## Post-completion
+
+- **Manual check with JAWS and NVDA, by the user**: completion as you type (the sound, then moving
+  through items with their kinds spoken, Tab and Enter), signature help on `(` and `,`, hover in its
+  box, F12 and Shift+F12, rename, F8 through problems with the sound, F7 through methods in C# with a
+  server and in C++ without one; that underlines and semantic colors stay silent; Insert+F reports the
+  underline.
+- Phase 4's plan (`005-agent-and-wsl.md`) was written before this phase landed: check its names against
+  what this phase built, and update it before it starts.

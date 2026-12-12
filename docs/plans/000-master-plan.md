@@ -1,8 +1,10 @@
 # Punctum v1 roadmap
 
-This is the master plan. `/planning:plan-exec` does not run it: each phase below gets its own plan in
-`docs/plans/`, written after the phase before it has landed, and each phase plan becomes its own pull
-request. When a phase lands, tick it here and adjust the phases after it if what we learned changes them.
+This is the master plan. `/planning:plan-exec` does not run it: each phase below has its own plan in
+`docs/plans/`, and each phase plan becomes its own pull request. The plans for Phases 1 to 6 were all
+written on 2026-12-12, before Phase 1 started, so each later plan names what the earlier ones build:
+before a phase starts, check its plan against what the phases before it actually built, and update it.
+When a phase lands, tick it here and adjust the phases after it if what we learned changes them.
 
 The app is called Punctum: Latin for a dot or a point, as in the dots of braille, the "point" where
 the caret is, and *punctum temporis*, an instant. Plume, Tengwa, Levitas, Ogma and Scriptum were
@@ -40,22 +42,22 @@ v1 does five things:
   TextMateSharp working (under Native AOT if possible), coloring RichEdit through TOM fast enough on 5,000 lines, undo
   history and the modified flag left clean, and JAWS reading normally while coloring runs. Its
   verdict: Native AOT, TextMate, and RichEdit with its own UI Automation provider refused.
-- [ ] **Phase 1: local editor core.** The Engine project and `LocalWorkspace`; main window, menus,
+- [ ] **Phase 1: local editor core** (`002-local-editor-core.md`). The Engine project and `LocalWorkspace`; main window, menus,
   status bar; tabs; explorer pane; the editor with encodings, line endings, `.editorconfig`,
   auto-indent, Go to Line, the Find and Replace dialog; coloring from Phase 0 with themes; settings
   dialog; announcements; hot exit and session restore; logging; the command line (open folders
   and files from a terminal, handed to the running instance).
-- [ ] **Phase 2: navigation and search.** The search pane with ripgrep, Quick Open, the command
+- [ ] **Phase 2: navigation and search** (`003-navigation-and-search.md`). The search pane with ripgrep, Quick Open, the command
   palette. (Go to Symbol needs a language server and moves to Phase 3.)
-- [ ] **Phase 3: language servers.** The LSP client, completion, signature help, hover, go to
+- [ ] **Phase 3: language servers** (`004-language-servers.md`). The LSP client, completion, signature help, hover, go to
   definition, references, rename, diagnostics and the problems pane, semantic-token coloring, Go to
   Symbol, method navigation (F7, Shift+F7).
-- [ ] **Phase 4: agent and WSL.** The Agent project, the wire protocol, `RemoteWorkspace`, the
+- [ ] **Phase 4: agent and WSL** (`005-agent-and-wsl.md`). The Agent project, the wire protocol, `RemoteWorkspace`, the
   bootstrap and upload, WSL distributions in the Connect dialog, reconnecting, the `punc` command
   on the remote side.
-- [ ] **Phase 5: SSH.** ssh.exe transport, `~/.ssh/config` hosts, `SSH_ASKPASS` prompts in an
+- [ ] **Phase 5: SSH** (`006-ssh.md`). ssh.exe transport, `~/.ssh/config` hosts, `SSH_ASKPASS` prompts in an
   accessible dialog, the containerized sshd tests.
-- [ ] **Phase 6: release.** A trademark search for Punctum, installer (Inno Setup, as Ondine), NetSparkle
+- [ ] **Phase 6: release** (`007-release.md`). A trademark search for Punctum, installer (Inno Setup, as Ondine), NetSparkle
   updates, the user manual, localization, the release checklist with JAWS and NVDA.
 
 ## Decisions already made (do not revisit)
@@ -80,7 +82,9 @@ v1 does five things:
     Native AOT if it works, otherwise a self-contained single-file build. Linux AOT builds run on Linux CI runners, or in WSL during development.
   - **Engine**: shared by both: file system, ripgrep search, file watching, language-server
     processes.
-  - **Tests**.
+  - **Tests**: `tests/Punctum.Tests` for the app (Windows, WxKit, WPF's UI Automation client), and
+    `tests/Punctum.Engine.Tests` for the Engine and the Agent, plain `net10.0`, so they also run on a
+    Linux runner (the user's decision, made while writing the phase plans).
 
 ### Architecture
 

@@ -1,0 +1,1049 @@
+# Phase 1: local editor core
+
+## Overview
+
+Phase 0 proved the riskiest part, coloring RichEdit through TOM, inside a spike window. This phase
+builds the editor around it: a real main window with menus and a status bar, documents in tabs, an
+explorer pane, opening and saving files with their encodings and line endings, `.editorconfig`,
+auto-indent, Go to Line, Find and Replace, themes, a settings dialog, announcements, hot exit and
+session restore, logging, and the command line. Everything works on local folders only; WSL and SSH
+come in Phases 4 and 5, through the same `IWorkspace` this phase introduces.
+
+It also creates the Engine project, the portable library the Agent will share in Phase 4, and a
+second test project that runs on Linux, and it settles what Phase 0 left for Phase 1
+(`docs/spikes/coloring.md`): tokenizing after an edit only through the view, line numbers that count
+the file's lines and never wrapped or soft-broken display lines, word wrap, scrolling sideways by
+thirds, plain-text drops, the editor's accessible name, a Kotlin grammar, and saying what an undo or
+a redo changed.
+
+When this phase is done, the spike window is gone, and Punctum is a usable local code editor.
+
+See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already made" are binding.
+
+## Done when
+
+- [ ] `punctum.exe` opens a main window with the File, Edit, View, Go, Window and Help menus, every
+  command with its shortcut, and a native status bar showing line and column, encoding, line endings
+  and language
+- [ ] a folder opens in the explorer (Ctrl+Shift+E), which loads folders on expand, hides what
+  `.gitignore` and the exclude settings hide, renames (F2), sends to the Recycle Bin (Delete), makes
+  new files and folders, and follows changes on disk without rebuilding the tree or moving focus
+- [ ] files open in tabs; Ctrl+Tab and Ctrl+Shift+Tab switch in tab order or most-recently-used order
+  (a setting) and say the file name; the Window menu lists the open files; Ctrl+W closes, asking to
+  save, with Escape meaning Cancel
+- [ ] a file opened and saved unchanged is byte-for-byte the same for UTF-8 with and without a BOM,
+  UTF-16 LE and BE, LF and CRLF; mixed line endings become LF and the user is told; saving goes
+  through a temporary file and a rename; permission denied offers Save As
+- [ ] binary files ask first, files over the large-file limit open without coloring, and text that
+  isn't valid UTF-8 offers Reopen with Encoding
+- [ ] every line number the user sees counts the file's lines, with word wrap on or off and with
+  soft line breaks in the text; word wrap toggles from the View menu
+- [ ] `.editorconfig` sets indentation; Enter auto-indents; Ctrl+G goes to a line; the modeless Find
+  and Replace dialog works with F3 and Shift+F3
+- [ ] the theme follows Windows (light, dark, high contrast with system colors), any bundled theme can
+  be chosen, and a VS Code theme file can be imported
+- [ ] Undo and Redo say what they changed through the announcer, which speaks only when a screen
+  reader is running
+- [ ] closing the app with unsaved tabs loses nothing: the next start restores the session and the
+  unsaved text; tabs are backed up every 30 seconds
+- [ ] `punctum <folder>` and `punctum <file>[:line[:column]]` open in the running instance, as the
+  master plan's command line describes
+- [ ] logs go to `%LOCALAPPDATA%\Oire\Punctum\logs`, and Help, Open Log Folder opens it
+- [ ] typing `/*` or `*/` near the top of a 5,000-line file colors within the 16 ms keystroke budget
+  in the published build, and the window appears in under 300 ms
+- [ ] all validation commands pass
+
+## Validation commands
+
+- build: `dotnet build Punctum.slnx`
+- test: `dotnet test --project tests/Punctum.Tests`
+- Engine tests (from Task 1): `dotnet test --project tests/Punctum.Engine.Tests`
+- format check: `dotnet format Punctum.slnx --verify-no-changes`
+- publish and smoke run: `./scripts/Test-Publish.ps1`
+- measurements (not in CI, with JAWS running): `./scripts/Measure-Coloring.ps1` until Task 29 renames
+  it `./scripts/Measure-Performance.ps1`
+
+## Context
+
+### Read first
+
+- `CLAUDE.md`: the repository's rules, the coloring rules above all. They bind every task here.
+- `docs/spikes/coloring.md`: what Phase 0 found and left for this phase. Its sections "Soft line
+  breaks", "Typing /* and the option for Phase 1", "Moving the caret with a screen reader", "Refusing
+  RichEdit's own UI Automation provider" and "JAWS and NVDA" (the end, "What the check leaves for
+  Phase 1") are the sources of several tasks below.
+- `docs/plans/completed/001-coloring-spike.md`: how the spike's code came to be.
+
+### The code this phase starts from
+
+- `src/Punctum/Ui/SpikeWindow.cs`: the spike's window: one editor, File Open, Dark Theme, Coloring,
+  plain-text paste (`wxEVT_TEXT_PASTE` with `EM_PASTESPECIAL` and `CF_UNICODETEXT`), the default
+  color set again after an undo or a redo with no controller, the status bar. Its behaviors move into
+  `EditorPage` (Task 8) and `MainWindow` (Task 9), and it is deleted.
+- `src/Punctum/Coloring/`: `ColoringController`, `LineTokenizer`, `ShownColorTracker`, `Viewport`,
+  `GrammarCatalog`, `ThemeColors`, `UiaProviderBlocker`, and `Tom/` (`TomColorizer` and the TOM
+  interfaces).
+- `src/Punctum/Editing/`: `TextChange` and `TextChangeTracker`, which move into the Engine (Task 1).
+- `src/Punctum/Smoke.cs` and `src/Punctum/Measuring/`: the smoke run and the measurer, which drive
+  `SpikeWindow` today and move to the main window (Task 9).
+- `src/Punctum/Program.cs` and `StartupOptions.cs`: startup and the command line.
+- `tests/Punctum.Tests/`: `Gui.cs` (the GUI-thread harness), `Accessibility/` (the WinEvent and UI
+  Automation recorders, `MsaaReader`), and the tests of everything above.
+
+### Reference repositories
+
+- **WxKit** (`github.com/trypsynth/wxkit`), pinned at 0.2.0-preview.3. The classes this phase uses all
+  exist there: `Notebook`, `TreeCtrl`, `FindReplaceDialog` (the Windows common Find and Replace
+  dialogs, which Notepad uses), `SingleInstance` (`Claim(name, message)` returns null when another
+  copy took the message), `LiveRegion`, `StatusBar`, `Timer`, `Sound`, `FileHistory`, `Clipboard`,
+  `Application.SetAppearance` and `SystemColorsChanged`. Read the source or the release notes when a
+  name in this plan doesn't compile. A later 0.2 preview may be adopted when it helps (the scroll
+  events of `github.com/trypsynth/wxkit/pull/32` are not needed: `Idle` already catches scrolling).
+- **Refractor** (`github.com/trypsynth/refractor`, NuGet `Refractor` 0.1.0): .NET bindings to prism,
+  with Native AOT support; it links prism into the executable. `new Prism()`, `CreateBest()`,
+  `Backend.Speak(text, interrupt)`, `GetFeatures()` with `BackendFeatures.IsScreenReader`, and
+  `PrismOptions.AvailabilityChanged`. It is Quin's, as WxKit is, not Oire's.
+- **Ondine** (Oire's torrent client, the house conventions' origin): `Ui/IAnnouncer.cs` and
+  `Ui/Announcer.cs` (an announcer over `LiveRegion` that keeps its last message for tests),
+  `Services/SettingsService.cs` with `SettingsJsonContext` and `Services/Configuration/` (settings as
+  JSON in `%APPDATA%`), its Serilog setup (`logs\` folder, `Serilog.Sinks.File`,
+  `Serilog.Formatting.Compact`), and `Ui/SettingsDialog.cs` with `Ui/SettingsPages/`. Copy the
+  patterns, not the code wholesale.
+- **PlanCake** (`github.com/Oire/plan-cake`) and **SIC!** (`github.com/Oire/sic`): public Oire .NET
+  apps with the same conventions, for anything Ondine's code doesn't show.
+
+### Packages (pinned exact)
+
+- Existing: `WxKit` 0.2.0-preview.3, `TextMateSharp` and `TextMateSharp.Grammars` 2.0.5,
+  `StaticLink.libonigwrap` 1.0.11.3, `GitVersion.MsBuild` 7.0.1,
+  `Microsoft.CodeAnalysis.NetAnalyzers` 11.0.100; tests: `xunit.v3` 4.0.3, `AwesomeAssertions` 9.6.0,
+  `coverlet.collector` 10.1.1.
+- New: `Refractor` 0.1.0 (Task 4); `Serilog` 4.4.0, `Serilog.Sinks.File` 7.0.0,
+  `Serilog.Formatting.Compact` 3.0.0, Ondine's versions (Task 2). Check each publishes under Native AOT
+  with no warning (`./scripts/Test-Publish.ps1`); a package that can't is dropped and the task says
+  what replaces it.
+
+### Decisions already made (do not revisit)
+
+- **Projects.** `src/Punctum.Engine` (assembly `Punctum.Engine`, namespace `Oire.Punctum.Engine`,
+  `net10.0`, no WxKit, `IsAotCompatible` true) holds what the Agent will share: text files (encodings,
+  line endings), change tracking, `.editorconfig`, ignore rules, the workspace and its file watching.
+  `tests/Punctum.Engine.Tests` (`net10.0`, xunit.v3 on Microsoft.Testing.Platform, no WxKit, no WPF)
+  tests the Engine and runs on Windows and Linux: the user chose a second test project because the
+  Engine and the Agent must be proved on Linux (Phases 4 and 5), and the app's test project, Windows
+  with WPF, can't run there. App tests stay in `tests/Punctum.Tests`.
+- **The tokenizer stays in the app.** Coloring happens where the text is shown, and the Agent must
+  not carry TextMateSharp and Oniguruma. `TextChange` and `TextChangeTracker` move to the Engine,
+  because language-server sync (Phase 3) and the Engine's tests need them.
+- **Everything the UI does to a folder or a file goes through `IWorkspace`**, even locally, so Phase
+  4's `RemoteWorkspace` slots in. Paths are strings in the workspace's own form (Windows paths for
+  `LocalWorkspace`, Linux paths remotely); the workspace joins and splits them. The Recycle Bin is
+  Windows-only, so the app gives `LocalWorkspace` an `IRecycleBin`.
+- **The editor control stays as Phase 0 left it**: `TextCtrl` with `MultiLine | Rich2 | ProcessTab`,
+  `UiaProviderBlocker` attached right after creation, colors and fonts through TOM only, plain-text
+  paste. Fonts and tab stops are set through TOM too (`ITextFont` name and size,
+  `ITextDocument::SetDefaultTabStop`), with the same freeze, undo suspension and modified flag as
+  coloring, never through wxWidgets' `SetFont` or `SetStyle`, which go through `EM_SETCHARFORMAT`.
+- **Line numbers.** The control holds a line break as one `\n`. The file's lines are the text's lines,
+  split at `\n` alone; RichEdit's line messages count display lines (wrapped lines and VT soft breaks),
+  so they are never shown to the user. Every line or column the user sees, and every line `Viewport`
+  colors, comes from a character position mapped to the text's line (`LineMap`, Task 12).
+- **Settings** live in `%APPDATA%\Oire\Punctum\settings.json` (System.Text.Json source generation, as
+  Ondine). Logs, the session and hot-exit backups live in `%LOCALAPPDATA%\Oire\Punctum` (`logs\`,
+  `session\`). Names come from `App.ManufacturerNameShort` and `App.Name`.
+- **Announcements** go through `IAnnouncer`. The Refractor backend speaks only when the best backend
+  is a screen reader (`BackendFeatures.IsScreenReader`), never through a speech engine. Task 4 decides
+  whether `LiveRegion` is the fallback when prism finds no screen reader, as the master plan asks.
+- **Hot exit.** Exiting doesn't ask to save: it backs up every unsaved tab and the session, and the
+  next start restores them, still unsaved. Closing one tab (Ctrl+W) asks. Closing a window while
+  another stays open asks too, as VS Code does, since that window's session isn't restored.
+- **Commands.** Every command is an entry in one `CommandCatalog` (id, label, shortcut, handler, a
+  check for whether it's enabled); menus are built from it, and Phase 2's command palette lists it.
+- **Accessible name of the editor**: MSAA Dynamic Annotation (`IAccPropServices::SetHwndPropStr` with
+  `PROPID_ACC_NAME` on the editor's window, `OBJID_CLIENT`, `CHILDID_SELF`), the file's name. Never
+  wxWidgets' `SetAccessibleName`, which replaces RichEdit's MSAA object (wxWidgets/wxWidgets#27501).
+
+## Development approach
+
+- One task at a time; the validation commands pass before the next task starts.
+- Code changes come with tests for the new and changed behavior, success and error paths. Interface
+  changes add `AccessibilityInfo` checks (role, name, state) for the controls they create, and check
+  captured announcements through a fake `IAnnouncer`.
+- A test that can't pass until a later task is written anyway, with `Skip = "Until Task N"`.
+- Follow CLAUDE.md: one type per file, file-scoped namespaces, warnings as errors, every string the
+  user sees through `_()`, labels created immediately before their controls, sizers only, constants
+  in `Utils/Constants`, no local paths or private repositories in committed files.
+- GUI tests follow CLAUDE.md's rules: fixed frame sizes, a few hundred lines rather than 5,000,
+  `Gui.WaitUntil` within `Gui.Timeout`, one colorer at a time. On the developer's machine they run
+  with JAWS running.
+- Coloring changes keep `TomColorizerTests`, the silence tests and the controller tests passing; run
+  the measurements after a change that may make coloring slower.
+- Every dialog closes with Escape (Cancel, or No in a confirmation). Every mouse action has a keyboard
+  equivalent. Focus moves only when the user asked, or the move is announced.
+- When scope changes, update this plan: new tasks get a "➕" prefix, blockers a "⚠️" prefix.
+
+## Implementation steps
+
+### Task 1: Create the Engine, its test project, and a Linux CI job; move change tracking
+
+#### Files
+- Create: `src/Punctum.Engine/Punctum.Engine.csproj`
+- Create: `tests/Punctum.Engine.Tests/Punctum.Engine.Tests.csproj`, `tests/Punctum.Engine.Tests/xunit.runner.json`
+- Move: `src/Punctum/Editing/TextChange.cs`, `TextChangeTracker.cs` to `src/Punctum.Engine/Text/`
+- Move: `tests/Punctum.Tests/Editing/TextChangeTrackerTests.cs` to `tests/Punctum.Engine.Tests/Text/`
+- Modify: `Punctum.slnx`, `src/Punctum/Punctum.csproj`, `.github/workflows/dotnet.yml`, `CLAUDE.md`
+
+#### Steps
+- [ ] Create `Punctum.Engine.csproj`: `net10.0`, `IsAotCompatible` true, the app's analyzer, warning
+  and nullable settings, `InternalsVisibleTo` for both test projects. The app references it.
+- [ ] Create `Punctum.Engine.Tests.csproj`: `net10.0`, xunit.v3 on Microsoft.Testing.Platform with the
+  generated entry point (no GUI thread is needed), AwesomeAssertions, coverlet, a reference to the
+  Engine only. Add both projects to `Punctum.slnx`.
+- [ ] Move `TextChange` and `TextChangeTracker` to `Oire.Punctum.Engine.Text`, made public, and their
+  tests with them; fix every `using` in the app and the app's tests. Add `RemovedText` to `TextChange`
+  (the tracker knows the old text), which Task 16's undo announcements need, with tests.
+- [ ] CI: the Windows job also runs `dotnet test --project tests/Punctum.Engine.Tests --no-build`; a new
+  `engine-linux` job on `ubuntu-latest` restores, builds and tests only `tests/Punctum.Engine.Tests`
+  (with `fetch-depth: 0` for GitVersion and the same `global.json`).
+- [ ] CLAUDE.md: Layering names the Engine and what belongs in it; Tests says there are two test
+  projects and why (the user's decision: the Engine must run on Linux).
+- [ ] validation commands pass, including the Engine tests on Linux in CI (or in WSL locally)
+
+### Task 2: Log to a file with Serilog
+
+#### Files
+- Create: `src/Punctum/Services/LoggingService.cs`, `src/Punctum/Utils/AppFolders.cs`
+- Modify: `src/Punctum/Program.cs`, `src/Punctum/Punctum.csproj`
+- Create: `tests/Punctum.Tests/Services/LoggingServiceTests.cs`, `tests/Punctum.Tests/Utils/AppFoldersTests.cs`
+
+#### Steps
+- [ ] `AppFolders`: the settings folder (`%APPDATA%\Oire\Punctum`), the local folder
+  (`%LOCALAPPDATA%\Oire\Punctum`) with `logs`, `session` and `themes` under the right one, each
+  created on first use; a constructor taking the two roots, so tests use a temporary folder.
+- [ ] `LoggingService`: Serilog with `Serilog.Sinks.File` to `logs\punctum-.log`, rolling daily, 14
+  files kept, `Serilog.Formatting.Compact` as Ondine does; no reflection-based configuration (Native
+  AOT). The log level is Information, Debug in a Debug build.
+- [ ] `Program`: start logging first; the unhandled-exception handlers (`AppDomain`,
+  `TaskScheduler.UnobservedTaskException`, `Application.UnhandledException`) write to the log instead
+  of `Debug`; flush on exit. `--smoke` and `--measure-coloring` log to the temporary folder they
+  already use, never to the user's.
+- [ ] tests: a message logged lands in the file under a temporary root; an exception's type, message
+  and stack trace are logged; the folders are created when missing
+- [ ] validation commands pass, including `./scripts/Test-Publish.ps1` (Serilog under Native AOT)
+
+### Task 3: Keep settings in a JSON file
+
+#### Files
+- Create: `src/Punctum/Services/SettingsService.cs`, `src/Punctum/Services/SettingsJsonContext.cs`
+- Create: `src/Punctum/Services/Configuration/AppSettings.cs`, `GeneralSettings.cs`, `EditorSettings.cs`,
+  `AppearanceSettings.cs`, `FilesSettings.cs`, `CtrlTabOrder.cs`, `ThemeMode.cs`
+- Create: `tests/Punctum.Tests/Services/SettingsServiceTests.cs`
+
+#### Steps
+- [ ] The settings records, each section with defaults (see Technical details, "Settings"): general
+  (interface language, Ctrl+Tab order), editor (font face and size, word wrap, large-file limit in MB,
+  default 5), appearance (theme mode, the light, dark and fixed theme names), files (exclude patterns).
+  Later phases add sections; unknown properties in the file are kept on save.
+- [ ] `SettingsService`: loads `settings.json` from `AppFolders`, saves it through a temporary file and
+  a rename, raises `Changed` with the section that changed. A missing file gives the defaults; a file
+  that doesn't parse is renamed to `settings.json.bad`, logged, and the defaults are used (report and
+  degrade, never a dialog from here).
+- [ ] `SettingsJsonContext`: System.Text.Json source generation for every record, camelCase, indented,
+  enums as strings.
+- [ ] tests: round trip; defaults with no file; a broken file is set aside and logged; an unknown
+  property survives a save; `Changed` names the section
+- [ ] validation commands pass
+
+### Task 4: Announce through the screen reader
+
+#### Files
+- Create: `src/Punctum/Ui/IAnnouncer.cs` (using WxKit's `AnnouncementPriority`),
+  `src/Punctum/Ui/PrismAnnouncer.cs`, and `src/Punctum/Ui/LiveRegionAnnouncer.cs` if the last step keeps
+  it
+- Modify: `src/Punctum/Punctum.csproj`
+- Create: `tests/Punctum.Tests/Ui/CapturingAnnouncer.cs`, `tests/Punctum.Tests/Ui/PrismAnnouncerTests.cs`
+
+#### Steps
+- [ ] Add `Refractor` 0.1.0. `./scripts/Test-Publish.ps1` must still pass, with prism linked into the
+  one executable and nothing beside it; record the size change in the task.
+- [ ] `IAnnouncer.Announce(string message, AnnouncementPriority priority)`, as Ondine's.
+  `PrismAnnouncer` creates its `Prism` and backend on the GUI thread, speaks only when the backend is a
+  screen reader (`BackendFeatures.IsScreenReader`), interrupts only at high priority, follows
+  `AvailabilityChanged` (a screen reader started or stopped: create the best backend again, posted to
+  the GUI thread), and never throws for a backend that fails: it logs once and goes quiet.
+- [ ] `CapturingAnnouncer` for tests: records every message and priority. Every later task checks its
+  announcements through it.
+- [ ] tests: with Refractor's `BackendId.NoSpeech` backend (it accepts every call silently) the
+  announcer speaks nothing when the backend isn't a screen reader; a failing backend is logged once;
+  an announcement from another thread is refused (GUI thread only)
+- [ ] Decide the master plan's open question: is `LiveRegion` the fallback when prism finds no screen
+  reader? Check with Narrator (UI Automation, which prism may reach through its UI Automation backend)
+  and record the answer in this task. If `LiveRegion` is needed, add `LiveRegionAnnouncer` and a
+  composite that tries prism first; if not, say why.
+- [ ] validation commands pass, including `./scripts/Test-Publish.ps1`
+
+### Task 5: Read and write text files with their encodings and line endings
+
+#### Files
+- Create: `src/Punctum.Engine/Text/TextFileDecoder.cs`, `TextFileEncoder.cs`, `TextFileFormat.cs`,
+  `LineEnding.cs`, `DecodedTextFile.cs`, `TextFileProblem.cs`
+- Create: `tests/Punctum.Engine.Tests/Text/TextFileDecoderTests.cs`, `TextFileEncoderTests.cs`
+
+#### Steps
+- [ ] `TextFileFormat`: the code page, whether it has a byte order mark, and the `LineEnding` (`Lf`,
+  `CrLf`, `Cr`). `DecodedTextFile`: the text with every line ending as `\n`, the format, and any
+  `TextFileProblem` (`MixedLineEndings`, `Binary`, `InvalidUtf8`).
+- [ ] `TextFileDecoder.Decode(bytes, codePage = null)`: a BOM picks UTF-8, UTF-16 LE or UTF-16 BE; with
+  no BOM, strict UTF-8 (a `UTF8Encoding` that throws on invalid bytes); invalid UTF-8 decodes with
+  replacement characters and reports `InvalidUtf8`; NUL bytes (outside UTF-16) report `Binary`. The
+  line ending is the one used; mixed ones report `MixedLineEndings` with LF as the format. A given
+  `codePage` decodes with it (Reopen with Encoding), through `CodePagesEncodingProvider`, registered
+  once.
+- [ ] `TextFileEncoder.Encode(text, format)`: turns `\n` into the format's line ending, writes the BOM
+  if the format has one, and encodes with the code page. VT (U+000B) and other characters pass
+  through untouched.
+- [ ] tests, round trips byte for byte: UTF-8 with and without BOM, UTF-16 LE and BE with BOM, LF,
+  CRLF and CR, an empty file, a file with no final line ending, emoji (surrogate pairs), a file
+  ending in `\r\n\r\n`
+- [ ] tests, problems: mixed endings give LF and the problem; NUL bytes give `Binary`; invalid UTF-8
+  gives `InvalidUtf8`; reopening the same bytes as Windows-1252 and Windows-1251 decodes them
+  correctly; a text with no line break gets the platform's default (LF; Task 17 lets `.editorconfig`
+  choose for new files)
+- [ ] validation commands pass
+
+### Task 6: Introduce `IWorkspace` and `LocalWorkspace`
+
+#### Files
+- Create: `src/Punctum.Engine/Workspaces/IWorkspace.cs`, `LocalWorkspace.cs`, `WorkspaceEntry.cs`,
+  `WorkspaceEntryKind.cs`, `WorkspaceFileInfo.cs`, `WorkspaceKind.cs`, `WorkspaceException.cs`,
+  `WorkspaceError.cs`, `IRecycleBin.cs`, `DeleteMode.cs`
+- Create: `src/Punctum/Services/WindowsRecycleBin.cs` (with its interop in a `NativeMethods` beside it)
+- Create: `tests/Punctum.Engine.Tests/Workspaces/LocalWorkspaceTests.cs`,
+  `tests/Punctum.Tests/Services/WindowsRecycleBinTests.cs`
+
+#### Steps
+- [ ] `IWorkspace` (see Technical details, "IWorkspace"): `Kind`, `DisplayName`, `Root`, path helpers
+  (`Combine`, `GetParent`, `GetName`, `GetRelativePath`, `IsUnder`), and async operations with a
+  `CancellationToken`: `ReadFileAsync`, `WriteFileAsync`, `GetInfoAsync`, `ListAsync`,
+  `CreateFileAsync`, `CreateDirectoryAsync`, `RenameAsync`, `DeleteAsync(path, DeleteMode)`.
+  Failures throw `WorkspaceException` with a `WorkspaceError` (`NotFound`, `AccessDenied`,
+  `AlreadyExists`, `NotConnected`, `Other`) and the path, so the UI can react the same way locally and
+  remotely.
+- [ ] `LocalWorkspace.WriteFileAsync` writes a temporary file in the same folder and renames it over
+  the original: `File.Replace` when the file exists (Windows keeps its attributes, ACL and creation
+  time), `File.Move` when it's new. On Linux (the Agent, Phase 4) it writes through to a symlink's
+  final target and keeps the original's Unix file mode. The temporary file is removed on failure.
+- [ ] `DeleteMode.RecycleBin` goes through the `IRecycleBin` given to `LocalWorkspace`;
+  `WindowsRecycleBin` uses `IFileOperation` with `FOFX_RECYCLEONDELETE` (or `SHFileOperationW` with
+  `FOF_ALLOWUNDO`, if the COM interface is more than it's worth), silent, no UI of its own.
+  `DeleteMode.Permanent` deletes. A workspace with no recycle bin refuses `RecycleBin` with
+  `WorkspaceError.Other`.
+- [ ] tests (Engine, on Windows and Linux): read, write, list (names, kinds, sizes), create, rename,
+  delete; writing over an existing file keeps its content's replacement whole (no partial file if the
+  write throws partway: inject a failing stream); a read-only file gives `AccessDenied`; a missing
+  file gives `NotFound`; on Linux, a symlink stays a symlink and the mode is kept (skipped on Windows)
+- [ ] tests (app): `WindowsRecycleBin` moves a temporary file to the Recycle Bin and it's gone from its
+  folder (clean it from the bin afterwards if that's possible without UI; otherwise mark the test as
+  touching the user's Recycle Bin, in a test category CI may skip)
+- [ ] validation commands pass
+
+### Task 7: Watch a folder for changes
+
+#### Files
+- Create: `src/Punctum.Engine/Workspaces/IWorkspaceWatch.cs`, `WorkspaceChange.cs`, `WorkspaceChangeKind.cs`
+- Modify: `IWorkspace.cs`, `LocalWorkspace.cs`
+- Create: `tests/Punctum.Engine.Tests/Workspaces/LocalWorkspaceWatchTests.cs`
+
+#### Steps
+- [ ] `IWorkspace.Watch(path)` returns an `IWorkspaceWatch` (disposable) that raises batches of
+  `WorkspaceChange` (created, deleted, changed, renamed with the old path), recursive.
+- [ ] `LocalWorkspace` builds it on `FileSystemWatcher`, gathers events for 100 ms into one batch,
+  drops repeats, and reports a buffer overflow as one `Rescan` change for the root, so the explorer
+  reloads only what it shows. Events arrive on a thread pool thread; consumers post to the GUI thread.
+- [ ] Our own saves (a temporary file renamed over the original) arrive as changes too; the watch
+  doesn't filter them: Task 24 tells its own saves apart by comparing the file with what it wrote.
+- [ ] tests: create, change, rename and delete a file each arrive once, in one batch when done
+  together; a change in a subfolder arrives; disposing stops events; on Linux too
+- [ ] validation commands pass
+
+### Task 8: Make the editor a panel of its own
+
+#### Files
+- Create: `src/Punctum/Ui/EditorPage.cs`, `src/Punctum/Editing/AccessibleNamer.cs` (Dynamic Annotation),
+  its COM interface in `src/Punctum/Editing/Oleacc/IAccPropServices.cs` with `NativeMethods.cs`
+- Modify: `src/Punctum/Coloring/ColoringController.cs`, `src/Punctum/Ui/SpikeWindow.cs` (hosts an
+  `EditorPage` until Task 9), `src/Punctum/Utils/Constants/` (new values in their classes)
+- Create: `tests/Punctum.Tests/Ui/EditorPageTests.cs`, `tests/Punctum.Tests/Editing/AccessibleNamerTests.cs`
+- Modify: `tests/Punctum.Tests/Ui/SpikeWindowTests.cs`, `tests/Punctum.Tests/Coloring/ColoringControllerTests.cs`
+
+#### Steps
+- [ ] `EditorPage`: a `Panel` holding the editor `TextCtrl` (`MultiLine | Rich2 | ProcessTab |
+  DontWrap`), with `UiaProviderBlocker` attached right after the control is created. It owns one
+  `TextChangeTracker` and raises `Edited` with each `TextChange` (slide and selection included, as the
+  controller computes them today), so coloring, undo announcements (Task 16) and language-server sync
+  (Phase 3) share one tracker. `ColoringController` takes its changes from the page instead of
+  handling `TextChanged` itself.
+- [ ] Move the spike window's editor behaviors into the page: plain-text paste on `wxEVT_TEXT_PASTE`
+  (with VT and `\r` in the clipboard text turned into `\n`, so pasting can't bring soft line breaks),
+  setting the default color again after an undo or a redo with no controller, coloring on and off,
+  `ShowText`, the theme. `SpikeWindow` keeps working by hosting one `EditorPage`.
+- [ ] `AccessibleNamer`: names the editor's window through `IAccPropServices::SetHwndPropStr`
+  (`PROPID_ACC_NAME`, `OBJID_CLIENT`, `CHILDID_SELF`), and clears it with `ClearHwndProps` when the
+  control is destroyed. Declare `IAccPropServices` with `[GeneratedComInterface]` in `oleacc.h`'s exact
+  slot order, as the TOM interfaces are (CLAUDE.md, "The TOM vtable"). The page names its editor
+  after its document ("Untitled" until saved; Task 10 gives the file's name).
+- [ ] Shift+Enter inserts `\n` like Enter (RichEdit would insert a VT soft line break).
+- [ ] tests: MSAA reports the editor with role editable text and the name set through the namer
+  (`MsaaReader`), and the role stays editable text (not client); typing raises `Edited` once per
+  change; a paste of rich text from the clipboard comes in plain, and a pasted VT becomes `\n`;
+  Shift+Enter inserts `\n`; the silence tests and the controller tests pass against an `EditorPage`
+- [ ] validation commands pass, including `./scripts/Test-Publish.ps1`
+
+### Task 9: Build the main window and its commands; retire the spike window
+
+#### Files
+- Create: `src/Punctum/Ui/MainWindow.cs`, `src/Punctum/Ui/Commands/CommandCatalog.cs`,
+  `src/Punctum/Ui/Commands/AppCommand.cs`, `src/Punctum/Ui/Commands/CommandId.cs`,
+  `src/Punctum/Ui/Commands/MenuBuilder.cs`, `src/Punctum/Ui/StatusBarField.cs`
+- Modify: `src/Punctum/Program.cs`, `src/Punctum/Smoke.cs`, `src/Punctum/Measuring/ColoringMeasurer.cs`
+- Delete: `src/Punctum/Ui/SpikeWindow.cs`, `tests/Punctum.Tests/Ui/SpikeWindowTests.cs` (their tests move)
+- Create: `tests/Punctum.Tests/Ui/MainWindowTests.cs`, `tests/Punctum.Tests/Ui/Commands/CommandCatalogTests.cs`
+
+#### Steps
+- [ ] `CommandCatalog` and `AppCommand` (id, label with mnemonic, shortcut, handler, `IsEnabled`
+  check); `MenuBuilder` builds the File, Edit, View, Go, Window and Help menus from it, every item
+  showing its shortcut, menus enabled and disabled on open. Commands whose task comes later are in
+  the catalog from the start only when they work; each later task adds its own.
+- [ ] `MainWindow`: a `Frame` titled `<file> - <folder> - Punctum` (`*` before a modified file's name,
+  as Notepad does), a native status bar with the fields of Technical details, "Status bar" (the
+  connection and problem fields stay empty until Phases 3 and 4), and for now one `EditorPage` filling
+  the client area. Its size and position come from the session later (Task 27); for now a default
+  from `FromDip`.
+- [ ] Move the spike's commands: File, Open (Ctrl+O, through `LocalWorkspace` and `TextFileDecoder`
+  for now; Task 11 does it properly), Exit (Alt+F4); Help, About (name, version from GitVersion,
+  license) and Open Log Folder. Dark Theme and Coloring go (Task 21 brings themes back properly;
+  turning coloring off is not a v1 setting).
+- [ ] `Program` opens `MainWindow`. `--smoke` and `--measure-coloring` drive `MainWindow` and its
+  `EditorPage`; the smoke run's checks stay the same. Move every `SpikeWindowTests` test that still
+  applies to `EditorPageTests` or `MainWindowTests`, then delete `SpikeWindow`.
+- [ ] tests: the window's MSAA name is its title; every menu item has a label, a mnemonic, and its
+  shortcut shown; the status bar fields read as described; the smoke run's window check returns 0
+- [ ] validation commands pass, including `./scripts/Test-Publish.ps1`
+
+### Task 10: Put documents in tabs
+
+#### Files
+- Create: `src/Punctum/Documents/Document.cs`, `src/Punctum/Ui/EditorTabs.cs`,
+  `src/Punctum/Ui/TabSwitcher.cs`, `src/Punctum/Ui/Dialogs/SaveChangesDialog.cs`
+- Modify: `src/Punctum/Ui/MainWindow.cs`, `src/Punctum/Ui/EditorPage.cs`, `CommandCatalog.cs`
+- Create: `tests/Punctum.Tests/Ui/EditorTabsTests.cs`, `tests/Punctum.Tests/Ui/TabSwitcherTests.cs`
+
+#### Steps
+- [ ] `Document`: the workspace and path (null while untitled), the `TextFileFormat`, the language,
+  whether it's modified (the control's modified flag, `EM_GETMODIFY`), read-only. One per
+  `EditorPage`.
+- [ ] `EditorTabs`: a `Notebook` of `EditorPage`s. File, New (Ctrl+N) adds "Untitled 1", "Untitled 2";
+  Ctrl+W closes the current tab, asking "Save changes to X?" with Save, Don't Save and Cancel when
+  it's modified (Escape is Cancel); closing the last tab leaves an empty editor area that says how to
+  open a file. Focus stays in the editor of the current tab; the tab's label is the file name with `*`
+  when modified. Opening a file already open switches to its tab.
+- [ ] `TabSwitcher`: Ctrl+Tab and Ctrl+Shift+Tab. In tab order, each press switches at once, and the
+  editor that takes the focus is named after its file. In most-recently-used order (the setting),
+  holding Ctrl and pressing Tab moves through the files without switching, announcing each file's
+  name; releasing Ctrl switches; Escape while Ctrl is held cancels. Find out by ear with JAWS and NVDA
+  whether the tab-order switch says the name on its own (the focus change); announce it only if not,
+  and record the answer here.
+- [ ] Window menu: the open files, the current one checked, the first nine on Alt+1 to Alt+9 (check
+  that no menu mnemonic is lost); Next Tab and Previous Tab.
+- [ ] tests: new, close, close with changes (each answer, Escape), the order and the announcements of
+  both Ctrl+Tab modes through `CapturingAnnouncer`, the Window menu's items, the editor keeping focus
+  after each switch
+- [ ] validation commands pass
+
+### Task 11: Open and save files properly
+
+#### Files
+- Create: `src/Punctum/Documents/DocumentService.cs`, `src/Punctum/Ui/Dialogs/EncodingDialog.cs`
+- Modify: `EditorTabs.cs`, `MainWindow.cs`, `CommandCatalog.cs`, `EditorPage.cs`
+- Create: `tests/Punctum.Tests/Documents/DocumentServiceTests.cs`, `tests/Punctum.Tests/Ui/Dialogs/EncodingDialogTests.cs`
+
+#### Steps
+- [ ] `DocumentService.OpenAsync(workspace, path)`: reads through the workspace and decodes; a
+  `Binary` file asks "X looks like a binary file. Open it anyway?" (Escape is No) and opens read-only,
+  NUL shown as U+2400, never saved; a file over the large-file limit opens without coloring (the status
+  bar's language field says "Plain text, large file"); `InvalidUtf8` opens with replacement characters
+  and a message offering Reopen with Encoding; `MixedLineEndings` opens with LF and says so once.
+- [ ] Save (Ctrl+S), Save As (Ctrl+Shift+S), Save All (Ctrl+K S): encode with the document's format and
+  write through the workspace; the modified flag is cleared (`EM_SETMODIFY`) only after the write
+  succeeds; `AccessDenied` offers Save As; any other failure says what failed in one sentence and keeps
+  the text. Save As uses the native file dialog with the folder's path.
+- [ ] File, Reopen with Encoding and Save with Encoding (the `EncodingDialog`: a labeled list of
+  encodings, UTF-8 first); File, Line Endings submenu: LF, CRLF, CR, checked as the document's,
+  changing the format (the document becomes modified).
+- [ ] Check that a 20 MB file loads whole into the control (RichEdit's text limit, `EM_EXLIMITTEXT`;
+  set it if wxWidgets doesn't), and record how long it takes.
+- [ ] tests: open and save round trips through the window for each format; every problem's message
+  and choice, with `CapturingAnnouncer` or the dialog result; Save As after access denied; a failed
+  write keeps the modified flag and the text; the encoding dialog's MSAA names
+- [ ] validation commands pass
+
+### Task 12: Count lines as the file does: word wrap, soft breaks, line and column
+
+#### Files
+- Create: `src/Punctum/Editing/LineMap.cs`
+- Modify: `src/Punctum/Coloring/Viewport.cs`, `src/Punctum/Ui/EditorPage.cs`, `src/Punctum/Ui/MainWindow.cs`,
+  `CommandCatalog.cs`
+- Create: `tests/Punctum.Tests/Editing/LineMapTests.cs`
+- Modify: `tests/Punctum.Tests/Coloring/ViewportTests.cs`
+
+#### Steps
+- [ ] `LineMap`: the text's line starts (split at `\n` alone), updated from each `TextChange` without
+  rescanning the whole text; `GetLine(position)`, `GetLineStart(line)`, `LineCount`, and the column
+  (characters from the line start, plus one). Pure .NET; it may move to the Engine later if Phase 3
+  needs it there.
+- [ ] `Viewport` maps the first and last visible display lines to character positions
+  (`EM_GETFIRSTVISIBLELINE`, then `EM_LINEINDEX`; the bottom through `EM_CHARFROMPOS`), then to text
+  lines through `LineMap`, so coloring stays right with word wrap on and with soft breaks in the file.
+  Mind the lazy layout (CLAUDE.md): `EM_LINEINDEX` may return -1 right after an edit; fall back as
+  `Viewport` does today.
+- [ ] View, Word Wrap (Alt+Z, as VS Code): wraps the editor to its window and back with
+  `EM_SETTARGETDEVICE` (wxWidgets can't change `DontWrap` after creation), keeping the caret and the
+  first visible text line; the setting is the default for new tabs.
+- [ ] The status bar's line and column field reads "Line 12, column 5" from `LineMap`, updated when the
+  caret's line or column changes, on `Idle`, never on a timer. Check by ear that JAWS and NVDA don't
+  announce the status bar's changes; record it.
+- [ ] tests: `LineMap` after inserts, deletes and replacements across lines; with wrapping on, a wrapped
+  line counts once in the status bar, and the lines in view are colored (`ViewportTests`); a file
+  holding VT soft breaks gets its lines in view colored and the right line numbers; word wrap on and
+  off keeps the caret
+- [ ] validation commands pass
+
+### Task 13: Keep each keystroke cheap: sideways scrolling and the idle check
+
+#### Files
+- Create: `src/Punctum/Editing/SidewaysScroller.cs`
+- Modify: `src/Punctum/Coloring/ColoringController.cs`, `src/Punctum/Ui/EditorPage.cs`
+- Create: `tests/Punctum.Tests/Editing/SidewaysScrollerTests.cs`
+- Modify: `tests/Punctum.Tests/Coloring/ColoringControllerTests.cs`
+
+#### Steps
+- [ ] `SidewaysScroller`: with word wrap off, when the caret is about to pass the editor's right or
+  left edge, scroll by a third of the width ahead of it (`EM_GETSCROLLPOS` and `EM_SETSCROLLPOS`, the
+  caret's position from `EM_POSFROMCHAR`), as the plain Edit control does, so RichEdit doesn't scroll
+  one character and repaint per key (`docs/spikes/coloring.md`, "Moving the caret with a screen
+  reader"). It shares the editor's window subclass with `UiaProviderBlocker`, or takes one of its own
+  through `SetWindowSubclass`, whichever keeps both simple.
+- [ ] `ColoringController`'s idle check returns at once when neither the selection nor the first
+  visible line has changed since the last check (wxWidgets sends `Idle` after every message from
+  another process: about 12 per arrow press while a UI Automation client listens).
+- [ ] tests: arrowing right along a 300-character line scrolls about four times, not once per
+  character past the edge (count the scroll position's changes); the caret stays visible; the idle
+  check does no work when nothing moved (a counter on the controller)
+- [ ] Measure arrow-key handling along a long line as the spike did, with JAWS running, before and
+  after; record it in this task
+- [ ] validation commands pass
+
+### Task 14: Tokenize after an edit only through the view
+
+#### Files
+- Modify: `src/Punctum/Coloring/ColoringController.cs`, `src/Punctum/Coloring/LineTokenizer.cs`
+- Modify: `tests/Punctum.Tests/Coloring/ColoringControllerTests.cs`, `LineTokenizerTests.cs`
+
+#### Steps
+- [ ] After an edit, `LineTokenizer.Apply` tokenizes at once only up to the last line in view; the
+  lines after it, the 50-line margin included, are tokenized in 8 ms steps while idle, as loading
+  already does (`docs/spikes/coloring.md`, "Typing /* and the option for Phase 1"). Lines asked for
+  (a scroll, a jump) are tokenized at once, as today.
+- [ ] Lines marked for tokenizing again keep their shown colors until they're done, so nothing
+  flickers to the default color; once tokenized, the ones in view are colored with only the stretches
+  that differ, as now.
+- [ ] tests: typing `/*` near the top tokenizes only through the view at once, and the rest follows on
+  `Idle`; closing it with `*/` restores the lines after it, including ones scrolled to afterwards; an
+  edit followed at once by a scroll to the end colors the end right
+- [ ] Run the measurements (with JAWS running): `/*` and `*/` near the top, and closing a comment that
+  ran to the end of the file, each under 16 ms at the 95th percentile in every language; record the
+  numbers in `docs/spikes/coloring.md` beside Phase 0's, or in a new "Phase 1" section
+- [ ] validation commands pass
+
+### Task 15: Give the editor its own context menu, and take drops as plain text
+
+#### Files
+- Create: `src/Punctum/Editing/RichEditOleCallback.cs`, its interface in
+  `src/Punctum/Editing/RichEditOle/IRichEditOleCallback.cs`, `src/Punctum/Ui/EditorContextMenu.cs`
+- Modify: `src/Punctum/Ui/EditorPage.cs`, `src/Punctum/Utils/Constants/RichEdit.cs`
+- Create: `tests/Punctum.Tests/Editing/RichEditOleCallbackTests.cs`, `tests/Punctum.Tests/Ui/EditorContextMenuTests.cs`
+
+#### Steps
+- [ ] `RichEditOleCallback`: our own `IRichEditOleCallback` (`[GeneratedComClass]`, every method of
+  `richole.h` in slot order), set with `EM_SETOLECALLBACK` in place of wxWidgets'. `QueryAcceptData`
+  asks for `CF_UNICODETEXT`, so text dragged in and dropped comes in plain, as pastes already do.
+  `GetContextMenu` returns no menu (wxWidgets' callback built its context menu there).
+- [ ] `EditorContextMenu`: Undo, Redo, Cut, Copy, Paste, Delete, Select All, then later phases' items
+  (Go to Definition and the rest, Phase 3), each running the same command as its menu item. It opens
+  on a right click, Shift+F10 and the Applications key, once each, at the caret when from the
+  keyboard.
+- [ ] tests: a drop of rich text (a `DataObject` with RTF and Unicode text, through `IDropTarget` or
+  `IRichEditOle`'s import path, whichever a test can drive) inserts plain text; the menu opens from
+  the keyboard and the mouse with the items enabled as they should be; Paste from the menu is plain
+- [ ] validation commands pass
+
+### Task 16: Run Undo and Redo through the app, and say what they changed
+
+#### Files
+- Create: `src/Punctum/Editing/UndoAnnouncer.cs`
+- Modify: `src/Punctum/Ui/EditorPage.cs`, `CommandCatalog.cs`, `src/Punctum/Coloring/ColoringController.cs`
+- Create: `tests/Punctum.Tests/Editing/UndoAnnouncerTests.cs`
+
+#### Steps
+- [ ] Edit, Undo (Ctrl+Z) and Redo (Ctrl+Y, Ctrl+Shift+Z) are app commands: the menu accelerators
+  reach the frame before RichEdit, and the context menu calls the same commands. Each calls the
+  control's undo or redo, then tells the page the next `Edited` is an undo or a redo, so the coloring
+  controller knows for sure instead of guessing from `EM_CANREDO` (keep the guess for undo reached
+  any other way, if one remains).
+- [ ] `UndoAnnouncer` announces the change: text put back is read as itself ("Undo: hello."), text
+  taken away as "Undo removed: hello.", a replacement as "Undo: hello replaced by world.", Redo the
+  same with "Redo"; long text cut to its first 80 characters and "and N more lines"; nothing to undo
+  says "Nothing to undo." Short sentences, through `_()` with placeholders, medium priority.
+- [ ] Check by ear that JAWS and NVDA don't also read the change (they didn't in Phase 0's check);
+  never announce typing or Backspace, which they echo themselves.
+- [ ] tests: each kind of change gives its message through `CapturingAnnouncer`; a long multi-line
+  undo is cut; undo after a paste restores colors (the controller's undo path still runs); nothing to
+  undo
+- [ ] validation commands pass
+
+### Task 17: Read `.editorconfig` and indent
+
+#### Files
+- Create: `src/Punctum.Engine/EditorConfig/EditorConfigReader.cs`, `EditorConfigProperties.cs`,
+  `EditorConfigSection.cs`, `EditorConfigGlob.cs`, `IndentStyle.cs`
+- Create: `src/Punctum/Editing/AutoIndenter.cs`
+- Modify: `src/Punctum/Ui/EditorPage.cs`, `src/Punctum/Documents/DocumentService.cs`, `src/Punctum/Coloring/Tom/TomColorizer.cs`
+  (tab stops), `ITextDocument.cs` (type `SetDefaultTabStop`)
+- Create: `tests/Punctum.Engine.Tests/EditorConfig/EditorConfigReaderTests.cs`, `EditorConfigGlobTests.cs`,
+  `tests/Punctum.Tests/Editing/AutoIndenterTests.cs`
+
+#### Steps
+- [ ] `EditorConfigReader.ReadAsync(workspace, filePath)`: reads `.editorconfig` files from the file's
+  folder up to the workspace root or a `root = true`, and resolves `indent_style`, `indent_size`
+  (`tab` included), `tab_width`, `end_of_line`, `charset`, `trim_trailing_whitespace` and
+  `insert_final_newline` for the file, following the EditorConfig specification (later sections and
+  closer files win; globs with `*`, `**`, `?`, `[...]`, `{a,b}` and `{1..3}`). Unknown properties and
+  bad lines are ignored, never fatal.
+- [ ] The document applies it: tab stops from `tab_width` through TOM (`ITextDocument::SetDefaultTabStop`,
+  in points, from the font's character width; check its slot against `tom.h`); a new file's line
+  ending and charset; on save, `trim_trailing_whitespace` and `insert_final_newline` through one
+  undoable edit before encoding. With no `.editorconfig`: 4 spaces, the tab width 4.
+- [ ] `AutoIndenter`: Enter inserts `\n` and the previous line's leading whitespace, as one undoable
+  edit; Tab inserts one indent unit (spaces or a tab, from `.editorconfig`); with a selection over
+  several lines, Tab and Shift+Tab indent and outdent those lines; Shift+Tab with no selection removes
+  one unit before the caret if it's whitespace.
+- [ ] tests: the specification's glob cases and section precedence; `root = true` stops the search;
+  a broken file is ignored; Enter keeps indentation with spaces and with tabs; Tab and Shift+Tab with
+  and without a selection, each undone in one step; tab stops follow `tab_width`
+- [ ] validation commands pass
+
+### Task 18: Go to Line
+
+#### Files
+- Create: `src/Punctum/Ui/Dialogs/GoToLineDialog.cs`
+- Modify: `CommandCatalog.cs`, `src/Punctum/Ui/EditorPage.cs`
+- Create: `tests/Punctum.Tests/Ui/Dialogs/GoToLineDialogTests.cs`
+
+#### Steps
+- [ ] Go, Go to Line (Ctrl+G): a dialog with the label "Line number, 1 to N:" (or `line:column`)
+  before its text field, OK and Cancel in a `StdDialogButtonSizer`; Escape cancels.
+- [ ] It moves the caret to the start of that text line (or the column) through `LineMap`, scrolls it
+  into view, and closes. A number out of range or not a number keeps the dialog open and says why
+  next to the field, read by the screen reader.
+- [ ] tests: the dialog's MSAA names and roles; line 1, the last line, `12:5`, out of range, garbage,
+  Escape; with word wrap on, line N is the file's line N
+- [ ] validation commands pass
+
+### Task 19: Find and Replace
+
+#### Files
+- Create: `src/Punctum.Engine/Text/TextSearcher.cs`, `TextSearchOptions.cs`, `TextSearchMatch.cs`
+- Create: `src/Punctum/Ui/FindReplaceController.cs`
+- Modify: `CommandCatalog.cs`, `src/Punctum/Ui/MainWindow.cs`
+- Create: `tests/Punctum.Engine.Tests/Text/TextSearcherTests.cs`, `tests/Punctum.Tests/Ui/FindReplaceControllerTests.cs`
+
+#### Steps
+- [ ] `TextSearcher`: find the next or previous match from a position, with Match case and Whole word,
+  wrapping around; replace all, returning the count. Plain text, as Notepad's dialog offers (regular
+  expressions come with the search pane, Phase 2).
+- [ ] `FindReplaceController`: Edit, Find (Ctrl+F) and Replace (Ctrl+H) open WxKit's modeless
+  `FindReplaceDialog` (the Windows common dialogs Notepad uses), seeded with the selection or the word
+  at the caret; F3 and Shift+F3 find the next and previous match with the dialog open or closed. A
+  match is selected and scrolled into view; wrapping says "Wrapped to the top." (or bottom); no match
+  says "Can't find X."; Replace All says "Replaced N." All through the announcer, in one undoable edit
+  for Replace All.
+- [ ] The dialog belongs to the window and follows the current tab; Escape closes it and returns focus
+  to the editor.
+- [ ] tests: `TextSearcher` with case, whole word, wrapping both ways, overlapping matches, an empty
+  query, emoji; the controller's selections and announcements; Replace All undone in one step
+- [ ] validation commands pass
+
+### Task 20: Color every bundled language and Kotlin
+
+#### Files
+- Modify: `src/Punctum/Coloring/GrammarCatalog.cs`
+- Create: `src/Punctum/Coloring/Grammars/kotlin.tmLanguage.json` (embedded resource),
+  `src/Punctum/Ui/Dialogs/LanguageDialog.cs`, `THIRD-PARTY-NOTICES.md`
+- Create or modify: `tests/Punctum.Tests/Coloring/GrammarCatalogTests.cs`, `tests/Punctum.Tests/Ui/Dialogs/LanguageDialogTests.cs`
+
+#### Steps
+- [ ] `GrammarCatalog` finds a grammar for every extension the bundled languages claim (through the
+  language, not `GetScopeByExtension`, as Phase 0 found), and for files known by name (`Makefile`,
+  `Dockerfile`), so TypeScript, JSON, Markdown, HTML, CSS, XML, Python, shell and the rest color too.
+- [ ] Kotlin: find a Kotlin TextMate grammar under a license that allows bundling (MIT or Apache 2.0,
+  for example the one in `fwcd/vscode-kotlin`, or JetBrains' own if published), embed it, load it
+  through TextMateSharp's registry for `.kt` and `.kts`, and credit it in `THIRD-PARTY-NOTICES.md`
+  with its license. Check its declaration scopes as Phase 0 did for the others and add the result to
+  `docs/spikes/coloring.md`, "Function and method declaration scopes".
+- [ ] The status bar's language field names the language ("C#", "Kotlin", "Plain text"). View, Change
+  Language (Ctrl+K M): a dialog with a filter box and a list of languages, labeled; choosing one
+  recolors the document.
+- [ ] tests: each listed extension resolves, Kotlin included and colored (a keyword gets the theme's
+  keyword color); an unknown extension is plain text; changing the language recolors; the dialog's
+  MSAA names
+- [ ] validation commands pass, including `./scripts/Test-Publish.ps1` (the embedded grammar loads
+  under Native AOT: add a Kotlin line to the smoke run)
+
+### Task 21: Follow Windows' theme, choose any theme, import VS Code themes
+
+#### Files
+- Create: `src/Punctum/Coloring/ThemeCatalog.cs`, `src/Punctum/Coloring/ThemeImporter.cs`,
+  `src/Punctum/Coloring/SystemTheme.cs`
+- Modify: `src/Punctum/Coloring/GrammarCatalog.cs`, `ThemeColors.cs`, `src/Punctum/Ui/MainWindow.cs`,
+  `src/Punctum/Ui/EditorPage.cs`, `TomColorizer.cs` (fonts), `CommandCatalog.cs`
+- Create: `tests/Punctum.Tests/Coloring/ThemeCatalogTests.cs`, `ThemeImporterTests.cs`, `SystemThemeTests.cs`
+
+#### Steps
+- [ ] `SystemTheme`: whether Windows is light, dark or high contrast (`SPI_GETHIGHCONTRAST`; the
+  apps' light or dark setting), and its change, from `SystemColorsChanged` or `WM_SETTINGCHANGE`.
+  `Application.SetAppearance(Appearance.System)` at startup so menus and dialogs follow it too.
+- [ ] `ThemeCatalog`: the bundled themes (`TextMateSharp.Grammars`: Light+, Dark+, the high contrast
+  pair and the rest) and the imported ones; picks the theme for the mode in settings: follow Windows
+  (light and dark theme names, defaults Light+ and Dark+) or a fixed theme. In high contrast the editor
+  takes the system's window text and window colors, and token colors from the matching high contrast
+  theme; a token color under 4.5:1 against the system background falls back to the window text color.
+- [ ] `ThemeImporter`: View, Theme, Import (a `.json` VS Code theme, comments and trailing commas
+  allowed, `include` followed; or a `.vsix`, reading its `package.json` `contributes.themes`), copied
+  into the `themes` folder; a file that isn't a theme says so in one sentence. View, Theme lists every
+  theme as a radio item, plus Follow Windows.
+- [ ] Every open editor switches theme at once: the default color and background through TOM and
+  `BackgroundColor`, then recolors, leaving the text, selection, undo history and modified flag alone.
+  The font from settings is set through TOM on the whole story (name and size; type their `ITextFont`
+  slots against `tom.h`), never through `SetFont`.
+- [ ] tests: following Windows picks light, dark and high contrast themes; high contrast's fallback
+  for low-contrast tokens; importing a JSON theme with comments and an `include`, a `.vsix`, and a
+  file that isn't a theme; switching themes keeps the editor clean (the `TomColorizerTests` checks)
+- [ ] validation commands pass
+
+### Task 22: Open a folder and show it in the explorer
+
+#### Files
+- Create: `src/Punctum.Engine/Ignoring/IgnoreRules.cs`, `GitIgnoreParser.cs`, `IgnorePattern.cs`
+- Create: `src/Punctum/Ui/Panes/ExplorerPane.cs`, `src/Punctum/Ui/Panes/ExplorerNode.cs`
+- Modify: `src/Punctum/Ui/MainWindow.cs`, `CommandCatalog.cs`
+- Create: `tests/Punctum.Engine.Tests/Ignoring/IgnoreRulesTests.cs`, `tests/Punctum.Tests/Ui/Panes/ExplorerPaneTests.cs`
+
+#### Steps
+- [ ] `IgnoreRules`: `.gitignore` files (the folder's own and every parent's up to the root, plus
+  `.git/info/exclude`) and the exclude settings, matched as git does: `*`, `**`, `?`, ranges, a
+  leading `/` anchoring, a trailing `/` for folders only, `!` negation, escapes; a file inside an
+  ignored folder stays ignored. Read through the workspace.
+- [ ] File, Open Folder (Ctrl+K Ctrl+O): the native folder dialog; one folder per window, so a window
+  that has one asks to save its modified tabs and closes them first, or File, New Window (Ctrl+Shift+N)
+  opens another. File, Open Recent lists recent folders and files (WxKit `FileHistory`, kept in
+  settings), Ctrl+R for the list.
+- [ ] `ExplorerPane` on the left (Ctrl+Shift+E shows and focuses it): a `TreeCtrl` labeled "Explorer"
+  (a `StaticText` before it, and `SetAccessibleName`), the folder as the root, folders first then
+  files, case-insensitive order; a folder loads its children on expand, never earlier, through
+  `IWorkspace.ListAsync`, hiding what `IgnoreRules` ignores. Enter on a file opens it and moves focus
+  to its editor; Enter on a folder expands or collapses it.
+- [ ] tests: `IgnoreRules` against git's documented examples, negation, anchors, folder-only patterns,
+  nested `.gitignore`; the tree loads lazily (the workspace is asked for a folder only when it's
+  expanded); ignored entries are hidden; Enter opens; MSAA role outline and name "Explorer"
+- [ ] validation commands pass
+
+### Task 23: Change files from the explorer, and follow changes on disk
+
+#### Files
+- Modify: `src/Punctum/Ui/Panes/ExplorerPane.cs`, `CommandCatalog.cs`
+- Create: `src/Punctum/Ui/Dialogs/NameDialog.cs`, `src/Punctum/Ui/ExplorerContextMenu.cs`
+- Modify: `tests/Punctum.Tests/Ui/Panes/ExplorerPaneTests.cs`
+
+#### Steps
+- [ ] F2 renames in place (the tree's label edit); a name that exists or is invalid says why and
+  keeps editing; an open document follows its file's new name.
+- [ ] Delete sends the selection to the Recycle Bin without asking (locally; Phase 4's remote
+  workspaces ask first, since they have no bin) and says "Moved X to the Recycle Bin."; a modified
+  open document of that file stays open, marked as deleted from disk.
+- [ ] The context menu (right click, Shift+F10, the Applications key): New File, New Folder (the
+  `NameDialog`, labeled), Rename, Delete, Reveal in File Explorer, Copy Path, Copy Relative Path. A new
+  file opens in a tab.
+- [ ] The explorer watches its folder (`IWorkspace.Watch`): a change updates only the items it
+  touches, inside folders already loaded, keeping the selection, the expanded folders and the focus
+  where they were; it never rebuilds the tree. A `Rescan` reloads the loaded folders in place, the
+  same way. A deleted selected item moves the selection to its neighbor and says so.
+- [ ] tests: rename, rename to an existing name, delete through a fake `IRecycleBin`, new file and
+  folder; a file created on disk appears in its loaded folder without the tree losing its selection
+  or focus; a change in a folder not loaded does nothing
+- [ ] validation commands pass
+
+### Task 24: Reload files changed on disk
+
+#### Files
+- Create: `src/Punctum/Documents/DiskChangeWatcher.cs`
+- Modify: `src/Punctum/Documents/DocumentService.cs`, `src/Punctum/Ui/EditorTabs.cs`
+- Create: `tests/Punctum.Tests/Documents/DiskChangeWatcherTests.cs`
+
+#### Steps
+- [ ] Every open document's file is watched (through the folder's watch, or a watch of the file's own
+  folder when it's outside the open folder). A change whose content equals what the app last read or
+  wrote is ignored (our own saves).
+- [ ] A document with no unsaved changes reloads quietly, keeping the caret's text line and column and
+  the first visible line, and recolors; with unsaved changes it asks once "X changed on disk. Reload
+  it and lose your changes?" (Escape is No), when its tab is next shown or at once if it's current.
+- [ ] A file deleted on disk keeps its tab and text, marked modified, and says so once.
+- [ ] tests: quiet reload keeps the caret line; our own save is ignored; the question with each
+  answer; deletion keeps the text
+- [ ] validation commands pass
+
+### Task 25: Move between panes, hide them and size them
+
+#### Files
+- Create: `src/Punctum/Ui/PaneNavigator.cs`
+- Modify: `src/Punctum/Ui/MainWindow.cs`, `CommandCatalog.cs`
+- Create: `tests/Punctum.Tests/Ui/PaneNavigatorTests.cs`
+
+#### Steps
+- [ ] The window lays out the explorer on the left and the editor tabs on the right with a
+  `SplitterWindow`, leaving room for Phase 2's bottom pane (a second splitter under the tabs).
+- [ ] F6 and Shift+F6 cycle the focus through the visible panes (explorer, editor, and the bottom
+  pane when there is one); Escape in a pane returns to the editor. View, Explorer toggles the explorer
+  (hidden panes are skipped); the visibility and sizes are kept in the session.
+- [ ] The splitter's sash has keyboard equivalents: View, Wider Side Bar and Narrower Side Bar
+  (Ctrl+Alt+Right and Ctrl+Alt+Left, if free), by a tenth of the window each.
+- [ ] tests: the F6 order with each combination of panes; Escape returns to the editor; hiding the
+  explorer while it has the focus moves the focus to the editor; the sash commands change the width
+- [ ] validation commands pass
+
+### Task 26: Settings dialog
+
+#### Files
+- Create: `src/Punctum/Ui/Dialogs/SettingsDialog.cs`, `src/Punctum/Ui/SettingsPages/GeneralSettingsPage.cs`,
+  `EditorSettingsPage.cs`, `AppearanceSettingsPage.cs`, `FilesSettingsPage.cs` (each ending in
+  `SettingsPage`, so none is confused with the editor's `EditorPage`)
+- Modify: `CommandCatalog.cs`, the services that read settings
+- Create: `tests/Punctum.Tests/Ui/Dialogs/SettingsDialogTests.cs`
+
+#### Steps
+- [ ] File, Settings (Ctrl+,): a dialog with a list of pages (a `Listbook` or `Treebook`, whichever
+  reads better with JAWS and NVDA; check by ear), OK, Cancel and Apply in a `StdDialogButtonSizer`;
+  Escape cancels; every field has a label created before it. Follow Ondine's `SettingsDialog`.
+- [ ] Pages: General (interface language, English plus any language whose catalog is embedded; Ctrl+Tab
+  order); Editor (font, through the native font dialog with the current choice read in the field before
+  the button; word wrap for new tabs; large-file limit in MB); Appearance (follow Windows or a fixed
+  theme, the light and dark themes, Import); Files (exclude patterns, one per line, in a labeled
+  multi-line field).
+- [ ] Applying saves through `SettingsService`; open windows react to `Changed` (theme, font, word
+  wrap for new tabs, excludes reload the explorer's loaded folders, the interface language says it
+  applies after a restart).
+- [ ] tests: each field's MSAA name and role; Cancel and Escape change nothing; OK saves; a bad limit
+  (not a number, zero) says why and keeps the dialog open
+- [ ] validation commands pass
+
+### Task 27: Hot exit and session restore
+
+#### Files
+- Create: `src/Punctum/Services/SessionService.cs`, `src/Punctum/Services/Session/SessionState.cs`,
+  `WindowState.cs`, `TabState.cs`, `SessionJsonContext.cs`
+- Modify: `src/Punctum/Program.cs`, `src/Punctum/Ui/MainWindow.cs`, `src/Punctum/Ui/EditorTabs.cs`
+- Create: `tests/Punctum.Tests/Services/SessionServiceTests.cs`
+
+#### Steps
+- [ ] `SessionState` (see Technical details, "Session"): each window's folder, size, position and
+  panes, its tabs in order (path or untitled name, format, caret, selection, first visible line,
+  language when chosen by hand, the backup file's name if unsaved), the active tab.
+- [ ] Every 30 seconds (a WxKit `Timer`), each tab changed since its last backup is written to
+  `session\backups\` as UTF-8, through a temporary file and a rename, with the session; a saved tab's
+  backup is deleted. Backups never block typing: the text is read on the GUI thread, written on a
+  background thread.
+- [ ] Exiting (File, Exit, or closing the last window, or Windows ending the session) writes every
+  backup and the session at once, without asking. Closing a window while others stay open asks to
+  save its modified tabs (Save All, Don't Save, Cancel), since its session isn't restored.
+- [ ] Starting with no arguments restores every window, folder and tab; a tab with a backup gets the
+  backup's text, marked modified, its undo history empty. A backup whose file is missing still
+  restores as unsaved text. Starting with arguments restores, then opens them (Task 28).
+- [ ] tests: a session round trip; backups written only for changed tabs and removed after saving; a
+  restored unsaved tab is modified and holds the backup's text; a corrupt session file is set aside,
+  logged, and the app starts empty
+- [ ] validation commands pass
+
+### Task 28: Open folders and files from the command line, in the running instance
+
+#### Files
+- Create: `src/Punctum/Services/CommandLineRouter.cs`, `src/Punctum/OpenRequest.cs`
+- Modify: `src/Punctum/StartupOptions.cs`, `src/Punctum/Program.cs`, `src/Punctum/Utils/Constants/CommandLine.cs`
+- Create: `tests/Punctum.Tests/Services/CommandLineRouterTests.cs`
+- Modify: `tests/Punctum.Tests/StartupOptionsTests.cs`
+
+#### Steps
+- [ ] `StartupOptions` parses `punctum [<folder> | <file>[:line[:column]]]...`, resolving relative
+  paths against the current folder; a path that doesn't exist is a new file if its folder exists, and
+  an error otherwise. `--smoke` and `--measure-coloring` keep working and never claim the instance.
+- [ ] `Program` calls `SingleInstance.Claim(App.Name, message)` with the current folder and the paths;
+  a second copy calls `AllowSetForegroundWindow(ASFW_ANY)` first, so the running copy can come to
+  the front, hands over its message and exits with success.
+- [ ] `CommandLineRouter` routes each request on the GUI thread: a folder brings forward the window
+  that has it, or opens a new window with it; a file opens in the window whose folder holds it, or in
+  the last active window, at its line and column. The window that receives it comes to the front.
+- [ ] tests: parsing (`file:12`, `file:12:5`, a Windows drive letter's colon, relative paths, spaces,
+  a missing file in an existing folder, a missing folder); routing among several windows; a second
+  start's message reaching the first (in one process, through two `SingleInstance` names)
+- [ ] validation commands pass
+
+### Task 29: Measure startup and coloring in the published build
+
+#### Files
+- Rename: `scripts/Measure-Coloring.ps1` to `scripts/Measure-Performance.ps1`
+- Modify: `src/Punctum/Measuring/ColoringMeasurer.cs`, `src/Punctum/Smoke.cs`, `scripts/Test-Publish.ps1`
+  if needed, `README.md`, `CLAUDE.md`
+
+#### Steps
+- [ ] `Measure-Performance.ps1` publishes as before, then measures startup (the published executable
+  started with an empty session folder, until its process has a main window, 10 runs, the first cold)
+  against the 300 ms budget, then runs `--measure-coloring` as before, now against `MainWindow`.
+- [ ] The smoke run opens the main window with a sample in a tab, colors it, reads colors back (C# and
+  Kotlin), checks the editor's MSAA name, and closes without writing a session to the user's folder.
+- [ ] Run it with JAWS running; record the numbers in `docs/spikes/coloring.md` (a "Phase 1" section
+  beside Phase 0's): startup, every coloring budget per language, and whether JAWS was running.
+- [ ] validation commands pass, including `./scripts/Test-Publish.ps1` and `./scripts/Measure-Performance.ps1`
+
+### Task 30: Update documentation
+
+#### Steps
+- [ ] README: what Punctum does now (local folders, tabs, explorer, Find and Replace, themes,
+  settings), its menus and shortcuts in a short table, the command line, where settings, logs and
+  backups live, and `./scripts/Measure-Performance.ps1`.
+- [ ] CLAUDE.md: the Engine and the two test projects (Task 1 did the first part); `IWorkspace` for
+  every file operation; `CommandCatalog` for every command; `IAnnouncer` and `CapturingAnnouncer`;
+  `LineMap` for every line the user sees; fonts and tab stops through TOM; `AccessibleNamer` for the
+  editor's name; settings, logs and session locations; anything else a later agent needs that this
+  phase found. Keep it under about 40,000 characters, moving coloring details to
+  `docs/architecture/coloring.md` if it grows past that.
+- [ ] `docs/spikes/coloring.md`: the Phase 1 sections the tasks above added are complete.
+- [ ] Tick Phase 1 in `docs/plans/000-master-plan.md`, and change later phases if this one changed
+  them.
+- [ ] validation commands pass
+
+## Technical details
+
+### IWorkspace
+
+```csharp
+public interface IWorkspace: IAsyncDisposable {
+    WorkspaceKind Kind { get; }          // Local, Wsl, Ssh
+    string DisplayName { get; }          // the folder's name; Phase 4 adds "[WSL: Ubuntu]"
+    string Root { get; }                 // the folder, in the workspace's own path form
+
+    string Combine(string folder, string name);
+    string? GetParent(string path);
+    string GetName(string path);
+    string GetRelativePath(string path);  // relative to Root, with the workspace's separator
+    bool IsUnder(string path, string folder);
+
+    Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken);
+    Task WriteFileAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken);
+    Task<WorkspaceFileInfo?> GetInfoAsync(string path, CancellationToken cancellationToken);
+    Task<IReadOnlyList<WorkspaceEntry>> ListAsync(string folder, CancellationToken cancellationToken);
+    Task CreateFileAsync(string path, CancellationToken cancellationToken);
+    Task CreateDirectoryAsync(string path, CancellationToken cancellationToken);
+    Task RenameAsync(string path, string newPath, CancellationToken cancellationToken);
+    Task DeleteAsync(string path, DeleteMode mode, CancellationToken cancellationToken);
+    IWorkspaceWatch Watch(string folder);  // Task 7
+}
+```
+
+`WorkspaceEntry`: name, full path, `WorkspaceEntryKind` (file, folder, symlink to either), size,
+last write time. `WorkspaceFileInfo`: the same for one path. Phase 2 adds `SearchAsync` and
+`ListFilesAsync`, Phase 3 `StartProcessAsync` for language servers; Phase 4 implements all of it
+remotely. Keep the interface free of anything Windows-only.
+
+### Settings
+
+```json
+{
+  "general": { "interfaceLanguage": "", "ctrlTabOrder": "MostRecentlyUsed" },
+  "editor": { "fontFace": "Cascadia Mono", "fontSize": 11, "wordWrap": false, "largeFileLimitMegabytes": 5 },
+  "appearance": { "themeMode": "FollowWindows", "lightTheme": "Light+", "darkTheme": "Dark+", "fixedTheme": "Dark+" },
+  "files": { "excludes": ["**/.git", "**/.svn", "**/.hg", "**/CVS", "**/.DS_Store", "**/Thumbs.db"] },
+  "recent": { "folders": [], "files": [] }
+}
+```
+
+An empty `interfaceLanguage` follows Windows. If Cascadia Mono isn't installed, the default is
+Consolas. Phase 3 adds `intelliSense` and `languageServers`.
+
+### Status bar
+
+Fields, left to right: messages (wide, empty most of the time); "Line 12, column 5"; the encoding
+("UTF-8", "UTF-8 with BOM", "UTF-16 LE", "Windows-1252"); the line endings ("LF", "CRLF", "CR"); the
+language; the connection (empty locally; Phase 4); problems (empty until Phase 3). Each field that
+can be changed has a menu command (Reopen with Encoding, Line Endings, Change Language); clicking a
+field may open the same command, as a shortcut for mouse users, never the only way.
+
+### Session
+
+`%LOCALAPPDATA%\Oire\Punctum\session\session.json` and `session\backups\<window>-<tab>.txt`, written
+through `SessionJsonContext`. A tab's state: `path` (null for untitled) and `untitledName`, `codePage`,
+`byteOrderMark`, `lineEnding`, `language` (only when chosen by hand), `selectionStart`,
+`selectionLength`, `firstVisibleLine` (a text line), `backup` (file name or null). A window's state:
+`folder`, `bounds` (in DIPs), `maximized`, `explorerVisible`, `explorerWidth`, `tabs`, `activeTab`.
+
+### Constants and interop to check against the SDK
+
+- `EM_SETOLECALLBACK` = `WM_USER + 70`; `EM_SETTARGETDEVICE` = `WM_USER + 72`; `EM_EXLIMITTEXT` =
+  `WM_USER + 53`; `EM_GETSCROLLPOS` = `WM_USER + 221`; `EM_SETSCROLLPOS` = `WM_USER + 222`;
+  `EM_POSFROMCHAR` = 0x00D6; `EM_LINEINDEX` = 0x00BB (`richedit.h`, `WinUser.h`).
+- `IRichEditOleCallback` (`richole.h`, derives from `IUnknown`): `GetNewStorage`, `GetInPlaceContext`,
+  `ShowContainerUI`, `QueryInsertObject`, `DeleteObject`, `QueryAcceptData`, `ContextSensitiveHelp`,
+  `GetClipboardData`, `GetDragDropEffect`, `GetContextMenu`, in that order.
+- `IAccPropServices` (`oleacc.h`, IID 6E26E776-04F0-495D-80E4-3330352E3169, CLSID
+  `CLSID_AccPropServices` B5F8350B-0548-48B1-A6EE-88BD00B4A5E7): `SetPropValue`, `SetPropServer`,
+  `ClearProps`, `SetHwndProp`, `SetHwndPropStr`, `SetHwndPropServer`, `ClearHwndProps`,
+  `ComposeHwndIdentityString`, `DecomposeHwndIdentityString`, `SetHmenuProp`, `SetHmenuPropStr`,
+  `SetHmenuPropServer`, `ClearHmenuProps`, `ComposeHmenuIdentityString`,
+  `DecomposeHmenuIdentityString`. `PROPID_ACC_NAME` is 608D3DF8-8128-4AA7-A428-F55E49267291.
+- `ITextDocument::SetDefaultTabStop` takes points as a `float`; `ITextFont::SetName` takes a `BSTR`,
+  `SetSize` a `float`. Check every slot against `tom.h`.
+- Check every value against the installed Windows SDK's headers before relying on it, as Phase 0 did.
+
+### Shortcuts
+
+File: New Ctrl+N, New Window Ctrl+Shift+N, Open Ctrl+O, Open Folder Ctrl+K Ctrl+O, Open Recent
+Ctrl+R, Save Ctrl+S, Save As Ctrl+Shift+S, Save All Ctrl+K S, Close Tab Ctrl+W, Settings Ctrl+Comma,
+Exit Alt+F4. Edit: Undo Ctrl+Z, Redo Ctrl+Y and Ctrl+Shift+Z, Cut, Copy, Paste, Select All, Find
+Ctrl+F, Replace Ctrl+H, Find Next F3, Find Previous Shift+F3. View: Explorer Ctrl+Shift+E, Word Wrap
+Alt+Z, Change Language Ctrl+K M, Theme submenu, Wider and Narrower Side Bar. Go: Go to Line Ctrl+G.
+Window: Next Tab Ctrl+Tab, Previous Tab Ctrl+Shift+Tab, the open files with Alt+1 to Alt+9. Help:
+About, Open Log Folder. Two-key chords (Ctrl+K then a key) need a small chord handler in the
+`CommandCatalog`: after Ctrl+K, the status bar says "Ctrl+K was pressed. Waiting for the second key."
+and the next key completes or cancels it; check that wxWidgets' menus can show a chord as the item's
+shortcut text, or show it in the label.
+
+## Post-completion
+
+- **Manual check with JAWS and NVDA, by the user**, on the published build: open a folder, move
+  through the explorer, open files, switch tabs both ways (does the tab-order switch say the name on
+  its own?), type with coloring, undo and redo (each says what it changed, once), Find and Replace,
+  Go to Line, word wrap on and off with line numbers, the settings dialog, the theme following Windows
+  including high contrast, hot exit and restore, the command line from a terminal. Also Narrator for
+  the editor and the dialogs.
+- Report to Vispero, if not done yet, the findings `docs/spikes/coloring.md` lists for them.
+- If JAWS or NVDA announce the status bar's line and column changes, decide with the user whether to
+  update it less often.
+- Phase 2's plan (`003-navigation-and-search.md`) was written before this phase landed: check its
+  names against what this phase built, and update it before it starts.
