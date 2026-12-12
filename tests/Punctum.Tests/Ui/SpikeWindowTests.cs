@@ -514,8 +514,23 @@ public sealed partial class SpikeWindowTests {
     }
 
     /// <summary>Empties the clipboard; whether it is empty now.</summary>
+    /// <remarks>
+    /// Through Win32 rather than <see cref="Clipboard.Clear"/>: wxWidgets empties only content the
+    /// application put there and hasn't flushed, so after <see cref="Clipboard.Flush"/> it leaves
+    /// the rich text in place, and a run that started with an empty clipboard, as CI's does, never
+    /// gets it back empty.
+    /// </remarks>
     private static bool ClearClipboard() {
-        Clipboard.Clear();
+        if (!NativeMethods.OpenClipboard(0)) {
+            return false;
+        }
+
+        try {
+            NativeMethods.EmptyClipboard();
+        } finally {
+            NativeMethods.CloseClipboard();
+        }
+
         return !Clipboard.HasText;
     }
 
