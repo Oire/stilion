@@ -121,6 +121,20 @@ internal static class Gui {
         }
     }
 
+    /// <summary>
+    /// Lets the event loop run until <paramref name="condition"/> holds, for up to
+    /// <paramref name="timeout"/>, and otherwise fails with what <paramref name="describe"/> says:
+    /// the step that didn't finish and the state it left, read when the wait gave up.
+    /// </summary>
+    /// <exception cref="TimeoutException">The condition didn't hold in time.</exception>
+    public static async Task WaitUntil(Func<bool> condition, TimeSpan timeout, Func<string> describe) {
+        try {
+            await WaitUntil(condition, timeout);
+        } catch (TimeoutException error) {
+            throw new TimeoutException(describe(), error);
+        }
+    }
+
     /// <summary>The exceptions that escaped event handlers since the last call.</summary>
     public static Exception[] TakeUnhandled() {
         lock (Unhandled) {

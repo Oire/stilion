@@ -455,8 +455,12 @@ public sealed partial class SpikeWindowTests {
         ShownColors(window, light).Should().Equal(light.Select(run => run.Color));
     });
 
-    /// <summary>The name RichEdit registers its rich text clipboard format under (<c>CF_RTF</c>, <c>richedit.h</c>).</summary>
-    private const string RichTextFormat = "Rich Text Format";
+    /// <summary>
+    /// How long each clipboard step of a paste test may take, as another application holds the
+    /// clipboard open: well under <see cref="Gui.Timeout"/>, so the step's own message says what
+    /// failed.
+    /// </summary>
+    private static readonly TimeSpan ClipboardTimeout = TimeSpan.FromSeconds(2);
 
     /// <summary>The text <see cref="PastedRichText"/> holds, as plain text.</summary>
     private const string PastedText = "red ";
@@ -476,19 +480,36 @@ public sealed partial class SpikeWindowTests {
     /// <remarks>
     /// Another application may have the clipboard open for a moment after it changes, as clipboard
     /// history does, so each step is tried until it works. The content is flushed, so the test
-    /// process doesn't own the clipboard when it exits.
+    /// process doesn't own the clipboard when it exits. A step that keeps failing says so, with
+    /// the clipboard and <paramref name="editor"/> as they were then.
     /// </remarks>
-    private static async Task WithRichTextOnClipboard(Func<Task> body) {
+    private static async Task WithRichTextOnClipboard(TextCtrl editor, Func<Task> body) {
         var saved = Clipboard.GetText();
         ClipboardContent content = new() { Text = PastedText };
         // RichEdit reads the rich text up to its terminating null.
-        content.Add(DataFormat.Named(RichTextFormat), Encoding.ASCII.GetBytes(PastedRichText + "\0"));
+        content.Add(DataFormat.Named(PasteState.RichTextFormat), Encoding.ASCII.GetBytes(PastedRichText + "\0"));
+        var isBodyDone = false;
         try {
-            await Gui.WaitUntil(() => Clipboard.SetContent(content) && Clipboard.Flush());
-            Clipboard.HasData(DataFormat.Named(RichTextFormat)).Should().BeTrue();
+            await Gui.WaitUntil(
+                () => Clipboard.SetContent(content) && Clipboard.Flush(),
+                ClipboardTimeout,
+                () => $"Putting rich text on the clipboard kept failing. {PasteState.Read(editor)}"
+            );
+            Clipboard.HasData(DataFormat.Named(PasteState.RichTextFormat)).Should().BeTrue();
             await body();
+            isBodyDone = true;
         } finally {
-            await Gui.WaitUntil(() => saved is null ? ClearClipboard() : Clipboard.SetText(saved) && Clipboard.Flush());
+            try {
+                await Gui.WaitUntil(
+                    () => saved is null ? ClearClipboard() : Clipboard.SetText(saved) && Clipboard.Flush(),
+                    ClipboardTimeout,
+                    () => saved is null
+                        ? $"Emptying the clipboard kept failing. {PasteState.Read(editor)}"
+                        : $"Putting the clipboard's text back kept failing. {PasteState.Read(editor)}"
+                );
+            } catch (TimeoutException) when (!isBodyDone) {
+                // The body's own failure is the one to report.
+            }
         }
     }
 
@@ -507,19 +528,25 @@ public sealed partial class SpikeWindowTests {
     [InlineData(".cs", false)]
     [InlineData(".unknown", true)]
     public Task PastingRichTextPastesItAsPlainText(string extension, bool isColoringOn) => WithWindow(window =>
-        WithRichTextOnClipboard(async () => {
+        WithRichTextOnClipboard(window.Editor, async () => {
             window.ShowText(Sample, extension);
             window.IsColoringOn = isColoringOn;
             var editor = window.Editor;
             var position = Sample.IndexOf("a comment", StringComparison.Ordinal);
             var before = editor.GetStyle(position - 1);
             editor.SetSelection(position, position);
+            var pasteCalls = 0;
 
             // Tried again while another application has the clipboard open.
-            await Gui.WaitUntil(() => {
-                editor.Paste();
-                return editor.Value != Sample;
-            });
+            await Gui.WaitUntil(
+                () => {
+                    pasteCalls++;
+                    editor.Paste();
+                    return editor.Value != Sample;
+                },
+                ClipboardTimeout,
+                () => $"{pasteCalls} pastes left the text as it was. {PasteState.Read(editor)}"
+            );
 
             editor.Value.Should().Be(Sample.Insert(position, PastedText));
             editor.CanUndo.Should().BeTrue("the paste is undoable");
