@@ -115,8 +115,11 @@ v1 does five things:
 - SSH uses Windows OpenSSH (`ssh.exe`), so `~/.ssh/config`, keys, ssh-agent and jump hosts work as
   in the terminal. Password and host-key prompts come through `SSH_ASKPASS` into an accessible
   dialog.
-- Language servers start lazily, on the first file of their language, with a command per language
-  from Settings. A missing server is one message with install instructions.
+- Language servers start lazily, on the first file of their language. Punctum ships every server it
+  may redistribute, with its runtime when it needs one, so they work with nothing to install; the
+  installer offers the large ones as checkboxes, checked by default (the user's decision, made while
+  writing the phase plans). A command in Settings overrides the bundled server. On WSL and SSH the
+  remote machine's servers run. A missing server is one message with what to do.
 
 ### Interface
 

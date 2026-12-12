@@ -5,8 +5,10 @@
 This phase gives Punctum IntelliSense through language servers: completion, signature help, hover,
 go to definition, references, rename, diagnostics with a problems pane, semantic-token coloring, Go to
 Symbol, and method navigation (F7, Shift+F7). It's a hand-written LSP client for the subset the master
-plan lists, talking to one server per language: C# (`csharp-ls` by default), PHP, C++ (`clangd`),
-JavaScript and TypeScript, and Kotlin. Code actions come after v1.
+plan lists, talking to one server per language: C#, PHP, C and C++, JavaScript and TypeScript, and
+Kotlin. Punctum ships these servers itself, with their runtimes, wherever their licenses allow, so they
+work without installing anything; a server the user prefers can replace any of them in Settings. Code
+actions come after v1.
 
 Servers start through `IWorkspace`, so in Phase 4 a remote workspace starts them on the remote
 machine and passes their bytes through a channel of its own, untouched; the client in the app doesn't
@@ -26,8 +28,10 @@ the code and update this plan where they differ (mark the changes with "➕").
 
 ## Done when
 
-- [ ] opening a file of a configured language starts its server once, on the first such file; a
-  missing server says so once, with how to install it; a crashed server restarts up to 3 times in 3
+- [ ] Punctum bundles a server for every language it may redistribute one for (with its runtime when it
+  needs one), recorded in `docs/language-servers.md`; opening a file of such a language starts its server
+  once, on the first such file, with nothing to install; a server that can't be found says so once, with
+  what to do; a crashed server restarts up to 3 times in 3
   minutes, then the status bar offers Restart
 - [ ] the completion list opens as the user types (a setting), focus staying in the editor; Up and
   Down move through it and, with a screen reader running, speak each item and its kind; Tab accepts,
@@ -57,7 +61,8 @@ the code and update this plan where they differ (mark the changes with "➕").
 - format check: `dotnet format Punctum.slnx --verify-no-changes`
 - publish and smoke run: `./scripts/Test-Publish.ps1`
 - measurements (not in CI, with JAWS running): `./scripts/Measure-Performance.ps1`
-- real servers (nightly, or by hand with the servers installed, from Task 18):
+- bundled servers (from Task 6, once per machine): `./scripts/Get-LanguageServers.ps1`
+- real servers (nightly, or by hand after fetching the servers, from Task 19):
   `dotnet test --project tests/Punctum.Tests -- --filter-trait "Category=RealLanguageServers"`
 
 ## Context
@@ -95,11 +100,26 @@ the code and update this plan where they differ (mark the changes with "➕").
 - **Positions** are converted through the document's `LineMap` (text lines at `\n`, UTF-16 columns);
   the client offers only `utf-16` as the position encoding. URIs come from the workspace
   (`IWorkspace.ToUri` and `FromUri`): `file:///C:/...` locally, the Linux path remotely.
-- **Default commands** (each changeable in Settings, each with install instructions shown when it's
-  missing): C# `csharp-ls`; PHP `intelephense --stdio`; C and C++ `clangd`; JavaScript and TypeScript
-  `typescript-language-server --stdio`; Kotlin, JetBrains' Kotlin language server if it runs over
-  standard input and output when Task 6 starts, otherwise `kotlin-language-server`. Task 6 checks each
-  default still exists and is maintained, and records what it chose.
+- **Punctum ships every server it may redistribute** (the user's decision: ship the most we can). For
+  each language, Task 6 picks a maintained server whose license allows bundling, and its runtime when it
+  needs one, also redistributable. The candidates: C and C++ `clangd` (LLVM's standalone Windows build);
+  JavaScript and TypeScript `typescript-language-server` with `typescript`, on a bundled Node.js; PHP
+  `intelephense` on the same Node.js if its license allows redistribution, otherwise `phpactor`; C#
+  `csharp-ls` (it loads projects through the .NET SDK, which C# developers have, so the SDK isn't
+  bundled); Kotlin, JetBrains' Kotlin language server if it runs over standard input and output and may
+  be redistributed, otherwise `kotlin-language-server`, with a bundled Java runtime if the server needs
+  one (Eclipse Temurin). Each is pinned to an exact version, checked against its SHA-256, and credited
+  in `THIRD-PARTY-NOTICES.md` with its license.
+- **Where bundled servers live**: `servers\<language>\` beside `punctum.exe`, shared runtimes in
+  `servers\runtimes\` (`node`, `java`); during development `artifacts/servers/`, filled by
+  `./scripts/Get-LanguageServers.ps1`. Phase 6's installer ships them all; any that's large (Task 6
+  records the sizes; over about 50 MB with its runtime, such as a Java-based Kotlin server) is an
+  installer checkbox, checked by default, so the user can leave it out.
+- **Which command runs**: a command the user set in Settings; otherwise the bundled server; otherwise the
+  default command on `PATH` (a server the user installed). Only when none is found does the user get the
+  one message with install instructions (or "Reinstall Punctum with the Kotlin language server ticked"
+  for a bundled server left out). Bundled servers are Windows programs for local folders; on WSL and
+  SSH, Phase 4 uses the servers installed on the remote machine.
 - **Focus stays in the editor** for completion and signature help. Announcements go through
   `IAnnouncer`; completion items are spoken only while the list is open and the user moves in it.
   Background work (diagnostics arriving, semantic tokens, underlines) is silent.
@@ -247,11 +267,35 @@ the code and update this plan where they differ (mark the changes with "➕").
   shutdown and exit; a server that doesn't exit is killed
 - [ ] validation commands pass
 
-### Task 6: Start servers lazily, report missing ones, restart crashed ones
+### Task 6: Pick and fetch the bundled servers
+
+#### Files
+- Create: `scripts/Get-LanguageServers.ps1`, `docs/language-servers.md`
+- Modify: `THIRD-PARTY-NOTICES.md`, `.github/workflows/dotnet.yml` (if any test needs the servers)
+
+#### Steps
+- [ ] For each language, choose the server and runtime the Decisions describe: check each candidate is
+  maintained, runs over standard input and output on Windows, and has a license that allows bundling
+  (read the license, not a summary; intelephense's and JetBrains' Kotlin server's terms above all). Record
+  in `docs/language-servers.md`, per language: the server, its version, its license, its runtime, its
+  size with the runtime, whether it's an installer checkbox, and any server it was chosen over and why.
+- [ ] `Get-LanguageServers.ps1`: downloads every chosen server and runtime at its pinned version, checks
+  each archive's SHA-256 (written in the script), and lays them out in `artifacts/servers/` exactly as
+  under `servers\` in the installed app; npm-based servers are installed with npm from a lockfile into
+  their folder (`npm ci --omit=dev`), run on the bundled Node.js. It does nothing when the right versions
+  are there and fails loudly on a checksum mismatch.
+- [ ] Each server's start command, relative to its folder, goes in a small manifest per language
+  (`servers\<language>\server.json`: the executable or the runtime and script, the arguments), which the
+  manager reads, so a server's layout changes without code changes.
+- [ ] `THIRD-PARTY-NOTICES.md` credits each bundled server and runtime with its license text.
+- [ ] validation commands pass, and `./scripts/Get-LanguageServers.ps1` fills `artifacts/servers/`
+
+### Task 7: Start servers lazily, report missing ones, restart crashed ones
 
 #### Files
 - Create: `src/Punctum/Lsp/LanguageServerManager.cs`, `src/Punctum/Lsp/LanguageServerState.cs`,
-  `src/Punctum/Lsp/LanguageServerDefaults.cs`, `src/Punctum/Lsp/LspTraceLogger.cs`
+  `src/Punctum/Lsp/LanguageServerDefaults.cs`, `src/Punctum/Lsp/BundledServers.cs`,
+  `src/Punctum/Lsp/LspTraceLogger.cs`
 - Create: `src/Punctum/Services/Configuration/LanguageServerSettings.cs`, `LanguageServerCommand.cs`
 - Create: `src/Punctum/Ui/SettingsPages/LanguageServersSettingsPage.cs`
 - Modify: `src/Punctum/Ui/MainWindow.cs` (the status bar), `CommandCatalog.cs`, `SettingsJsonContext.cs`
@@ -260,24 +304,32 @@ the code and update this plan where they differ (mark the changes with "➕").
 #### Steps
 - [ ] `LanguageServerManager`, one per window: a document of a language with a command starts that
   language's server once, through `IWorkspace.StartProcessAsync`, and every later document of it joins
-  the same client. A language with no command, or a large file, gets no server.
-- [ ] A missing command (`ToolMissing`) says once per language per session: "The C# language server,
-  csharp-ls, isn't installed. To install it, run: dotnet tool install --global csharp-ls" in a message
-  box with a Copy Command button (Escape closes it), and logs it.
+  the same client. A large file gets no server.
+- [ ] `BundledServers` finds a language's bundled server through its `server.json` under `servers\` beside
+  `punctum.exe`, or `artifacts/servers/` above it in development, and builds its command with the
+  bundled runtime. The manager runs, in order: the command set in Settings, the bundled server, the
+  default command on `PATH` (the Decisions' order).
+- [ ] When none is found, it says once per language per session, in a message box with a Copy Command
+  button (Escape closes it): for a server Punctum bundles but the user left out at install, "The Kotlin
+  language server wasn't installed with Punctum. Run the Punctum installer again and tick it."; for a
+  server that needs something not bundled, what's missing ("The C# language server needs the .NET SDK.
+  Install it from dot.net."); and it logs it.
 - [ ] A server that exits unexpectedly restarts, reopening its documents, up to 3 times in 3 minutes;
   after that the status bar says "C# language server stopped." and Go, Restart Language Server (also in
   the command palette) starts it again. Each stop and restart is logged; the user hears only the final
   stop, once.
-- [ ] Settings: `languageServers.commands` per language (command and arguments) with the defaults from
-  the Decisions, checked at this task's start (record what was chosen); `languageServers.trace` logs
-  every message to `logs\lsp-<language>.log` through `LspTraceLogger`. The settings page lists the
-  languages, each with a labeled command field and an arguments field, and Restart applies changes.
-- [ ] tests (the fake server in process mode): lazy start on the first document only; two documents
-  share one server; a missing command's message once; a crash restarts and reopens documents; the
-  fourth crash in 3 minutes stops and the status bar says so; Restart works; trace writes the log
+- [ ] Settings: `languageServers.commands` per language (command and arguments), empty by default,
+  meaning the bundled server; `languageServers.trace` logs every message to `logs\lsp-<language>.log`
+  through `LspTraceLogger`. The settings page lists the languages, each saying which server runs now
+  ("Bundled: clangd 19.1") and with a labeled command field and an arguments field to override it, and
+  Restart applies changes.
+- [ ] tests (the fake server in process mode, laid out as a bundled server under a temporary `servers`
+  folder): lazy start on the first document only; two documents share one server; the order Settings,
+  bundled, `PATH`; each missing-server message once; a crash restarts and reopens documents; the fourth
+  crash in 3 minutes stops and the status bar says so; Restart works; trace writes the log
 - [ ] validation commands pass
 
-### Task 7: Store diagnostics, underline them, and count them
+### Task 8: Store diagnostics, underline them, and count them
 
 #### Files
 - Create: `src/Punctum/Lsp/DiagnosticStore.cs`, `src/Punctum/Coloring/DiagnosticUnderliner.cs`
@@ -303,7 +355,7 @@ the code and update this plan where they differ (mark the changes with "➕").
   bar's text
 - [ ] validation commands pass
 
-### Task 8: The Problems pane, F8, and the problem sound
+### Task 9: The Problems pane, F8, and the problem sound
 
 #### Files
 - Create: `src/Punctum/Ui/Panes/ProblemsPane.cs`, `src/Punctum/Lsp/ProblemNavigator.cs`,
@@ -331,7 +383,7 @@ the code and update this plan where they differ (mark the changes with "➕").
   plays on arriving at a problem line and not while typing on it (a fake player)
 - [ ] validation commands pass
 
-### Task 9: Complete: request, filter and apply
+### Task 10: Complete: request, filter and apply
 
 #### Files
 - Create: `src/Punctum/Lsp/CompletionSession.cs`, `src/Punctum/Lsp/CompletionCandidate.cs`,
@@ -357,7 +409,7 @@ the code and update this plan where they differ (mark the changes with "➕").
   (an older version) is dropped
 - [ ] validation commands pass
 
-### Task 10: The completion popup and its keyboard
+### Task 11: The completion popup and its keyboard
 
 #### Files
 - Create: `src/Punctum/Ui/CompletionPopup.cs`, `src/Punctum/Lsp/CompletionFeedback.cs`,
@@ -380,13 +432,13 @@ the code and update this plan where they differ (mark the changes with "➕").
   nothing. A list opened with Ctrl+Space says the first item.
 - [ ] The IntelliSense settings page: completion trigger (automatic or Ctrl+Space only), Enter accepts
   (after moving, or always), feedback for a list that opens by itself (sound, speech, silent), and the
-  problem sound from Task 8, each labeled.
+  problem sound from Task 9, each labeled.
 - [ ] tests: the popup never takes the focus (the editor stays focused, MSAA focus too); each key's
   effect with both Enter settings; announcements per move through `CapturingAnnouncer`; the three
   feedback modes; mouse selection and acceptance with simulated clicks
 - [ ] validation commands pass
 
-### Task 11: Speak signature help
+### Task 12: Speak signature help
 
 #### Files
 - Create: `src/Punctum/Lsp/SignatureHelpController.cs`, `src/Punctum/Ui/SignaturePopup.cs`
@@ -406,7 +458,7 @@ the code and update this plan where they differ (mark the changes with "➕").
   again; moving between signatures; the popup never takes the focus
 - [ ] validation commands pass
 
-### Task 12: Show hover documentation
+### Task 13: Show hover documentation
 
 #### Files
 - Create: `src/Punctum/Ui/Dialogs/DocumentationDialog.cs`, `src/Punctum/Lsp/HoverController.cs`
@@ -424,7 +476,7 @@ the code and update this plan where they differ (mark the changes with "➕").
   hover gives the message; the markdown is readable
 - [ ] validation commands pass
 
-### Task 13: Go to definition and find references
+### Task 14: Go to definition and find references
 
 #### Files
 - Create: `src/Punctum/Lsp/NavigationController.cs`, `src/Punctum/Ui/Panes/ReferencesPane.cs`,
@@ -448,7 +500,7 @@ the code and update this plan where they differ (mark the changes with "➕").
   once; F4 after references walks them, after a new search walks the search
 - [ ] validation commands pass
 
-### Task 14: Rename a symbol across files
+### Task 15: Rename a symbol across files
 
 #### Files
 - Create: `src/Punctum/Lsp/RenameController.cs`, `src/Punctum/Lsp/WorkspaceEditApplier.cs`,
@@ -471,7 +523,7 @@ the code and update this plan where they differ (mark the changes with "➕").
   file; a refused `prepareRename`; a stale version; the dialog's MSAA names and Escape
 - [ ] validation commands pass
 
-### Task 15: Go to Symbol
+### Task 16: Go to Symbol
 
 #### Files
 - Create: `src/Punctum/Lsp/DocumentSymbols.cs`, `src/Punctum/Ui/Dialogs/GoToSymbolDialog.cs`
@@ -491,7 +543,7 @@ the code and update this plan where they differ (mark the changes with "➕").
   cache drops on a new version; Enter selects the name; no server's message
 - [ ] validation commands pass
 
-### Task 16: Move between methods (F7, Shift+F7)
+### Task 17: Move between methods (F7, Shift+F7)
 
 #### Files
 - Create: `src/Punctum/Lsp/MethodNavigator.cs`, `src/Punctum/Coloring/DeclarationScopeScanner.cs`
@@ -517,7 +569,7 @@ the code and update this plan where they differ (mark the changes with "➕").
   `SampleSources`; C# without a server gives the message
 - [ ] validation commands pass
 
-### Task 17: Color with semantic tokens
+### Task 18: Color with semantic tokens
 
 #### Files
 - Create: `src/Punctum/Lsp/SemanticTokensClient.cs`, `src/Punctum/Coloring/SemanticOverlay.cs`,
@@ -545,7 +597,7 @@ the code and update this plan where they differ (mark the changes with "➕").
   for the 5,000-line sample) against the 16 ms budget; record the numbers
 - [ ] validation commands pass
 
-### Task 18: Smoke-test the real servers nightly
+### Task 19: Smoke-test the real servers nightly
 
 #### Files
 - Create: `.github/workflows/language-servers.yml`, `tests/Punctum.Tests/Lsp/RealServers/RealLanguageServerTests.cs`,
@@ -553,25 +605,28 @@ the code and update this plan where they differ (mark the changes with "➕").
 
 #### Steps
 - [ ] `RealLanguageServerTests`, in the `RealLanguageServers` trait (skipped from the normal run): for
-  each default server, open its sample project through `LocalWorkspace` and `LanguageServerManager`,
+  each bundled server, open its sample project through `LocalWorkspace` and `LanguageServerManager`,
   open a file, and check: initialize succeeds; a deliberate error arrives as a diagnostic; completion at
   a member access returns the expected member; go to definition finds a method; document symbols list
-  the class. A server not installed fails the test with how to install it.
-- [ ] `language-servers.yml`: nightly (`schedule`, plus `workflow_dispatch`) on `windows-latest`:
-  install each server (`dotnet tool install --global csharp-ls`, `npm install -g intelephense
-  typescript-language-server typescript`, clangd from LLVM, the Kotlin server), then run the trait.
-  Pin each server's version in the workflow, so a failure means a server changed, and the version is
-  bumped on purpose.
-- [ ] Run it by hand once with every server installed, and record any server quirk found in this plan
-  (for example a server needing `workspace/configuration` answers).
+  the class. A server missing from `artifacts/servers/` fails the test, naming
+  `./scripts/Get-LanguageServers.ps1`.
+- [ ] `language-servers.yml`: nightly (`schedule`, plus `workflow_dispatch`) on `windows-latest`: run
+  `./scripts/Get-LanguageServers.ps1` (the versions are pinned there, so a failure means our code or a
+  bump we made, never a server changing under us), make sure the .NET SDK is present for `csharp-ls`,
+  then run the trait. A second step installs each server's latest version the usual way (npm, `dotnet
+  tool`, LLVM) and runs the trait again without failing the job, so a breaking upstream release shows up
+  before we bump to it.
+- [ ] Run it by hand once, and record any server quirk found in this plan (for example a server needing
+  `workspace/configuration` answers).
 - [ ] validation commands pass, and the nightly workflow passes when run with `workflow_dispatch`
 
-### Task 19: Update documentation
+### Task 20: Update documentation
 
 #### Steps
 - [ ] README: IntelliSense and its keys (completion, Ctrl+Space, Ctrl+Shift+Space, Ctrl+K Ctrl+I, F12,
-  Shift+F12, F2, F7, Shift+F7, F8, Shift+F8, Ctrl+Shift+O, Ctrl+Shift+M), how to install each default
-  server, the settings.
+  Shift+F12, F2, F7, Shift+F7, F8, Shift+F8, Ctrl+Shift+O, Ctrl+Shift+M), which servers Punctum bundles
+  and what they need (the .NET SDK for C#), how to use another server through Settings, and
+  `./scripts/Get-LanguageServers.ps1` for development.
 - [ ] CLAUDE.md: the JSON-RPC endpoint in the Engine and the LSP client in the app; versions on every
   request, stale answers dropped; underlines and semantic colors under the coloring rules; completion
   never takes the focus; the fake server and how to script it; the real-server trait.

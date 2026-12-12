@@ -317,8 +317,8 @@ named or built something differently (mark the changes with "➕").
 - Create: `tests/Punctum.Tests/Ui/Dialogs/CommandPaletteDialogTests.cs`
 
 #### Steps
-- [ ] View, Command Palette (Ctrl+Shift+P, and F1 as in VS Code): a `FilterListDialog` labeled
-  "Command" and "Commands", listing every command enabled right now as "Menu: Label" ("File: Save
+- [ ] View, Command Palette (Ctrl+Shift+P only; F1 stays free for Help, User Manual, in Phase 6): a
+  `FilterListDialog` labeled "Command" and "Commands", listing every command enabled right now as "Menu: Label" ("File: Save
   As") with its shortcut as the secondary text; recently used first with an empty filter.
 - [ ] Choosing a command closes the dialog, returns the focus to where it was, then runs the command,
   so a command that opens a dialog or moves the focus starts from the right place.

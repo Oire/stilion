@@ -1029,7 +1029,7 @@ Exit Alt+F4. Edit: Undo Ctrl+Z, Redo Ctrl+Y and Ctrl+Shift+Z, Cut, Copy, Paste, 
 Ctrl+F, Replace Ctrl+H, Find Next F3, Find Previous Shift+F3. View: Explorer Ctrl+Shift+E, Word Wrap
 Alt+Z, Change Language Ctrl+K M, Theme submenu, Wider and Narrower Side Bar. Go: Go to Line Ctrl+G.
 Window: Next Tab Ctrl+Tab, Previous Tab Ctrl+Shift+Tab, the open files with Alt+1 to Alt+9. Help:
-About, Open Log Folder. Two-key chords (Ctrl+K then a key) need a small chord handler in the
+About, Open Log Folder. F1 is kept for Help, User Manual (Phase 6), never given to another command. Two-key chords (Ctrl+K then a key) need a small chord handler in the
 `CommandCatalog`: after Ctrl+K, the status bar says "Ctrl+K was pressed. Waiting for the second key."
 and the next key completes or cancels it; check that wxWidgets' menus can show a chord as the item's
 shortcut text, or show it in the label.

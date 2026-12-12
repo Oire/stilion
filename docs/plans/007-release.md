@@ -3,8 +3,8 @@
 ## Overview
 
 Phases 1 to 5 build the editor. This phase ships it: a trademark search for the name, an Inno Setup
-installer (as Ondine's) that puts `punctum.exe`, ripgrep, the Linux agents and the `punctum` and `punc`
-commands in place, updates through NetSparkle, a user manual, the interface in at least one language
+installer (as Ondine's) that puts `punctum.exe`, ripgrep, the bundled language servers, the Linux agents
+and the `punctum` and `punc` commands in place, updates through NetSparkle, a user manual, the interface in at least one language
 besides English, a release workflow, and a release checklist run with JAWS and NVDA. It ends with the
 master plan's "Done when" checked, and the repository ready to go public.
 
@@ -14,7 +14,8 @@ line too.
 **Written before Phases 1 to 5 landed.** This plan relies on what their plans (`002` to `006`, or their
 copies in `completed/`) create: the published `punctum.exe` (`./scripts/Test-Publish.ps1`), the agents
 (`./scripts/Publish-Agent.ps1`, the Linux CI jobs' artifacts), `./scripts/Get-Ripgrep.ps1`,
-`./scripts/Measure-Performance.ps1`, `StartupOptions` and `CommandLineRouter` (the command line),
+`./scripts/Measure-Performance.ps1`, `./scripts/Get-LanguageServers.ps1` and `docs/language-servers.md`
+(which servers are bundled, their sizes, which are installer checkboxes), `StartupOptions` and `CommandLineRouter` (the command line),
 `SettingsService` and the settings dialog, `SessionService` (hot exit), `CommandCatalog`. Before
 Task 1, check each against the code and update this plan where they differ (mark the changes with
 "➕").
@@ -25,10 +26,11 @@ Task 1, check each against the code and update this plan where they differ (mark
   a conflict
 - [ ] the installer installs Punctum per user without administrator rights (or for all users), puts a
   `bin` folder on `PATH` with `punctum.cmd`, `punc.cmd` and extensionless `punctum` and `punc` shell
-  scripts for Git Bash, ships `rg.exe` and the Linux agents and `rg` builds, and uninstalls cleanly
+  scripts for Git Bash, ships `rg.exe`, every bundled language server with its runtime (the large ones
+  as checkboxes, checked by default), and the Linux agents and `rg` builds, and uninstalls cleanly
 - [ ] Help, Check for Updates and a daily check (a setting) find, verify and install a new version
   through NetSparkle, saving the session first (hot exit), with an accessible dialog
-- [ ] the user manual exists, in English, opens from Help, User Manual, and ships with the installer
+- [ ] the user manual exists, in English, opens from Help, User Manual (F1), and ships with the installer
 - [ ] the interface is translated into at least one language, chosen in Settings, with no fuzzy or
   empty entries and unique mnemonics
 - [ ] a four-part tag `vX.Y.Z.N` builds the installer, signed when the signing configuration is present,
@@ -73,9 +75,15 @@ Task 1, check each against the code and update this plan where they differ (mark
 - **Installer**: Inno Setup, as Ondine's. Per-user install by default (`PrivilegesRequiredOverridesAllowed`
   lets the user choose all users), into `{autopf}\Oire\Punctum` (per user,
   `%LOCALAPPDATA%\Programs\Oire\Punctum`). Contents: `punctum.exe`; `rg.exe`; `agent\linux-x64\`,
-  `agent\linux-arm64\` and `agent\linux-musl-x64\`, each with `punctum-agent` and `rg`; `bin\` with
+  `agent\linux-arm64\` and `agent\linux-musl-x64\`, each with `punctum-agent` and `rg`; `servers\` with
+  every bundled language server and `servers\runtimes\` with their runtimes (Phase 3); `bin\` with
   `punctum.cmd`, `punc.cmd`, `punctum` and `punc`; the manual; `LICENSE` and `THIRD-PARTY-NOTICES.md`.
-  These are the paths Phases 2 and 4 look for beside `punctum.exe`.
+  These are the paths Phases 2, 3 and 4 look for beside `punctum.exe`.
+- **Language servers ship with Punctum** (the user's decision: ship the most we can). Each bundled server
+  is an Inno Setup component. Small ones are always installed; a large one (over about 50 MB with its
+  runtime, as `docs/language-servers.md` records) is a checkbox on the components page, checked by
+  default, with its size shown, so a user short of disk space can leave it out. A shared runtime is
+  installed when any server that needs it is.
 - **`PATH`**: the installer adds `bin` to the user's (or the machine's) `PATH` and removes it on
   uninstall, as VS Code's installer does, with a task the user can untick.
 - **Settings, logs, sessions and backups are the user's**: the uninstaller leaves `%APPDATA%\Oire\Punctum`
@@ -200,7 +208,10 @@ Task 1, check each against the code and update this plan where they differ (mark
 - Modify: `.gitignore` (`installer/signing.json`, `installer/deploy.json`, `keys/`, `installer/Output/`)
 
 #### Steps
-- [ ] `punctum.iss`, from Ondine's: the Decisions' install folder, privileges and contents; Start menu
+- [ ] `punctum.iss`, from Ondine's: the Decisions' install folder, privileges and contents; a components
+  page for the language servers as the Decisions describe (each component labeled with the language and
+  the server, "Kotlin (Kotlin language server and its Java runtime)", and its size; the page readable with
+  JAWS and NVDA, which the manual check confirms), with the runtimes as dependent components; Start menu
   shortcut; the `PATH` task (on by default); an optional "Add 'Open with Punctum' to File Explorer's
   menu" task for files and folders (off by default), removed on uninstall; the "Also remove my settings"
   choice on uninstall; the installer's languages; Inno Setup's own accessibility kept (no custom pages
@@ -208,10 +219,12 @@ Task 1, check each against the code and update this plan where they differ (mark
 - [ ] `Build-Installer.ps1`, from Ondine's: refuses a dirty tree unless `-AllowDirty`; publishes the app
   (`Test-Publish.ps1`); takes the agents from `artifacts/agent/<rid>/` (built by `Publish-Agent.ps1` or
   downloaded from CI's artifacts with `-AgentArtifacts <folder>`) and fails if any RID is missing; runs
-  `Get-Ripgrep.ps1` for `rg.exe` and the Linux `rg` builds; builds the installer with Inno Setup's `ISCC`;
+  `Get-Ripgrep.ps1` for `rg.exe` and the Linux `rg` builds and `Get-LanguageServers.ps1` for the
+  servers; builds the installer with Inno Setup's `ISCC`;
   signs `punctum.exe`, the installer and the uninstaller when `installer/signing.json` exists.
 - [ ] `Test-Installer.ps1`: installs the built installer silently into a temporary folder, checks the
-  files and the `PATH` entry, runs the installed `punctum.exe --smoke`, runs `bin\punc.cmd --version`
+  files and the `PATH` entry, that every language server is there with all components, and that a large
+  one is left out when its component is unticked (`/COMPONENTS=`), runs the installed `punctum.exe --smoke`, runs `bin\punc.cmd --version`
   (add `--version` to `StartupOptions` if Phase 1 didn't: prints the version and exits), uninstalls, and
   checks that everything is gone but the user's settings.
 - [ ] validation commands pass, including `./installer/Build-Installer.ps1 -AllowDirty` and
@@ -256,7 +269,7 @@ Task 1, check each against the code and update this plan where they differ (mark
 #### Steps
 - [ ] `release.yml`, on a pushed four-part tag `v*.*.*.*`: checks out with `fetch-depth: 0`; checks that
   GitVersion's version equals the tag; builds the three agents (the Linux jobs from Phase 4, reused); on
-  `windows-latest`, installs Inno Setup and gettext, runs `Build-Installer.ps1 -Appcast` with the agents'
+  `windows-latest`, installs Inno Setup and gettext, fetches the language servers, runs `Build-Installer.ps1 -Appcast` with the agents'
   artifacts, signing when the signing secrets exist, and the appcast signed with the Ed25519 key from a
   secret; runs `Test-Installer.ps1`; creates a draft GitHub release with the installer, the appcast and
   the release notes from `CHANGELOG.md`.
@@ -279,7 +292,7 @@ Task 1, check each against the code and update this plan where they differ (mark
   IntelliSense, WSL and SSH, the command line, settings, keyboard shortcuts (every command from
   `CommandCatalog`), troubleshooting (where the logs are, missing language servers, missing ripgrep).
   Accessible HTML: one `h1`, headings in order, tables with headers, no meaning in color alone.
-- [ ] Help, User Manual opens the shipped manual (`manual\index.html` beside `punctum.exe`) in the default
+- [ ] Help, User Manual (F1) opens the shipped manual (`manual\index.html` beside `punctum.exe`) in the default
   browser, or the online copy when it's not there.
 - [ ] Generate the shortcut table from `CommandCatalog` (a test that fails when the manual's table and the
   catalog disagree), so the manual can't fall behind the menus.
@@ -327,6 +340,8 @@ Punctum\
   agent\linux-x64\punctum-agent, rg
   agent\linux-arm64\punctum-agent, rg
   agent\linux-musl-x64\punctum-agent, rg
+  servers\<language>\server.json and the server's files
+  servers\runtimes\node\, java\ (when a bundled server needs them)
   bin\punctum.cmd, punc.cmd, punctum, punc
   manual\index.html, ...
   LICENSE, THIRD-PARTY-NOTICES.md

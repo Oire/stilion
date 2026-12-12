@@ -365,8 +365,10 @@ differ (mark the changes with "➕").
 - [ ] Opening, saving and Save As go through the remote workspace; Save As's dialog is the
   `RemoteFolderDialog` with a file name field; encodings, line endings and `.editorconfig` work as
   locally (the Engine code is the same; `.editorconfig` is read through the workspace).
-- [ ] A missing language server on the remote says the remote's install command ("isn't installed in
-  Ubuntu. To install it there, run: ..."), Linux commands in the defaults where they differ.
+- [ ] Language servers on a remote folder are the remote machine's own: the servers Punctum bundles are
+  Windows programs and aren't used there. A missing one says the remote's install command ("The C#
+  language server isn't installed in Ubuntu. To install it there, run: ..."), with Linux defaults where
+  the commands differ.
 - [ ] The session restores remote windows: at start, each reconnects (with the bootstrap) and reopens its
   folder and tabs; a backup of an unsaved remote tab restores even when the connection fails, and the
   window waits for a reconnect (Task 11).
