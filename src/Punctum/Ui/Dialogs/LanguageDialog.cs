@@ -1,6 +1,7 @@
 using Oire.Punctum.Coloring;
 using WxKit;
 using static WxKit.Gettext;
+using App = Oire.Punctum.Utils.Constants.App;
 
 namespace Oire.Punctum.Ui.Dialogs;
 
@@ -9,16 +10,19 @@ namespace Oire.Punctum.Ui.Dialogs;
 /// and a labeled list of the languages, Plain Text first, then the others by name, with the
 /// document's own selected, and OK and Cancel. Typing in the filter box keeps in the list the
 /// languages whose name or id holds what's typed, and selects the first; Enter, or a double click
-/// in the list, chooses; Escape cancels.
+/// in the list, chooses; Escape cancels. A language imported from a VS Code extension is listed
+/// with "(imported)" after its name, and Remove, enabled while one is selected, deletes it with
+/// everything its extension brought, once the user says yes.
 /// </summary>
 /// <remarks>Every member must be called on the GUI thread.</remarks>
 internal sealed class LanguageDialog: Dialog {
     /// <summary>The list's smallest size, in device-independent pixels, so a dozen languages show at once.</summary>
     private static readonly Size ListSize = new(280, 260);
 
-    private readonly IReadOnlyList<CodeLanguage> languages;
     private readonly IAnnouncer announcer;
+    private readonly Func<CodeLanguage, IReadOnlyList<CodeLanguage>>? remove;
     private readonly List<CodeLanguage?> shown = [];
+    private IReadOnlyList<CodeLanguage> languages;
 
     /// <summary>
     /// Creates the dialog over <paramref name="parent"/>, listing <paramref name="languages"/> after
@@ -27,14 +31,27 @@ internal sealed class LanguageDialog: Dialog {
     /// <param name="parent">The window it's shown over.</param>
     /// <param name="languages">The languages to list after Plain Text, in order.</param>
     /// <param name="current">The language selected at first, or null for Plain Text.</param>
-    /// <param name="announcer">What says that no language is listed, when OK is pressed then.</param>
-    public LanguageDialog(Window parent, IReadOnlyList<CodeLanguage> languages, CodeLanguage? current, IAnnouncer announcer)
-        : base(parent, _("Change Language")) {
+    /// <param name="announcer">What says that no language is listed, when OK is pressed then, and what was removed.</param>
+    /// <param name="remove">
+    /// Removes an imported language, with the others of its extension, and gives the languages left;
+    /// it may throw <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/>. Null when
+    /// nothing can be removed: Remove stays disabled.
+    /// </param>
+    public LanguageDialog(
+        Window parent,
+        IReadOnlyList<CodeLanguage> languages,
+        CodeLanguage? current,
+        IAnnouncer announcer,
+        Func<CodeLanguage, IReadOnlyList<CodeLanguage>>? remove = null
+    ) : base(parent, _("Change Language")) {
         ArgumentNullException.ThrowIfNull(languages);
         ArgumentNullException.ThrowIfNull(announcer);
 
         this.languages = languages;
         this.announcer = announcer;
+        this.remove = remove;
+        Confirm = question => QuestionDialog.Ask(this, question);
+        ShowError = message => MessageBox.Show(message, App.Name, MessageDialogStyle.Ok | MessageDialogStyle.IconError, this);
 
         // Each label first: a control takes its accessible name from the StaticText just before it.
         FilterLabel = new StaticText(this, _("&Filter:"));
@@ -44,6 +61,13 @@ internal sealed class LanguageDialog: Dialog {
         List.SetAccessibleName(_("Language"));
         List.MinSize = FromDip(ListSize);
         List.ItemDoubleClicked += (_, _) => EndModal(StandardId.Ok);
+        List.SelectionChanged += (_, e) => {
+            e.Skip();
+            ShowCanRemove();
+        };
+        // A button carries its own label.
+        RemoveButton = new Button(this, _("&Remove"));
+        RemoveButton.Click += (_, _) => RemoveChosen();
         ShowMatching(String.Empty, current);
         Filter.TextChanged += (_, _) => ShowMatching(Filter.Value, Chosen?.Language);
 
@@ -53,6 +77,7 @@ internal sealed class LanguageDialog: Dialog {
         sizer.Add(Filter, new SizerFlags().Expand().Border(Direction.Left | Direction.Right | Direction.Top, border));
         sizer.Add(ListLabel, new SizerFlags().Border(Direction.Left | Direction.Right | Direction.Top, border));
         sizer.Add(List, new SizerFlags(1).Expand().Border(Direction.All, border));
+        sizer.Add(RemoveButton, new SizerFlags().Border(Direction.Left | Direction.Right | Direction.Bottom, border));
         var buttons = CreateStdDialogButtonSizer(DialogButtons.Ok | DialogButtons.Cancel);
         sizer.Add(buttons, new SizerFlags().Expand().Border(Direction.Left | Direction.Right | Direction.Bottom, border));
         Sizer = sizer;
@@ -86,6 +111,15 @@ internal sealed class LanguageDialog: Dialog {
     /// <summary>The OK button, the dialog's default, which Enter presses.</summary>
     internal Button OkButton { get; }
 
+    /// <summary>Remove: enabled while an imported language is selected.</summary>
+    internal Button RemoveButton { get; }
+
+    /// <summary>Asks whether to remove, saying whether the answer was yes; tests replace it, since it waits for the user.</summary>
+    internal Func<Question, bool> Confirm { get; set; }
+
+    /// <summary>Tells the user a language couldn't be removed; tests replace it, since it waits for the user.</summary>
+    internal Action<string> ShowError { get; set; }
+
     /// <summary>The languages listed, in order, null for Plain Text.</summary>
     internal IReadOnlyList<CodeLanguage?> Shown => shown;
 
@@ -100,12 +134,22 @@ internal sealed class LanguageDialog: Dialog {
     /// <param name="parent">The window it's shown over.</param>
     /// <param name="catalog">The languages to choose from.</param>
     /// <param name="current">The document's language, or null for plain text.</param>
-    /// <param name="announcer">What says that no language is listed, when OK is pressed then.</param>
+    /// <param name="announcer">What says that no language is listed, when OK is pressed then, and what was removed.</param>
+    /// <param name="remove">
+    /// Removes an imported language and gives the languages left (the constructor's
+    /// <c>remove</c>), or null when nothing can be removed.
+    /// </param>
     /// <returns>The language chosen, or null when the user canceled.</returns>
-    public static LanguageChoice? Ask(Window parent, GrammarCatalog catalog, CodeLanguage? current, IAnnouncer announcer) {
+    public static LanguageChoice? Ask(
+        Window parent,
+        GrammarCatalog catalog,
+        CodeLanguage? current,
+        IAnnouncer announcer,
+        Func<CodeLanguage, IReadOnlyList<CodeLanguage>>? remove = null
+    ) {
         ArgumentNullException.ThrowIfNull(catalog);
 
-        using LanguageDialog dialog = new(parent, catalog.Languages, current, announcer);
+        using LanguageDialog dialog = new(parent, catalog.Languages, current, announcer, remove);
         return dialog.ShowModal() == StandardId.Ok ? dialog.Chosen : null;
     }
 
@@ -132,8 +176,64 @@ internal sealed class LanguageDialog: Dialog {
     private void AnnounceNothingMatches() =>
         announcer.Announce(_("No language matches the filter."), AnnouncementPriority.High);
 
-    /// <summary>What the list shows for <paramref name="language"/>: its name, or Plain Text for null.</summary>
-    private static string NameOf(CodeLanguage? language) => language?.Name ?? _("Plain Text");
+    /// <summary>
+    /// What the list shows for <paramref name="language"/>: its name, with "(imported)" after an
+    /// imported language's, or Plain Text for null.
+    /// </summary>
+    internal static string NameOf(CodeLanguage? language) => language switch {
+        null => _("Plain Text"),
+        { IsImported: true } => _("{0} (imported)", language.Name),
+        _ => language.Name,
+    };
+
+    /// <summary>Enables Remove while an imported language is selected and something can remove it.</summary>
+    private void ShowCanRemove() {
+        var canRemove = remove is not null && Chosen?.Language is { IsImported: true };
+        if (RemoveButton.IsEnabled != canRemove) {
+            RemoveButton.IsEnabled = canRemove;
+        }
+    }
+
+    /// <summary>
+    /// Remove: asks whether to remove the imported language selected, with the others its extension
+    /// brought, removes them, lists what's left, and says what was removed, or why it couldn't be.
+    /// When Remove had the focus and is disabled now, the focus goes to the list, whose selection
+    /// the screen reader reads.
+    /// </summary>
+    private void RemoveChosen() {
+        if (remove is null || Chosen?.Language is not { IsImported: true } language) {
+            return;
+        }
+
+        var names = String.Join(", ", languages.Where(other => other.ImportFolder == language.ImportFolder).Select(other => other.Name));
+        Question question = new(
+            _("Remove {0}? Punctum deletes what was imported with it.", names),
+            _("&Remove"),
+            _("&Keep"),
+            IsNoDefault: true
+        );
+        if (!Confirm(question)) {
+            return;
+        }
+
+        IReadOnlyList<CodeLanguage> left;
+        try {
+            left = remove(language);
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            ShowError(_("Punctum couldn't remove {0}. {1}", names, error.Message));
+            return;
+        }
+
+        var hadFocus = RemoveButton.HasFocus;
+        languages = left;
+        // A bundled language the imported one took the place of is back, and selected.
+        ShowMatching(Filter.Value, left.FirstOrDefault(other => other.Id == language.Id));
+        if (hadFocus && !RemoveButton.IsEnabled) {
+            List.SetFocus();
+        }
+
+        announcer.Announce(_("Removed {0}.", names), AnnouncementPriority.Medium);
+    }
 
     /// <summary>
     /// Lists Plain Text and the languages that match <paramref name="filter"/>, and selects
@@ -147,12 +247,13 @@ internal sealed class LanguageDialog: Dialog {
 
         shown.AddRange(languages.Where(language => Matches(language, filter)));
         List.Set(shown.Select(NameOf));
-        if (shown.Count == 0) {
-            return;
+        if (shown.Count > 0) {
+            var index = shown.IndexOf(selected);
+            List.Selection = index >= 0 ? index : 0;
+            List.EnsureVisible(List.Selection);
         }
 
-        var index = shown.IndexOf(selected);
-        List.Selection = index >= 0 ? index : 0;
-        List.EnsureVisible(List.Selection);
+        // Setting the selection raises no SelectionChanged.
+        ShowCanRemove();
     }
 }

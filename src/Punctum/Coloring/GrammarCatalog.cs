@@ -1,3 +1,4 @@
+using Serilog;
 using TextMateSharp.Grammars;
 using TextMateSharp.Internal.Themes.Reader;
 using TextMateSharp.Registry;
@@ -6,10 +7,16 @@ using TextMateSharp.Themes;
 namespace Oire.Punctum.Coloring;
 
 /// <summary>
-/// The languages Punctum colors and their grammars: those bundled in <c>TextMateSharp.Grammars</c>,
-/// the ones VS Code ships, and those Punctum carries itself (<see cref="ExtraGrammars"/>). Finds the
-/// language of a file by its name, loads its grammar, and loads a theme.
+/// The languages Punctum colors and their grammars: those the user imported from VS Code extensions
+/// (<see cref="Import"/>), those bundled in <c>TextMateSharp.Grammars</c>, the ones VS Code ships,
+/// and those Punctum carries itself (<see cref="ExtraGrammars"/>). Finds the language of a file by its
+/// name, loads its grammar, and loads a theme.
 /// </summary>
+/// <remarks>
+/// An imported language comes before the bundled ones: it takes over the extensions and file names
+/// of a bundled language that claims them, and a bundled language of its id, whose extensions and
+/// file names it gets too, as VS Code merges a language's contributions; the user chose it.
+/// </remarks>
 internal sealed class GrammarCatalog {
     /// <summary>
     /// Languages whose files start in another grammar than the first one their package lists.
@@ -92,20 +99,34 @@ internal sealed class GrammarCatalog {
     ];
 
     private readonly RegistryOptions options;
-    private readonly Registry registry;
+    private readonly string? importedFolder;
+    private readonly ILogger logger;
+    private readonly List<BundledLanguage> bundledLanguages = [];
     private readonly Dictionary<string, CodeLanguage> byId = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CodeLanguage> byExtension = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, CodeLanguage> byFileName = new(StringComparer.OrdinalIgnoreCase);
+    private ImportedGrammars imported = ImportedGrammars.Empty;
+    private Registry registry;
 
-    /// <summary>Reads the bundled grammar packages and the languages Punctum carries.</summary>
-    public GrammarCatalog() {
+    /// <summary>
+    /// Reads the bundled grammar packages, the languages Punctum carries, and those imported into
+    /// <paramref name="importedFolder"/>.
+    /// </summary>
+    /// <param name="importedFolder">
+    /// The grammars folder (<see cref="Utils.AppFolders.Grammars"/>), or null for none: then nothing
+    /// is imported, and nothing can be.
+    /// </param>
+    /// <param name="logger">Where grammars that can't be read are logged; the app's logger when null.</param>
+    public GrammarCatalog(string? importedFolder = null, ILogger? logger = null) {
+        this.importedFolder = importedFolder;
+        this.logger = (logger ?? Log.Logger).ForContext<GrammarCatalog>();
         // The registry needs a theme of its own to start with; tokens are colored through the
         // theme LoadTheme returns, never through this one.
         options = new RegistryOptions(ThemeName.LightPlus);
-        registry = new Registry(new GrammarLocator(options));
 
+        HashSet<string> ids = new(StringComparer.Ordinal);
         foreach (var language in options.GetAvailableLanguages()) {
-            if (byId.ContainsKey(language.Id)) {
+            if (!ids.Add(language.Id)) {
                 // The Diff package is listed twice.
                 continue;
             }
@@ -118,24 +139,24 @@ internal sealed class GrammarCatalog {
             }
 
             var name = language.Aliases is [var alias, ..] && !String.IsNullOrEmpty(alias) ? alias : language.Id;
-            Add(new CodeLanguage(language.Id, name, scope), language.Extensions ?? [], []);
+            List<string> fileNames = [.. BundledFileNames.Where(entry => entry.LanguageId == language.Id).Select(entry => entry.FileName)];
+            bundledLanguages.Add(new BundledLanguage(language.Id, name, scope, [.. language.Extensions ?? []], fileNames));
         }
 
         foreach (var language in ExtraGrammars.Languages) {
-            Add(new CodeLanguage(language.Id, language.Name, language.Scope), language.Extensions, language.FileNames);
-        }
-
-        foreach (var (fileName, languageId) in BundledFileNames) {
-            if (byId.TryGetValue(languageId, out var language)) {
-                byFileName.TryAdd(fileName, language);
+            if (ids.Add(language.Id)) {
+                bundledLanguages.Add(language);
             }
         }
 
-        Languages = [.. byId.Values.OrderBy(language => language.Name, StringComparer.OrdinalIgnoreCase)];
+        registry = Reload();
     }
 
     /// <summary>Every language with a grammar, by name in alphabetical order.</summary>
-    public IReadOnlyList<CodeLanguage> Languages { get; }
+    public IReadOnlyList<CodeLanguage> Languages { get; private set; } = [];
+
+    /// <summary>Whether languages can be imported: the grammars folder is there.</summary>
+    public bool CanImport => importedFolder is not null;
 
     /// <summary>The language with the id <paramref name="id"/>, such as <c>kotlin</c>, or null when none has it.</summary>
     public CodeLanguage? FindLanguageById(string id) {
@@ -205,7 +226,79 @@ internal sealed class GrammarCatalog {
     public IGrammar? LoadGrammar(CodeLanguage language) {
         ArgumentNullException.ThrowIfNull(language);
 
-        return registry.LoadGrammar(language.Scope);
+        try {
+            return registry.LoadGrammar(language.Scope);
+        } catch (Exception error) when (error is not OutOfMemoryException) {
+            // An imported grammar whose file went, or was changed by hand: the file is shown uncolored.
+            logger.Warning(error, "Unable to load the grammar {Scope} of {Language}", language.Scope, language.Name);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Imports the languages and grammars of the VS Code extension package at <paramref name="path"/>
+    /// into the grammars folder (<see cref="GrammarImporter"/>), and lists them, before the bundled
+    /// ones. An extension imported before is replaced.
+    /// </summary>
+    /// <returns>The names of the languages imported.</returns>
+    /// <exception cref="InvalidOperationException">The grammars folder isn't there (<see cref="CanImport"/>).</exception>
+    /// <exception cref="InvalidDataException">The package can't be imported; the message says why, for the user.</exception>
+    /// <exception cref="IOException">A file couldn't be read or written.</exception>
+    /// <exception cref="UnauthorizedAccessException">A file can't be read or written.</exception>
+    public IReadOnlyList<string> Import(string path) {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (importedFolder is null) {
+            throw new InvalidOperationException("The grammars folder isn't there, so nothing can be imported.");
+        }
+
+        var names = new GrammarImporter(this, importedFolder).Import(path);
+        registry = Reload();
+        return names;
+    }
+
+    /// <summary>
+    /// Deletes the extension <paramref name="language"/> was imported from, with every language and
+    /// grammar it brought, and lists the languages that are left: a bundled language it took the
+    /// place of comes back.
+    /// </summary>
+    /// <exception cref="ArgumentException">The language isn't imported, or its folder isn't in the grammars folder.</exception>
+    /// <exception cref="IOException">The folder couldn't be deleted.</exception>
+    /// <exception cref="UnauthorizedAccessException">The folder can't be deleted.</exception>
+    public void Remove(CodeLanguage language) {
+        ArgumentNullException.ThrowIfNull(language);
+
+        var folder = language.ImportFolder;
+        if (folder is null || importedFolder is null
+            || !String.Equals(
+                Path.GetDirectoryName(Path.GetFullPath(folder)),
+                Path.GetFullPath(importedFolder).TrimEnd(Path.DirectorySeparatorChar),
+                StringComparison.OrdinalIgnoreCase
+            )) {
+            throw new ArgumentException($"{language.Name} wasn't imported into the grammars folder.", nameof(language));
+        }
+
+        GrammarImporter.Delete(folder, logger);
+        registry = Reload();
+    }
+
+    /// <summary>
+    /// The registry an import proves its grammars through: <paramref name="grammars"/>, each by its
+    /// scope as UTF-8 JSON, come first, then everything the catalog finds.
+    /// </summary>
+    /// <param name="grammars">The grammars being imported, by scope.</param>
+    /// <param name="injections">The scopes of those that inject themselves into a scope, by that scope.</param>
+    internal Registry CreateRegistry(
+        IReadOnlyDictionary<string, byte[]> grammars,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> injections
+    ) {
+        ArgumentNullException.ThrowIfNull(grammars);
+        ArgumentNullException.ThrowIfNull(injections);
+
+        return new Registry(new GrammarLocator(
+            options,
+            scope => grammars.TryGetValue(scope, out var json) ? new MemoryStream(json, writable: false) : (Stream?)OpenImported(scope),
+            scope => [.. injections.GetValueOrDefault(scope) ?? [], .. ImportedInjections(scope)]
+        ));
     }
 
     /// <summary>
@@ -243,8 +336,46 @@ internal sealed class GrammarCatalog {
     }
 
     /// <summary>
+    /// Reads the imported grammars again, and lists every language: the imported ones first, so they
+    /// take over the extensions and file names they claim, then the bundled ones.
+    /// </summary>
+    /// <returns>A registry of its own, which has loaded no grammar yet: one loaded before may be an imported one that went.</returns>
+    private Registry Reload() {
+        imported = importedFolder is null ? ImportedGrammars.Empty : ImportedGrammars.Read(importedFolder, logger);
+        byId.Clear();
+        byExtension.Clear();
+        byFileName.Clear();
+
+        foreach (var language in imported.Languages) {
+            // VS Code merges what every extension contributes to a language of the same id.
+            var bundled = bundledLanguages.Find(other => other.Id == language.Id);
+            Add(
+                new CodeLanguage(language.Id, language.Name ?? bundled?.Name ?? language.Id, language.Scope, language.Folder),
+                language.Extensions.Concat(bundled?.Extensions ?? []),
+                language.FileNames.Concat(bundled?.FileNames ?? [])
+            );
+        }
+
+        foreach (var language in bundledLanguages) {
+            Add(new CodeLanguage(language.Id, language.Name, language.Scope), language.Extensions, language.FileNames);
+        }
+
+        Languages = [.. byId.Values.OrderBy(language => language.Name, StringComparer.OrdinalIgnoreCase)];
+        return new Registry(new GrammarLocator(options, OpenImported, ImportedInjections));
+    }
+
+    /// <summary>Opens the imported grammar of <paramref name="scope"/>, or gives null when none has it.</summary>
+    private FileStream? OpenImported(string scope) =>
+        imported.FilesByScope.TryGetValue(scope, out var file) ? File.OpenRead(file) : null;
+
+    /// <summary>The scopes of the imported grammars that inject themselves into <paramref name="scope"/>.</summary>
+    private IEnumerable<string> ImportedInjections(string scope) =>
+        imported.InjectionsByTarget.GetValueOrDefault(scope) ?? [];
+
+    /// <summary>
     /// Adds <paramref name="language"/>, and gives it each of <paramref name="extensions"/> and
-    /// <paramref name="fileNames"/> no language added before took.
+    /// <paramref name="fileNames"/> no language added before took. A language of an id added before
+    /// is left out.
     /// </summary>
     private void Add(CodeLanguage language, IEnumerable<string> extensions, IEnumerable<string> fileNames) {
         if (!byId.TryAdd(language.Id, language)) {

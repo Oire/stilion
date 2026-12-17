@@ -43,7 +43,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - [x] `.editorconfig` sets indentation; Enter auto-indents; Ctrl+G goes to a line; the modeless Find
   and Replace dialog finds plain text and regular expressions, with F3 and Shift+F3
 - [ ] files can save themselves (off by default): after a delay, or when the focus leaves the editor
-- [ ] every language TextMateSharp bundles colors, plus Kotlin and a list of extra grammars, and a
+- [x] every language TextMateSharp bundles colors, plus Kotlin and a list of extra grammars, and a
   VS Code extension's grammars can be imported
 - [x] the theme follows Windows (light, dark, high contrast with system colors), any bundled theme can
   be chosen, and a VS Code theme file can be imported
@@ -269,7 +269,9 @@ these, the task that moves it removes the workaround named here.
 - **Theme colors from an included theme**, danipen/TextMateSharp#153: until a TextMateSharp release has
   it, `ThemeColors` skips theme rules with no color (Task 20).
 - **Grammars in plist form**, danipen/TextMateSharp#154 (and #156, booleans and numbers in JSON
-  grammars): until a release has them, Erlang's grammar ships converted to JSON (Task 20).
+  grammars): until a release has them, Erlang's grammar ships converted to JSON (Task 20), and an
+  imported property list grammar is turned into JSON at import (`PlistConverter`, Task 21a), which
+  goes then. Until #156, a grammar's booleans and numbers (`applyEndPatternLast`) have no effect.
 - **Languages by file name**, danipen/TextMateSharp#155: until then `GrammarCatalog` keeps VS Code's
   file names itself (Task 20).
 - **Showing and hiding a sizer item**, trypsynth/wxkit#56: until then `FindDialog` hides the Replace
@@ -1848,22 +1850,51 @@ hangs or flakes hides real failures, and every later task's validation depends o
 - Create: `tests/Punctum.Tests/Coloring/GrammarImporterTests.cs`
 
 #### Steps
-- [ ] `GrammarImporter`: View, Import Language (a `.vsix`, through `VsixPackage`): reads
+- [x] `GrammarImporter`: View, Import Language (a `.vsix`, through `VsixPackage`): reads
   `contributes.languages` (id, aliases, extensions, file names) and `contributes.grammars` (language,
   scope name, path, embedded languages), copies the grammars into the `grammars` folder, one folder
   per extension, and says "Imported Elixir." (or the languages' names). An extension with no grammar,
   or a grammar that doesn't load, says so in one sentence and imports nothing of it.
-- [ ] `GrammarCatalog` loads the imported grammars at start through TextMateSharp's registry, after the
+  Done: `GrammarManifest` reads the contributions (entries of one language id merged, as VS Code
+  does); each grammar is written as strict JSON with the manifest's scope, beside a `package.json` of
+  VS Code's shape, in a folder named `publisher.name`, written under a dot-name first and moved into
+  place, so an import again replaces it. A grammar written as a property list (`.tmLanguage`) is
+  turned into JSON (`PlistConverter`, over `XmlReader` with no DTD read); YAML says Punctum reads JSON
+  and property lists only. Every grammar is loaded through TextMateSharp and tokenizes a line before
+  anything is written. A package is untrusted: only `extension/package.json` and the grammars it
+  names are read, a path leading out of the extension or naming a drive reads nothing, each file is
+  capped (manifest 4 MiB, grammar 8 MiB, 32 MiB and 64 grammars an extension), and files are written
+  under names Punctum makes. Injections (`injectTo`) work through the registry's `GetInjections`;
+  `embeddedLanguages` are kept but give tokens a language, not a color, so coloring never reads them.
+  An extension whose grammars color no language (injections alone) says so: it couldn't be removed.
+  Reading XML grew `punctum.exe` by 2.9 MB (25,317,376 bytes without it, 28,212,736 with it); the
+  TextMateSharp release with danipen/TextMateSharp#154 reads plist through `XmlReader` too, so the
+  cost comes with it anyway, and `PlistConverter` goes then.
+- [x] `GrammarCatalog` loads the imported grammars at start through TextMateSharp's registry, after the
   bundled ones: an imported language takes its extensions over from a bundled one (the user chose
   it). A grammar that fails to load at start is logged and skipped, never fatal.
-- [ ] `LanguageDialog` marks imported languages and has a Remove button, enabled for an imported one
+  Done: `ImportedGrammars` reads the folder at start (a folder that can't be read, or a grammar file
+  missing, is logged and left out; a dot-folder an import left is deleted); `GrammarLocator` serves
+  imported grammars first, by scope. An imported grammar for a bundled language's id takes its place
+  with its name, extensions and file names. A grammar that fails when it's first loaded is logged and
+  the file shows uncolored. The registry is made again after an import or a removal.
+- [x] `LanguageDialog` marks imported languages and has a Remove button, enabled for an imported one
   only, which deletes its folder and recolors open documents of that language as whatever now claims
   their extension.
-- [ ] tests: importing a small `.vsix` built in the test (a language with one grammar) colors a file of
+  Done: "Punk (imported)"; Remove asks first ("Remove Punk? Punctum deletes what was imported with
+  it.", Escape and Enter keep), names every language of the extension, says "Removed Punk.", and puts
+  the focus on the list if Remove had it. After an import or a removal, `MainWindow` colors each open
+  document colored as its name said as the language its name gives now; a language chosen for a
+  document stays, unless it was an imported one that went.
+- [x] tests: importing a small `.vsix` built in the test (a language with one grammar) colors a file of
   its extension; an extension with no grammars; a broken grammar; an imported language overriding a
   bundled one; Remove
-- [ ] validation commands pass, including `./scripts/Test-Publish.ps1` (a grammar loaded from a file
+  Done: `GrammarImporterTests`, `GrammarManifestTests`, `PlistConverterTests` (an entity the file
+  declares is never expanded), `LanguageImportTests` (the window), `LanguageDialogTests` (Remove).
+- [x] validation commands pass, including `./scripts/Test-Publish.ps1` (a grammar loaded from a file
   under Native AOT)
+  Done: the smoke run imports a package with a JSON grammar and a property list grammar and colors
+  both from their files. `punctum.exe` went from 25,167,360 to 28,212,736 bytes.
 
 ### Task 22: Open a folder and show it in the explorer
 

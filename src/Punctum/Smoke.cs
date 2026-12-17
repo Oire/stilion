@@ -24,11 +24,11 @@ namespace Oire.Punctum;
 /// <see cref="MainWindow"/> builds its menus, colors code through WxKit's <c>SetStyles</c> and
 /// switches tabs in the order the settings chose, that prism (Refractor) starts, that a
 /// Windows-1251 file is guessed and read, that the grammars Punctum carries load and color Kotlin,
-/// and that VS Code themes import, in whatever build runs it. The published build (Native AOT, if
+/// and that VS Code themes and languages import, in whatever build runs it. The published build (Native AOT, if
 /// it's kept) is checked this way, from a folder holding only the executable: it's what proves
 /// WxKit's native shim and its styling, the settings' generated serializer, prism, the legacy code
-/// pages and UTF.Unknown, the grammars embedded in the executable, and the theme and zip readers
-/// work there.
+/// pages and UTF.Unknown, the grammars embedded in the executable, the theme and zip readers, and
+/// grammars read from files, property lists among them, work there.
 /// </summary>
 internal static class Smoke {
     /// <summary>
@@ -104,6 +104,48 @@ internal static class Smoke {
 
     /// <summary>The color Light+ gives a comment.</summary>
     private const string LightPlusCommentColor = "#008000";
+
+    /// <summary>
+    /// The manifest of the package the language check imports: a language with a JSON grammar, and
+    /// one with a grammar written as a property list.
+    /// </summary>
+    private const string LanguagePackageJson = """
+        {
+          "publisher": "oire",
+          "name": "smoke",
+          "contributes": {
+            "languages": [
+              { "id": "smoke", "aliases": ["Smoke"], "extensions": [".smoke"] },
+              { "id": "smokeplist", "aliases": ["Smoke List"], "extensions": [".smokeplist"] }
+            ],
+            "grammars": [
+              { "language": "smoke", "scopeName": "source.smoke", "path": "./syntaxes/smoke.tmLanguage.json" },
+              { "language": "smokeplist", "scopeName": "source.smokeplist", "path": "./syntaxes/smoke.tmLanguage" }
+            ]
+          }
+        }
+        """;
+
+    /// <summary>The JSON grammar the language check imports, as VS Code's are written: a comment and a trailing comma.</summary>
+    private const string SmokeGrammarJson = """
+        // The smoke check's grammar.
+        { "scopeName": "source.smoke", "patterns": [ { "match": "\\bsmoke\\b", "name": "keyword.control.smoke" }, ], }
+        """;
+
+    /// <summary>The property list grammar the language check imports.</summary>
+    private const string SmokeGrammarPlist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+          <key>scopeName</key><string>source.smokeplist</string>
+          <key>patterns</key>
+          <array>
+            <dict><key>match</key><string>\bfire\b</string><key>name</key><string>keyword.control.smokeplist</string></dict>
+          </array>
+        </dict>
+        </plist>
+        """;
 
     /// <summary>
     /// The Kotlin line the grammar check tokenizes, with a grammar embedded in the executable rather
@@ -200,7 +242,15 @@ internal static class Smoke {
             themeFailure = $"The theme check threw an exception: {ex}";
         }
 
-        string?[] failures = [failure, windowFailure, announcerFailure, textFileFailure, grammarFailure, themeFailure];
+        string? languageFailure;
+        try {
+            languageFailure = CheckImportedLanguages();
+        } catch (Exception ex) {
+            // The zip, JSON or XML reader, or TextMateSharp reading a grammar from a file, failing there throws here.
+            languageFailure = $"The language check threw an exception: {ex}";
+        }
+
+        string?[] failures = [failure, windowFailure, announcerFailure, textFileFailure, grammarFailure, themeFailure, languageFailure];
         if (failures.All(text => text is null)) {
             return ExitCode.Success;
         }
@@ -263,6 +313,58 @@ internal static class Smoke {
                     failures.AppendLine(
                         CultureInfo.InvariantCulture,
                         $"Themes: {name} shows a background of 0x{colors.DefaultBackground:X6} and comments in 0x{comment:X6}."
+                    );
+                }
+            }
+
+            return failures.Length == 0 ? null : failures.ToString();
+        } finally {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Imports a <c>.vsix</c> package holding a JSON grammar and a property list grammar into a
+    /// grammars folder of its own, then reads that folder as the app does at start and tokenizes a
+    /// keyword of each language with its grammar, read from its file: what proves the zip, JSON and
+    /// XML readers and TextMateSharp's grammar reader work on imported grammars in the published build.
+    /// </summary>
+    /// <returns>What failed, or null when both languages were imported and color their keywords.</returns>
+    internal static string? CheckImportedLanguages() {
+        var root = Path.Combine(Path.GetTempPath(), $"punctum-smoke-{Guid.NewGuid():N}");
+        try {
+            var grammarsFolder = Path.Combine(root, "grammars");
+            Directory.CreateDirectory(grammarsFolder);
+            var package = Path.Combine(root, "smoke.vsix");
+            using (var archive = ZipFile.Open(package, ZipArchiveMode.Create)) {
+                foreach (var (entry, text) in new[] {
+                    ("extension/package.json", LanguagePackageJson),
+                    ("extension/syntaxes/smoke.tmLanguage.json", SmokeGrammarJson),
+                    ("extension/syntaxes/smoke.tmLanguage", SmokeGrammarPlist),
+                }) {
+                    using StreamWriter writer = new(archive.CreateEntry(entry).Open());
+                    writer.Write(text);
+                }
+            }
+
+            var imported = new GrammarCatalog(grammarsFolder).Import(package);
+            if (imported is not ["Smoke", "Smoke List"]) {
+                return $"Languages: smoke.vsix imported {String.Join(", ", imported)}, not Smoke and Smoke List.";
+            }
+
+            // Read from the folder, as at the next start.
+            GrammarCatalog catalog = new(grammarsFolder);
+            StringBuilder failures = new();
+            foreach (var (fileName, line, scope) in new[] {
+                ("sample.smoke", "smoke", "keyword.control.smoke"),
+                ("sample.smokeplist", "fire", "keyword.control.smokeplist"),
+            }) {
+                var grammar = catalog.FindGrammar(fileName);
+                var scopes = grammar?.TokenizeLine(line, null, LineTimeLimit).Tokens.FirstOrDefault()?.Scopes ?? [];
+                if (!scopes.Contains(scope)) {
+                    failures.AppendLine(
+                        CultureInfo.InvariantCulture,
+                        $"Languages: \"{line}\" in {fileName} has the scopes {String.Join(" ", scopes)}, not {scope}."
                     );
                 }
             }

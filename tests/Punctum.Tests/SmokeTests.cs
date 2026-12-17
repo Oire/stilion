@@ -99,6 +99,10 @@ public sealed class SmokeTests: IDisposable {
         Smoke.CheckCarriedGrammars().Should().BeNull();
     }
 
+    // The published build proves imported grammars, JSON and property list, load from their files.
+    [Fact]
+    public void ImportedLanguageCheckPasses() => Smoke.CheckImportedLanguages().Should().BeNull();
+
     [Fact]
     public Task WindowCheckPassesAndClosesItsWindow() => Gui.Run(async () => {
         // Windows other tests destroyed go when wxWidgets next goes idle.

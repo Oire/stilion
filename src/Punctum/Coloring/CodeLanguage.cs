@@ -8,4 +8,11 @@ namespace Oire.Punctum.Coloring;
 /// <param name="Scope">
 /// The TextMate scope of the grammar a file in it starts in, such as <c>source.cs</c>.
 /// </param>
-internal sealed record CodeLanguage(string Id, string Name, string Scope);
+/// <param name="ImportFolder">
+/// The folder of the VS Code extension it was imported from (<see cref="GrammarImporter"/>), or
+/// null for a language Punctum bundles.
+/// </param>
+internal sealed record CodeLanguage(string Id, string Name, string Scope, string? ImportFolder = null) {
+    /// <summary>Whether the user imported it from a VS Code extension, rather than Punctum bundling it.</summary>
+    public bool IsImported => ImportFolder is not null;
+}

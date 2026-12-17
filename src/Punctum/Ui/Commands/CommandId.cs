@@ -110,4 +110,10 @@ internal enum CommandId {
 
     /// <summary>View, Theme, Import Theme: a VS Code theme file or extension package, into the themes folder.</summary>
     ImportTheme,
+
+    /// <summary>
+    /// View, Import Language: the languages and grammars of a VS Code extension package, into the
+    /// grammars folder.
+    /// </summary>
+    ImportLanguage,
 }

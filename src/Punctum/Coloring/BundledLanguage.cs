@@ -1,8 +1,9 @@
 namespace Oire.Punctum.Coloring;
 
 /// <summary>
-/// A language whose grammar Punctum carries itself (<see cref="ExtraGrammars"/>), as its VS Code
-/// extension's <c>package.json</c> declares it.
+/// A language Punctum bundles, from <c>TextMateSharp.Grammars</c> or one whose grammar Punctum
+/// carries itself (<see cref="ExtraGrammars"/>), as its VS Code extension's <c>package.json</c>
+/// declares it.
 /// </summary>
 /// <param name="Id">The language's id, such as <c>kotlin</c>.</param>
 /// <param name="Name">Its name, its first alias in the extension, such as <c>Kotlin</c>.</param>

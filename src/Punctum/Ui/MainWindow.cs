@@ -51,7 +51,7 @@ internal sealed class MainWindow: Frame {
 
     private readonly AppFolders folders;
     private readonly SettingsService settings;
-    private readonly GrammarCatalog catalog = new();
+    private readonly GrammarCatalog catalog;
     private readonly ThemeCatalog themes;
     private readonly ILogger logger = Log.ForContext<MainWindow>();
     private readonly string[] shownFields = new string[FieldWidths.Length];
@@ -81,10 +81,12 @@ internal sealed class MainWindow: Frame {
         this.settings = settings;
         ShowAboutBox = info => AboutBox.Show(info, this);
         ChooseThemeFile = AskForThemeFile;
+        ChooseLanguageFile = AskForLanguageFile;
         Size = FromDip(InitialSize);
 
         // Filled once the tabs and the switcher its commands run are there (AddCommands).
         Commands = new CommandCatalog();
+        catalog = new GrammarCatalog(GrammarsFolder(folders));
         themes = new ThemeCatalog(catalog, ThemesFolder(folders));
         Tabs = new EditorTabs(this, catalog, themes.Choose(settings.Current.Appearance, ReadSystemTheme())) {
             TextFont = EditorFont.From(settings.Current.Editor),
@@ -97,7 +99,7 @@ internal sealed class MainWindow: Frame {
         };
         // It shows nothing, so it stays out of the sizer.
         Announcer = createAnnouncer(new LiveRegion(this));
-        ChooseLanguage = current => LanguageDialog.Ask(this, catalog, current, Announcer);
+        ChooseLanguage = current => LanguageDialog.Ask(this, catalog, current, Announcer, RemoveLanguage);
         UndoAnnouncer = new UndoAnnouncer(Announcer);
         Documents = new DocumentService(this, Tabs, Announcer, settings) { ShowMessage = ShowMessage };
         Tabs.Save = Documents.SaveAsync;
@@ -190,6 +192,9 @@ internal sealed class MainWindow: Frame {
     /// <summary>The themes the editors can be shown in, bundled and imported.</summary>
     internal ThemeCatalog Themes => themes;
 
+    /// <summary>The languages the editors color, bundled and imported.</summary>
+    internal GrammarCatalog Grammars => catalog;
+
     /// <summary>Waits for the second key of a chord, such as Save All's Ctrl+K S.</summary>
     internal ChordHandler Chords { get; }
 
@@ -240,6 +245,12 @@ internal sealed class MainWindow: Frame {
     /// the user canceled; tests replace it, since the dialog waits for the user.
     /// </summary>
     internal Func<string?> ChooseThemeFile { get; set; }
+
+    /// <summary>
+    /// Asks for a VS Code extension package to import languages from, and gives its path, or null
+    /// when the user canceled; tests replace it, since the dialog waits for the user.
+    /// </summary>
+    internal Func<string?> ChooseLanguageFile { get; set; }
 
     /// <summary>Shows the About box; tests replace it, since it waits for the user.</summary>
     internal Action<AboutDialogInfo> ShowAboutBox { get; set; }
@@ -593,6 +604,14 @@ internal sealed class MainWindow: Frame {
             // A large file, or a binary one opened anyway, is never colored.
             IsEnabled = () => Tabs.Current is { Document.IsLargeFile: false, Document.IsBinary: false },
         });
+        Commands.Add(new AppCommand {
+            Id = CommandId.ImportLanguage,
+            Menu = CommandMenu.View,
+            Group = 1,
+            Label = _("&Import Language..."),
+            Run = ImportLanguage,
+            IsEnabled = () => catalog.CanImport,
+        });
 
         Commands.Add(new AppCommand {
             Id = CommandId.FollowWindowsTheme,
@@ -768,6 +787,105 @@ internal sealed class MainWindow: Frame {
             style: FileDialogStyle.Open | FileDialogStyle.FileMustExist
         );
         return dialog.ShowModal() == StandardId.Ok ? dialog.Path : null;
+    }
+
+    /// <summary>
+    /// View, Import Language: asks for a VS Code extension package, imports its languages and
+    /// grammars into the grammars folder, colors each open document as the language that now takes
+    /// it, and says which languages were imported, or why none was. The focus goes back to the editor.
+    /// </summary>
+    private void ImportLanguage() {
+        var path = ChooseLanguageFile();
+        if (path is not null) {
+            var before = LanguagesByName();
+            try {
+                var names = catalog.Import(path);
+                Recolor(before);
+                Announcer.Announce(_("Imported {0}.", String.Join(", ", names)), AnnouncementPriority.Medium);
+            } catch (InvalidDataException error) {
+                logger.Warning(error, "Unable to import the languages of {Path}", path);
+                ShowError(error.Message);
+            } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+                logger.Warning(error, "Unable to import the languages of {Path}", path);
+                ShowError(_("Punctum couldn't import the language. {0}", error.Message));
+            }
+        }
+
+        Tabs.FocusCurrent();
+    }
+
+    /// <summary>
+    /// Change Language's Remove: deletes the extension <paramref name="language"/> was imported from,
+    /// colors each open document of its languages as whatever now takes it, and gives the languages
+    /// left, for the dialog to list.
+    /// </summary>
+    /// <exception cref="IOException">The extension's folder couldn't be deleted.</exception>
+    /// <exception cref="UnauthorizedAccessException">The extension's folder can't be deleted.</exception>
+    internal IReadOnlyList<CodeLanguage> RemoveLanguage(CodeLanguage language) {
+        var before = LanguagesByName();
+        try {
+            catalog.Remove(language);
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            logger.Warning(error, "Unable to remove the imported language {Language}", language.Name);
+            throw;
+        }
+
+        Recolor(before);
+        return catalog.Languages;
+    }
+
+    /// <summary>The language each open document's name gives it, before the languages change.</summary>
+    private Dictionary<EditorPage, CodeLanguage?> LanguagesByName() =>
+        Tabs.Pages.ToDictionary(page => page, page => catalog.FindLanguage(page.DocumentName));
+
+    /// <summary>
+    /// After languages were imported or removed: colors each open document that was colored as its
+    /// name said (<paramref name="before"/>) as the language its name gives now, and each colored as an
+    /// imported language it chose, which may have changed, again, or as its name says when that
+    /// language is gone. A document colored as a bundled language chosen for it, or as plain text
+    /// chosen for it, stays so. Each keeps its text, selection, undo history and modified flag.
+    /// </summary>
+    private void Recolor(Dictionary<EditorPage, CodeLanguage?> before) {
+        foreach (var page in Tabs.Pages) {
+            var current = page.Language;
+            var byName = catalog.FindLanguage(page.DocumentName);
+            CodeLanguage? language;
+            if (before.TryGetValue(page, out var wasByName) && Equals(current, wasByName)) {
+                language = byName;
+            } else if (current is { IsImported: true }) {
+                language = catalog.Languages.Contains(current) ? current : byName;
+            } else {
+                continue;
+            }
+
+            // An imported language's grammar may have changed with its extension imported again.
+            if (!Equals(language, current) || current is { IsImported: true }) {
+                page.ChangeLanguage(language);
+            }
+        }
+
+        ShowStatus();
+    }
+
+    /// <summary>Asks for a VS Code extension package to import languages from.</summary>
+    private string? AskForLanguageFile() {
+        using FileDialog dialog = new(
+            this,
+            _("Import Language"),
+            wildcard: _("VS Code extensions (*.vsix)|*.vsix|All files (*.*)|*.*"),
+            style: FileDialogStyle.Open | FileDialogStyle.FileMustExist
+        );
+        return dialog.ShowModal() == StandardId.Ok ? dialog.Path : null;
+    }
+
+    /// <summary>The grammars folder, or null when it couldn't be made, which is logged: then nothing can be imported.</summary>
+    private string? GrammarsFolder(AppFolders appFolders) {
+        try {
+            return appFolders.Grammars;
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            logger.Warning(error, "Unable to create the grammars folder");
+            return null;
+        }
     }
 
     /// <summary>The themes folder, or null when it couldn't be made, which is logged: then nothing can be imported.</summary>

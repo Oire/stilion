@@ -10,7 +10,7 @@ namespace Oire.Punctum.Tests.Ui.Dialogs;
 
 /// <summary>
 /// Change Language: what it lists and selects, the filter, its names for screen readers, OK, Enter
-/// and Escape.
+/// and Escape, and removing an imported language.
 /// </summary>
 public sealed class LanguageDialogTests {
     /// <summary>MSAA's role of a list (<c>ROLE_SYSTEM_LIST</c>, <c>oleacc.h</c>).</summary>
@@ -27,6 +27,14 @@ public sealed class LanguageDialogTests {
 
     private static readonly GrammarCatalog Catalog = new();
     private static readonly CodeLanguage Kotlin = Catalog.FindLanguageById("kotlin")!;
+
+    /// <summary>A language as if imported, with another of the same extension.</summary>
+    private static readonly CodeLanguage Punk = new("punk", "Punk", "source.punk", Path.Combine(Path.GetTempPath(), "oire.punk"));
+
+    private static readonly CodeLanguage PunkLyrics = new("lyrics", "Punk Lyrics", "text.lyrics", Punk.ImportFolder);
+
+    /// <summary>The catalog's languages, with <see cref="Punk"/> and <see cref="PunkLyrics"/>.</summary>
+    private static readonly IReadOnlyList<CodeLanguage> WithImported = [.. Catalog.Languages, Punk, PunkLyrics];
 
     /// <summary>How long a modal dialog is waited for before its test fails, well within <see cref="Gui.Timeout"/>.</summary>
     private static readonly TimeSpan DialogTimeout = TimeSpan.FromSeconds(5);
@@ -52,6 +60,33 @@ public sealed class LanguageDialogTests {
                 frame.Destroy();
             }
         });
+
+    /// <summary>
+    /// Shows the dialog over a frame, as <see cref="WithDialog"/> does, listing <see cref="WithImported"/>,
+    /// with <paramref name="remove"/> removing.
+    /// </summary>
+    private static Task WithImportedDialog(
+        Func<CodeLanguage, IReadOnlyList<CodeLanguage>>? remove,
+        Action<LanguageDialog, CapturingAnnouncer> body
+    ) => Gui.Run(() => {
+        Frame frame = new(null, nameof(LanguageDialogTests));
+        try {
+            frame.ShowWithoutActivating();
+            CapturingAnnouncer announcer = new();
+            using LanguageDialog dialog = new(frame, WithImported, null, announcer, remove);
+            dialog.ShowWithoutActivating();
+            body(dialog, announcer);
+        } finally {
+            frame.Destroy();
+        }
+    });
+
+    /// <summary>
+    /// Clicks Remove as the button does: <c>WM_COMMAND</c> to the dialog, from the button, its id in
+    /// the low word (wxWidgets gives it a negative one) and <c>BN_CLICKED</c>, 0, in the high word.
+    /// </summary>
+    private static void ClickRemove(LanguageDialog dialog) =>
+        TomNativeMethods.SendMessage(dialog.NativeHandle, WmCommand, (ushort)dialog.RemoveButton.Id, dialog.RemoveButton.NativeHandle);
 
     /// <summary>Clicks OK as the button does: <c>WM_COMMAND</c> to the dialog, from the button.</summary>
     private static void ClickOk(LanguageDialog dialog) =>
@@ -98,7 +133,110 @@ public sealed class LanguageDialogTests {
         ok.Name.Should().Be("OK");
         var cancel = (Button)dialog.FindWindow(StandardId.Cancel)!;
         MsaaReader.Read(cancel.NativeHandle, ObjectId.Client).Name.Should().Be("Cancel");
+        var remove = MsaaReader.Read(dialog.RemoveButton.NativeHandle, ObjectId.Client);
+        remove.Role.Should().Be(RolePushButton);
+        remove.Name.Should().Be("Remove");
+        AccessibilityInfo.Of(dialog.RemoveButton).IsEnabled.Should().BeFalse("Plain Text is selected, which isn't imported");
     });
+
+    [Fact]
+    public Task MarksImportedLanguagesAndEnablesRemoveForThemAlone() => WithImportedDialog(_ => [], (dialog, _) => {
+        dialog.List.Strings.Should().Contain("Punk (imported)").And.Contain("Kotlin");
+        dialog.RemoveButton.IsEnabled.Should().BeFalse("Plain Text is selected");
+
+        dialog.Filter.Value = "punk";
+
+        dialog.Chosen.Should().Be(new LanguageChoice(Punk));
+        dialog.RemoveButton.IsEnabled.Should().BeTrue();
+
+        dialog.Filter.Value = "kotlin";
+
+        dialog.RemoveButton.IsEnabled.Should().BeFalse("Kotlin is bundled");
+    });
+
+    [Fact]
+    public Task RemoveStaysDisabledWhenNothingCanRemove() => WithImportedDialog(null, (dialog, _) => {
+        dialog.Filter.Value = "punk";
+
+        dialog.Chosen.Should().Be(new LanguageChoice(Punk));
+        dialog.RemoveButton.IsEnabled.Should().BeFalse();
+    });
+
+    [Fact]
+    public Task RemoveAsksThenRemovesTheExtensionsLanguagesAndSaysSo() {
+        List<CodeLanguage> removed = [];
+        return WithImportedDialog(
+            language => {
+                removed.Add(language);
+                return Catalog.Languages;
+            },
+            (dialog, announcer) => {
+                List<Question> questions = [];
+                dialog.Confirm = question => {
+                    questions.Add(question);
+                    return true;
+                };
+                dialog.Filter.Value = "punk";
+                dialog.List.Selection = dialog.Shown.ToList().IndexOf(Punk);
+
+                ClickRemove(dialog);
+
+                questions.Should().ContainSingle();
+                questions[0].Text.Should().Be("Remove Punk, Punk Lyrics? Punctum deletes what was imported with it.");
+                questions[0].NoLabel.Should().Be("&Keep");
+                questions[0].IsNoDefault.Should().BeTrue("removing loses the import");
+                removed.Should().Equal(Punk);
+                dialog.Shown.Should().NotContain(Punk).And.NotContain(PunkLyrics);
+                dialog.RemoveButton.IsEnabled.Should().BeFalse();
+                announcer.Messages.Should().Equal("Removed Punk, Punk Lyrics.");
+                dialog.IsShown.Should().BeTrue("the dialog stays open to choose a language");
+            }
+        );
+    }
+
+    [Fact]
+    public Task RemoveAnsweredNoRemovesNothing() {
+        var removals = 0;
+        return WithImportedDialog(
+            _ => {
+                removals++;
+                return Catalog.Languages;
+            },
+            (dialog, announcer) => {
+                var asked = 0;
+                dialog.Confirm = _ => {
+                    asked++;
+                    return false;
+                };
+                dialog.Filter.Value = "punk";
+
+                ClickRemove(dialog);
+
+                asked.Should().Be(1);
+                removals.Should().Be(0);
+                dialog.Shown.Should().Contain(Punk);
+                dialog.RemoveButton.IsEnabled.Should().BeTrue("Punk is still selected");
+                announcer.Messages.Should().BeEmpty();
+            }
+        );
+    }
+
+    [Fact]
+    public Task RemoveThatFailsSaysWhy() => WithImportedDialog(
+        _ => throw new IOException("The folder is in use."),
+        (dialog, announcer) => {
+            List<string> errors = [];
+            dialog.Confirm = _ => true;
+            dialog.ShowError = errors.Add;
+            dialog.Filter.Value = "punk lyrics";
+
+            ClickRemove(dialog);
+
+            errors.Should().Equal("Punctum couldn't remove Punk, Punk Lyrics. The folder is in use.");
+            dialog.Shown.Should().Contain(PunkLyrics);
+            announcer.Messages.Should().BeEmpty();
+        }
+    );
 
     [Fact]
     public Task TheFilterKeepsTheLanguagesWhoseNameOrIdHoldsItAndSelectsTheFirst() => WithDialog(null, (dialog, _) => {

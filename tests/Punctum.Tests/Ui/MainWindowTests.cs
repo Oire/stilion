@@ -167,13 +167,14 @@ public sealed class MainWindowTests: IDisposable {
 
     // Word Wrap waited on the Edit menu until Change Language gave View a second command.
     [Fact]
-    public Task PutsWordWrapAndChangeLanguageOnTheViewMenu() => WithWindow(window => {
+    public Task PutsWordWrapAndTheLanguageCommandsOnTheViewMenu() => WithWindow(window => {
         var view = window.MenuBar!.GetMenu(2)!;
 
         var items = view.Items.Where(item => !item.IsSeparator).ToList();
-        items.Take(2).Select(item => item.Id).Should().Equal((int)CommandId.WordWrap, (int)CommandId.ChangeLanguage);
-        items.Should().HaveCount(3);
-        items[2].SubMenu.Should().BeSameAs(window.ThemeMenu.Submenu, "View, Theme comes last");
+        items.Take(3).Select(item => item.Id)
+            .Should().Equal((int)CommandId.WordWrap, (int)CommandId.ChangeLanguage, (int)CommandId.ImportLanguage);
+        items.Should().HaveCount(4);
+        items[3].SubMenu.Should().BeSameAs(window.ThemeMenu.Submenu, "View, Theme comes last");
         window.MenuBar!.GetMenu(1)!.Items.Select(item => item.Id).Should().NotContain((int)CommandId.WordWrap);
     });
 
