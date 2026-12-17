@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Oire.Punctum.Coloring.Tom;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
 using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
@@ -21,7 +20,6 @@ namespace Oire.Punctum.Tests.Ui;
 /// <param name="EventMask">The control's event mask (<c>EM_GETEVENTMASK</c>), in hexadecimal.</param>
 /// <param name="TextLimit">The most characters the control takes (<c>EM_GETLIMITTEXT</c>).</param>
 /// <param name="TextLength">How many characters the control holds.</param>
-/// <param name="IsFrozen">Whether the control's TOM document is frozen, so it doesn't redraw.</param>
 /// <param name="CanUndo">Whether the control has anything to undo.</param>
 internal sealed record PasteState(
     bool ClipboardHasText,
@@ -33,7 +31,6 @@ internal sealed record PasteState(
     string EventMask,
     int TextLimit,
     int TextLength,
-    bool IsFrozen,
     bool CanUndo
 ) {
     /// <summary>
@@ -59,7 +56,6 @@ internal sealed record PasteState(
         ArgumentNullException.ThrowIfNull(control);
 
         var handle = control.NativeHandle;
-        using var colorizer = TomColorizer.Attach(control);
         return new PasteState(
             Clipboard.HasText,
             Clipboard.HasData(DataFormat.Named(RichTextFormat)),
@@ -70,7 +66,6 @@ internal sealed record PasteState(
             $"0x{TomNativeMethods.SendMessage(handle, RichEdit.EmGetEventMask, 0, 0):X8}",
             (int)TomNativeMethods.SendMessage(handle, EmGetLimitText, 0, 0),
             control.LastPosition,
-            colorizer.IsFrozen,
             control.CanUndo
         );
     }

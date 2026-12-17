@@ -2,7 +2,6 @@ using System.Text;
 using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
-using Oire.Punctum.Coloring.Tom;
 using Oire.Punctum.Ui;
 using TextMateSharp.Grammars;
 using WxKit;
@@ -53,7 +52,7 @@ public sealed partial class SpikeWindowTests {
 
     /// <summary>The colors the editor shows at the start of each of <paramref name="runs"/>.</summary>
     private static List<int> ShownColors(SpikeWindow window, IEnumerable<ColorRun> runs) {
-        using var colorizer = TomColorizer.Attach(window.Editor);
+        TextColorizer colorizer = new(window.Editor);
         return [.. runs.Select(run => colorizer.GetColor(run.Start))];
     }
 
@@ -170,7 +169,7 @@ public sealed partial class SpikeWindowTests {
             window.Title.Should().Be($"sample.php - {App.Name}");
             window.StatusText.Should().StartWith(LinePart(1, 4), "the empty line after the last line break counts");
             var comment = window.Editor.Value.IndexOf("//", StringComparison.Ordinal);
-            window.Coloring.Colorizer.GetColor(comment).Should().Be(0x008000, "Light+ colors a PHP comment green");
+            new TextColorizer(window.Editor).GetColor(comment).Should().Be(0x008000, "Light+ colors a PHP comment green");
         } finally {
             Directory.Delete(folder, recursive: true);
         }
@@ -439,6 +438,48 @@ public sealed partial class SpikeWindowTests {
             LightPlus.DefaultForeground.Should().NotBe(DarkPlus.DefaultForeground);
             ShownColors(window, RunsOf(DarkPlus)).Should().OnlyContain(color => color == DarkPlus.DefaultForeground);
         });
+
+    // Text written after the final line break, or into an empty editor, takes the format of
+    // RichEdit's final paragraph mark, which SetStyles doesn't reach: the control's own black, on
+    // Dark+'s dark background, unless the window, with no controller, or the controller colors it.
+    [Theory]
+    [InlineData(".cs", false)]
+    [InlineData(".cs", true)]
+    [InlineData(".unknown", true)]
+    public Task TextWrittenAtTheEndShowsItsColor(string extension, bool isColoringOn) => WithWindow(window => {
+        window.ShowText(Sample + "\n", extension);
+        window.IsColoringOn = isColoringOn;
+        window.IsDarkTheme = true;
+        var editor = window.Editor;
+        TextColorizer shown = new(editor);
+        var isColored = isColoringOn && extension == ".cs";
+        int Expected(int position) {
+            if (!isColored) {
+                return DarkPlus.DefaultForeground;
+            }
+
+            LineTokenizer tokenizer = new(CSharp, DarkPlus);
+            tokenizer.Load(editor.Value);
+            return tokenizer.GetRuns(0, tokenizer.LineCount - 1)
+                .First(run => run.Start <= position && position < run.Start + run.Length).Color;
+        }
+
+        var end = editor.LastPosition;
+        editor.SetSelection(end, end);
+        editor.WriteText("value");
+        shown.GetColor(end).Should().Be(Expected(end));
+        shown.GetColor(end).Should().NotBe(0x000000, "the text isn't in the control's own black");
+
+        // Two lines at once, as a paste writes them.
+        end = editor.LastPosition;
+        editor.WriteText("\nsum\ntotal");
+        shown.GetColor(end + 1).Should().Be(Expected(end + 1));
+        shown.GetColor(editor.LastPosition - 1).Should().Be(Expected(editor.LastPosition - 1));
+
+        window.ShowText(String.Empty, extension);
+        editor.WriteText("x");
+        shown.GetColor(0).Should().Be(Expected(0), "the empty editor's first character shows its color too");
+    });
 
     // Once coloring is back on, the controller alone colors what an undo brings back.
     [Fact]

@@ -263,33 +263,41 @@ Punctum colors through it and drops its own TOM coloring code.
 - Replace: `tests/Punctum.Tests/Coloring/TomColorizerTests.cs` with tests named after what they check
 
 #### Steps
-- [ ] `ColoringController` hands each pass's runs to `TextCtrl.SetStyles` as `TextStyleRange`s, one
+- [x] `ColoringController` hands each pass's runs to `TextCtrl.SetStyles` as `TextStyleRange`s, one
   `TextStyle` per color (WxKit sends each distinct style once), and the theme's default color over the
   whole text the same way, in place of `TomColorizer.SetDefaultColor`. `ShownColorTracker` still
   decides what to set, slides and remembered selections included: `SetStyles` doesn't skip what the
   text already shows.
-- [ ] The spike window sets the default color again after an undo or a redo with no controller
-  through `SetStyles` too.
-- [ ] Delete `TomColorizer`, `ITextRange` and `ITextFont`; the controller holds no TOM document any
+- [x] The spike window sets the default color again after an undo or a redo with no controller
+  through `SetStyles` too. (Also on text an edit adds at the end: `SetStyles` doesn't reach
+  RichEdit's final paragraph mark, which `TomColorizer` colored, so text written after a final line
+  break or into an empty editor would show in the control's own color; the controller colors all
+  written text anyway.)
+- [x] Delete `TomColorizer`, `ITextRange` and `ITextFont`; the controller holds no TOM document any
   more, so its release on destroy or `Dispose` goes too (WxKit releases what its shim takes).
-- [ ] tests: what `TomColorizerTests` proved holds through `SetStyles` in the editor as Punctum builds
+- [x] tests: what `TomColorizerTests` proved holds through `SetStyles` in the editor as Punctum builds
   it (`Rich2`, `UiaProviderBlocker` attached): the text, the selection (a backward one too) and the
   insertion point unchanged, the scroll position kept, an undo right after coloring undoes only the
   user's last edit, the modified flag kept both set and clear, no `TextChanged`, the colors read back
   with `GetStyle`. The silence tests (WinEvents and UI Automation, with their control tests, the
   control that hands RichEdit's own provider back included) and the controller tests assert what they
-  did before.
-- [ ] Measure with `./scripts/Measure-Coloring.ps1`, with JAWS running, against the budgets and Phase
+  did before. (`ColoringLeavesEditingAloneTests`, through `TextColorizer`, the thin wrapper that
+  turns runs into `TextStyleRange`s and reads colors back.)
+- [x] Measure with `./scripts/Measure-Coloring.ps1`, with JAWS running, against the budgets and Phase
   0's numbers in `docs/spikes/coloring.md`. If `SetStyles` misses a budget that `TomColorizer` met, or
   a silence test fails, stop and answer `BLOCKED` with the numbers rather than choosing.
-- [ ] CLAUDE.md, Coloring: "TOM only" becomes colors through `SetStyles`, never `SetStyle` (undoable,
+  (One `TomColorizer` run and two `SetStyles` runs, JAWS running: the `SetStyles` calls cost what the
+  TOM calls did; the three budgets missed once each, PHP's and C++'s comment to the end in the first
+  run and PHP's comment by 0.005 ms in the second, were tokenizer outliers, met in the other run. The
+  silence tests pass. Numbers in `docs/spikes/coloring.md`.)
+- [x] CLAUDE.md, Coloring: "TOM only" becomes colors through `SetStyles`, never `SetStyle` (undoable,
   and it marks the control modified) or `SetFont`; "Coloring leaves editing alone" names what
   `SetStyles` guarantees and the tests that prove it; "TextChanged during coloring", "COM objects
   released at once" and "The TOM vtable" shrink to what still holds, the vtable rule kept for every
   `[GeneratedComInterface]` Punctum declares (`ITextDocument`, and `IAccPropServices` from Task 8).
   `docs/spikes/coloring.md` gets a short section: coloring moved to WxKit's `SetStyles` in Phase 1,
   with the numbers measured.
-- [ ] validation commands pass, `./scripts/Test-Publish.ps1` included
+- [x] validation commands pass, `./scripts/Test-Publish.ps1` included
 
 ### Task 2: Log to a file with Serilog
 

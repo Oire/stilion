@@ -35,11 +35,13 @@ internal sealed class SpikeWindow: Frame {
     private readonly ThemeColors darkPlus;
     private readonly MenuItem darkThemeItem;
     private readonly MenuItem coloringItem;
+    private readonly TextColorizer colorizer;
     private IGrammar? grammar;
     private ColoringController? coloring;
     private bool isDarkTheme;
     private bool isColoringOn = true;
     private bool canRedo;
+    private int textEnd;
     private string coloringStatus = String.Empty;
     private int shownLine;
     private int shownLineCount;
@@ -50,9 +52,9 @@ internal sealed class SpikeWindow: Frame {
         darkPlus = catalog.LoadTheme(ThemeName.DarkPlus);
         grammar = catalog.FindGrammar(InitialExtension);
 
-        // Rich2 is the Windows RichEdit control, which coloring reaches through TOM. On Windows it
-        // counts a line break as one character, as Value does, so positions in one are positions in
-        // the other. Tab types a tab, as in any editor; code lines don't wrap.
+        // Rich2 is the Windows RichEdit control, which WxKit's SetStyles colors through TOM. On
+        // Windows it counts a line break as one character, as Value does, so positions in one are
+        // positions in the other. Tab types a tab, as in any editor; code lines don't wrap.
         Editor = new TextCtrl(
             this,
             style: TextCtrlStyle.MultiLine | TextCtrlStyle.Rich2 | TextCtrlStyle.ProcessTab | TextCtrlStyle.DontWrap
@@ -60,6 +62,7 @@ internal sealed class SpikeWindow: Frame {
         // Before anything can ask for it: RichEdit's own UI Automation provider makes every color
         // noisy and slow once a client has it (docs/spikes/coloring.md).
         UiaProviderBlocker = UiaProviderBlocker.Attach(Editor);
+        colorizer = new TextColorizer(Editor);
         // Every paste is plain text, in the format of the text around it.
         Editor.Bind(EventType.ControlTextPaste, OnPaste);
         // The editor has no name: it fills the frame, with no label before it, and wxWidgets'
@@ -89,9 +92,6 @@ internal sealed class SpikeWindow: Frame {
         Editor.Idle += OnEditorIdle;
 
         Restart();
-        // The TOM document is released before the control goes; when the window is destroyed
-        // without closing, the controller releases it once the control is gone.
-        Closing += (_, _) => coloring?.Dispose();
     }
 
     /// <summary>The text control the code is shown and edited in.</summary>
@@ -212,8 +212,8 @@ internal sealed class SpikeWindow: Frame {
     /// <summary>
     /// Colors the editor from the start for the theme and whether coloring is on: the background,
     /// then either a new controller, which sets the default color and colors the lines in view, or
-    /// the default color alone, set again after each undo or redo. The text, the selection, the
-    /// undo history and the modified flag stay as they are.
+    /// the default color alone, set again after each undo or redo and on text written at the end.
+    /// The text, the selection, the undo history and the modified flag stay as they are.
     /// </summary>
     private void Restart() {
         coloring?.Dispose();
@@ -221,7 +221,7 @@ internal sealed class SpikeWindow: Frame {
         Editor.TextChanged -= OnTextChangedWithoutColoring;
 
         var theme = Theme;
-        Editor.BackgroundColor = ToColor(theme.DefaultBackground);
+        Editor.BackgroundColor = TextColorizer.ToColor(theme.DefaultBackground);
         if (isColoringOn && grammar is not null) {
             coloring = new ColoringController(Editor, grammar, theme);
             ShowColoringTime(coloring);
@@ -230,6 +230,7 @@ internal sealed class SpikeWindow: Frame {
 
         SetDefaultColor();
         canRedo = Editor.CanRedo;
+        textEnd = Editor.LastPosition;
         Editor.TextChanged += OnTextChangedWithoutColoring;
 
         ShowColoringStatus(isColoringOn ? _("This kind of file has no coloring.") : _("Coloring is off."));
@@ -241,14 +242,25 @@ internal sealed class SpikeWindow: Frame {
     /// off), sets the theme's default color again. As the controller does, an edit with anything to
     /// redo before or after it (<c>EM_CANREDO</c>) is taken for an undo or a redo; anything else
     /// is typed or pasted as plain text (<see cref="OnPaste"/>), which takes the format of the text
-    /// around it, the default color.
+    /// around it, the default color, except at the end.
     /// </summary>
+    /// <remarks>
+    /// Text written at the end of the text, after a line break or into an empty editor, takes the
+    /// format of RichEdit's final paragraph mark, which <see cref="TextCtrl.SetStyles"/> can't reach
+    /// (it styles up to <see cref="TextCtrl.LastPosition"/>), so it would show in the control's own
+    /// color. An edit that adds text and leaves the insertion point at the end added it there: that
+    /// text gets the default color.
+    /// </remarks>
     private void OnTextChangedWithoutColoring(object? sender, CommandEventArgs e) {
         e.Skip();
         var isUndoOrRedo = canRedo;
         canRedo = Editor.CanRedo;
+        var previousEnd = textEnd;
+        textEnd = Editor.LastPosition;
         if (isUndoOrRedo || canRedo) {
             SetDefaultColor();
+        } else if (textEnd > previousEnd && Editor.InsertionPoint == textEnd) {
+            colorizer.Apply([new ColorRun(previousEnd, textEnd - previousEnd, Theme.DefaultForeground)]);
         }
     }
 
@@ -268,13 +280,11 @@ internal sealed class SpikeWindow: Frame {
         NativeMethods.SendMessage(Editor.NativeHandle, RichEdit.EmPasteSpecial, ClipboardFormat.UnicodeText, 0);
 
     /// <summary>
-    /// Sets the theme's default color on all of the text, through TOM, as the controller would:
-    /// never through the selection, and raising no <see cref="TextCtrl.TextChanged"/>.
+    /// Sets the theme's default color on all of the text, through <see cref="TextCtrl.SetStyles"/>,
+    /// as the controller does: out of the undo history, the modified flag kept, and raising no
+    /// <see cref="TextCtrl.TextChanged"/>.
     /// </summary>
-    private void SetDefaultColor() {
-        using var colorizer = TomColorizer.Attach(Editor);
-        colorizer.SetDefaultColor(Theme.DefaultForeground);
-    }
+    private void SetDefaultColor() => colorizer.SetDefaultColor(Theme.DefaultForeground);
 
     /// <summary>
     /// Puts the theme and the time the controller took to color the text in the status bar: the
@@ -340,8 +350,4 @@ internal sealed class SpikeWindow: Frame {
             SetStatusText(text);
         }
     }
-
-    /// <summary>A <c>COLORREF</c> (<c>0x00BBGGRR</c>) as a <see cref="Color"/>.</summary>
-    private static Color ToColor(int colorRef) =>
-        new((byte)(colorRef & 0xFF), (byte)((colorRef >> 8) & 0xFF), (byte)((colorRef >> 16) & 0xFF));
 }

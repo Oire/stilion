@@ -55,7 +55,7 @@ function Write-Series([string]$title, $series, [double]$budget) {
     $verdict = $budget -gt 0 ? ", budget $budget ms at the 95th percentile: $(Format-Budget $series.totalMs.p95 $budget)" : ""
     Write-Host ("  {0}: median {1}, 95th percentile {2}, slowest {3}{4}." -f $title,
         (Format-Ms $series.totalMs.p50), (Format-Ms $series.totalMs.p95), (Format-Ms $series.totalMs.max), $verdict)
-    Write-Host ("    Where the time went, median and 95th percentile: the controller {0}, of which reading the text {1}, tokenizing {2}, TOM {3}." -f
+    Write-Host ("    Where the time went, median and 95th percentile: the controller {0}, of which reading the text {1}, tokenizing {2}, SetStyles {3}." -f
         (Format-Pair $series.controllerMs), (Format-Pair $series.readingMs), (Format-Pair $series.tokenizingMs), (Format-Pair $series.applyingMs))
     Write-Host ("    Colors set: median {0}, at most {1}. Lines tokenized again: median {2}, at most {3}." -f
         $series.runsSet.p50, $series.runsSet.max, $series.linesRetokenized.p50, $series.linesRetokenized.max)
@@ -75,7 +75,7 @@ foreach ($sample in $measurements.samples) {
     if ($sample.openToVisibleColoredMs -gt $openBudget) { $missed++ }
     Write-Host ("  Open to the lines in view colored: {0}, budget $openBudget ms: {1}." -f
         (Format-Ms $sample.openToVisibleColoredMs), (Format-Budget $sample.openToVisibleColoredMs $openBudget))
-    Write-Host ("    Where the time went: the controller {0}, of which finding the lines {1}, tokenizing {2}, TOM {3}; the rest is putting the text into the control." -f
+    Write-Host ("    Where the time went: the controller {0}, of which finding the lines {1}, tokenizing {2}, SetStyles {3}; the rest is putting the text into the control." -f
         (Format-Ms $sample.openControllerMs), (Format-Ms $sample.openReadingMs), (Format-Ms $sample.openTokenizingMs), (Format-Ms $sample.openApplyingMs))
     Write-Host ("  Every line tokenized, in steps while idle: {0} after opening. Tokenizing every line at once takes {1}." -f
         (Format-Ms $sample.openToFullyTokenizedMs), (Format-Ms $sample.fullLoadMs))

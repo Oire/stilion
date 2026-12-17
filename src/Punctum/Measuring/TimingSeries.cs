@@ -16,7 +16,7 @@ namespace Oire.Punctum.Measuring;
 /// Reading the control's text and finding the change (<see cref="ColoringTimes.Reading"/>).
 /// </param>
 /// <param name="TokenizingMs">The tokenizer (<see cref="ColoringTimes.Tokenizing"/>).</param>
-/// <param name="ApplyingMs">The TOM calls (<see cref="ColoringTimes.Applying"/>).</param>
+/// <param name="ApplyingMs">The <c>SetStyles</c> calls (<see cref="ColoringTimes.Applying"/>).</param>
 /// <param name="RunsSet">How many colors were set.</param>
 /// <param name="LinesRetokenized">How many lines were tokenized again after an edit; 0 for a scroll.</param>
 internal sealed record TimingSeries(

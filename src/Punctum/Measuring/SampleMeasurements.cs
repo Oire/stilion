@@ -22,7 +22,7 @@ namespace Oire.Punctum.Measuring;
 /// Of the controller's part, tokenizing the lines colored (<see cref="ColoringTimes.Tokenizing"/>).
 /// </param>
 /// <param name="OpenApplyingMs">
-/// Of the controller's part, the TOM calls: the default color for the whole text, then the runs
+/// Of the controller's part, the <c>SetStyles</c> calls: the default color for the whole text, then the runs
 /// (<see cref="ColoringTimes.Applying"/>).
 /// </param>
 /// <param name="FullLoadMs">

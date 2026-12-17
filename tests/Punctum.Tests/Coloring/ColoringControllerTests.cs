@@ -1,6 +1,5 @@
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
-using Oire.Punctum.Coloring.Tom;
 using Oire.Punctum.Ui;
 using TextMateSharp.Grammars;
 using WxKit;
@@ -65,13 +64,13 @@ public sealed class ColoringControllerTests {
 
     /// <summary>Whether every run of <paramref name="lines"/> shows in its color, at its start and its end.</summary>
     private static bool ShowTheirColors(SpikeWindow window, LineTokenizer expected, LineRange lines) {
-        var colorizer = window.Coloring.Colorizer;
+        TextColorizer colorizer = new(window.Editor);
         return expected.GetRuns(lines.First, lines.Last).All(run =>
             colorizer.GetColor(run.Start) == run.Color && colorizer.GetColor(run.Start + run.Length - 1) == run.Color);
     }
 
     private static void ShouldShowTheirColors(SpikeWindow window, LineTokenizer expected, LineRange lines) {
-        var colorizer = window.Coloring.Colorizer;
+        TextColorizer colorizer = new(window.Editor);
         foreach (var run in expected.GetRuns(lines.First, lines.Last)) {
             colorizer.GetColor(run.Start).Should().Be(run.Color, $"the run at {run.Start} starts in its color");
             colorizer.GetColor(run.Start + run.Length - 1)
@@ -92,7 +91,7 @@ public sealed class ColoringControllerTests {
         var colored = expected.GetRuns(line, line).Where(run => run.Color != LightPlus.DefaultForeground).ToList();
         colored.Should().NotBeEmpty($"line {line} has something to color");
         colored.Should().OnlyContain(
-            run => window.Coloring.Colorizer.GetColor(run.Start) == LightPlus.DefaultForeground,
+            run => new TextColorizer(window.Editor).GetColor(run.Start) == LightPlus.DefaultForeground,
             $"line {line} isn't colored"
         );
     }
@@ -177,7 +176,8 @@ public sealed class ColoringControllerTests {
         expected.Load(Text);
         var plain = expected.GetRuns(0, 0).Where(run => run.Color == DarkPlus.DefaultForeground).ToList();
         plain.Should().NotBeEmpty("the operators have no color of their own");
-        plain.Should().OnlyContain(run => coloring.Colorizer.GetColor(run.Start) == DarkPlus.DefaultForeground);
+        TextColorizer shown = new(editor);
+        plain.Should().OnlyContain(run => shown.GetColor(run.Start) == DarkPlus.DefaultForeground);
         DarkPlus.DefaultForeground.Should().NotBe(LightPlus.DefaultForeground);
     });
 
@@ -498,8 +498,8 @@ public sealed class ColoringControllerTests {
         Type(editor, editor.Value.Length, " // the end");
         Gui.TakeUnhandled().Should().BeEmpty();
         var expected = Expected(editor);
+        TextColorizer colorizer = new(editor);
         foreach (var run in expected.GetRuns(0, expected.LineCount - 1)) {
-            var colorizer = coloring.Colorizer;
             colorizer.GetColor(run.Start).Should().Be(run.Color, $"the run at {run.Start} starts in its color");
             colorizer.GetColor(run.Start + run.Length - 1)
                 .Should().Be(run.Color, $"the run at {run.Start} ends in its color");
@@ -607,53 +607,14 @@ public sealed class ColoringControllerTests {
         coloring.Dispose();
         coloring.Dispose();
 
-        // The control is still there, and typing raises no error.
+        // The control is still there, and typing raises no error, nor colors: the comment opened
+        // keeps the keyword's color, which RichEdit gave it.
         Type(window.Editor, 0, "/*");
-        var colorizer = () => coloring.Colorizer;
-        colorizer.Should().Throw<ObjectDisposedException>();
+        new TextColorizer(window.Editor).GetColor(0).Should().NotBe(Comment, "no controller colored the comment");
         var load = () => coloring.Load("x");
         load.Should().Throw<ObjectDisposedException>();
-    });
-
-    [Fact]
-    public Task DestroyingTheWindowReleasesTheTomDocument() => Gui.Run(async () => {
-        SpikeWindow window = new();
-        window.Show();
-        window.Coloring.Load(SampleSources.Build(SampleLanguage.CSharp, LineCount));
-
-        window.Destroy();
-        await Gui.WaitUntil(() => window.Editor.IsDisposed);
-
-        var colorizer = () => window.Coloring.Colorizer;
-        colorizer.Should().Throw<ObjectDisposedException>();
-    });
-
-    // On closing, before the control goes: not only once the control is destroyed, which
-    // DestroyingTheWindowReleasesTheTomDocument covers.
-    [Fact]
-    public Task ClosingTheWindowReleasesTheTomDocument() => Gui.Run(async () => {
-        SpikeWindow window = new();
-        window.Show();
-        window.Coloring.Load(SampleSources.Build(SampleLanguage.CSharp, LineCount));
-        bool? releasedOnClosing = null;
-        bool? editorGone = null;
-        // After the window's own handler, which releases it.
-        window.Closing += (_, _) => {
-            try {
-                _ = window.Coloring.Colorizer;
-                releasedOnClosing = false;
-            } catch (ObjectDisposedException) {
-                releasedOnClosing = true;
-            }
-
-            editorGone = window.Editor.IsDisposed;
-        };
-
-        window.Close(force: true);
-        await Gui.WaitUntil(() => window.IsDisposed);
-
-        releasedOnClosing.Should().BeTrue("the TOM document is released while the window closes");
-        editorGone.Should().BeFalse("the editor was still there then");
+        var color = () => coloring.ColorVisibleLines();
+        color.Should().Throw<ObjectDisposedException>();
     });
 
     [Fact]

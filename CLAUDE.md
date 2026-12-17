@@ -68,30 +68,38 @@ TextMate rather than tree-sitter, RichEdit with its own UI Automation provider r
 user's decision after the JAWS and NVDA manual check), the fallbacks in order, and what Scintilla
 needs for JAWS. Read it before changing how the editor is colored.
 
-- **TOM only.** Colors go on through RichEdit's Text Object Model ranges (`TomColorizer`), never
-  through the selection and `EM_SETCHARFORMAT`, and so never through WxKit's `TextCtrl.SetStyle`,
-  which wxWidgets implements that way: moving the selection makes screen readers announce it, and
-  the change goes into the undo history. That includes the theme's default color
-  (`TomColorizer.SetDefaultColor`).
-- **Coloring leaves editing alone.** `TomColorizer` freezes the document, suspends undo
-  (`ITextDocument::Undo` with `tomSuspend`, then `tomResume`), saves the modified flag
-  (`EM_GETMODIFY`) and puts it back (`EM_SETMODIFY`), and turns `ENM_CHANGE` off, each undone in a
-  `finally`. The text, the selection and the insertion point stay as they were. `TomColorizerTests`
-  prove each of these; keep it that way.
+- **Colors through `SetStyles` only.** Colors go on through WxKit's `TextCtrl.SetStyles`
+  (`TextColorizer`), the theme's default color included (`TextColorizer.SetDefaultColor`). Never
+  through `TextCtrl.SetStyle`, which is undoable and marks the control modified, nor wxWidgets'
+  `SetFont` or `SetDefaultStyle`, which go through the selection and `EM_SETCHARFORMAT`: moving the
+  selection makes screen readers announce it. On Windows, WxKit's native shim colors through
+  RichEdit's Text Object Model, one range moved from run to run (trypsynth/wxkit#38).
+- **Coloring leaves editing alone.** `SetStyles` freezes the document, suspends undo
+  (`tomSuspend`, then `tomResume`), keeps the modified flag, turns `ENM_CHANGE` off and draws the
+  control once, when every color is set. The text, the selection (a backward one with its caret at
+  its start too), the insertion point and the scroll position stay as they were, and an undo right
+  after coloring undoes only the user's last edit. A run outside the text colors nothing.
+  `ColoringLeavesEditingAloneTests` prove each of these in the editor as Punctum builds it; keep it
+  that way.
 - **`TextChanged` during coloring.** RichEdit sends `EN_CHANGE` for every color it sets, even with
-  undo suspended, so the control would raise `TextChanged` once per run, synchronously, inside
-  `Apply`. With `ENM_CHANGE` off it raises none.
-- **COM objects released at once.** Every TOM range and font is released with
-  `ComObject.FinalRelease` as soon as it's used, not left to the finalizer. `Range` and `GetFont`
-  return through `UniqueComInterfaceMarshaller`, so each call gets a wrapper of its own and a
-  release never touches another caller's. `ColoringController` releases its TOM document when the
-  control is destroyed or on `Dispose`, whichever comes first.
-- **The TOM vtable.** `[GeneratedComInterface]` builds the vtable in declaration order, so a
-  missing or misplaced method calls the wrong slot and crashes or, worse, silently does something
-  else. The TOM interfaces in `Coloring/Tom` declare every method of `tom.h` in its exact place,
-  `IDispatch`'s four first: the ones Punctum calls typed, the rest placeholders named
-  `Unused<tom.h name>`, each with its slot number (counting `IUnknown`'s three) in its doc
-  comment. `tom.h`'s `long` is `int`. Check a new method's slot against `tom.h` before calling it.
+  undo suspended; with `ENM_CHANGE` off while `SetStyles` colors, the control raises no
+  `TextChanged` for colors.
+- **The final paragraph mark.** `SetStyles` styles the text up to `LastPosition`, not RichEdit's
+  final paragraph mark after it, and text written after a final line break, or into an empty
+  editor, takes that mark's format: the control's own color. The controller colors all written
+  text anyway; with no controller, the spike window colors text an edit adds at the end.
+- **COM objects released at once.** WxKit releases the TOM objects its shim takes; coloring holds
+  none of its own. A COM object Punctum does take (TOM's `ITextDocument`, for the default tab stop)
+  gets a wrapper of its own (`UniqueComInterfaceMarshaller`, or `CreateObjectFlags.UniqueInstance`)
+  and is released with `ComObject.FinalRelease` as soon as it's used, not left to the finalizer.
+- **COM vtables.** `[GeneratedComInterface]` builds the vtable in declaration order, so a missing
+  or misplaced method calls the wrong slot and crashes or, worse, silently does something else.
+  Every COM interface Punctum declares (`ITextDocument` in `Coloring/Tom`, and any other, such as
+  `IAccPropServices` for the editor's name) declares every method of its header in its exact
+  place, `IDispatch`'s four first when it derives from it: the ones Punctum calls typed, the rest
+  placeholders named `Unused<header name>`, each with its slot number (counting `IUnknown`'s three)
+  in its doc comment. `tom.h`'s `long` is `int`. Check a new method's slot against the header
+  before calling it.
 - **Never set a color the text already shows.** Each color set is work for RichEdit;
   `ShownColorTracker` keeps what each of the tokenizer's lines shows (the line starts are the
   tokenizer's alone), and the controller colors only the stretches that differ. RichEdit gives a
@@ -103,8 +111,8 @@ needs for JAWS. Read it before changing how the editor is colored.
   where the texts agree. An undo or a redo brings text back in its old formats, wider than the
   change and even with the text unchanged, so an edit with anything to redo before or after it
   (`EM_CANREDO`) forgets what every line shows (`ShownColorTracker.Forget`) and recolors the view.
-  With no controller (coloring off, or no grammar), the spike window sets the default color again
-  after such an edit.
+  With no controller (coloring off, or no grammar), the spike window sets the default color again,
+  through `SetStyles`, after such an edit.
 - **Every paste is plain text.** RichEdit pastes the richest format on the clipboard, rich text with
   its colors, background, font and bold, which coloring doesn't set back. Every paste (Ctrl+V,
   Shift+Insert, the context menu) reaches wxWidgets' `wxEVT_TEXT_PASTE` first; the spike window
@@ -147,7 +155,7 @@ run `dotnet format Punctum.slnx` before pushing.
   the bar globally.
 - **One type per file, strictly:** every class, record, interface and enum has its own file
   named after it, nested types included.
-- **Naming:** classes that do work end in `-er`/`-or` (`TextChangeTracker`, `TomColorizer`) or in
+- **Naming:** classes that do work end in `-er`/`-or` (`TextChangeTracker`, `TextColorizer`) or in
   `Service`; records and enums are plain nouns, and so are classes that hold or read something
   rather than work on it (`GrammarCatalog`, `ThemeColors`, `Viewport`) and the `Smoke` check.
   Windows and dialogs are named after what they are (`SpikeWindow`). No type is named like its
@@ -244,7 +252,7 @@ For both:
   refused, the managed client hears nothing from UI Automation's proxy, typing included, so only
   the WinEvent recorder has a control there (`docs/spikes/coloring.md`).
 - **One colorer at a time.** The spike window starts its own `ColoringController` in its
-  constructor. A test that colors through a `TomColorizer` of its own, or listens to typing, turns
+  constructor. A test that colors through a `TextColorizer` of its own, or listens to typing, turns
   the window's coloring off first (`IsColoringOn = false`) or uses a bare `Frame` with a
   `TextCtrl`; text put in with `ChangeValue` goes behind the controller's back, and its first
   `TextChanged` then takes the whole text for inserted and colors the view.

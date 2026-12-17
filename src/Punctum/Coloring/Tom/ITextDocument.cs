@@ -5,7 +5,9 @@ using Oire.Punctum.Utils.Constants;
 namespace Oire.Punctum.Coloring.Tom;
 
 /// <summary>
-/// TOM's <c>ITextDocument</c> (<c>tom.h</c>): a RichEdit control's document.
+/// TOM's <c>ITextDocument</c> (<c>tom.h</c>): a RichEdit control's document. Coloring goes through
+/// WxKit's <c>TextCtrl.SetStyles</c>; this stays for what WxKit doesn't offer, such as the default
+/// tab stop.
 /// </summary>
 /// <remarks>
 /// The source generator builds the vtable in declaration order, so every method of <c>tom.h</c> is
@@ -91,17 +93,8 @@ internal partial interface ITextDocument {
     /// <summary>Slot 23, <c>Redo</c>.</summary>
     void UnusedRedo();
 
-    /// <summary>
-    /// Slot 24, <c>Range</c>: a new range over the story, from <paramref name="cpActive"/> to
-    /// <paramref name="cpAnchor"/> in either order, clamped to the story.
-    /// </summary>
-    /// <remarks>
-    /// Every call gets a new wrapper of its own (<see cref="UniqueComInterfaceMarshaller{T}"/>),
-    /// so releasing it at once with <see cref="ComObject.FinalRelease"/> never touches another
-    /// caller's wrapper, even when a new range reuses a released one's address.
-    /// </remarks>
-    [return: MarshalUsing(typeof(UniqueComInterfaceMarshaller<ITextRange>))]
-    ITextRange Range(int cpActive, int cpAnchor);
+    /// <summary>Slot 24, <c>Range</c>.</summary>
+    void UnusedRange();
 
     /// <summary>Slot 25, <c>RangeFromPoint</c>.</summary>
     void UnusedRangeFromPoint();

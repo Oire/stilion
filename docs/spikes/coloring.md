@@ -122,6 +122,8 @@ name from a call's. Checked with the bundled grammars:
 
 ## Coloring through TOM
 
+Phase 1 moved this into WxKit: see "Coloring through WxKit's SetStyles (Phase 1)" below.
+
 `TomColorizer` gets the control's `ITextDocument` through `EM_GETOLEINTERFACE` and colors runs
 through `ITextRange` and `ITextFont`. The TOM interfaces are declared with `[GeneratedComInterface]`,
 slot by slot in `tom.h`'s order (Windows SDK 10.0.26100.0), the methods not called as placeholders.
@@ -161,6 +163,60 @@ also saves a trip through wxWidgets' event dispatch and into managed code per ru
 the events a screen reader hears (see the next section). With no `TextChanged` raised while
 coloring, `IsColoring` guarded nothing (and an edit's text, compared with the shadow copy, would
 have been unchanged anyway), so it was removed in the review of the spike.
+
+## Coloring through WxKit's SetStyles (Phase 1)
+
+WxKit 0.2.0-preview.5 added `TextCtrl.SetStyles` (trypsynth/wxkit#38), which does in WxKit's native
+shim, through TOM, what `TomColorizer` did: one range moved from run to run, the document frozen,
+undo suspended, the modified flag kept, `ENM_CHANGE` off, the control drawn once. Phase 1's Task 1a
+moved coloring onto it (the user's decision) and deleted `TomColorizer`, `ITextRange` and
+`ITextFont`. `TextColorizer` turns the controller's runs into `TextStyleRange`s, one `TextStyle` per
+color, and reads colors back with `GetStyle`; `ShownColorTracker` still decides what to set, since
+`SetStyles` doesn't skip a color the text already shows. `ColoringLeavesEditingAloneTests` prove in
+the editor as Punctum builds it what `TomColorizerTests` proved, a backward selection's caret and
+the scroll position added, and the silence tests pass unchanged.
+
+One difference: `SetStyles` styles the text up to `LastPosition`, not RichEdit's final paragraph
+mark after it, which `TomColorizer`'s whole-story range reached. Text written after a final line
+break, or into an empty editor, takes that mark's format, the control's own color (black, on Dark+'s
+dark background). The controller colors all written text anyway; with no controller (coloring off,
+no grammar), the spike window gives text an edit adds at the end the default color.
+
+The measurements, on the same machine as the spike's, on 2026-12-17, the published build
+(18.3 MB), **with JAWS running** throughout and NVDA not: one run with `TomColorizer` just before the
+change, then two with `SetStyles`. 95th percentiles of `WM_CHAR` keystrokes (200 each) at the start,
+middle and end; comments are 5 each, opened and closed; "to the end" is the comment that runs to the
+end of the file, opened and closed. The `SetStyles` calls' share is the controller's "applying"
+time, as the TOM calls' was.
+
+- **C#:** `TomColorizer`: open 80.8 ms (TOM 3.1 ms); keystrokes 5.5, 5.7 and 5.2 ms; comment 16.4
+  and 4.9 ms; to the end 15.9 and 848.1 ms; Page Down 76.2 and 104.0 ms. `SetStyles`: open 81.6
+  and 71.5 ms (4.7 and 2.8 ms); keystrokes 9.6, 7.5 and 8.0 ms, and 6.5, 5.9 and 6.0 ms; comment
+  17.4 and 7.9 ms, and 16.7 and 9.3 ms; to the end 9.9 and 529.0 ms, and 8.7 and 519.5 ms; Page Down
+  63.9 and 85.8 ms, and 67.7 and 86.4 ms.
+- **PHP:** `TomColorizer`: open 156.8 ms (4.4 ms); keystrokes 10.6, 10.7 and 9.8 ms; comment 15.0
+  and 18.7 ms; to the end 9.2 and 415.2 ms. `SetStyles`: open 138.8 and 129.9 ms (4.4 and 2.8 ms);
+  keystrokes 11.0, 11.4 and 11.9 ms, and 10.5, 10.0 and 10.1 ms; comment 15.8 and 16.6 ms, and 16.0
+  and 15.3 ms; to the end 19.7 and 487.1 ms, and 9.8 and 410.8 ms.
+- **C++:** `TomColorizer`: open 254.4 ms (2.9 ms); keystrokes 13.1, 14.8 and 13.5 ms; comment 32.2
+  and 4.2 ms; to the end 8.0 and 1,458.1 ms. `SetStyles`: open 251.2 and 250.8 ms (3.3 and 2.5 ms);
+  keystrokes 13.8, 12.9 and 12.4 ms, and 13.2, 12.9 and 12.6 ms; comment 34.9 and 4.7 ms, and 32.9
+  and 4.9 ms; to the end 25.0 and 1,484.4 ms, and 9.0 and 1,460.6 ms.
+- **JavaScript:** `TomColorizer`: open 134.2 ms (2.4 ms); keystrokes 12.8, 15.6 and 12.0 ms;
+  comment 5.2 and 5.2 ms; to the end 11.9 and 991.0 ms. `SetStyles`: open 151.7 and 135.0 ms (2.6
+  and 2.7 ms); keystrokes 13.7, 8.4 and 9.2 ms, and 13.6, 12.5 and 12.9 ms; comment 5.2 and 4.8 ms,
+  and 5.2 and 5.4 ms; to the end 8.6 and 1,010.6 ms, and 8.4 and 947.1 ms.
+
+The `SetStyles` calls cost what the TOM calls did: about 1 ms a keystroke at the median (0.9 to 1.2
+ms with `TomColorizer`, 0.1 to 1.4 ms with `SetStyles`), 2.5 to 4.7 ms of opening, 0.2 to 0.3 ms of
+a Page Down's 56 to 85 colors, and 2.1 to 2.9 ms for the 130 to 433 colors of closing the comment
+that ran to the end. Three cases went over a budget the `TomColorizer` run met, each in one run
+only and each in the tokenizer, not in `SetStyles`: in the first run, PHP's and C++'s comment to
+the end (19.7 and 25.0 ms, one of five samples tokenizing for 12.7 and 20.2 ms where the others
+took 2 to 4 ms; 9.8 and 9.0 ms in the second run), and in the second, PHP's comment by 0.005 ms
+(16.005 ms, its `SetStyles` share 1.3 ms against `TomColorizer`'s 1.5 ms; 15.8 ms in the first run).
+Phase 0's runs had PHP's comment at 18.9 to 37.0 ms. The budgets missed in every run, with either,
+are the ones the spike found: C# and C++'s comment and closing a comment that ran to the end.
 
 ## WinEvents and UI Automation events raised during coloring
 

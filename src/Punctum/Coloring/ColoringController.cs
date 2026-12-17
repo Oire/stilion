@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Oire.Punctum.Coloring.Tom;
 using Oire.Punctum.Engine.Text;
 using TextMateSharp.Grammars;
 using WxKit;
@@ -9,19 +8,21 @@ namespace Oire.Punctum.Coloring;
 /// <summary>
 /// Keeps the lines of a RichEdit text control that are in view colored, while the user scrolls and
 /// types: it tracks each edit, re-tokenizes from the changed line until the state settles, and
-/// colors through TOM only the lines in view (with <see cref="Viewport.Margin"/>) that need it.
+/// colors only the lines in view (with <see cref="Viewport.Margin"/>) that need it, through WxKit's
+/// <see cref="TextCtrl.SetStyles"/> (<see cref="TextColorizer"/>).
 /// </summary>
 /// <remarks>
 /// <para>
 /// Every color RichEdit sets is work, and raised UI Automation events while RichEdit's own UI
 /// Automation provider was in use (the spike window now refuses it, see
 /// <see cref="UiaProviderBlocker"/> and <c>docs/spikes/coloring.md</c>), so the controller never
-/// sets a color the text already shows: <see cref="ShownColorTracker"/> keeps what each line
-/// shows, and only the stretches that differ are colored.
+/// sets a color the text already shows: <see cref="TextCtrl.SetStyles"/> doesn't skip one, so
+/// <see cref="ShownColorTracker"/> keeps what each line shows, and only the stretches that differ
+/// are colored.
 /// </para>
 /// <para>
-/// Every member must be called on the GUI thread. The controller releases its TOM document when the
-/// control is destroyed, or on <see cref="Dispose"/>, whichever comes first.
+/// Every member must be called on the GUI thread. The controller holds nothing native: its events
+/// go with the control, and <see cref="Dispose"/> stops it while the control stays.
 /// </para>
 /// </remarks>
 internal sealed class ColoringController: IDisposable {
@@ -37,8 +38,9 @@ internal sealed class ColoringController: IDisposable {
     private readonly ShownColorTracker shown;
     private readonly Viewport viewport;
     private readonly List<ColorRun> differences = [];
+    private readonly TextColorizer colorizer;
     private TextChangeTracker changes = new(String.Empty);
-    private TomColorizer? colorizer;
+    private bool isStopped;
     private long loadStarted;
     private int selectionStart;
     private int selectionLength;
@@ -61,28 +63,23 @@ internal sealed class ColoringController: IDisposable {
         tokenizer = new LineTokenizer(grammar, theme);
         shown = new ShownColorTracker(tokenizer);
         viewport = new Viewport(control);
-        colorizer = TomColorizer.Attach(control);
+        colorizer = new TextColorizer(control);
 
         control.TextChanged += OnTextChanged;
         control.KeyDown += OnKeyDown;
         control.Idle += OnIdle;
         control.SizeChanged += OnSizeChanged;
-        control.Disposed += OnControlDisposed;
 
         try {
             Reload(control.Value);
         } catch {
-            // Nothing may stay subscribed to the control, nor the TOM document held, for a
-            // controller no one has.
+            // Nothing may stay subscribed to the control for a controller no one has.
             Dispose();
             throw;
         }
     }
 
-    /// <summary>The colorizer, for reading colors back (tests and the smoke run).</summary>
-    internal TomColorizer Colorizer => colorizer ?? throw new ObjectDisposedException(nameof(ColoringController));
-
-    /// <summary>How many runs the controller has given the colorizer since it started: each one a color set.</summary>
+    /// <summary>How many runs the controller has given <see cref="TextCtrl.SetStyles"/> since it started: each one a color set.</summary>
     internal int AppliedRunCount { get; private set; }
 
     /// <summary>Whether every line is tokenized: lines are tokenized in steps after loading.</summary>
@@ -109,7 +106,7 @@ internal sealed class ColoringController: IDisposable {
     /// <param name="text">The document.</param>
     public void Load(string text) {
         ArgumentNullException.ThrowIfNull(text);
-        _ = Colorizer;
+        ObjectDisposedException.ThrowIf(isStopped, this);
 
         control.ChangeValue(text);
         Reload(control.Value);
@@ -125,7 +122,7 @@ internal sealed class ColoringController: IDisposable {
     /// <see cref="LastColoring"/>; a look at the view does when it set colors.
     /// </summary>
     private ColoringTimes ColorVisibleLines(long started, ColoringTimes before, bool isEdit) {
-        var colorizer = Colorizer;
+        ObjectDisposedException.ThrowIf(isStopped, this);
         var lines = viewport.GetLines(tokenizer.LineCount);
         differences.Clear();
         List<(int Line, IReadOnlyList<ColorRun> Runs)> colored = [];
@@ -169,25 +166,19 @@ internal sealed class ColoringController: IDisposable {
         return times;
     }
 
-    /// <summary>
-    /// Stops coloring and releases the TOM document. Call it before the control is destroyed, if it
-    /// may be.
-    /// </summary>
+    /// <summary>Stops coloring, leaving the colors the control shows as they are.</summary>
     public void Dispose() {
-        if (colorizer is null) {
+        if (isStopped) {
             return;
         }
 
+        isStopped = true;
         if (!control.IsDisposed) {
             control.TextChanged -= OnTextChanged;
             control.KeyDown -= OnKeyDown;
             control.Idle -= OnIdle;
             control.SizeChanged -= OnSizeChanged;
-            control.Disposed -= OnControlDisposed;
         }
-
-        colorizer.Dispose();
-        colorizer = null;
     }
 
     /// <summary>
@@ -206,7 +197,7 @@ internal sealed class ColoringController: IDisposable {
         var reading = Stopwatch.GetElapsedTime(started);
 
         var applyingStarted = Stopwatch.GetTimestamp();
-        Colorizer.SetDefaultColor(theme.DefaultForeground);
+        colorizer.SetDefaultColor(theme.DefaultForeground);
         var applying = Stopwatch.GetElapsedTime(applyingStarted);
 
         shown.Reset(theme.DefaultForeground);
@@ -231,13 +222,13 @@ internal sealed class ColoringController: IDisposable {
     /// has set since, a theme switch included, even when the text is the same: what every line
     /// shows is forgotten, and the lines in view are colored all over again, which costs about
     /// 5 µs a color (<c>docs/spikes/coloring.md</c>). Coloring raises no
-    /// <see cref="TextCtrl.TextChanged"/>, since <see cref="TomColorizer"/> turns <c>ENM_CHANGE</c>
-    /// off, and should RichEdit send one anyway, with nothing selected and no undo or redo, the text
-    /// hasn't changed and there's nothing to do.
+    /// <see cref="TextCtrl.TextChanged"/>, since <see cref="TextCtrl.SetStyles"/> turns
+    /// <c>ENM_CHANGE</c> off, and should RichEdit send one anyway, with nothing selected and no undo
+    /// or redo, the text hasn't changed and there's nothing to do.
     /// </remarks>
     private void OnTextChanged(object? sender, CommandEventArgs e) {
         e.Skip();
-        if (colorizer is null) {
+        if (isStopped) {
             return;
         }
 
@@ -290,7 +281,7 @@ internal sealed class ColoringController: IDisposable {
     /// </summary>
     private void OnIdle(object? sender, IdleEventArgs e) {
         e.Skip();
-        if (colorizer is null) {
+        if (isStopped) {
             return;
         }
 
@@ -311,7 +302,7 @@ internal sealed class ColoringController: IDisposable {
     /// </summary>
     private void OnKeyDown(object? sender, KeyEventArgs e) {
         e.Skip();
-        if (colorizer is not null) {
+        if (!isStopped) {
             RememberSelection();
         }
     }
@@ -336,14 +327,8 @@ internal sealed class ColoringController: IDisposable {
     /// </summary>
     private void OnSizeChanged(object? sender, NativeEventArgs e) {
         e.Skip();
-        if (colorizer is not null) {
+        if (!isStopped) {
             ColorVisibleLines();
         }
-    }
-
-    /// <summary>The control is gone: its events with it, and the TOM document is released.</summary>
-    private void OnControlDisposed(object? sender, EventArgs e) {
-        colorizer?.Dispose();
-        colorizer = null;
     }
 }

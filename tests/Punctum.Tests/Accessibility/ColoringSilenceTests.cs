@@ -2,7 +2,6 @@ using System.Diagnostics;
 using AwesomeAssertions;
 using AwesomeAssertions.Execution;
 using Oire.Punctum.Coloring;
-using Oire.Punctum.Coloring.Tom;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Utils.Constants;
 using TextMateSharp.Grammars;
@@ -11,8 +10,9 @@ using WxKit;
 namespace Oire.Punctum.Tests.Accessibility;
 
 /// <summary>
-/// Coloring must raise nothing a screen reader announces, on either channel a screen reader hears
-/// an edit control through: MSAA WinEvents, and UI Automation events. The spike window refuses
+/// Coloring, through WxKit's <see cref="TextCtrl.SetStyles"/> (<see cref="TextColorizer"/>), must
+/// raise nothing a screen reader announces, on either channel a screen reader hears an edit control
+/// through: MSAA WinEvents, and UI Automation events. The spike window refuses
 /// RichEdit's own UI Automation provider (<see cref="UiaProviderBlocker"/>), which raised a text
 /// change and a value change for every color; UI Automation clients read the editor through UI
 /// Automation's own RichEdit proxy (UIAutomationCore) instead. The control tests come first, so a
@@ -55,7 +55,7 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
     private static readonly ThemeColors DarkPlus = Catalog.LoadTheme(ThemeName.DarkPlus);
 
     private SpikeWindow? window;
-    private TomColorizer? colorizer;
+    private TextColorizer? colorizer;
     private LineTokenizer? tokenizer;
     private nint editorHandle;
 
@@ -81,15 +81,12 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
             Editor.SetFocus();
             var position = tokenizer.GetLineStart(5) + 4;
             Editor.SetSelection(position, position);
-            colorizer = TomColorizer.Attach(Editor);
+            colorizer = new TextColorizer(Editor);
             return Editor.NativeHandle;
         });
     }
 
-    public async ValueTask DisposeAsync() => await Gui.Run(() => {
-        colorizer?.Dispose();
-        window?.Destroy();
-    });
+    public async ValueTask DisposeAsync() => await Gui.Run(() => window?.Destroy());
 
     // RichEdit's own WinEvents for a typed character are the caret moving and the text selection
     // changing; it raises no EVENT_OBJECT_VALUECHANGE of its own (docs/spikes/coloring.md). They

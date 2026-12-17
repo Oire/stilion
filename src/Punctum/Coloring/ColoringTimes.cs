@@ -15,8 +15,8 @@ namespace Oire.Punctum.Coloring;
 /// lines colored, which tokenizes lines not tokenized yet.
 /// </param>
 /// <param name="Applying">
-/// The TOM calls: <see cref="Tom.TomColorizer.Apply"/>, and on a load
-/// <see cref="Tom.TomColorizer.SetDefaultColor"/>.
+/// The <see cref="WxKit.TextCtrl.SetStyles"/> calls: <see cref="TextColorizer.Apply"/>, and on a
+/// load <see cref="TextColorizer.SetDefaultColor"/>.
 /// </param>
 /// <param name="RunCount">How many runs were colored: each one a color set.</param>
 /// <param name="RetokenizedLineCount">

@@ -12,9 +12,9 @@ namespace Oire.Punctum;
 /// <summary>
 /// The smoke check, run with <c>--smoke</c>: proves that TextMateSharp loads the C# grammar and the
 /// Light+ theme and tokenizes code as expected, then that a real <see cref="SpikeWindow"/> colors
-/// code through TOM, in whatever build runs it. The published build (Native AOT, if it's kept) is
-/// checked this way, from a folder holding only the executable: it's what proves the COM source
-/// generator and the TOM vtables work there.
+/// code through WxKit's <c>SetStyles</c>, in whatever build runs it. The published build (Native
+/// AOT, if it's kept) is checked this way, from a folder holding only the executable: it's what
+/// proves WxKit's native shim and its styling work there.
 /// </summary>
 internal static class Smoke {
     /// <summary>
@@ -100,7 +100,7 @@ internal static class Smoke {
         try {
             windowFailure = checkWindow();
         } catch (Exception ex) {
-            // A TOM vtable or a COM wrapper the AOT build got wrong throws here.
+            // A native call the AOT build got wrong throws here.
             windowFailure = $"The window check threw an exception: {ex}";
         }
 
@@ -121,8 +121,8 @@ internal static class Smoke {
 
     /// <summary>
     /// Shows a <see cref="SpikeWindow"/> holding <see cref="Lines"/>, lets its controller color
-    /// them in Light+, reads colors back through TOM, checks them against what the theme gives the
-    /// tokens there, and closes the window. Must be called on the GUI thread.
+    /// them in Light+, reads colors back (<see cref="TextColorizer.GetColor"/>), checks them against
+    /// what the theme gives the tokens there, and closes the window. Must be called on the GUI thread.
     /// </summary>
     /// <returns>What failed, or null when every color is the theme's.</returns>
     internal static string? CheckWindow() {
@@ -131,7 +131,7 @@ internal static class Smoke {
         try {
             window.ShowWithEditorFocused();
             window.Coloring.Load(text);
-            var colorizer = window.Coloring.Colorizer;
+            TextColorizer colorizer = new(window.Editor);
 
             LineTokenizer expected = new(
                 new GrammarCatalog().FindGrammar(".cs")
@@ -156,7 +156,7 @@ internal static class Smoke {
                 } else if (shown != color) {
                     failures.AppendLine(
                         CultureInfo.InvariantCulture,
-                        $"Window, line {line}, \"{part}\": TOM reads 0x{shown:X6}, the theme gives 0x{color:X6}."
+                        $"Window, line {line}, \"{part}\": the editor shows 0x{shown:X6}, the theme gives 0x{color:X6}."
                     );
                 }
             }
