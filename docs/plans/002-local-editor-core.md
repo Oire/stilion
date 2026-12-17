@@ -215,14 +215,17 @@ these, the task that moves it removes the workaround named here.
   (`SetAccessibleName` still gives role client) fails once the fix is in: then the page calls
   `SetAccessibleName`, `AccessibleNamer` and `Editing/Oleacc` go, and CLAUDE.md's Labels rule loses
   its RichEdit exception.
-- **An event before a window is destroyed**, trypsynth/wxkit#46 (`Window.Destroying`): until then
+- **An event before a window is destroyed**, trypsynth/wxkit#46 (`Window.Destroying`, merged, in WxKit's next release): until then
   `AccessibleNamer` subclasses the editor's window to clear its name on `WM_NCDESTROY`; moot once
   `AccessibleNamer` itself goes.
-- **A new multiline RichEdit control marked modified**, wxWidgets on MSW (not reported yet): a
-  `wxTextCtrl` with `wxTE_MULTILINE` and `wxTE_RICH` or `wxTE_RICH2` says `IsModified()` before
-  anything was typed (single-line and plain multiline ones don't). Until a WxKit release fixes it,
-  `EditorPage` calls `DiscardEdits` once it has created its editor (Task 9).
-- **Taking an item off a menu, or putting one between others**, WxKit (not reported yet): `Menu`
+- **A new RichEdit control marked modified**, wxWidgets/wxWidgets#27564, carried in WxKit by
+  trypsynth/wxkit#47: on MSW a rich `wxTextCtrl` says `IsModified()` before anything was typed, and
+  again after every `SetFont` and `SetForegroundColour` (RichEdit sets the flag on `WM_SETFONT` and
+  `EM_SETCHARFORMAT`); on GTK `SetFont` does too. Until a WxKit release has it, `EditorPage` calls
+  `DiscardEdits` once it has created its editor (Task 9), and nothing calls `SetFont` or
+  `SetForegroundColour` on an editor (Task 21 puts the font and colors on through `SetStyles`, and the
+  background through `BackgroundColor`, which leaves the flag alone).
+- **Taking an item off a menu, or putting one between others**, WxKit (trypsynth/wxkit#48: `Insert`, `Prepend`, `Delete`, `Destroy`; `Remove` waits on the design issue trypsynth/wxkit#49): `Menu`
   has `Append` but no `Remove`, `Delete`, `Destroy` or `Insert`, which wxWidgets' `wxMenu` has.
   Until a WxKit release has them, `WindowMenu` (Task 10) builds the whole Window menu again when the
   number of open documents changes and puts it in place with `MenuBar.Replace`.
@@ -965,11 +968,11 @@ Punctum colors through it and drops its own TOM coloring code.
   cost, about 6.5 ms per megabyte, so it misses the 16 ms budget from about 2.5 MB, colored or not
   (Tasks 13 and 14 should know). Opening costs about 85 ms and 7 MB of memory per megabyte.
 
-  Proposed to the user, awaiting the decision: a ceiling of 100 MB (8 seconds and 750 MB to open),
-  which `DocumentService.MaximumFileMegabytes` holds for now as a constant, not a setting; and,
-  past the large-file limit, the tracker turned off as well as coloring, so typing costs RichEdit's
-  5 ms rather than 35 ms at 5 MB and 700 ms at 100 MB, at the price of undo announcements in those
-  files. The tracker stays on everywhere until the user decides.)
+  Decided (the orchestrator's defaults while the user can't be asked; the user may override them):
+  the ceiling is 100 MB (8 seconds and 750 MB to open), kept as the constant
+  `DocumentService.MaximumFileMegabytes`; the tracker stays on in every file, and ➕ Task 13a makes
+  its cost independent of the file's size instead of turning it off, so undo announcements work in
+  large files too.)
 - [x] tests: open and save round trips through the window for each format; every problem's message
   and choice, with `CapturingAnnouncer` or the dialog result; Save As after access denied; a failed
   write keeps the modified flag and the text; a `Lossy` document asks before saving, and No keeps the
@@ -1041,6 +1044,32 @@ Punctum colors through it and drops its own TOM coloring code.
   check does no work when nothing moved (a counter on the controller)
 - [ ] Measure arrow-key handling along a long line as the spike did, with JAWS running, before and
   after; record it in this task
+- [ ] validation commands pass
+
+### ➕ Task 13a: Keep change tracking cheap in big files
+
+Task 11 measured it: RichEdit types in about 5 ms at any size, but `TextChangeTracker` reads and
+compares the whole text on every keystroke, about 6.5 ms per megabyte, so a file over about 2.5 MB
+misses the 16 ms budget, colored or not, and a 100 MB file takes 700 ms a key.
+
+#### Files
+- Modify: `src/Punctum.Engine/Text/TextChangeTracker.cs`, `src/Punctum/Ui/EditorPage.cs`
+- Modify: `tests/Punctum.Engine.Tests/Text/TextChangeTrackerTests.cs`, `tests/Punctum.Tests/Ui/EditorPageTests.cs`
+
+#### Steps
+- [ ] `EditorPage` reads only the text an edit can have changed: from the selection it remembers
+  before each key and the text's length before and after (`EM_GETTEXTLENGTHEX`), the changed stretch
+  and the margin a slide needs (`EM_GETTEXTRANGE`), never the whole text. Edits it can't bound that
+  way (undo, redo, a drop, text set behind its back) fall back to comparing the whole text, as now.
+- [ ] The tracker keeps its copy of the text in a structure that takes an edit in place (a piece
+  table, a rope or a gap buffer: measure, and pick the simplest that keeps a keystroke under 1 ms at
+  100 MB), so `RemovedText` and the slide still come from the old text without rebuilding a string.
+  It stays in the Engine, plain .NET, tested on Linux too.
+- [ ] tests: for typing, Backspace, Delete, Enter, paste, typing over a selection, undo and redo, at
+  the start, the middle and the end, the bounded change equals what comparing the whole text gives
+  (`TextChange`, its slide and `RemovedText`); the tracker's existing tests pass unchanged
+- [ ] Measure with Task 11's large-file measurement, with JAWS running: a keystroke in 5, 20 and 100 MB
+  files, uncolored, under 16 ms; record the numbers beside Task 11's
 - [ ] validation commands pass
 
 ### Task 14: Tokenize after an edit only through the view
