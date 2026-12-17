@@ -3,8 +3,8 @@ using System.Runtime.InteropServices;
 namespace Oire.Punctum.Coloring.Tom;
 
 /// <summary>
-/// The Win32 functions the coloring calls on the text control, and the comctl32 ones that subclass
-/// its window.
+/// The Win32 functions the coloring and the editor's window subclasses call on the text control,
+/// and the comctl32 ones that subclass its window.
 /// </summary>
 internal static partial class NativeMethods {
     /// <summary><c>SendMessageW</c> (<c>WinUser.h</c>).</summary>
@@ -24,6 +24,56 @@ internal static partial class NativeMethods {
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     internal static partial nint SendMessage(nint hWnd, int msg, nint wParam, in PointL lParam);
+
+    /// <summary>
+    /// <c>SendMessageW</c> (<c>WinUser.h</c>), for a message that writes a <c>POINT</c> or a
+    /// <c>POINTL</c> to the pointer in <c>lParam</c>, such as a RichEdit control's
+    /// <c>EM_GETSCROLLPOS</c>. Named apart from the overload that takes a point in, which C# can't
+    /// tell from this one.
+    /// </summary>
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint SendMessageForPoint(nint hWnd, int msg, nint wParam, out PointL lParam);
+
+    /// <summary>
+    /// <c>SendMessageW</c> (<c>WinUser.h</c>), for a message that writes a <c>POINTL</c> to the
+    /// pointer in <c>wParam</c>, such as a RichEdit control's <c>EM_POSFROMCHAR</c>.
+    /// </summary>
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint SendMessage(nint hWnd, int msg, out PointL wParam, nint lParam);
+
+    /// <summary><c>SendMessageW</c> (<c>WinUser.h</c>), for a message that writes a <c>RECT</c> to the pointer in <c>lParam</c>.</summary>
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint SendMessage(nint hWnd, int msg, nint wParam, out RectL lParam);
+
+    /// <summary>
+    /// <c>SendMessageW</c> (<c>WinUser.h</c>), for a message that writes a 32-bit value to each of
+    /// the pointers in <c>wParam</c> and <c>lParam</c>, such as <c>EM_GETSEL</c>.
+    /// </summary>
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint SendMessage(nint hWnd, int msg, out int wParam, out int lParam);
+
+    /// <summary><c>GetFocus</c> (<c>WinUser.h</c>): the window of the calling thread that has the keyboard focus, or 0.</summary>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint GetFocus();
+
+    /// <summary>
+    /// <c>GetCaretPos</c> (<c>WinUser.h</c>): where the calling thread's caret is, in its window's
+    /// client coordinates; false when the thread has no caret.
+    /// </summary>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetCaretPos(out PointL point);
+
+    /// <summary><c>GetWindowLongPtrW</c> (<c>WinUser.h</c>): one of the window's values, such as its style.</summary>
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint GetWindowLongPtr(nint hWnd, int index);
 
     /// <summary><c>SendMessageW</c> (<c>WinUser.h</c>), for a message that takes a string in <c>lParam</c>.</summary>
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW", StringMarshalling = StringMarshalling.Utf16)]

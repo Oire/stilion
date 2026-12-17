@@ -19,6 +19,18 @@ internal static class RichEdit {
     /// </summary>
     public const int EmLineScroll = 0x00B6;
 
+    /// <summary>
+    /// <c>EM_GETSEL</c> (<c>WinUser.h</c>): writes the selection's start and end, as character
+    /// positions, to the pointers in <c>wParam</c> and <c>lParam</c>.
+    /// </summary>
+    public const int EmGetSel = 0x00B0;
+
+    /// <summary>
+    /// <c>EM_GETRECT</c> (<c>WinUser.h</c>): writes the formatting rectangle, where the text is
+    /// laid out, in client coordinates, to the <c>RECT*</c> in <c>lParam</c>.
+    /// </summary>
+    public const int EmGetRect = 0x00B2;
+
     /// <summary><c>EM_GETMODIFY</c> (<c>WinUser.h</c>): nonzero when the text is marked modified.</summary>
     public const int EmGetModify = 0x00B8;
 
@@ -45,6 +57,13 @@ internal static class RichEdit {
 
     /// <summary><c>EM_GETFIRSTVISIBLELINE</c> (<c>WinUser.h</c>): the first visible line, from 0.</summary>
     public const int EmGetFirstVisibleLine = 0x00CE;
+
+    /// <summary>
+    /// <c>EM_POSFROMCHAR</c> (<c>WinUser.h</c>): a RichEdit control writes where the character at
+    /// the index in <c>lParam</c> is drawn, in client coordinates, to the <c>POINTL*</c> in
+    /// <c>wParam</c>.
+    /// </summary>
+    public const int EmPosFromChar = 0x00D6;
 
     /// <summary>
     /// <c>EM_CHARFROMPOS</c> (<c>WinUser.h</c>): the character nearest a point; a RichEdit control
@@ -88,6 +107,18 @@ internal static class RichEdit {
     /// or hides the scroll bar in <c>wParam</c>, such as <see cref="SbHorz"/>.
     /// </summary>
     public const int EmShowScrollBar = WmUser + 96;
+
+    /// <summary>
+    /// <c>EM_GETSCROLLPOS</c> (<c>richedit.h</c>, <c>WM_USER + 221</c>): writes how far the view is
+    /// scrolled, in pixels, to the <c>POINT*</c> in <c>lParam</c>.
+    /// </summary>
+    public const int EmGetScrollPos = WmUser + 221;
+
+    /// <summary>
+    /// <c>EM_SETSCROLLPOS</c> (<c>richedit.h</c>, <c>WM_USER + 222</c>): scrolls the view to the
+    /// point, in pixels, at the <c>POINT*</c> in <c>lParam</c>. The selection stays as it is.
+    /// </summary>
+    public const int EmSetScrollPos = WmUser + 222;
 
     /// <summary>
     /// <c>ENM_CHANGE</c> (<c>richedit.h</c>): the event mask flag for <c>EN_CHANGE</c>, which

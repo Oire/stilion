@@ -31,6 +31,14 @@ internal sealed class Viewport(TextCtrl control, LineMap lines) {
     private readonly TextCtrl control = control ?? throw new ArgumentNullException(nameof(control));
     private readonly LineMap lines = lines ?? throw new ArgumentNullException(nameof(lines));
 
+    /// <summary>
+    /// The first display line in view, counted from 0 (<c>EM_GETFIRSTVISIBLELINE</c>): a wrapped line
+    /// or a soft line break counts as more than one. The cheapest way to tell whether the view moved
+    /// up or down; never shown to the user.
+    /// </summary>
+    public int FirstVisibleDisplayLine =>
+        (int)NativeMethods.SendMessage(control.NativeHandle, RichEdit.EmGetFirstVisibleLine, 0, 0);
+
     /// <summary>The first text line in view, counted from 0, even when only part of it shows.</summary>
     public int FirstVisibleLine => GetLine(FirstVisibleCharacter);
 

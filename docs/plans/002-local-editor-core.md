@@ -1069,21 +1069,54 @@ Punctum colors through it and drops its own TOM coloring code.
 - Modify: `tests/Punctum.Tests/Coloring/ColoringControllerTests.cs`
 
 #### Steps
-- [ ] `SidewaysScroller`: with word wrap off, when the caret is about to pass the editor's right or
+- [x] `SidewaysScroller`: with word wrap off, when the caret is about to pass the editor's right or
   left edge, scroll by a third of the width ahead of it (`EM_GETSCROLLPOS` and `EM_SETSCROLLPOS`, the
   caret's position from `EM_POSFROMCHAR`), as the plain Edit control does, so RichEdit doesn't scroll
   one character and repaint per key (`docs/spikes/coloring.md`, "Moving the caret with a screen
   reader"). It shares the editor's window subclass with `UiaProviderBlocker`, or takes one of its own
   through `SetWindowSubclass`, whichever keeps both simple.
-- [ ] `ColoringController`'s idle check returns at once when neither the selection nor the first
+  (A subclass of its own, static and stateless as the blocker's: whether it's on is whether the
+  subclass is in place, `IsOn`, which `EditorPage.IsWordWrapped` turns off while lines wrap; it
+  removes itself on `WM_NCDESTROY`. Before RichEdit handles Left or Right (with Shift or without,
+  not Ctrl or Alt), Backspace (RichEdit deletes on the key, not on its character) or a character
+  typed, it finds where the caret will land (`EM_POSFROMCHAR`) and, when that is past the
+  formatting rectangle's edge (`EM_GETRECT`), scrolls so it lands a third of the width inside it,
+  as Wine's Edit control does, never before the start of the lines; RichEdit then finds the caret
+  in view and scrolls nothing. A selection's active end, which Shift and an arrow move, is the end
+  nearer the caret (`GetCaretPos`), which only a focused control has; any other key or move is left
+  to RichEdit, which scrolls once for it. `EM_GETSCROLLPOS` gives 32-bit values in `RICHEDIT50W`
+  (199,200 pixels down an 8,000-line file), so setting the position back keeps the vertical one.
+  RichEdit scrolls to the caret only while it has the focus; the scroller scrolls either way.)
+- [x] `ColoringController`'s idle check returns at once when neither the selection nor the first
   visible line has changed since the last check (wxWidgets sends `Idle` after every message from
   another process: about 12 per arrow press while a UI Automation client listens).
-- [ ] tests: arrowing right along a 300-character line scrolls about four times, not once per
+  (It compares the selection and `EM_GETFIRSTVISIBLELINE`, the cheapest look at the view
+  (`Viewport.FirstVisibleDisplayLine`), with the last look's, and counts its looks
+  (`IdleLookCount`); tokenizing in steps goes on regardless. Word wrap keeps the first line and the
+  selection, so `IsWordWrapped` colors what came into view at once, as a resize does.)
+- [x] tests: arrowing right along a 300-character line scrolls about four times, not once per
   character past the edge (count the scroll position's changes); the caret stays visible; the idle
   check does no work when nothing moved (a counter on the controller)
-- [ ] Measure arrow-key handling along a long line as the spike did, with JAWS running, before and
+  (`SidewaysScrollerTests`: Right along the line scrolls 3 to 6 times, Left back 3 to 7 to 0, and so
+  do typing at the end of the line, Backspace and Shift with either arrow, each with the caret in
+  view after every key and the text and selection as RichEdit leaves them; RichEdit alone scrolls
+  over 100 times, the control test; the WinEvents with the scroller are a subset of RichEdit's own
+  scrolling's; a read-only editor scrolls nothing when typed in; word wrap turns it off and on;
+  `Dispose` and the control's destruction. `ColoringControllerTests.TheIdleCheckDoesNoWorkWhenNothingMoved`.)
+- [x] Measure arrow-key handling along a long line as the spike did, with JAWS running, before and
   after; record it in this task
-- [ ] validation commands pass
+  (With JAWS running, Debug test build, three runs: the page in an 800-pixel frame with the focus,
+  300 Right presses along a 300-character line, each `WM_KEYDOWN` and `WM_KEYUP` sent to the editor
+  and timed until RichEdit returns, 5 ms apart. Sent this way the keys pass JAWS's keyboard hook
+  by, so the times are RichEdit's key handling alone, lower than the spike's. Before the edge
+  (columns 0 to 129), both alike: median 2.4 to 3.1 ms. Past it (columns 150 to 299): before, the
+  view scrolled 174 times per line, median 3.5 to 3.6 ms, 95th percentile 4.9 to 6.5 ms; after,
+  4 times per line, median 2.6 to 2.9 ms, 95th percentile 4.2 to 4.5 ms, flat with the columns
+  before the edge. At the edge itself (columns 130 to 149) RichEdit alone had 95th percentiles of
+  13.7 to 25.1 ms, the scroller 3.7 to 3.8 ms.)
+- [x] validation commands pass
+  (Build, both test projects, the format check and `Test-Publish.ps1`. `Measure-Coloring.ps1` wasn't
+  run: coloring does no more than before, and the idle check does less.)
 
 ### ➕ Task 13a: Keep change tracking cheap in big files
 

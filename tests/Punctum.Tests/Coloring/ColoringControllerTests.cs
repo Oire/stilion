@@ -230,6 +230,32 @@ public sealed class ColoringControllerTests {
                 .Should().NotBeNull().And.BeGreaterThanOrEqualTo(page.Coloring.LastColoring.Total);
         });
 
+    // wxWidgets sends Idle after every message from another process, about 12 per arrow press while
+    // a UI Automation client listens: an idle time with nothing moved looks at nothing.
+    [Fact]
+    public Task TheIdleCheckDoesNoWorkWhenNothingMoved() => WithPage(Sample, async page => {
+        var coloring = page.Coloring;
+        await WaitForIdle(page.Editor);
+        var looks = coloring.IdleLookCount;
+        looks.Should().BeGreaterThan(0, "the first idle time looks at the view");
+
+        await WaitForIdle(page.Editor);
+        await WaitForIdle(page.Editor);
+
+        coloring.IdleLookCount.Should().Be(looks, "neither the selection nor the view moved");
+
+        page.Editor.SetSelection(10, 10);
+        await WaitForIdle(page.Editor);
+        await WaitForIdle(page.Editor);
+
+        coloring.IdleLookCount.Should().Be(looks + 1, "the caret moved, once");
+
+        var expected = Expected(page.Editor);
+        await ScrollToAndWait(page, expected, page.Editor.LastPosition);
+
+        coloring.IdleLookCount.Should().BeGreaterThan(looks + 1, "the view moved");
+    });
+
     [Fact]
     public Task TellsWhereTheTimeOfLoadingWent() => WithPage(Sample, page => {
         var times = page.Coloring.LastColoring;

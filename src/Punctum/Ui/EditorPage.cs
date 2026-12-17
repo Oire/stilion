@@ -76,6 +76,9 @@ internal sealed class EditorPage: Panel {
         // The editor has no label before it, and wxWidgets' SetAccessibleName would replace
         // RichEdit's MSAA object, whose role would then read as a client area rather than text.
         Namer = AccessibleNamer.Attach(Editor);
+        // Unwrapped, RichEdit scrolls one character and repaints per key past the edge; by thirds, as
+        // the Edit control does, the keys in between scroll nothing.
+        SidewaysScroller = SidewaysScroller.Attach(Editor);
         Document = new Document(Editor, _("Untitled"));
         Namer.SetName(Document.Name);
         colorizer = new TextColorizer(Editor);
@@ -122,6 +125,12 @@ internal sealed class EditorPage: Panel {
     /// <summary>Names the editor for screen readers after its document.</summary>
     internal AccessibleNamer Namer { get; }
 
+    /// <summary>
+    /// Scrolls the editor sideways by a third of its width ahead of the caret, while lines don't
+    /// wrap (<see cref="IsWordWrapped"/>).
+    /// </summary>
+    internal SidewaysScroller SidewaysScroller { get; }
+
     /// <summary>The document the editor holds: its file, its format, its language, and whether it's modified.</summary>
     internal Document Document { get; }
 
@@ -141,7 +150,8 @@ internal sealed class EditorPage: Panel {
     /// sets it from the settings. Changing it keeps the text line at the top of the view at the top,
     /// and leaves the text, the selection, the undo history and the modified flag as they are,
     /// raising no <see cref="Edited"/>. Wrapped, the horizontal scroll bar, with nothing to scroll,
-    /// is hidden.
+    /// is hidden, and <see cref="SidewaysScroller"/> is off. The lines that came into view are
+    /// colored at once.
     /// </summary>
     internal bool IsWordWrapped {
         get => isWordWrapped;
@@ -156,6 +166,9 @@ internal sealed class EditorPage: Panel {
             TomNativeMethods.SendMessage(handle, RichEdit.EmSetTargetDevice, 0, value ? 0 : 1);
             TomNativeMethods.SendMessage(handle, RichEdit.EmShowScrollBar, RichEdit.SbHorz, value ? 0 : 1);
             Viewport.ScrollToLine(firstLine);
+            SidewaysScroller.IsOn = !value;
+            // The first line and the selection stay, so the idle check would find nothing moved.
+            coloring?.ColorVisibleLines();
         }
     }
 

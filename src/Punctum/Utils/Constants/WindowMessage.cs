@@ -19,6 +19,12 @@ internal static class WindowMessage {
     public const int WmNcDestroy = 0x0082;
 
     /// <summary>
+    /// <c>WM_KEYDOWN</c> (<c>WinUser.h</c>): a key pressed, with its virtual-key code in
+    /// <c>wParam</c>.
+    /// </summary>
+    public const int WmKeyDown = 0x0100;
+
+    /// <summary>
     /// <c>WM_CHAR</c> (<c>WinUser.h</c>): a character typed, as <c>TranslateMessage</c> posts it
     /// after a key press, with the character in <c>wParam</c> and the repeat count in the low word
     /// of <c>lParam</c>.

@@ -45,6 +45,9 @@ internal sealed class ColoringController: IDisposable {
     private readonly TextColorizer colorizer;
     private bool isStopped;
     private long loadStarted;
+    private int lookedAtSelectionStart = -1;
+    private int lookedAtSelectionLength = -1;
+    private int lookedAtFirstLine = -1;
 
     /// <summary>
     /// Starts coloring <paramref name="page"/>'s editor with <paramref name="grammar"/> and
@@ -81,6 +84,12 @@ internal sealed class ColoringController: IDisposable {
 
     /// <summary>How many runs the controller has given <see cref="TextCtrl.SetStyles"/> since it started: each one a color set.</summary>
     internal int AppliedRunCount { get; private set; }
+
+    /// <summary>
+    /// How many idle times have looked at the view for lines to color: only those that found the
+    /// selection or the first line in view moved since the last look.
+    /// </summary>
+    internal int IdleLookCount { get; private set; }
 
     /// <summary>Whether every line is tokenized: lines are tokenized in steps after loading.</summary>
     internal bool IsFullyTokenized => tokenizer.IsFullyTokenized;
@@ -260,22 +269,52 @@ internal sealed class ColoringController: IDisposable {
     }
 
     /// <summary>
-    /// When the application is idle: colors what has come into view, then tokenizes more of the
-    /// lines not tokenized yet, and asks for more idle time until all are.
+    /// When the application is idle: colors what has come into view, when the selection or the
+    /// first line in view has moved since the last look, then tokenizes more of the lines not
+    /// tokenized yet, and asks for more idle time until all are.
     /// </summary>
+    /// <remarks>
+    /// wxWidgets sends <c>Idle</c> after every message from another process, about 12 for each
+    /// arrow press while a UI Automation client listens (<c>docs/spikes/coloring.md</c>), so an idle
+    /// time with nothing moved returns at once. Nothing else brings lines into view without moving
+    /// either: an edit colors at once (<see cref="OnEdited"/>), and so does a resize
+    /// (<see cref="OnSizeChanged"/>) and word wrap (<see cref="EditorPage.IsWordWrapped"/>).
+    /// </remarks>
     private void OnIdle(object? sender, IdleEventArgs e) {
         e.Skip();
         if (isStopped) {
             return;
         }
 
-        ColorVisibleLines();
+        LookAtViewIfMoved();
         if (!tokenizer.IsFullyTokenized && !tokenizer.TokenizeFor(IdleTokenizingTime)) {
             e.IsMoreRequested = true;
             return;
         }
 
         LoadTokenizedIn ??= Stopwatch.GetElapsedTime(loadStarted);
+    }
+
+    /// <summary>
+    /// Colors what has come into view, when the selection or the first display line in view differ
+    /// from the last look; otherwise does nothing.
+    /// </summary>
+    private void LookAtViewIfMoved() {
+        var selectionStart = control.SelectionStart;
+        var selectionLength = control.SelectionLength;
+        var firstLine = viewport.FirstVisibleDisplayLine;
+        if (selectionStart == lookedAtSelectionStart
+            && selectionLength == lookedAtSelectionLength
+            && firstLine == lookedAtFirstLine) {
+            return;
+        }
+
+        IdleLookCount++;
+        ColorVisibleLines();
+        // Remembered once colored: if coloring threw, the next idle time tries again.
+        lookedAtSelectionStart = selectionStart;
+        lookedAtSelectionLength = selectionLength;
+        lookedAtFirstLine = firstLine;
     }
 
     /// <summary>
