@@ -1,5 +1,5 @@
-using Oire.Punctum.Editing;
-using Oire.Punctum.Utils.Constants;
+using Oire.Punctum.Engine.Text;
+using Oire.Punctum.Engine.Utils.Constants;
 
 namespace Oire.Punctum.Coloring;
 

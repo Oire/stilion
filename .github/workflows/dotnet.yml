@@ -55,3 +55,39 @@ jobs:
 
       - name: Test
         run: dotnet test --project tests/Punctum.Tests --no-build
+
+      - name: Test the Engine
+        run: dotnet test --project tests/Punctum.Engine.Tests --no-build
+
+  # The Engine is what the Agent will share on Linux (docs/plans/000-master-plan.md), so its tests run
+  # there too. Only the Engine's test project: the app and its tests need Windows.
+  engine-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # GitVersion derives the version from the tag history; a shallow clone has none.
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore dependencies
+        run: dotnet restore tests/Punctum.Engine.Tests
+
+      - name: Build
+        run: dotnet build tests/Punctum.Engine.Tests --no-restore
+
+      - name: Test
+        run: dotnet test --project tests/Punctum.Engine.Tests --no-build

@@ -7,7 +7,7 @@ namespace Oire.Punctum.Coloring;
 /// <param name="Total">From the start of the work (a load, an edit, a look at the view) to the last color set.</param>
 /// <param name="Reading">
 /// After an edit, reading the control's <c>Value</c> and finding the change
-/// (<see cref="Editing.TextChangeTracker.Update"/>); on a load, finding the change tracker's and
+/// (<see cref="Engine.Text.TextChangeTracker.Update"/>); on a load, finding the change tracker's and
 /// the tokenizer's lines. Nothing for a look at the view.
 /// </param>
 /// <param name="Tokenizing">

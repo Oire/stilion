@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Punctum/Punctum.csproj" />
+    <Project Path="src/Punctum.Engine/Punctum.Engine.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Punctum.Engine.Tests/Punctum.Engine.Tests.csproj" />
     <Project Path="tests/Punctum.Tests/Punctum.Tests.csproj" />
   </Folder>
   <Folder Name="/solution items/">

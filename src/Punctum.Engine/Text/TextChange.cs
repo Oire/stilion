@@ -1,25 +1,28 @@
-using Oire.Punctum.Utils.Constants;
+using Oire.Punctum.Engine.Utils.Constants;
 
-namespace Oire.Punctum.Editing;
+namespace Oire.Punctum.Engine.Text;
 
 /// <summary>
-/// One edit of the text, as a single changed range: <paramref name="RemovedLength"/> characters at
-/// <paramref name="Start"/> were replaced with <paramref name="InsertedText"/>.
+/// One edit of the text, as a single changed range: <paramref name="RemovedText"/> at
+/// <paramref name="Start"/> was replaced with <paramref name="InsertedText"/>.
 /// </summary>
 /// <param name="Start">Where the change starts, as a position in the text before and after it.</param>
-/// <param name="RemovedLength">How many characters of the old text were removed.</param>
-/// <param name="InsertedText">The text put in their place; empty for a pure deletion.</param>
+/// <param name="RemovedText">The text removed from the old text; empty for a pure insertion.</param>
+/// <param name="InsertedText">The text put in its place; empty for a pure deletion.</param>
 /// <param name="FirstLine">The line, counted from 0, that <paramref name="Start"/> is on.</param>
-/// <param name="RemovedLineCount">How many line breaks the removed text held.</param>
+/// <param name="RemovedLineCount">How many line breaks <paramref name="RemovedText"/> holds.</param>
 /// <param name="InsertedLineCount">How many line breaks <paramref name="InsertedText"/> holds.</param>
-internal sealed record TextChange(
+public sealed record TextChange(
     int Start,
-    int RemovedLength,
+    string RemovedText,
     string InsertedText,
     int FirstLine,
     int RemovedLineCount,
     int InsertedLineCount
 ) {
+    /// <summary>How many characters of the old text were removed: the length of <see cref="RemovedText"/>.</summary>
+    public int RemovedLength => RemovedText.Length;
+
     /// <summary>
     /// How many characters before <see cref="Start"/> the edit may really have started. Comparing
     /// two texts puts a change as far right as it goes, but typing <c>=</c> after <c>x </c> in
@@ -48,7 +51,7 @@ internal sealed record TextChange(
         var breaks = slid.Count(ControlText.LineBreak);
         return new TextChange(
             start,
-            RemovedLength + SlideLength,
+            String.Concat(slid, RemovedText),
             String.Concat(slid, InsertedText),
             FirstLine - breaks,
             RemovedLineCount + breaks,

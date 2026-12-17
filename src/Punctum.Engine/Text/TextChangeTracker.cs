@@ -1,6 +1,6 @@
-using Oire.Punctum.Utils.Constants;
+using Oire.Punctum.Engine.Utils.Constants;
 
-namespace Oire.Punctum.Editing;
+namespace Oire.Punctum.Engine.Text;
 
 /// <summary>
 /// Keeps a shadow copy of a text and turns each new version of it into the one range that changed,
@@ -11,7 +11,7 @@ namespace Oire.Punctum.Editing;
 /// as it goes; <see cref="TextChange.SlideLength"/> says how far left it may really have started.
 /// </remarks>
 /// <param name="text">The text as it is now.</param>
-internal sealed class TextChangeTracker(string text) {
+public sealed class TextChangeTracker(string text) {
 
     /// <summary>The shadow copy: the text as of the last <see cref="Update"/>.</summary>
     public string Text { get; private set; } = text ?? throw new ArgumentNullException(nameof(text));
@@ -118,7 +118,7 @@ internal sealed class TextChangeTracker(string text) {
 
         return new TextChange(
             Start: start,
-            RemovedLength: removed.Length,
+            RemovedText: removed.ToString(),
             InsertedText: inserted.ToString(),
             FirstLine: oldText[..start].Count(ControlText.LineBreak),
             RemovedLineCount: removed.Count(ControlText.LineBreak),

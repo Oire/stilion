@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using Oire.Punctum.Coloring.Tom;
-using Oire.Punctum.Editing;
+using Oire.Punctum.Engine.Text;
 using TextMateSharp.Grammars;
 using WxKit;
 

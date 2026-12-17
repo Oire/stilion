@@ -34,11 +34,13 @@ For now the app is the spike's window: one editor that colors C#, PHP, C++ and J
 
 ```
 dotnet test --project tests/Punctum.Tests
+dotnet test --project tests/Punctum.Engine.Tests
 dotnet format Punctum.slnx --verify-no-changes
 ```
 
-Many tests open windows on the desktop, briefly. CI runs the same checks on every push to `master`
-and every pull request to it.
+Many of the app's tests open windows on the desktop, briefly. The Engine's tests need no window and
+run on Linux too. CI runs the same checks on every push to `master` and every pull request to it,
+and the Engine's tests on Linux as well.
 
 ## Publishing
 

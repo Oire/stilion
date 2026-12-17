@@ -224,26 +224,27 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   `.github/workflows/dotnet.yml`, `CLAUDE.md`
 
 #### Steps
-- [ ] Move `WxKit` to 0.2.0-preview.5 everywhere it's pinned, and CLAUDE.md's Dependencies with it;
+- [x] Move `WxKit` to 0.2.0-preview.5 everywhere it's pinned, and CLAUDE.md's Dependencies with it;
   build, test and `./scripts/Test-Publish.ps1` before anything else changes, so a regression from
   wxWidgets 3.4.0 shows on its own.
-- [ ] Remove `coverlet.collector` from `Punctum.Tests.csproj`, and the comment in `Punctum.csproj` that
+- [x] Remove `coverlet.collector` from `Punctum.Tests.csproj`, and the comment in `Punctum.csproj` that
   gives coverlet as the reason for portable PDBs (they stay portable: the SDK's default, and what
   debuggers and stack traces read).
-- [ ] Create `Punctum.Engine.csproj`: `net10.0`, `IsAotCompatible` true, the app's analyzer, warning
+- [x] Create `Punctum.Engine.csproj`: `net10.0`, `IsAotCompatible` true, the app's analyzer, warning
   and nullable settings, `InternalsVisibleTo` for both test projects. The app references it.
-- [ ] Create `Punctum.Engine.Tests.csproj`: `net10.0`, xunit.v3 on Microsoft.Testing.Platform with the
+- [x] Create `Punctum.Engine.Tests.csproj`: `net10.0`, xunit.v3 on Microsoft.Testing.Platform with the
   generated entry point (no GUI thread is needed), AwesomeAssertions, a reference to the Engine only.
   Add both projects to `Punctum.slnx`.
-- [ ] Move `TextChange` and `TextChangeTracker` to `Oire.Punctum.Engine.Text`, made public, and their
+- [x] Move `TextChange` and `TextChangeTracker` to `Oire.Punctum.Engine.Text`, made public, and their
   tests with them; fix every `using` in the app and the app's tests. Add `RemovedText` to `TextChange`
   (the tracker knows the old text), which Task 16's undo announcements need, with tests.
-- [ ] CI: the Windows job also runs `dotnet test --project tests/Punctum.Engine.Tests --no-build`; a new
+- [x] CI: the Windows job also runs `dotnet test --project tests/Punctum.Engine.Tests --no-build`; a new
   `engine-linux` job on `ubuntu-latest` restores, builds and tests only `tests/Punctum.Engine.Tests`
   (with `fetch-depth: 0` for GitVersion and the same `global.json`).
-- [ ] CLAUDE.md: Layering names the Engine and what belongs in it; Tests says there are two test
+- [x] CLAUDE.md: Layering names the Engine and what belongs in it; Tests says there are two test
   projects and why (the user's decision: the Engine must run on Linux).
-- [ ] validation commands pass, including the Engine tests on Linux in CI (or in WSL locally)
+- [x] validation commands pass, including the Engine tests on Linux in CI (or in WSL locally)
+  (the Engine tests ran on Ubuntu in WSL with the pinned SDK; CI runs them on its first push)
 
 ### ➕ Task 1a: Color through WxKit's `SetStyles`
 

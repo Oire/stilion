@@ -141,7 +141,13 @@ public sealed class ColoringControllerTests {
     /// Scrolls to <paramref name="position"/> and waits until the lines in view show
     /// <paramref name="expected"/>'s colors.
     /// </summary>
+    /// <remarks>
+    /// The insertion point goes there too: the window may take the focus at any moment (it does
+    /// when nothing else holds the foreground), and RichEdit then scrolls back to the insertion
+    /// point.
+    /// </remarks>
     private static async Task ScrollToAndWait(SpikeWindow window, LineTokenizer expected, int position) {
+        window.Editor.InsertionPoint = position;
         window.Editor.ShowPosition(position);
         await Gui.WaitUntil(() => ShowTheirColors(window, expected, ColoredLines(window)));
     }

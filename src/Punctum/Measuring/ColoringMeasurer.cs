@@ -10,7 +10,7 @@ using TextMateSharp.Grammars;
 using WxKit;
 using App = Oire.Punctum.Utils.Constants.App;
 using CommandLine = Oire.Punctum.Utils.Constants.CommandLine;
-using ControlText = Oire.Punctum.Utils.Constants.ControlText;
+using ControlText = Oire.Punctum.Engine.Utils.Constants.ControlText;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
 using RichEdit = Oire.Punctum.Utils.Constants.RichEdit;
 using WindowMessage = Oire.Punctum.Utils.Constants.WindowMessage;

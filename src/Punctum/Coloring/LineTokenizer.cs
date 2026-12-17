@@ -1,6 +1,6 @@
 using System.Diagnostics;
-using Oire.Punctum.Editing;
-using Oire.Punctum.Utils.Constants;
+using Oire.Punctum.Engine.Text;
+using Oire.Punctum.Engine.Utils.Constants;
 using TextMateSharp.Grammars;
 
 namespace Oire.Punctum.Coloring;

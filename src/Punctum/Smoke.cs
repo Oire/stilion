@@ -4,7 +4,7 @@ using Oire.Punctum.Coloring;
 using Oire.Punctum.Ui;
 using TextMateSharp.Grammars;
 using TextMateSharp.Registry;
-using ControlText = Oire.Punctum.Utils.Constants.ControlText;
+using ControlText = Oire.Punctum.Engine.Utils.Constants.ControlText;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
 
 namespace Oire.Punctum;

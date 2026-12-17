@@ -1,6 +1,6 @@
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
-using Oire.Punctum.Editing;
+using Oire.Punctum.Engine.Text;
 using TextMateSharp.Grammars;
 
 namespace Oire.Punctum.Tests.Coloring;
@@ -482,7 +482,7 @@ public sealed class LineTokenizerTests {
         ((Action)(() => tokenizer.Load(null!))).Should().Throw<ArgumentNullException>();
         ((Action)(() => tokenizer.LoadLines(null!))).Should().Throw<ArgumentNullException>();
         ((Action)(() => tokenizer.Apply(null!, Small))).Should().Throw<ArgumentNullException>();
-        Action noText = () => tokenizer.Apply(new TextChange(0, 0, "x", 0, 0, 0), null!);
+        Action noText = () => tokenizer.Apply(new TextChange(0, "", "x", 0, 0, 0), null!);
         noText.Should().Throw<ArgumentNullException>();
     }
 
@@ -490,8 +490,8 @@ public sealed class LineTokenizerTests {
     public void RejectsAChangeOutsideTheDocument() {
         var tokenizer = Load("one\ntwo");
 
-        var pastTheEnd = () => tokenizer.Apply(new TextChange(4, 3, "", 1, 1, 0), "one\n");
-        var negative = () => tokenizer.Apply(new TextChange(0, 0, "x", -1, 0, 0), "xone\ntwo");
+        var pastTheEnd = () => tokenizer.Apply(new TextChange(4, "two", "", 1, 1, 0), "one\n");
+        var negative = () => tokenizer.Apply(new TextChange(0, "", "x", -1, 0, 0), "xone\ntwo");
 
         pastTheEnd.Should().Throw<ArgumentOutOfRangeException>().WithMessage("*line 2*2 lines*");
         negative.Should().Throw<ArgumentOutOfRangeException>();

@@ -38,8 +38,8 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
 - The gettext domain is `App.Name` (`Punctum`); the project sets
   `<WxKitTranslationDomain>Punctum</WxKitTranslationDomain>`, because WxKit's default is the
   assembly name, `punctum`.
-- Code that doesn't reference WxKit (the tokenizer, change tracking, later the Engine) gets its
-  own `_` when it first has a user-visible string.
+- Code that doesn't reference WxKit (the tokenizer, the Engine) gets its own `_` when it first has
+  a user-visible string.
 
 ## Threading
 
@@ -49,11 +49,17 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
 
 ## Layering
 
-- The projects are App (`src/Punctum`) and Tests (`tests/Punctum.Tests`). The Engine and the
-  Agent projects come with the phases that need them (see the master plan); don't split into more
-  projects for organization's sake.
-- The tokenizer and change tracking are plain .NET with no WxKit reference, so the Engine can take
-  them later. Only the code that drives the text control touches WxKit.
+- The projects are App (`src/Punctum`), Engine (`src/Punctum.Engine`) and their tests
+  (`tests/Punctum.Tests`, `tests/Punctum.Engine.Tests`). The Agent project comes with Phase 4 (see
+  the master plan); don't split into more projects for organization's sake.
+- The Engine (`Oire.Punctum.Engine`, `net10.0`, `IsAotCompatible`) holds what the Agent will share
+  on Linux: text files (encodings, line endings), change tracking (`Engine.Text`), `.editorconfig`,
+  ignore rules, the workspace and its file watching. It references no WxKit and nothing
+  Windows-only; the app gives it what is Windows' alone (the Recycle Bin) through an interface.
+  Its constants live in its own `Utils/Constants`, `ControlText` among them.
+- The tokenizer stays in the app, plain .NET with no WxKit reference: coloring happens where the
+  text is shown, and the Agent must not carry TextMateSharp and Oniguruma. Only the code that
+  drives the text control touches WxKit.
 
 ## Coloring
 
@@ -165,7 +171,7 @@ run `dotnet format Punctum.slnx` before pushing.
 ## Dependencies
 
 - Every package is pinned to an exact version, never floating. Moving one is a deliberate change.
-- `WxKit` is pinned to `0.2.0-preview.3`; its positions are `int`.
+- `WxKit` is pinned to `0.2.0-preview.5`; its positions are `int`.
 - `PublishAot` is true: one `punctum.exe` with nothing beside it. `SelfContained` stays false
   because a self-contained app can't be referenced by the framework-dependent test executable
   (NETSDK1151). `PublishSelfContained` is true, because the SDK refuses a Native AOT publish that
@@ -203,8 +209,15 @@ can bring new analyzer warnings, which are errors here.
 
 ## Tests
 
-A single xunit.v3 project, `tests/Punctum.Tests`, with AwesomeAssertions, run on
-Microsoft.Testing.Platform (`global.json`), using WxKit's GUI-thread harness.
+Two xunit.v3 projects with AwesomeAssertions, run on Microsoft.Testing.Platform (`global.json`):
+
+- `tests/Punctum.Tests`, the app's, on Windows only: WxKit's GUI-thread harness, and WPF for the UI
+  Automation client.
+- `tests/Punctum.Engine.Tests`, the Engine's, with no WxKit and no WPF, so it runs on Windows and,
+  in CI's `engine-linux` job, on Linux: the user's decision, because the Engine and the Agent must
+  be proved on Linux, where the app's tests can't run. Engine code is tested here.
+
+For both:
 
 - Code changes come with tests for the new and changed behavior, success and error paths.
   Interface changes add `AccessibilityInfo` checks for the controls they create.
@@ -242,6 +255,7 @@ Before a change is done, these pass:
 
 - `dotnet build Punctum.slnx`
 - `dotnet test --project tests/Punctum.Tests`
+- `dotnet test --project tests/Punctum.Engine.Tests`
 - `dotnet format Punctum.slnx --verify-no-changes`
 - `./scripts/Test-Publish.ps1` (publish and smoke run), after a change to packages, interop or
   coloring

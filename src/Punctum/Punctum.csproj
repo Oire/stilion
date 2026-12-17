@@ -51,7 +51,7 @@
 
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
     <DebugSymbols>true</DebugSymbols>
-    <!-- Portable, not full: coverlet reads only portable PDBs. -->
+    <!-- Portable, the SDK's default: what debuggers and stack traces read. -->
     <DebugType>portable</DebugType>
     <Optimize>false</Optimize>
   </PropertyGroup>
@@ -67,7 +67,7 @@
     </PackageReference>
     <PackageReference Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="11.0.100" PrivateAssets="all" />
     <!-- Pinned exact: moving it is a deliberate change. 0.2 is where WxKit is heading. -->
-    <PackageReference Include="WxKit" Version="0.2.0-preview.3" />
+    <PackageReference Include="WxKit" Version="0.2.0-preview.5" />
     <!-- TextMate grammars and themes, as VS Code uses them, for syntax coloring. -->
     <PackageReference Include="TextMateSharp" Version="2.0.5" />
     <PackageReference Include="TextMateSharp.Grammars" Version="2.0.5" />
@@ -78,8 +78,23 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Punctum.Engine\Punctum.Engine.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The tests drive the internal window and, later, the internal coloring types. -->
     <InternalsVisibleTo Include="Punctum.Tests" />
   </ItemGroup>
+
+  <!-- Under Native AOT the Engine is compiled into punctum.exe and its symbols into punctum.pdb,
+       yet the SDK still copies its managed Punctum.Engine.pdb beside them. One punctum.exe with
+       nothing beside it but its own symbols. -->
+  <Target Name="RemoveReferencedSymbolsFromPublish" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'%(Extension)' == '.pdb' and '%(Filename)' != '$(AssemblyName)'" />
+    </ItemGroup>
+  </Target>
 
 </Project>
