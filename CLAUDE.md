@@ -24,6 +24,10 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   text. `EditorPage` names its editor after its document through MSAA's Dynamic Annotation
   (`AccessibleNamer`), which keeps the role editable text, until a WxKit release's
   `SetAccessibleName` does that itself (wxWidgets/wxWidgets#27501).
+- **No WebView2 in Punctum's process.** On Windows 11, once a process has created a WebView2,
+  names set through Dynamic Annotation stop showing for every window in it, and screen readers lose
+  the editor's name (found in WxKit's CI, trypsynth/wxkit#45). Show HTML, such as a manual or a
+  preview, in the user's browser or in another process.
 - **Keyboard alternatives:** every mouse interaction has a keyboard equivalent. No exceptions.
 - **Commands and menus:** every command is an `AppCommand` in the window's `CommandCatalog`, added
   once it works, and the menus are built from it (`MenuBuilder`). Every menu and item has a
