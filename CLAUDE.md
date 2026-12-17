@@ -18,7 +18,9 @@ The primary maintainer is blind and uses JAWS. This is not a "nice to have": it 
 UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVDA.
 
 - **Labels:** every input control gets a visible `StaticText` label created **immediately before**
-  it; WxKit takes a control's accessible name from the `StaticText` created just before it. Lists
+  it; WxKit takes a control's accessible name from the `StaticText` created just before it. Check
+  boxes, radio buttons and buttons carry their own label, with a mnemonic: a `StaticText` before
+  one doesn't name it on Windows. Lists
   also get `Window.SetAccessibleName`, with the label's words. Not a RichEdit editor: wxWidgets'
   `SetAccessibleName` replaces its MSAA object, and its role then reads as a client area rather than
   text. `EditorPage` names its editor after its document through MSAA's Dynamic Annotation
