@@ -99,6 +99,7 @@ internal sealed class MainWindow: Frame {
         sizer.Add(Tabs, new SizerFlags(1).Expand());
         Sizer = sizer;
         Switcher = new TabSwitcher(Tabs, Announcer, () => this.settings.Current.General.CtrlTabOrder);
+        FindReplace = new FindReplaceController(this, Tabs, Announcer) { ShowMessage = ShowMessage };
 
         AddCommands();
         MenuBuilder.Attach(this, Commands);
@@ -163,6 +164,9 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>Opens files into the tabs and saves them.</summary>
     internal DocumentService Documents { get; }
+
+    /// <summary>Find and Replace in the current document, and the Find dialog.</summary>
+    internal FindReplaceController FindReplace { get; }
 
     /// <summary>Waits for the second key of a chord, such as Save All's Ctrl+K S.</summary>
     internal ChordHandler Chords { get; }
@@ -464,6 +468,43 @@ internal sealed class MainWindow: Frame {
             Run = () => Tabs.Current?.DeleteSelection(),
             // What can be cut can be deleted: a selection, in an editor that isn't read-only.
             IsEnabled = () => Tabs.Current?.Editor.CanCut == true,
+        });
+        // Where Notepad has them, before Go to Line.
+        Commands.Add(new AppCommand {
+            Id = CommandId.Find,
+            Menu = CommandMenu.Edit,
+            Group = 2,
+            Label = _("&Find..."),
+            Shortcut = "Ctrl+F",
+            Run = FindReplace.ShowFind,
+            IsEnabled = () => Tabs.Current is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.FindNext,
+            Menu = CommandMenu.Edit,
+            Group = 2,
+            Label = _("Find &Next"),
+            Shortcut = "F3",
+            Run = FindReplace.FindNext,
+            IsEnabled = () => Tabs.Current is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.FindPrevious,
+            Menu = CommandMenu.Edit,
+            Group = 2,
+            Label = _("Find Pre&vious"),
+            Shortcut = "Shift+F3",
+            Run = FindReplace.FindPrevious,
+            IsEnabled = () => Tabs.Current is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.Replace,
+            Menu = CommandMenu.Edit,
+            Group = 2,
+            Label = _("R&eplace..."),
+            Shortcut = "Ctrl+H",
+            Run = FindReplace.ShowReplace,
+            IsEnabled = () => Tabs.Current is not null,
         });
         Commands.Add(new AppCommand {
             Id = CommandId.GoToLine,

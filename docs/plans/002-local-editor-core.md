@@ -40,7 +40,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   encoding and offers Reopen with Encoding
 - [ ] every line number the user sees counts the file's lines, with word wrap on or off and with
   soft line breaks in the text; word wrap toggles from the View menu
-- [ ] `.editorconfig` sets indentation; Enter auto-indents; Ctrl+G goes to a line; the modeless Find
+- [x] `.editorconfig` sets indentation; Enter auto-indents; Ctrl+G goes to a line; the modeless Find
   and Replace dialog finds plain text and regular expressions, with F3 and Shift+F3
 - [ ] files can save themselves (off by default): after a delay, or when the focus leaves the editor
 - [ ] every language TextMateSharp bundles colors, plus Kotlin and a list of extra grammars, and a
@@ -1580,6 +1580,12 @@ it. This is the orchestrator's call under the user's "fix everything you can"; t
 - Modify: `CommandCatalog.cs`, `src/Punctum/Ui/MainWindow.cs`
 - Create: `tests/Punctum.Engine.Tests/Text/TextSearcherTests.cs`, `tests/Punctum.Tests/Ui/FindReplaceControllerTests.cs`,
   `tests/Punctum.Tests/Ui/Dialogs/FindDialogTests.cs`
+- Also created: in the Engine, `Text/TextSearchResult.cs`, `TextSearchError.cs`, `TextSearchErrorKind.cs`
+  and `ReplacedText.cs` (Replace All's one edit, and where positions go). Also modified:
+  `CommandId.cs`, `EditorPage.cs` (`Text`, `Select`, and the editor's `NoHideSelection`, so a match
+  shows while the dialog has the focus), `README.md` (which regular expressions each search uses); in
+  the tests, `KeyPresser` (`Post`, `PostWithShift`, F3, F and H) and `MainWindowTests` (the
+  shortcuts). `CommandCatalog.cs` needed no change.
 
 Why a dialog of our own: the user wants regular expressions inside a file, and the Windows common
 Find and Replace dialogs (Notepad's, which WxKit's `FindReplaceDialog` wraps) have no place for
@@ -1587,7 +1593,7 @@ them. Phase 2's search pane doesn't cover this: it runs ripgrep over the files o
 open document's unsaved text.
 
 #### Steps
-- [ ] `TextSearcher`: find the next or previous match from a position, with Match case, Whole word and
+- [x] `TextSearcher`: find the next or previous match from a position, with Match case, Whole word and
   Regular expression, wrapping around; replace one match and replace all, returning the count.
   Regular expressions are .NET's (`Regex`, `RegexOptions.Multiline` so `^` and `$` work per line,
   `CultureInvariant`), with a match timeout of one second, so a pattern that backtracks without end
@@ -1595,14 +1601,34 @@ open document's unsaved text.
   takes `$1` and `${name}`. Whole word with a regular expression wraps it in `\b(?:…)\b`. A bad
   pattern returns its error, never throws. Phase 2's pane uses ripgrep's syntax, which differs from
   .NET's in edge cases; the README says which each uses.
-- [ ] `FindDialog`: modeless, owned by the window. Find (Ctrl+F) shows "Find what"; Replace (Ctrl+H)
+  (In the Engine, for Phase 2 and the Agent. Plain text is escaped into a pattern too; whole word for
+  plain text puts `\b` only where the query's own end is a word character, as VS Code does. Every
+  pattern runs on `RegexOptions.NonBacktracking`, linear in the text, unless it needs backtracking
+  (backreferences, lookarounds, atomic groups, conditionals); both engines are interpreted, so Native
+  AOT is safe, and `Compiled` isn't used. The next match starts at or after the selection's end, the
+  previous one ends at or before its start, and an empty match at the caret is passed over. A bad
+  pattern, an empty query and a timeout come back as a `TextSearchError` (kind, .NET's
+  `RegexParseError`, where in the user's own pattern, .NET's message for the log); the app words
+  them: "The regular expression has a problem at character 3: a ( has no ) to close it.", "Type what
+  to find.", the timeout's sentence. Replace All returns one edit, from the first match's start to the
+  last match's end, and maps positions through it.)
+- [x] `FindDialog`: modeless, owned by the window. Find (Ctrl+F) shows "Find what"; Replace (Ctrl+H)
   shows "Replace with" under it too. Each field and check box (Match case, Whole word, Regular
   expression) has a `StaticText` label created before it. Buttons: Find Next (the default, so Enter
   in a field finds), Find Previous, Replace and Replace All in Replace mode, Close. Escape closes it
   and returns focus to the editor. A bad pattern says why in a `StaticText` beside the field, read
   by the screen reader, as Go to Line does. Each check box has a mnemonic, and the options are kept
   for the window's session.
-- [ ] `FindReplaceController`: opens the dialog seeded with the selection or the word at the caret;
+  (Each field has its `StaticText` before it; each check box is named by its own label, with its
+  mnemonic, which is how Windows names a check box: a `StaticText` before one wouldn't name it.
+  Mnemonics: Fi&nd what, Re&place with, Match &case, Whole &word, Regular e&xpression, &Find Next,
+  Find Pre&vious, &Replace, Replace &All; Close has none, Escape presses it. The Replace field and
+  buttons are hidden in Find mode, and the title says Find or Replace. Inside the dialog, its own
+  accelerators take F3, Shift+F3, Ctrl+F and Ctrl+H, since the window's don't reach it. Escape, Close
+  and the title bar's close button hide it, never destroy it, so it keeps its fields and options for
+  the window's session. The text after the Find field shows problems, "Can't find", "Wrapped to the
+  top." and what Replace did.)
+- [x] `FindReplaceController`: opens the dialog seeded with the selection or the word at the caret;
   F3 and Shift+F3 find the next and previous match with the dialog open or closed. A match is selected
   and scrolled into view. With the focus in the dialog, the screen reader doesn't read the editor, so
   each match is announced with its text line ("Line 12: " and the line, cut to 80 characters); from
@@ -1610,12 +1636,50 @@ open document's unsaved text.
   they don't, and record the answer. Wrapping says "Wrapped to the top." (or bottom); no match says
   "Can't find X."; Replace All says "Replaced N." All through the announcer, in one undoable edit for
   Replace All.
-- [ ] The dialog follows the current tab.
-- [ ] tests: `TextSearcher` with case, whole word, wrapping both ways, overlapping matches, an empty
+  (Edit, Find, Find Next, Find Previous and Replace sit before Go to Line, where Notepad has them. The
+  seed is a selection on one line, or the word at the caret, escaped when Regular expression is on;
+  with neither, the field keeps its text. F3 or Shift+F3 with nothing to find opens the dialog, as
+  Notepad does; otherwise it finds without opening it or taking the focus. The match is selected
+  through `EditorPage.Select`, which scrolls its line to about the middle when it's out of view, as Go
+  to Line does. The line is read without its indentation, never cut inside a surrogate pair, and a
+  blank one as "Line 12, blank."; wrapping comes first: "Wrapped to the top. Line 1: …". Replace
+  replaces the selection when it's a match, through TOM (`EditorPage.ReplaceRange`, one undo each),
+  then selects the next match, said as "Replaced. Line 14: …"; with none left, the text it put in
+  stays selected, "Replaced. No more matches."; a selection that isn't a match is only found from.
+  Replace All makes one TOM edit, from the first match to the last, so it is one undo; it keeps the
+  selection on the same text and moves no focus, and says "Replaced 3 matches." (`_n`: "Replaced 1
+  match."); nothing is edited when every match is replaced with itself. Undoing it is read by
+  Task 16's `UndoAnnouncer` as that stretch's text: "Undo: lion and 2 more lines replaced by cat and
+  2 more lines." A read-only file refuses both replacements and says so; finding still works.
+  Problems and outcomes other than a match also go in the status bar's message field. The check by
+  ear is in Post-completion's manual check (skipped: not automatable): until then a match found from
+  the editor is announced too (`IsMatchAnnouncedFromEditor`, true), since a screen reader may say
+  nothing of a selection changed by a key it doesn't know, and saying it twice is the lesser harm.)
+- [x] The dialog follows the current tab.
+  (Every action works on the current tab when it runs; switching tabs clears what the dialog said.)
+- [x] tests: `TextSearcher` with case, whole word, wrapping both ways, overlapping matches, an empty
   query, emoji; regular expressions with `^` and `$` per line, groups in the replacement, whole word, a
   bad pattern, a pattern that times out; the dialog's MSAA names and roles in both modes, Escape, Enter
   finding; the controller's selections and announcements; Replace All undone in one step
-- [ ] validation commands pass
+  (`TextSearcherTests`, 36, on Windows and Linux: also the backtracking fallback, NonBacktracking
+  finding what backtracking finds, empty matches at the caret, Replace All's position mapping, a
+  selection outside the text. `FindDialogTests`: MSAA names and roles of every control in both modes,
+  unique mnemonics, options, each button's event, Enter in either field, F3, Shift+F3, Ctrl+F and
+  Ctrl+H through the dialog's accelerators, Escape, Close and the title bar's close button hiding it
+  with its contents kept, the message after the field. `FindReplaceControllerTests`: seeds, finding
+  and wrapping both ways with their announcements, the dialog's and the status bar's messages, a match
+  scrolled into view, can't find, a bad pattern, the problem sentences, the line read, F3 opening the
+  dialog, F3 from the editor keeping its focus, Escape giving the editor the focus back, Replace and
+  Replace All with their selections, Replace All undone in one step and how the undo is read, groups
+  in a colored C# file, replacing nothing, a read-only file, following the tab, no file open, the
+  commands and their places.)
+- [x] validation commands pass
+  (Build, app tests (853: 852 passed, 1 skipped, JAWS running), Engine tests (492: 488 passed, 4
+  skipped on Windows; 490 passed, 2 skipped on Ubuntu in WSL with a throwaway SDK, deleted),
+  `dotnet format --verify-no-changes`, `./scripts/Test-Publish.ps1` (AOT, no warnings, smoke passed,
+  23 MB). An app test run made while the Engine's tests ran in WSL beside it failed 14 timing and
+  keyboard tests across classes; alone, they all passed. Whether JAWS and NVDA read a match F3
+  selects from the editor is left to the manual check by ear.)
 
 ### Task 20: Color every bundled language, Kotlin and more
 
@@ -2073,7 +2137,9 @@ as the item's shortcut text, or show it in the label.
 - **Manual check with JAWS and NVDA, by the user**, on the published build: open a folder, move
   through the explorer, open files, switch tabs both ways (does the tab-order switch say the name on
   its own?), type with coloring, undo and redo (each says what it changed, once, and JAWS and NVDA
-  don't also read the change), Find and Replace,
+  don't also read the change), Find and Replace (do JAWS and NVDA read a match F3 selects from the
+  editor on their own? If they do, set `FindReplaceController.IsMatchAnnouncedFromEditor` to false
+  and record it in Task 19),
   Go to Line, word wrap on and off with line numbers, the settings dialog, the theme following Windows
   including high contrast, hot exit and restore, the command line from a terminal. Also Narrator for
   the editor and the dialogs, and, with Narrator alone, undo and redo: the announcement comes through

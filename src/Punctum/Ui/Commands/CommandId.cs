@@ -89,4 +89,16 @@ internal enum CommandId {
     /// the Edit menu, where Notepad has it, until Phase 2's Go menu.
     /// </summary>
     GoToLine,
+
+    /// <summary>Edit, Find: the Find dialog, seeded with the selection or the word at the caret.</summary>
+    Find,
+
+    /// <summary>Edit, Find Next: the next match after the selection, the Find dialog open or not.</summary>
+    FindNext,
+
+    /// <summary>Edit, Find Previous: the previous match before the selection, the Find dialog open or not.</summary>
+    FindPrevious,
+
+    /// <summary>Edit, Replace: the Find dialog in Replace mode.</summary>
+    Replace,
 }

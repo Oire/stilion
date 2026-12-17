@@ -40,6 +40,15 @@ internal static class KeyPresser {
     /// <summary>The virtual key of the letter V, its capital's code (<c>WinUser.h</c>).</summary>
     public const int V = 'V';
 
+    /// <summary>The virtual key of the letter F, its capital's code (<c>WinUser.h</c>).</summary>
+    public const int F = 'F';
+
+    /// <summary>The virtual key of the letter H, its capital's code (<c>WinUser.h</c>).</summary>
+    public const int H = 'H';
+
+    /// <summary><c>VK_F3</c> (<c>WinUser.h</c>).</summary>
+    public const int F3 = 0x72;
+
     /// <summary><c>VK_SHIFT</c> (<c>WinUser.h</c>).</summary>
     private const int Shift = 0x10;
 
@@ -227,6 +236,51 @@ internal static class KeyPresser {
         var pressed = (byte[])saved.Clone();
         pressed[Control] |= Down;
         pressed[LeftControl] |= Down;
+        if (!NativeMethods.SetKeyboardState(pressed)) {
+            throw new InvalidOperationException("SetKeyboardState failed.");
+        }
+
+        try {
+            NativeMethods.PostMessage(window, KeyDown, key, Press);
+            NativeMethods.PostMessage(window, KeyUp, key, Release);
+            await Gui.WaitUntil(condition);
+        } finally {
+            NativeMethods.SetKeyboardState(saved);
+        }
+    }
+
+    /// <summary>
+    /// Presses <paramref name="key"/> in <paramref name="window"/> through the GUI thread's message
+    /// loop, as <see cref="PostWithControl"/> does with no key held, so wxWidgets' keyboard hook makes
+    /// its <c>CharHook</c> and its dialog navigation sees it, then waits until
+    /// <paramref name="condition"/> holds. No character is posted.
+    /// </summary>
+    public static Task Post(nint window, int key, Func<bool> condition) => PostHolding(window, key, [], condition);
+
+    /// <summary>
+    /// Presses <paramref name="key"/> with Shift held in <paramref name="window"/> through the GUI
+    /// thread's message loop, as <see cref="Post"/> does, then waits until <paramref name="condition"/> holds.
+    /// </summary>
+    public static Task PostWithShift(nint window, int key, Func<bool> condition) =>
+        PostHolding(window, key, [Shift, LeftShift], condition);
+
+    /// <summary>
+    /// Posts <paramref name="key"/>'s key down and key up to <paramref name="window"/> with the keyboard
+    /// state saying <paramref name="held"/> are down until <paramref name="condition"/> holds.
+    /// </summary>
+    private static async Task PostHolding(nint window, int key, int[] held, Func<bool> condition) {
+        ArgumentNullException.ThrowIfNull(condition);
+
+        var saved = new byte[256];
+        if (!NativeMethods.GetKeyboardState(saved)) {
+            throw new InvalidOperationException("GetKeyboardState failed.");
+        }
+
+        var pressed = (byte[])saved.Clone();
+        foreach (var heldKey in held) {
+            pressed[heldKey] |= Down;
+        }
+
         if (!NativeMethods.SetKeyboardState(pressed)) {
             throw new InvalidOperationException("SetKeyboardState failed.");
         }

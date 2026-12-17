@@ -88,10 +88,13 @@ internal sealed class EditorPage: Panel {
         // Rich2 is the Windows RichEdit control, which WxKit's SetStyles colors through TOM. On
         // Windows it counts a line break as one character, as Value does, so positions in one are
         // positions in the other. Tab types a tab, as in any editor. DontWrap gives the horizontal
-        // scroll bar, which RichEdit shows only with it; lines wrap through IsWordWrapped.
+        // scroll bar, which RichEdit shows only with it; lines wrap through IsWordWrapped. The
+        // selection stays shown without the focus, so a match Find selects shows while the Find
+        // dialog has it.
         Editor = new TextCtrl(
             this,
             style: TextCtrlStyle.MultiLine | TextCtrlStyle.Rich2 | TextCtrlStyle.ProcessTab | TextCtrlStyle.DontWrap
+                | TextCtrlStyle.NoHideSelection
         );
         // Before anything can ask for it: RichEdit's own UI Automation provider makes every color
         // noisy and slow once a client has it (docs/spikes/coloring.md).
@@ -199,6 +202,12 @@ internal sealed class EditorPage: Panel {
     /// The change tracker keeps them, the same object for the page's life.
     /// </summary>
     internal LineMap Lines => changes.Lines;
+
+    /// <summary>
+    /// The text as the editor holds it, its line breaks <c>\n</c>, kept up to date with each edit
+    /// before <see cref="Edited"/> is raised. Each read builds the string anew.
+    /// </summary>
+    internal string Text => changes.Text;
 
     /// <summary>
     /// How many edits the page found by reading only around the selection, never the whole text
@@ -755,16 +764,25 @@ internal sealed class EditorPage: Panel {
     }
 
     /// <summary>
-    /// Moves the caret to <paramref name="position"/>, with nothing selected, as Go to Line does.
-    /// A line already in view stays where it is; one out of view is scrolled to about the middle of
-    /// the view, or as near as the text's ends let it, and always into view. The text, the undo
-    /// history and the modified flag stay as they are.
+    /// Moves the caret to <paramref name="position"/>, with nothing selected, as Go to Line does,
+    /// scrolled into view as <see cref="Select"/> scrolls.
     /// </summary>
     /// <param name="position">A position in the text, from 0 to its length; one outside is taken to the nearest end.</param>
-    internal void GoToPosition(int position) {
+    internal void GoToPosition(int position) => Select(position, position);
+
+    /// <summary>
+    /// Selects the text from <paramref name="start"/> to <paramref name="end"/>, the caret at the end,
+    /// as Find selects a match. When the start's line is already in view, it stays where it is; one
+    /// out of view is scrolled to about the middle of the view, or as near as the text's ends let it,
+    /// and the caret always into view. The text, the undo history and the modified flag stay as they are.
+    /// </summary>
+    /// <param name="start">Where the selection starts; one outside the text is taken to the nearest end.</param>
+    /// <param name="end">Where it ends, the caret; taken into the text and to no less than the start.</param>
+    internal void Select(int start, int end) {
         var lines = Lines;
-        position = Math.Clamp(position, 0, lines.Length);
-        var line = lines.GetLine(position);
+        start = Math.Clamp(start, 0, lines.Length);
+        end = Math.Clamp(end, start, lines.Length);
+        var line = lines.GetLine(start);
         var visible = Viewport.GetVisibleLines(lines.LineCount);
         if (!visible.Contains(line)) {
             // Setting the selection alone would scroll as little as it can, which leaves the line at
@@ -774,7 +792,7 @@ internal sealed class EditorPage: Panel {
         }
 
         // Scrolls the caret into view, sideways too, if it isn't.
-        Editor.SetSelection(position, position);
+        Editor.SetSelection(start, end);
         RememberSelection();
     }
 

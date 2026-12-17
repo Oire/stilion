@@ -246,6 +246,10 @@ public sealed class MainWindowTests: IDisposable {
             [CommandId.SelectAll] = "Ctrl+A",
             [CommandId.WordWrap] = "Alt+Z",
             [CommandId.GoToLine] = "Ctrl+G",
+            [CommandId.Find] = "Ctrl+F",
+            [CommandId.FindNext] = "F3",
+            [CommandId.FindPrevious] = "Shift+F3",
+            [CommandId.Replace] = "Ctrl+H",
         };
 
         foreach (var (id, shortcut) in expected) {

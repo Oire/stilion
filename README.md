@@ -30,6 +30,15 @@ For now the app is the spike's window: one editor that colors C#, PHP, C++ and J
   as "Line 12 of 300.", whenever either changes. After that, it names the theme and says how long
   coloring took when a file opens or the theme or coloring is switched.
 
+## Regular expressions in Find and Replace
+
+The Find and Replace dialog (Ctrl+F, Ctrl+H) searches the open file's text with .NET's regular
+expressions ([the syntax](https://learn.microsoft.com/dotnet/standard/base-types/regular-expression-language-quick-reference)),
+`^` and `$` matching at each line's start and end. A replacement takes `$1` and `${name}` for the
+match's groups and `$$` for a dollar sign. A search that runs longer than a second is stopped.
+Find in files, which comes later, will search the files on disk with ripgrep, whose syntax differs
+from .NET's in a few details.
+
 ## Testing
 
 ```
