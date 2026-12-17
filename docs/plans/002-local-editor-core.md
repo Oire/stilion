@@ -189,6 +189,30 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   for Punctum to keep): Task 8 sends it to wxWidgets and WxKit, and Punctum's own `AccessibleNamer`
   stays only until a WxKit release carries the fix.
 
+### Waiting upstream
+
+Gaps this phase found go upstream at once (the user's decision); Punctum keeps a small workaround
+until a pinned release carries each fix, then removes it. When WxKit moves to a release with one of
+these, the task that moves it removes the workaround named here.
+
+- **Default tab stop**, trypsynth/wxkit#40 (`TextCtrl.SetDefaultTabInterval(millimeters)`): until
+  then Task 17's `TabStopSetter` and `ITextDocument` (the last TOM interop Punctum keeps), both
+  deleted once it lands.
+- **Installed font faces**, trypsynth/wxkit#41 (`FontEnumerator.IsValidFaceName`, `GetFaceNames` with
+  fixed width only, for Task 26's font picker): until then a Windows helper over
+  `EnumFontFamiliesExW` (Task 21).
+- **Text typed at the end or into an empty editor**, trypsynth/wxkit#42 (an issue, its recommended
+  fix `SetDefaultStyle` through TOM): until then the end-of-text recoloring with no controller (Task
+  1a, carried into `EditorPage` by Task 8), and `SetDefaultStyle` is never called on a focused editor:
+  on Windows it selects the end of the text, which scrolls there and flips a backward selection.
+- **Posting to the GUI thread after exit**, trypsynth/wxkit#43 (public `Application.TryPost` and
+  `VerifyAccess`): until then `PrismAnnouncer` checks `Application.IsGuiThread` itself and catches
+  `Post`'s `InvalidOperationException`.
+- **Narrator in prism's best selection**, ethindp/prism#208 (a discussion): nothing to remove; the
+  `LiveRegion` fallback (Task 4) reaches Narrator meanwhile.
+- **UTF-16 without a byte order mark** in UTF.Unknown: `TextFileDecoder`'s own check (Task 5) until it
+  detects it.
+
 ## Development approach
 
 - One task at a time; the validation commands pass before the next task starts.
@@ -972,10 +996,12 @@ open document's unsaved text.
   background through `BackgroundColor`, then recolors, leaving the text, selection, undo history and
   modified flag alone. The font from settings goes on the whole text through `SetStyles` (`FaceName`,
   `FontSize`), never through `SetFont`, falling back to `EditorSettings.FallbackFontFace` when the
-  face isn't installed (WxKit's font enumerator, sent upstream during Task 3, if the pinned release
-  has it; otherwise `EnumFontFamiliesExW` until it does); text typed into an empty editor must get it too, so check
-  whether `SetDefaultStyle` on Windows moves the selection, reaches the undo history or marks the
-  control modified before using it, and say what was found in the progress log.
+  face isn't installed (WxKit's `FontEnumerator`, trypsynth/wxkit#41, if the pinned release has it;
+  otherwise a small helper over `EnumFontFamiliesExW` until it does). Text typed into an empty editor
+  or at the end must get the font too. `SetDefaultStyle` can't be used on a focused editor (see
+  "Waiting upstream": it scrolls and flips a backward selection), so extend the end-of-text handling
+  Task 1a and Task 8 keep for the default color to the font, or call `SetDefaultStyle` only while
+  the editor doesn't have the focus, whichever the tests show keeps it clean.
 - [ ] tests: following Windows picks light, dark and high contrast themes; high contrast's fallback
   for low-contrast tokens; importing a JSON theme with comments and an `include`, a `.vsix`, and a
   file that isn't a theme; switching themes keeps the editor clean (the checks Task 1a moved from
