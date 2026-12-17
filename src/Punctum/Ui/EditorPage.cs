@@ -27,9 +27,10 @@ namespace Oire.Punctum.Ui;
 /// edit would then be taken for everything that differs from the text the tracker last saw.
 /// </para>
 /// <para>
-/// Every paste is plain text, and nothing typed or pasted is a soft line break (VT), which RichEdit
-/// counts as a line of its own while the text, the tokenizer and the tracker don't: Shift+Enter
-/// types a line break as Enter does, and a pasted VT or <c>\r</c> becomes <c>\n</c>. A file may
+/// Every paste and every drop is plain text (<see cref="OleCallback"/> takes a drop's plain text
+/// alone), and nothing typed or pasted is a soft line break (VT), which RichEdit counts as a line
+/// of its own while the text, the tokenizer and the tracker don't: Shift+Enter types a line break
+/// as Enter does, and a pasted VT or <c>\r</c> becomes <c>\n</c>. A file, or text dropped, may
 /// still hold one; every line the user sees comes from <see cref="Lines"/>, which counts it as an
 /// ordinary character, never from RichEdit's display lines.
 /// </para>
@@ -92,6 +93,8 @@ internal sealed class EditorPage: Panel {
         // Unwrapped, RichEdit scrolls one character and repaints per key past the edge; by thirds, as
         // the Edit control does, the keys in between scroll nothing.
         SidewaysScroller = SidewaysScroller.Attach(Editor);
+        // In place of wxWidgets' own: a drop comes in as plain text, as a paste does.
+        OleCallback = RichEditOleCallback.Attach(Editor);
         Document = new Document(Editor, _("Untitled"));
         Namer.SetName(Document.Name);
         colorizer = new TextColorizer(Editor);
@@ -145,6 +148,18 @@ internal sealed class EditorPage: Panel {
     /// wrap (<see cref="IsWordWrapped"/>).
     /// </summary>
     internal SidewaysScroller SidewaysScroller { get; }
+
+    /// <summary>
+    /// The editor's OLE callback, in place of wxWidgets': text dragged in and dropped comes in as
+    /// plain text, and RichEdit shows no context menu of its own.
+    /// </summary>
+    internal RichEditOleCallback OleCallback { get; }
+
+    /// <summary>
+    /// The editor's context menu, which the window gives it, since its items run the window's
+    /// commands; null until then.
+    /// </summary>
+    internal EditorContextMenu? EditorContextMenu { get; set; }
 
     /// <summary>The document the editor holds: its file, its format, its language, and whether it's modified.</summary>
     internal Document Document { get; }
@@ -565,6 +580,21 @@ internal sealed class EditorPage: Panel {
         e.Skip();
         RememberSelection();
         isEditExpected = true;
+    }
+
+    /// <summary>
+    /// Deletes the selected text, undoably, as the Delete key does; nothing happens when nothing is
+    /// selected or the editor is read-only. Found by reading only around the selection, as a key's
+    /// edit is.
+    /// </summary>
+    internal void DeleteSelection() {
+        if (!Editor.IsEditable || Editor.SelectionLength == 0) {
+            return;
+        }
+
+        RememberSelection();
+        isEditExpected = true;
+        Editor.Remove(selectionStart, selectionStart + selectionLength);
     }
 
     /// <summary>

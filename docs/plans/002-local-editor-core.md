@@ -1275,9 +1275,15 @@ misses the 16 ms budget, colored or not, and a 100 MB file takes 700 ms a key.
   `src/Punctum/Editing/RichEditOle/IRichEditOleCallback.cs`, `src/Punctum/Ui/EditorContextMenu.cs`
 - Modify: `src/Punctum/Ui/EditorPage.cs`, `src/Punctum/Utils/Constants/RichEdit.cs`
 - Create: `tests/Punctum.Tests/Editing/RichEditOleCallbackTests.cs`, `tests/Punctum.Tests/Ui/EditorContextMenuTests.cs`
+- Also created: `Editing/RichEditOle/IDataObject.cs` and `FormatEtc.cs` (the callback asks a data object
+  which formats it holds), `Utils/Constants/DataTransfer.cs`; in the tests, `PopupMenuCloser` (reads a
+  popup menu through MSAA off the GUI thread and presses a key in it), `MsaaMenuItem`, `TestClipboard`
+  (the paste tests' clipboard helpers, moved out of `EditorPageTests`), `Editing/IDropTarget.cs` and
+  `Editing/NativeMethods.cs`. Also modified: `CommandId`, `MainWindow` (Undo, Redo and Delete
+  commands), `HResult`, `ClipboardFormat`, `KeyPresser`, `MsaaReader`, `MainWindowTests`.
 
 #### Steps
-- [ ] `RichEditOleCallback`: our own `IRichEditOleCallback` (`[GeneratedComClass]`, every method of
+- [x] `RichEditOleCallback`: our own `IRichEditOleCallback` (`[GeneratedComClass]`, every method of
   `richole.h` in slot order), set with `EM_SETOLECALLBACK` in place of wxWidgets'. `QueryAcceptData`
   asks for `CF_UNICODETEXT`, so text dragged in and dropped comes in plain, as pastes already do.
   `GetContextMenu` returns no menu (wxWidgets' callback built its context menu there). Why not
@@ -1287,14 +1293,43 @@ misses the 16 ms budget, colored or not, and a 100 MB file takes 700 ms a key.
   RichEdit's drop handling whole, losing dragging a selection to move it within the editor and the
   drop caret. A wxWidgets change would be new API, not a bug fix; if the accessible-name fix (Task 8)
   is welcomed, offer this one too.
-- [ ] `EditorContextMenu`: Undo, Redo, Cut, Copy, Paste, Delete, Select All, then later phases' items
+  (`EditorPage` attaches it right after `SidewaysScroller`; RichEdit releases wxWidgets' callback,
+  which held nothing else the editor uses. `QueryAcceptData` takes `CF_UNICODETEXT`, else `CF_TEXT`,
+  asking the data object with `IDataObject::QueryGetData`, and refuses anything else, rich text
+  alone, a file or a picture, which RichEdit would otherwise make an OLE object; it answers pastes
+  too, so `EM_CANPASTE` counts text alone. Every other method returns `E_NOTIMPL`, as wxWidgets'
+  did. wxWidgets' right-button-up handler, bound because a callback was set, still raises the
+  context menu event, and with no handler of its own bound, nothing of wxWidgets' opens a menu. Text
+  dropped keeps a soft line break (VT), which the page's paste turns into a line break; lines count
+  it as a character all the same. RichEdit takes its drop target away while read-only.)
+- [x] `EditorContextMenu`: Undo, Redo, Cut, Copy, Paste, Delete, Select All, then later phases' items
   (Go to Definition and the rest, Phase 3), each running the same command as its menu item. It opens
   on a right click, Shift+F10 and the Applications key, once each, at the caret when from the
   keyboard.
-- [ ] tests: a drop of rich text (a `DataObject` with RTF and Unicode text, through `IDropTarget` or
+  (Built from the `CommandCatalog` each time it opens, each item enabled as its command can be done
+  and showing its shortcut, from wxWidgets' context menu event, which it takes; `MainWindow` gives
+  each page one. Undo (Ctrl+Z), Redo (Ctrl+Y) and Delete (no shortcut: the Delete key stays the
+  editor's own; `EditorPage.DeleteSelection`, found around the selection) join the catalog and the
+  Edit menu; Task 16 adds Ctrl+Shift+Z and the announcements. From the keyboard it opens below the
+  insertion point, or at the editor's top left corner when the insertion point is out of view.)
+- [x] tests: a drop of rich text (a `DataObject` with RTF and Unicode text, through `IDropTarget` or
   `IRichEditOle`'s import path, whichever a test can drive) inserts plain text; the menu opens from
   the keyboard and the mouse with the items enabled as they should be; Paste from the menu is plain
-- [ ] validation commands pass
+  (`RichEditOleCallbackTests` drop a WPF `DataObject` through RichEdit's own `IDropTarget`, found in
+  OLE's window property: rich and Unicode text comes in plain in the format of the text before it,
+  one `Edited`, undoable; ANSI text alone comes in; rich text alone is refused; nothing drops while
+  read-only; with wxWidgets' callback the same drop comes in bold (the control);
+  `IRichEditOle::ImportDataObject` asks the callback nothing, so it can't show a drop. RichEdit shows
+  no menu of its own, and `Attach` refuses an Edit control. `EditorContextMenuTests`, with the menu
+  read through MSAA off the GUI thread: role menu popup, its items' names, shortcuts and mnemonics;
+  opening once from `WM_CONTEXTMENU` as the Applications key sends it (the key sent to the window
+  makes none, since Windows makes it only of real input), from Shift+F10 and from a right click,
+  where each should; items enabled as their commands can be, read-only included; Delete and Paste
+  chosen by mnemonic, Paste in plain text. `MainWindowTests`: the new shortcuts, and Undo, Redo and
+  Delete from the Edit menu.)
+- [x] validation commands pass
+  (Build, both test projects (the app's with JAWS running), the format check and `Test-Publish.ps1`
+  (22.5 MB, smoke run passed).)
 
 ### Task 16: Run Undo and Redo through the app, and say what they changed
 

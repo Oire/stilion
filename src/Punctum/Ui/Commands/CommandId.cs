@@ -74,4 +74,13 @@ internal enum CommandId {
     /// View menu has another command.
     /// </summary>
     WordWrap,
+
+    /// <summary>Edit, Undo: the editor's last edit.</summary>
+    Undo,
+
+    /// <summary>Edit, Redo: the edit the last undo took back.</summary>
+    Redo,
+
+    /// <summary>Edit, Delete: the selected text, as the Delete key deletes it.</summary>
+    Delete,
 }

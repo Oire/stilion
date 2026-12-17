@@ -238,6 +238,8 @@ public sealed class MainWindowTests: IDisposable {
             [CommandId.NextTab] = "Ctrl+Tab",
             [CommandId.PreviousTab] = "Ctrl+Shift+Tab",
             [CommandId.Exit] = "Alt+F4",
+            [CommandId.Undo] = "Ctrl+Z",
+            [CommandId.Redo] = "Ctrl+Y",
             [CommandId.Cut] = "Ctrl+X",
             [CommandId.Copy] = "Ctrl+C",
             [CommandId.Paste] = "Ctrl+V",
@@ -249,6 +251,7 @@ public sealed class MainWindowTests: IDisposable {
             window.Commands.Find(id)!.Shortcut.Should().Be(shortcut);
         }
 
+        window.Commands.Find(CommandId.Delete)!.Shortcut.Should().BeNull("the Delete key stays the editor's own");
         window.Commands.Find(CommandId.OpenSettingsFolder)!.Shortcut.Should().BeNull();
         window.Commands.Find(CommandId.OpenLogFolder)!.Shortcut.Should().BeNull();
         window.Commands.Find(CommandId.About)!.Shortcut.Should().BeNull();
@@ -283,6 +286,25 @@ public sealed class MainWindowTests: IDisposable {
             _ => ItemOf(window, CommandId.SelectAll).IsEnabled.Should().BeFalse("there is no text")
         );
         ItemOf(window, CommandId.SelectAll).IsEnabled.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task UndoesRedoesAndDeletesFromTheEditMenu() => WithWindow(window => {
+        window.ShowText(Sample, ".cs");
+        window.Editor.SetSelection(0, 0);
+        window.Editor.WriteText("x");
+
+        window.ProcessCommand((int)CommandId.Undo).Should().BeTrue();
+        window.Editor.Value.Should().Be(Sample);
+        window.ProcessCommand((int)CommandId.Redo).Should().BeTrue();
+        window.Editor.Value.Should().Be("x" + Sample);
+
+        window.Editor.SetSelection(0, 1);
+        window.ProcessCommand((int)CommandId.Delete).Should().BeTrue();
+        window.Editor.Value.Should().Be(Sample);
+        window.Editor.SetSelection(0, 0);
+        window.ProcessCommand((int)CommandId.Delete).Should().BeTrue();
+        window.Editor.Value.Should().Be(Sample, "with nothing selected, Delete does nothing");
     });
 
     [Fact]

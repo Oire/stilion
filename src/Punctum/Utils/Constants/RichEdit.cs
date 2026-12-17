@@ -96,6 +96,13 @@ internal static class RichEdit {
     public const int EmSetEventMask = WmUser + 69;
 
     /// <summary>
+    /// <c>EM_SETOLECALLBACK</c> (<c>richedit.h</c>, <c>WM_USER + 70</c>): gives the control the
+    /// <c>IRichEditOleCallback*</c> in <c>lParam</c>, which it keeps a reference to, in place of the one
+    /// it had; returns nonzero when it took it.
+    /// </summary>
+    public const int EmSetOleCallback = WmUser + 70;
+
+    /// <summary>
     /// <c>EM_SETTARGETDEVICE</c> (<c>richedit.h</c>, <c>WM_USER + 72</c>): with no device in
     /// <c>wParam</c>, wraps lines to the window when <c>lParam</c> is 0, and doesn't wrap them when
     /// it is 1.
@@ -126,6 +133,21 @@ internal static class RichEdit {
     /// point, in pixels, at the <c>POINT*</c> in <c>lParam</c>. The selection stays as it is.
     /// </summary>
     public const int EmSetScrollPos = WmUser + 222;
+
+    /// <summary><c>IID_IRichEditOleCallback</c> (<c>richole.h</c>).</summary>
+    public const string IidRichEditOleCallback = "00020D03-0000-0000-C000-000000000046";
+
+    /// <summary>
+    /// <c>RECO_PASTE</c> (<c>richole.h</c>): the data <c>IRichEditOleCallback::QueryAcceptData</c>
+    /// is asked about is pasted from the clipboard.
+    /// </summary>
+    public const int RecoPaste = 0;
+
+    /// <summary>
+    /// <c>RECO_DROP</c> (<c>richole.h</c>): the data <c>IRichEditOleCallback::QueryAcceptData</c>
+    /// is asked about is dragged in and dropped.
+    /// </summary>
+    public const int RecoDrop = 1;
 
     /// <summary>
     /// <c>ENM_CHANGE</c> (<c>richedit.h</c>): the event mask flag for <c>EN_CHANGE</c>, which

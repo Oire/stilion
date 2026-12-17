@@ -103,6 +103,52 @@ internal static class KeyPresser {
         }
     }
 
+    /// <summary><c>VK_F10</c> (<c>WinUser.h</c>).</summary>
+    private const int F10 = 0x79;
+
+    /// <summary><c>WM_SYSKEYDOWN</c> (<c>WinUser.h</c>): F10, or a key with Alt, pressed.</summary>
+    private const int SystemKeyDown = 0x0104;
+
+    /// <summary>
+    /// <c>WM_CONTEXTMENU</c> (<c>WinUser.h</c>): the window's context menu is asked for, with the
+    /// window in <c>wParam</c> and, from the keyboard, -1 in <c>lParam</c>.
+    /// </summary>
+    private const int ContextMenu = 0x007B;
+
+    /// <summary>
+    /// Asks <paramref name="window"/> for its context menu as the Applications key does: Windows sends
+    /// <c>WM_CONTEXTMENU</c>, with -1 for where, as the key is released. The key itself, sent to the
+    /// window, opens nothing: Windows makes the message only of a key that came through its input.
+    /// </summary>
+    public static void OpenContextMenuFromTheKeyboard(nint window) =>
+        TomNativeMethods.SendMessage(window, ContextMenu, window, -1);
+
+    /// <summary>
+    /// Presses F10 with Shift held, in <paramref name="window"/>: F10 comes as a system key,
+    /// <c>WM_SYSKEYDOWN</c>, and makes no character. Its key up isn't sent: Windows opens the
+    /// context menu on the key down, and the menu's loop takes the key up, which reaching the window
+    /// would open its menu bar.
+    /// </summary>
+    public static void PressF10WithShift(nint window) {
+        var saved = new byte[256];
+        if (!NativeMethods.GetKeyboardState(saved)) {
+            throw new InvalidOperationException("GetKeyboardState failed.");
+        }
+
+        var pressed = (byte[])saved.Clone();
+        pressed[Shift] |= Down;
+        pressed[LeftShift] |= Down;
+        if (!NativeMethods.SetKeyboardState(pressed)) {
+            throw new InvalidOperationException("SetKeyboardState failed.");
+        }
+
+        try {
+            TomNativeMethods.SendMessage(window, SystemKeyDown, F10, Press);
+        } finally {
+            NativeMethods.SetKeyboardState(saved);
+        }
+    }
+
     /// <summary>
     /// Runs <paramref name="action"/> while the GUI thread's keyboard state says Ctrl is down, as it
     /// does while the user holds it and a shortcut such as Ctrl+Tab runs its command.

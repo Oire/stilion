@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Oire.Punctum.Utils.Constants;
 
 namespace Oire.Punctum.Tests.Accessibility;
 
@@ -14,6 +15,15 @@ namespace Oire.Punctum.Tests.Accessibility;
 internal static class MsaaReader {
     /// <summary><c>ROLE_SYSTEM_CARET</c> (<c>oleacc.h</c>).</summary>
     public const int RoleCaret = 0x07;
+
+    /// <summary><c>ROLE_SYSTEM_MENUPOPUP</c> (<c>oleacc.h</c>): a menu that pops up, such as a context menu.</summary>
+    public const int RoleMenuPopup = 0x0B;
+
+    /// <summary><c>ROLE_SYSTEM_MENUITEM</c> (<c>oleacc.h</c>).</summary>
+    public const int RoleMenuItem = 0x0C;
+
+    /// <summary><c>ROLE_SYSTEM_SEPARATOR</c> (<c>oleacc.h</c>): a menu's separator.</summary>
+    public const int RoleSeparator = 0x15;
 
     /// <summary><c>ROLE_SYSTEM_STATUSBAR</c> (<c>oleacc.h</c>).</summary>
     public const int RoleStatusBar = 0x17;
@@ -54,6 +64,29 @@ internal static class MsaaReader {
             }
 
             return (IReadOnlyList<MsaaObject>)children;
+        });
+
+    /// <summary>
+    /// Reads the items of the menu the menu window <paramref name="window"/> shows (its
+    /// <c>OBJID_CLIENT</c>, whose children are its items, by child ID from 1), with the role of the
+    /// menu itself. Unlike the other methods, it may be called off the GUI thread, while the GUI
+    /// thread waits in the menu's modal loop, as a screen reader reads it from its own process.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">MSAA had no such object.</exception>
+    public static (int Role, IReadOnlyList<MsaaMenuItem> Items) ReadMenuItems(nint window) =>
+        WithObject(window, ObjectId.Client, accessible => {
+            var count = (int)accessible.accChildCount;
+            List<MsaaMenuItem> items = [];
+            for (var child = 1; child <= count; child++) {
+                items.Add(new MsaaMenuItem(
+                    (int)accessible.accRole[child],
+                    accessible.accName[child],
+                    accessible.accKeyboardShortcut[child],
+                    (int)accessible.accState[child]
+                ));
+            }
+
+            return ((int)accessible.accRole[ChildIdSelf], (IReadOnlyList<MsaaMenuItem>)items);
         });
 
     /// <summary>

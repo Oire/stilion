@@ -79,9 +79,15 @@ internal sealed class MainWindow: Frame {
         ShowAboutBox = info => AboutBox.Show(info, this);
         Size = FromDip(InitialSize);
 
+        // Filled once the tabs and the switcher its commands run are there (AddCommands).
+        Commands = new CommandCatalog();
         Tabs = new EditorTabs(this, catalog, catalog.LoadTheme(ThemeName.LightPlus));
         // The setting is the default for each new tab, the first one included.
-        Tabs.PageAdded += (_, page) => page.IsWordWrapped = this.settings.Current.Editor.WordWrap;
+        Tabs.PageAdded += (_, page) => {
+            page.IsWordWrapped = this.settings.Current.Editor.WordWrap;
+            // Pages are added once the catalog is filled, from the first untitled one on.
+            page.EditorContextMenu = new EditorContextMenu(page.Editor, Commands);
+        };
         // It shows nothing, so it stays out of the sizer.
         Announcer = createAnnouncer(new LiveRegion(this));
         Documents = new DocumentService(this, Tabs, Announcer, settings) { ShowMessage = ShowMessage };
@@ -91,7 +97,6 @@ internal sealed class MainWindow: Frame {
         Sizer = sizer;
         Switcher = new TabSwitcher(Tabs, Announcer, () => this.settings.Current.General.CtrlTabOrder);
 
-        Commands = new CommandCatalog();
         AddCommands();
         MenuBuilder.Attach(this, Commands);
         WindowMenu = new WindowMenu(this, Commands, Tabs);
@@ -392,6 +397,24 @@ internal sealed class MainWindow: Frame {
         });
 
         Commands.Add(new AppCommand {
+            Id = CommandId.Undo,
+            Menu = CommandMenu.Edit,
+            Group = 0,
+            Label = _("&Undo"),
+            Shortcut = "Ctrl+Z",
+            Run = () => Tabs.Current?.Editor.Undo(),
+            IsEnabled = () => Tabs.Current?.Editor.CanUndo == true,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.Redo,
+            Menu = CommandMenu.Edit,
+            Group = 0,
+            Label = _("&Redo"),
+            Shortcut = "Ctrl+Y",
+            Run = () => Tabs.Current?.Editor.Redo(),
+            IsEnabled = () => Tabs.Current?.Editor.CanRedo == true,
+        });
+        Commands.Add(new AppCommand {
             Id = CommandId.Cut,
             Menu = CommandMenu.Edit,
             Group = 1,
@@ -418,6 +441,16 @@ internal sealed class MainWindow: Frame {
             // Through WM_PASTE, which the page turns into a plain-text paste.
             Run = () => Tabs.Current?.Editor.Paste(),
             IsEnabled = () => Tabs.Current?.Editor.CanPaste == true,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.Delete,
+            Menu = CommandMenu.Edit,
+            Group = 1,
+            Label = _("&Delete"),
+            // No shortcut: the Delete key stays the editor's own.
+            Run = () => Tabs.Current?.DeleteSelection(),
+            // What can be cut can be deleted: a selection, in an editor that isn't read-only.
+            IsEnabled = () => Tabs.Current?.Editor.CanCut == true,
         });
         Commands.Add(new AppCommand {
             Id = CommandId.SelectAll,
