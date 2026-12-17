@@ -22,6 +22,21 @@ internal static class KeyPresser {
     /// <summary><c>VK_ESCAPE</c> (<c>WinUser.h</c>).</summary>
     public const int Escape = 0x1B;
 
+    /// <summary><c>VK_BACK</c> (<c>WinUser.h</c>): Backspace.</summary>
+    public const int Back = 0x08;
+
+    /// <summary><c>VK_DELETE</c> (<c>WinUser.h</c>).</summary>
+    public const int Delete = 0x2E;
+
+    /// <summary><c>VK_RIGHT</c> (<c>WinUser.h</c>): the right arrow.</summary>
+    public const int Right = 0x27;
+
+    /// <summary>The virtual key of the letter X, its capital's code (<c>WinUser.h</c>).</summary>
+    public const int X = 'X';
+
+    /// <summary>The virtual key of the letter V, its capital's code (<c>WinUser.h</c>).</summary>
+    public const int V = 'V';
+
     /// <summary><c>VK_SHIFT</c> (<c>WinUser.h</c>).</summary>
     private const int Shift = 0x10;
 
@@ -48,6 +63,19 @@ internal static class KeyPresser {
 
     /// <summary>The bit of a key's state that says it is down.</summary>
     private const byte Down = 0x80;
+
+    /// <summary>
+    /// Presses <paramref name="key"/>, a virtual key, in <paramref name="window"/>: its key down,
+    /// the character it makes, if it makes one, and its key up.
+    /// </summary>
+    public static void PressKey(nint window, int key, char? character = null) {
+        TomNativeMethods.SendMessage(window, KeyDown, key, Press);
+        if (character is { } typed) {
+            TomNativeMethods.SendMessage(window, WindowMessage.WmChar, typed, Press);
+        }
+
+        TomNativeMethods.SendMessage(window, KeyUp, key, Release);
+    }
 
     /// <summary>
     /// Presses <paramref name="key"/>, a virtual key, with Shift held, in <paramref name="window"/>:

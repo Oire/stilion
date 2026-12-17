@@ -103,6 +103,13 @@ internal static class RichEdit {
     public const int EmSetTargetDevice = WmUser + 72;
 
     /// <summary>
+    /// <c>EM_GETTEXTRANGE</c> (<c>richedit.h</c>, <c>WM_USER + 75</c>): copies the characters of the
+    /// range in the <c>TEXTRANGEW*</c> in <c>lParam</c> to its buffer, with a terminating null, a
+    /// paragraph's break as <c>\r</c>; returns how many it copied, the null left out.
+    /// </summary>
+    public const int EmGetTextRange = WmUser + 75;
+
+    /// <summary>
     /// <c>EM_SHOWSCROLLBAR</c> (<c>richedit.h</c>, <c>WM_USER + 96</c>): shows (<c>lParam</c> TRUE)
     /// or hides the scroll bar in <c>wParam</c>, such as <see cref="SbHorz"/>.
     /// </summary>

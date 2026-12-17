@@ -46,11 +46,18 @@ public sealed record TextChange(
             return this;
         }
 
-        var start = Start - SlideLength;
-        var slid = newText.AsSpan(start, SlideLength);
+        return IncludingSlid(newText.AsSpan(Start - SlideLength, SlideLength));
+    }
+
+    /// <summary>
+    /// The same edit, started <see cref="SlideLength"/> characters earlier, with
+    /// <paramref name="slid"/> the characters it could have slid over: the same before and after
+    /// the edit, just before <see cref="Start"/>.
+    /// </summary>
+    internal TextChange IncludingSlid(ReadOnlySpan<char> slid) {
         var breaks = slid.Count(ControlText.LineBreak);
         return new TextChange(
-            start,
+            Start - slid.Length,
             String.Concat(slid, RemovedText),
             String.Concat(slid, InsertedText),
             FirstLine - breaks,

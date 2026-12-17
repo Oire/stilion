@@ -2,12 +2,14 @@ using System.Text;
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Editing;
+using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Engine.Workspaces;
 using Oire.Punctum.Tests.Accessibility;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Utils.Constants;
 using TextMateSharp.Grammars;
 using WxKit;
+using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
 
 namespace Oire.Punctum.Tests.Ui;
 
@@ -703,6 +705,210 @@ public sealed class EditorPageTests {
         page.Editor.SetStyles([new TextStyleRange(0, 5, new TextStyle { ForegroundColor = new Color(255, 0, 0) })])
             .Should().BeFalse();
     });
+
+    /// <summary>
+    /// Forty lines, each unlike the others, long enough that an edit in the middle reads only around
+    /// it, with margins to spare.
+    /// </summary>
+    private static readonly string ManyLines =
+        String.Concat(Enumerable.Range(0, 40).Select(line => $"    int value{line} = {line} + other; // line {line}\n"));
+
+    /// <summary>Where an edit in the middle of <see cref="ManyLines"/> goes: inside a line, half way down.</summary>
+    private static readonly int Middle = ManyLines.IndexOf("value20", StringComparison.Ordinal) + 3;
+
+    /// <summary>The line starts <paramref name="map"/> gives, one per line.</summary>
+    private static List<int> StartsOf(LineMap map) => [.. Enumerable.Range(0, map.LineCount).Select(map.GetLineStart)];
+
+    /// <summary>The line starts of <paramref name="text"/>, found from the text itself.</summary>
+    private static List<int> StartsIn(string text) =>
+        [0, .. text.Select((character, index) => (character, index)).Where(c => c.character == '\n').Select(c => c.index + 1)];
+
+    /// <summary>
+    /// Collects every <see cref="EditorPage.Edited"/> the page raises from now on, with the whole
+    /// text after it, read while the event is raised.
+    /// </summary>
+    private static List<(EditedEventArgs Edit, string Text)> CollectEditsAndTexts(EditorPage page) {
+        List<(EditedEventArgs, string)> edits = [];
+        page.Edited += (_, e) => edits.Add((e, e.Text));
+        return edits;
+    }
+
+    /// <summary>
+    /// Selects <paramref name="selectionLength"/> characters at <paramref name="selectionStart"/>,
+    /// runs <paramref name="edit"/>, and checks that the one change the page raised is the one
+    /// comparing the whole texts gives, slide and selection included, and that its lines and the
+    /// text it gives are the text's.
+    /// </summary>
+    /// <returns>How many edits the page found by reading only around the selection, of this one.</returns>
+    private static int CheckEdit(EditorPage page, int selectionStart, int selectionLength, Action edit) {
+        var editor = page.Editor;
+        editor.SetSelection(selectionStart, selectionStart + selectionLength);
+        var before = editor.Value;
+        var foundBefore = page.EditsFoundNearSelection;
+        var edits = CollectEditsAndTexts(page);
+
+        edit();
+
+        var after = editor.Value;
+        after.Should().NotBe(before, "the edit changed the text");
+        var expected = new TextChangeTracker(before).Update(after, selectionStart, selectionLength)?.IncludingSlide(after);
+        var (edited, text) = edits.Should().ContainSingle().Which;
+        edited.Change.Should().Be(expected);
+        text.Should().Be(after);
+        StartsOf(page.Lines).Should().Equal(StartsIn(after));
+        page.Lines.Length.Should().Be(after.Length);
+        return page.EditsFoundNearSelection - foundBefore;
+    }
+
+    // An edit made by a key is found by reading only around the selection, and is the same change,
+    // slide, removed text and all, as comparing the whole text gives: at the start, in the middle
+    // and at the end, typing, Backspace, Delete, Enter, Ctrl+X, and typing over a selection.
+    [Theory]
+    [InlineData("type", "start")]
+    [InlineData("type", "middle")]
+    [InlineData("type", "end")]
+    [InlineData("Backspace", "start")]
+    [InlineData("Backspace", "middle")]
+    [InlineData("Backspace", "end")]
+    [InlineData("Delete", "start")]
+    [InlineData("Delete", "middle")]
+    [InlineData("Delete", "end")]
+    [InlineData("Enter", "start")]
+    [InlineData("Enter", "middle")]
+    [InlineData("Enter", "end")]
+    [InlineData("type over a selection", "start")]
+    [InlineData("type over a selection", "middle")]
+    [InlineData("type over a selection", "end")]
+    [InlineData("type a repeated character", "middle")]
+    public Task AnEditByAKeyIsFoundAroundTheSelectionAsTheWholeTextWouldFindIt(string edit, string place) =>
+        WithPage(page => {
+            page.ShowText(ManyLines, ".cs");
+            var handle = page.Editor.NativeHandle;
+            var length = ManyLines.Length;
+            var position = place switch {
+                "start" => edit == "Backspace" ? 1 : 0,
+                "end" => edit == "Delete" ? length - 1 : length,
+                _ => Middle,
+            };
+            var selectionLength = edit == "type over a selection" ? 5 : 0;
+            if (place == "end") {
+                position -= selectionLength;
+            }
+
+            var found = CheckEdit(page, position, selectionLength, () => {
+                switch (edit) {
+                    case "Backspace":
+                        KeyPresser.PressKey(handle, KeyPresser.Back, '\b');
+                        break;
+                    case "Delete":
+                        KeyPresser.PressKey(handle, KeyPresser.Delete);
+                        break;
+                    case "Enter":
+                        KeyPresser.PressKey(handle, KeyPresser.Return, '\r');
+                        break;
+                    case "type a repeated character":
+                        // After "value20"'s "l": the "l" typed may as well be the one before it.
+                        KeyPresser.PressKey(handle, 'L', 'l');
+                        break;
+                    default:
+                        KeyPresser.PressKey(handle, KeyPresser.X, 'x');
+                        break;
+                }
+            });
+
+            found.Should().Be(1, "the edit was found by reading only around the selection");
+        });
+
+    [Fact]
+    public Task CuttingIsFoundAroundTheSelection() => WithPage(page => {
+        page.ShowText(ManyLines, ".cs");
+
+        var found = CheckEdit(page, Middle, 12, () => KeyPresser.WithControlDown(
+            () => KeyPresser.PressKey(page.Editor.NativeHandle, KeyPresser.X)
+        ));
+
+        found.Should().Be(1);
+    });
+
+    [Theory]
+    [InlineData("start")]
+    [InlineData("middle")]
+    [InlineData("end")]
+    public Task PastingIsFoundAroundTheSelection(string place) => WithPage(page =>
+        WithClipboard(new ClipboardContent { Text = "pasted\ntext" }, page.Editor, async () => {
+            page.ShowText(ManyLines, ".cs");
+            var position = place switch {
+                "start" => 0,
+                "end" => ManyLines.Length,
+                _ => Middle,
+            };
+            page.Editor.SetSelection(position, position);
+            var foundBefore = page.EditsFoundNearSelection;
+            var edits = CollectEditsAndTexts(page);
+
+            await PasteUntilTheTextChanges(page.Editor, ManyLines);
+
+            var after = ManyLines.Insert(position, "pasted\ntext");
+            page.Editor.Value.Should().Be(after);
+            var expected = new TextChangeTracker(ManyLines).Update(after, position, 0)!.IncludingSlide(after);
+            var (edited, text) = edits.Should().ContainSingle().Which;
+            edited.Change.Should().Be(expected);
+            text.Should().Be(after);
+            StartsOf(page.Lines).Should().Equal(StartsIn(after));
+            page.EditsFoundNearSelection.Should().Be(foundBefore + 1);
+        }));
+
+    // An undo or a redo can bring text back anywhere, and a selection can't bound it: the whole
+    // text is compared, as before.
+    [Theory]
+    [InlineData("start")]
+    [InlineData("middle")]
+    [InlineData("end")]
+    public Task UndoAndRedoAreFoundByComparingTheWholeText(string place) => WithPage(page => {
+        page.ShowText(ManyLines, ".cs");
+        var position = place switch {
+            "start" => 0,
+            "end" => ManyLines.Length,
+            _ => Middle,
+        };
+        CheckEdit(page, position, 0, () => KeyPresser.PressKey(page.Editor.NativeHandle, KeyPresser.X, 'x'))
+            .Should().Be(1);
+
+        var undoFound = CheckEdit(page, position + 1, 0, page.Editor.Undo);
+        var redoFound = CheckEdit(page, position, 0, page.Editor.Redo);
+
+        undoFound.Should().Be(0);
+        redoFound.Should().Be(0);
+    });
+
+    // Text written by code, with no key, paste or cut before it, may be anywhere.
+    [Fact]
+    public Task TextWrittenByCodeIsFoundByComparingTheWholeText() => WithPage(page => {
+        page.ShowText(ManyLines, ".cs");
+
+        CheckEdit(page, Middle, 0, () => page.Editor.WriteText("code")).Should().Be(0);
+    });
+
+    // A key came, but the edit after it was made by code far from the selection, and left the
+    // insertion point at the start: what the page reads around the selection no longer lines up
+    // with what it held, so it compares the whole text.
+    [Fact]
+    public Task AnEditBeyondWhatWasReadIsFoundByComparingTheWholeText() => WithPage(page => {
+        page.ShowText(ManyLines, ".cs");
+        var far = ManyLines.IndexOf("value35", StringComparison.Ordinal);
+        var changed = ManyLines.Remove(far, 7).Insert(far, "renamed35");
+
+        var found = CheckEdit(page, Middle, 0, () => {
+            KeyPresser.PressKey(page.Editor.NativeHandle, KeyPresser.Right);
+            TomNativeMethods.SendMessage(page.Editor.NativeHandle, WmSetText, 0, changed);
+        });
+
+        found.Should().Be(0);
+        page.Editor.Value.Should().Be(changed);
+    });
+
+    /// <summary><c>WM_SETTEXT</c> (<c>WinUser.h</c>): replaces a window's whole text.</summary>
+    private const int WmSetText = 0x000C;
 
     [Fact]
     public Task RejectsMissingArguments() => WithPage(page => {

@@ -242,6 +242,10 @@ these, the task that moves it removes the workaround named here.
   would change), and wxWidgets gives a rich multiline control `ES_DISABLENOSCROLL`, so a wrapped
   control keeps a disabled horizontal scroll bar. Until a WxKit release can turn wrapping on and off,
   `EditorPage.IsWordWrapped` sends `EM_SETTARGETDEVICE` and `EM_SHOWSCROLLBAR` itself (Task 12).
+- **Reading a range of a RichEdit control**, wxWidgets on MSW (not reported yet): `wxTextCtrl::GetRange`
+  on a rich control allocates a buffer as long as the whole text (`GetWindowTextLength`) for any
+  range, so reading a few characters of a 100 MB text costs 200 MB. Until a WxKit release reads only
+  the range, `EditorPage` sends `EM_GETTEXTRANGE` itself (Task 13a).
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
 
@@ -1127,22 +1131,74 @@ misses the 16 ms budget, colored or not, and a 100 MB file takes 700 ms a key.
 #### Files
 - Modify: `src/Punctum.Engine/Text/TextChangeTracker.cs`, `src/Punctum/Ui/EditorPage.cs`
 - Modify: `tests/Punctum.Engine.Tests/Text/TextChangeTrackerTests.cs`, `tests/Punctum.Tests/Ui/EditorPageTests.cs`
+- Also created: `src/Punctum.Engine/Text/TextRope.cs` (the tracker's copy of the text, in chunks),
+  `src/Punctum.Engine/Text/EditedText.cs` (the text after an edit, read as the old text with one
+  stretch replaced), `src/Punctum/Coloring/Tom/TextRangeW.cs` (`TEXTRANGEW`),
+  `tests/Punctum.Engine.Tests/Text/TextRopeTests.cs`. Modified also: `TextChange` (the slide from
+  the slid characters alone), `EditedEventArgs` (the whole text read only if a handler asks),
+  `RichEdit` (`EM_GETTEXTRANGE`), and the tests' `KeyPresser` (any key, with or without its character).
 
 #### Steps
-- [ ] `EditorPage` reads only the text an edit can have changed: from the selection it remembers
+- [x] `EditorPage` reads only the text an edit can have changed: from the selection it remembers
   before each key and the text's length before and after (`EM_GETTEXTLENGTHEX`), the changed stretch
   and the margin a slide needs (`EM_GETTEXTRANGE`), never the whole text. Edits it can't bound that
   way (undo, redo, a drop, text set behind its back) fall back to comparing the whole text, as now.
-- [ ] The tracker keeps its copy of the text in a structure that takes an edit in place (a piece
+  (An edit is bounded only when a key, a character, a paste or a cut came since the last idle time
+  and the last edit, one edit for each, and it isn't an undo or a redo (`EM_CANREDO`, as before).
+  The edit lies between the selection remembered before it and the selection after it, widened on
+  both sides by the characters it took away; the page reads that stretch and 64 characters more on
+  each side, through `EM_GETTEXTRANGE` itself (wxWidgets' `GetRange` gives a RichEdit range a buffer
+  as long as the whole text, see "Waiting upstream"), and the outer 32 of each margin must read as
+  the tracker holds them, or the edit reached past the stretch, and the whole text is compared. The
+  length after comes from `TextCtrl.LastPosition`, which is `EM_GETTEXTLENGTHEX`, and before from
+  the tracker. The slide needs no margin from the control: the characters it could have slid over
+  are the same before and after the edit, so the tracker reads them from its own copy
+  (`TextChangeTracker.IncludeSlide`). `TextChange.FirstLine` now comes from the tracker's `LineMap`,
+  which the tracker owns and moves along with each change; `EditorPage.Lines` is that map. The
+  whole text after an edit, `EditedEventArgs.Text`, is built only when a handler reads it while the
+  event is raised (the coloring controller does), copied from the tracker's chunks rather than read
+  from the control, and reading it for the first time afterwards throws.)
+- [x] The tracker keeps its copy of the text in a structure that takes an edit in place (a piece
   table, a rope or a gap buffer: measure, and pick the simplest that keeps a keystroke under 1 ms at
   100 MB), so `RemovedText` and the slide still come from the old text without rebuilding a string.
   It stays in the Engine, plain .NET, tested on Linux too.
-- [ ] tests: for typing, Backspace, Delete, Enter, paste, typing over a selection, undo and redo, at
+  (A flat rope, `TextRope`: chunks of at most 8,192 characters, each its own array, with where each
+  starts; an edit rebuilds the chunks it touches and splits one that overflows into halves. A gap
+  buffer was measured first: moving its gap across 100 MB of text, as the first edit far from the
+  last must, takes 15 ms, 60 the first time the memory is touched, so it misses 1 ms; a piece table
+  slows with every edit. Given where the edit can be (`UpdateWithin`), the tracker compares only that
+  stretch and reads the rest from its copy as the old text, before and after it, so it finds the same
+  change, slide and selection as comparing the whole texts, even for an edit that slides out of the
+  stretch. Finding a keystroke's change at 100 MB, from reading the length to `Edited`, took a median
+  of 0.6 to 0.7 ms.)
+- [x] tests: for typing, Backspace, Delete, Enter, paste, typing over a selection, undo and redo, at
   the start, the middle and the end, the bounded change equals what comparing the whole text gives
   (`TextChange`, its slide and `RemovedText`); the tracker's existing tests pass unchanged
-- [ ] Measure with Task 11's large-file measurement, with JAWS running: a keystroke in 5, 20 and 100 MB
+  (`EditorPageTests`: each of those edits made with real key messages, Ctrl+X and `Paste`, and a
+  character that slides, at the start, in the middle and at the end, raises the change a fresh
+  tracker finds from the whole texts, with the lines and the text after it right, and was found near
+  the selection; undo and redo, text written by code, and an edit beyond what was read are found by
+  comparing the whole text. `TextChangeTrackerTests`: unchanged ones pass, and `UpdateWithin` equals
+  `Update` for chosen cases and 2,000 random edits in stretches of random margins, in 3- and
+  16-character chunks, with the lines and `IncludeSlide`. `TextRopeTests` for the rope, 2,000 random
+  edits among them.)
+- [x] Measure with Task 11's large-file measurement, with JAWS running: a keystroke in 5, 20 and 100 MB
   files, uncolored, under 16 ms; record the numbers beside Task 11's
-- [ ] validation commands pass
+  (With JAWS running, Release build, through `MainWindow.OpenAsync` and the window as Task 11 did, a
+  70-character C# line repeated, seven `WM_CHAR` keystrokes near the top and near the end, each
+  timed until RichEdit returns; every one found near the selection. Medians, the 100 MB file a few
+  bytes under the ceiling:
+  - 5 MB: near the top 3.6 to 4.6 ms, near the end 3.8 to 3.9 ms (Task 11: 38 ms); the first key
+    near the end 21 to 23 ms, every time.
+  - 20 MB: 4.9 to 5.5 ms and 4.6 to 5.1 ms (Task 11: 129 ms).
+  - 100 MB: 6.5 to 6.6 ms and 10.9 to 11.5 ms, the slowest key 16.4 ms (Task 11: 700 ms); of
+    these, finding the change took 0.6 to 0.7 ms, so the rest is RichEdit's and the other handlers'
+    of the key, more near the end of the text than near its start.
+  Opening is unchanged: 0.4 to 0.5 s, 1.5 to 1.6 s and 8.5 to 8.7 s.)
+- [x] validation commands pass
+  (Build, both test projects, the Engine's on Linux too, the format check and `Test-Publish.ps1`
+  (22.4 MB). `Measure-Coloring.ps1` wasn't run: coloring reads the text from the tracker's chunks
+  rather than the control, which is faster, and does nothing more.)
 
 ### Task 14: Tokenize after an edit only through the view
 

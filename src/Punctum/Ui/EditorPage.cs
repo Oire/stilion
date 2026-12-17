@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Oire.Punctum.Coloring;
+using Oire.Punctum.Coloring.Tom;
 using Oire.Punctum.Documents;
 using Oire.Punctum.Editing;
 using Oire.Punctum.Engine.Text;
@@ -35,9 +36,15 @@ namespace Oire.Punctum.Ui;
 /// <para>Every member must be called on the GUI thread.</para>
 /// </remarks>
 internal sealed class EditorPage: Panel {
+    /// <summary>
+    /// How many characters on either side of where an edit can be the page reads besides, to see
+    /// that the edit lay within what it read (<see cref="TryFindChangeNearSelection"/>).
+    /// </summary>
+    private const int EditMargin = 64;
+
     private readonly GrammarCatalog catalog;
     private readonly TextColorizer colorizer;
-    private TextChangeTracker changes = new(String.Empty);
+    private readonly TextChangeTracker changes = new(String.Empty);
     private ThemeColors theme;
     private IGrammar? grammar;
     private ColoringController? coloring;
@@ -46,6 +53,12 @@ internal sealed class EditorPage: Panel {
     private int selectionLength;
     private bool canRedo;
     private bool isWordWrapped;
+
+    /// <summary>
+    /// Whether a key, a paste or a cut has come since the last idle time and the last edit, so the
+    /// next edit is one made at the selection (<see cref="TryFindChangeNearSelection"/>).
+    /// </summary>
+    private bool isEditExpected;
 
     /// <summary>
     /// Creates the page in <paramref name="parent"/>, empty and untitled, in
@@ -90,6 +103,8 @@ internal sealed class EditorPage: Panel {
 
         Editor.TextChanged += OnTextChanged;
         Editor.KeyDown += OnKeyDown;
+        Editor.CharTyped += OnCharTyped;
+        Editor.TextCut += OnCut;
         // Beside the coloring controller's: each skips the event, so both run.
         Editor.Idle += OnIdle;
         // Every paste is plain text, in the format of the text around it.
@@ -137,8 +152,15 @@ internal sealed class EditorPage: Panel {
     /// <summary>
     /// The text's lines as the file has them, split at <c>\n</c> alone, kept up to date with each
     /// edit before <see cref="Edited"/> is raised: every line and column the user sees comes from here.
+    /// The change tracker keeps them, the same object for the page's life.
     /// </summary>
-    internal LineMap Lines { get; } = new(String.Empty);
+    internal LineMap Lines => changes.Lines;
+
+    /// <summary>
+    /// How many edits the page found by reading only around the selection, never the whole text
+    /// (<see cref="TryFindChangeNearSelection"/>), for tests.
+    /// </summary>
+    internal int EditsFoundNearSelection { get; private set; }
 
     /// <summary>The text lines in view, counted as <see cref="Lines"/> counts them.</summary>
     internal Viewport Viewport { get; }
@@ -309,9 +331,7 @@ internal sealed class EditorPage: Panel {
         ArgumentNullException.ThrowIfNull(text);
 
         Editor.ChangeValue(text);
-        var value = Editor.Value;
-        changes = new TextChangeTracker(value);
-        Lines.Reset(value);
+        changes.Reset(Editor.Value);
         RememberSelection();
         canRedo = Editor.CanRedo;
     }
@@ -337,34 +357,144 @@ internal sealed class EditorPage: Panel {
 
     /// <summary>
     /// After an edit: finds what changed, with its slide and the selection it replaced, moves
-    /// <see cref="Lines"/> along, and raises <see cref="Edited"/>. An edit with anything to redo before or after it (<c>EM_CANREDO</c>) is
-    /// taken for an undo or a redo, which brings text back in the formats it had when it went, even
-    /// when the text is the same.
+    /// <see cref="Lines"/> along, and raises <see cref="Edited"/>. An edit with anything to redo
+    /// before or after it (<c>EM_CANREDO</c>) is taken for an undo or a redo, which brings text back
+    /// in the formats it had when it went, even when the text is the same.
     /// </summary>
+    /// <remarks>
+    /// An edit made at the selection, by a key, a paste or a cut, is found by reading only around
+    /// the selection (<see cref="TryFindChangeNearSelection"/>), which costs the same in a file of
+    /// any size. Anything else, an undo or a redo, a drop, text written by code elsewhere, and an
+    /// edit that turns out not to lie around the selection, is found by comparing the whole text,
+    /// which costs about 6.5 ms per megabyte.
+    /// </remarks>
     private void OnTextChanged(object? sender, CommandEventArgs e) {
         e.Skip();
         var started = Stopwatch.GetTimestamp();
-        var value = Editor.Value;
-        var change = changes.Update(value, selectionStart, selectionLength)?.IncludingSlide(value);
-        RememberSelection();
         // An undo leaves something to redo, and a redo starts with something to redo. So does the
         // first edit after an undo, which then colors more than it needs to.
         var isUndoOrRedo = canRedo;
         canRedo = Editor.CanRedo;
         isUndoOrRedo |= canRedo;
+
+        // One edit for each key, paste or cut: anything after it in the same turn is made by code.
+        var isExpected = isEditExpected;
+        isEditExpected = false;
+
+        string? value = null;
+        TextChange? change;
+        if (!isUndoOrRedo && isExpected && TryFindChangeNearSelection(out change)) {
+            EditsFoundNearSelection++;
+        } else {
+            value = Editor.Value;
+            change = changes.Update(value, selectionStart, selectionLength);
+        }
+
+        if (change is not null) {
+            change = changes.IncludeSlide(change);
+        }
+
+        RememberSelection();
         if (change is null && !isUndoOrRedo) {
             // Nothing changed: RichEdit sent a change for formats alone.
             return;
         }
 
-        if (change is not null) {
-            Lines.Apply(change);
+        var edited = value is null
+            ? new EditedEventArgs(change, isUndoOrRedo, () => changes.Text, started)
+            : new EditedEventArgs(change, isUndoOrRedo, value, started);
+        Edited?.Invoke(this, edited);
+        edited.EndRaising();
+        if (coloring is null) {
+            ColorWithoutController(change, isUndoOrRedo, changes.Length);
+        }
+    }
+
+    /// <summary>
+    /// Finds the change an edit made at the selection, reading only the text around it: the edit
+    /// lies between the selection remembered before it and the selection after it, widened by the
+    /// characters it took away, since Backspace and Delete take them from either side. With
+    /// <see cref="EditMargin"/> characters more on each side, the page reads that stretch of the
+    /// control's text (<c>EM_GETTEXTRANGE</c>), and the tracker compares it with what it held there
+    /// (<see cref="TextChangeTracker.UpdateWithin"/>), finding the same change, slide and all, as
+    /// comparing the whole text would.
+    /// </summary>
+    /// <remarks>
+    /// The text's length after the edit comes from <c>EM_GETTEXTLENGTHEX</c>
+    /// (<see cref="TextCtrl.LastPosition"/>), and before it from the tracker. The outer half of each
+    /// margin must read as it did, or the edit reached past the stretch, as an edit made by code
+    /// elsewhere would: then nothing is changed, and the whole text is compared.
+    /// </remarks>
+    /// <param name="change">The change, or null when the text is the same and nothing was selected.</param>
+    /// <returns>Whether the edit lay around the selection, and <paramref name="change"/> is found.</returns>
+    private bool TryFindChangeNearSelection(out TextChange? change) {
+        change = null;
+        var oldLength = changes.Length;
+        var delta = Editor.LastPosition - oldLength;
+        var newStart = Editor.SelectionStart;
+        var newEnd = newStart + Editor.SelectionLength;
+        var removedAtMost = Math.Max(0, -delta);
+
+        var start = (int)Math.Clamp(
+            (long)Math.Min(selectionStart, newStart) - removedAtMost - EditMargin,
+            0,
+            oldLength
+        );
+        var end = (int)Math.Clamp(
+            (long)Math.Max(selectionStart + selectionLength, newEnd) + removedAtMost + EditMargin,
+            start,
+            oldLength
+        );
+        var windowLength = end - start + delta;
+        if (windowLength < 0) {
+            return false;
         }
 
-        Edited?.Invoke(this, new EditedEventArgs(change, isUndoOrRedo, value, started));
-        if (coloring is null) {
-            ColorWithoutController(change, isUndoOrRedo, value.Length);
+        var window = ReadRange(start, windowLength);
+        if (window is null) {
+            return false;
         }
+
+        var check = Math.Min(EditMargin / 2, Math.Min(windowLength, end - start));
+        if (start > 0 && !window.AsSpan(0, check).SequenceEqual(changes.GetText(start, check))) {
+            return false;
+        }
+
+        if (end < oldLength && !window.AsSpan(windowLength - check).SequenceEqual(changes.GetText(end - check, check))) {
+            return false;
+        }
+
+        change = changes.UpdateWithin(start, end - start, window, selectionStart, selectionLength);
+        return true;
+    }
+
+    /// <summary>
+    /// The <paramref name="length"/> characters of the control's text at <paramref name="start"/>,
+    /// as <see cref="TextCtrl.Value"/> has them, with <c>\n</c> for RichEdit's <c>\r</c>; null if
+    /// the control gave fewer.
+    /// </summary>
+    /// <remarks>
+    /// Through <c>EM_GETTEXTRANGE</c> rather than WxKit's <see cref="TextCtrl.GetRange"/>: wxWidgets
+    /// gives a RichEdit control's range a buffer as long as the whole text, whatever the range.
+    /// </remarks>
+    private unsafe string? ReadRange(int start, int length) {
+        if (length == 0) {
+            return String.Empty;
+        }
+
+        var buffer = new char[length + 1];
+        int copied;
+        fixed (char* text = buffer) {
+            TextRangeW range = new(start, start + length, (nint)text);
+            copied = (int)TomNativeMethods.SendMessage(Editor.NativeHandle, RichEdit.EmGetTextRange, 0, (nint)(&range));
+        }
+
+        if (copied != length) {
+            return null;
+        }
+
+        buffer.AsSpan(0, length).Replace('\r', '\n');
+        return new string(buffer, 0, length);
     }
 
     /// <summary>
@@ -396,6 +526,7 @@ internal sealed class EditorPage: Panel {
     /// </summary>
     private void OnKeyDown(object? sender, KeyEventArgs e) {
         RememberSelection();
+        isEditExpected = true;
         if (e.Modifiers == KeyModifiers.Shift
             && e.KeyCode is KeyCode.Return or KeyCode.NumpadEnter
             && Editor.IsEditable) {
@@ -414,6 +545,26 @@ internal sealed class EditorPage: Panel {
     private void OnIdle(object? sender, IdleEventArgs e) {
         e.Skip();
         RememberSelection();
+        isEditExpected = false;
+    }
+
+    /// <summary>
+    /// Before the control handles a character, which may come with no key down before it (one
+    /// another program sends): the edit it makes is made at the selection.
+    /// </summary>
+    private void OnCharTyped(object? sender, KeyEventArgs e) {
+        e.Skip();
+        isEditExpected = true;
+    }
+
+    /// <summary>
+    /// Before the control cuts, from a key, the context menu or the Edit menu: remembers the
+    /// selection, which the cut takes away.
+    /// </summary>
+    private void OnCut(object? sender, CommandEventArgs e) {
+        e.Skip();
+        RememberSelection();
+        isEditExpected = true;
     }
 
     /// <summary>
@@ -452,6 +603,8 @@ internal sealed class EditorPage: Panel {
             return;
         }
 
+        RememberSelection();
+        isEditExpected = true;
         Editor.WriteText(ToPlainLines(text));
     }
 

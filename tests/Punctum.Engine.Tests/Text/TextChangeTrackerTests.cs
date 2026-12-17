@@ -410,6 +410,151 @@ public sealed class TextChangeTrackerTests {
         new TextChangeTracker("ab").Update("ab", 1, Int32.MaxValue).Should().NotBeNull("the length doesn't overflow");
     }
 
+    /// <summary>The line starts of <paramref name="text"/>, found from the text itself.</summary>
+    private static List<int> StartsIn(string text) =>
+        [0, .. text.Select((character, index) => (character, index)).Where(c => c.character == '\n').Select(c => c.index + 1)];
+
+    /// <summary>The line starts <paramref name="map"/> gives, one per line.</summary>
+    private static List<int> StartsOf(LineMap map) => [.. Enumerable.Range(0, map.LineCount).Select(map.GetLineStart)];
+
+    // Told where the edit can be, the tracker compares only that stretch, and must find what
+    // comparing the whole texts finds: the change, its slide, the text it removed, and the
+    // selection it replaced, whether the stretch is the edit alone or wider, and whether the change
+    // slides out of it (typing "a" among more "a"s).
+    [Theory]
+    [InlineData("first line\nsecond line", 13, 0, "X", 13, 0, 0)]
+    [InlineData("first line\nsecond line", 13, 0, "X", 13, 0, 5)]
+    [InlineData("x = 1", 3, 0, "=", 3, 0, 2)]
+    [InlineData("aaaaaaaaaa", 4, 0, "a", 4, 0, 1)]
+    [InlineData("aaaaaaaaaa", 4, 1, "", 5, 0, 1)]
+    [InlineData("a\n\n\nb", 2, 0, "\n", 2, 0, 0)]
+    [InlineData("string s = 1;", 0, 13, "string t = 1;", 0, 13, 3)]
+    [InlineData("string s = 1;", 0, 13, "string s = 1;", 0, 13, 0)]
+    [InlineData("xabbbbbz", 1, 3, "a", 1, 3, 2)]
+    [InlineData("ab", 0, 2, "", 0, 2, 0)]
+    [InlineData("", 0, 0, "abc\ndef", 0, 0, 0)]
+    [InlineData("x\U0001F600y", 1, 2, "\U0001F603", 1, 2, 0)]
+    [InlineData("x\U0001F600y", 1, 2, "\U0001F200", 1, 2, 1)]
+    public void AChangeFoundWithinAStretchIsTheOneTheWholeTextsGive(
+        string oldText,
+        int start,
+        int removed,
+        string inserted,
+        int selectionStart,
+        int selectionLength,
+        int margin
+    ) {
+        var newText = oldText.Remove(start, removed).Insert(start, inserted);
+        var expected = new TextChangeTracker(oldText).Update(newText, selectionStart, selectionLength);
+        var windowStart = Math.Max(0, start - margin);
+        var windowEnd = Math.Min(oldText.Length, start + removed + margin);
+        TextChangeTracker tracker = new(oldText, maxChunkLength: 3);
+
+        var change = tracker.UpdateWithin(
+            windowStart,
+            windowEnd - windowStart,
+            newText[windowStart..(windowEnd + newText.Length - oldText.Length)],
+            selectionStart,
+            selectionLength
+        );
+
+        change.Should().Be(expected);
+        tracker.Text.Should().Be(newText);
+        StartsOf(tracker.Lines).Should().Equal(StartsIn(newText));
+        if (change is not null) {
+            tracker.IncludeSlide(change).Should().Be(change.IncludingSlide(newText));
+        }
+    }
+
+    [Fact]
+    public void ManyChangesFoundWithinStretchesAreTheOnesTheWholeTextsGive() {
+        Random random = new(5);
+        var text = String.Concat(Enumerable.Range(0, 100).Select(index => index % 7 == 0 ? "aaaa\n" : $"line {index}\n"));
+        TextChangeTracker tracker = new(text, maxChunkLength: 16);
+        string[] pieces = ["", "a", "\n", "aa\naa", "line", "\U0001F600", "x = 1"];
+
+        for (var edit = 0; edit < 2_000; edit++) {
+            var start = random.Next(text.Length + 1);
+            var removed = random.Next(Math.Min(10, text.Length - start) + 1);
+            var newText = text.Remove(start, removed).Insert(start, pieces[random.Next(pieces.Length)]);
+            var selectionStart = random.Next(2) == 0 ? start : start + random.Next(-3, 4);
+            var selectionLength = random.Next(2) == 0 ? removed : random.Next(5);
+            var windowStart = Math.Max(0, start - random.Next(4));
+            var windowEnd = Math.Min(text.Length, start + removed + random.Next(4));
+            var expected = new TextChangeTracker(text).Update(newText, selectionStart, selectionLength);
+
+            var change = tracker.UpdateWithin(
+                windowStart,
+                windowEnd - windowStart,
+                newText[windowStart..(windowEnd + newText.Length - text.Length)],
+                selectionStart,
+                selectionLength
+            );
+
+            change.Should().Be(expected, $"edit {edit} replaced {removed} at {start}");
+            if (change is not null) {
+                tracker.IncludeSlide(change).Should().Be(change.IncludingSlide(newText), $"edit {edit}");
+            }
+
+            text = newText;
+            tracker.Length.Should().Be(text.Length);
+            if (edit % 100 == 0) {
+                tracker.Text.Should().Be(text, $"after edit {edit}");
+                StartsOf(tracker.Lines).Should().Equal(StartsIn(text), $"after edit {edit}");
+            }
+        }
+
+        tracker.Text.Should().Be(text);
+        StartsOf(tracker.Lines).Should().Equal(StartsIn(text));
+    }
+
+    [Fact]
+    public void KeepsTheLinesWithEachChange() {
+        TextChangeTracker tracker = new(ThreeLines);
+
+        tracker.Update("first line\nA\nB\nsecond line\nthird line");
+
+        tracker.Lines.LineCount.Should().Be(5);
+        StartsOf(tracker.Lines).Should().Equal(StartsIn(tracker.Text));
+        tracker.Update("one line");
+        tracker.Lines.LineCount.Should().Be(1);
+    }
+
+    [Fact]
+    public void ResetStartsOverWithTheSameLines() {
+        TextChangeTracker tracker = new(ThreeLines);
+        var lines = tracker.Lines;
+
+        tracker.Reset("a\nb");
+
+        tracker.Text.Should().Be("a\nb");
+        tracker.Length.Should().Be(3);
+        tracker.Lines.Should().BeSameAs(lines);
+        StartsOf(lines).Should().Equal(0, 2);
+        tracker.Update("a\nbc").Should().Be(new TextChange(3, "", "c", 1, 0, 0));
+    }
+
+    [Fact]
+    public void GivesAnyStretchOfItsText() {
+        TextChangeTracker tracker = new(ThreeLines, maxChunkLength: 4);
+
+        tracker.GetText(6, 10).Should().Be("line\nsecon");
+        tracker.GetText(0, 0).Should().BeEmpty();
+        FluentActions.Invoking(() => tracker.GetText(30, 10)).Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public void AStretchOutsideTheTextThrows() {
+        TextChangeTracker tracker = new("abc");
+
+        FluentActions.Invoking(() => tracker.UpdateWithin(-1, 0, "x", 0, 0)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => tracker.UpdateWithin(2, 2, "x", 0, 0)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => tracker.UpdateWithin(0, -1, "x", 0, 0)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => tracker.UpdateWithin(0, 0, null!, 0, 0)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => tracker.IncludeSlide(null!)).Should().Throw<ArgumentNullException>();
+        tracker.Text.Should().Be("abc", "nothing was changed");
+    }
+
     [Fact]
     public void NullTextThrows() {
         var construct = () => new TextChangeTracker(null!);
