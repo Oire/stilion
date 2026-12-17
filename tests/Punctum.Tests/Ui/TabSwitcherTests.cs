@@ -16,11 +16,6 @@ public sealed class TabSwitcherTests: IDisposable {
     /// <summary>The size the window is shown at, in device-independent pixels.</summary>
     private static readonly Size WindowSize = new(800, 600);
 
-    /// <summary>
-    /// How long to wait for the system to make the test's window active before skipping: well under
-    /// <see cref="Gui.Timeout"/>.
-    /// </summary>
-    private static readonly TimeSpan ActivationTimeout = TimeSpan.FromSeconds(3);
 
     /// <summary>The documents after the first, a.</summary>
     private static readonly string[] LaterNames = ["b", "c", "d"];
@@ -49,7 +44,7 @@ public sealed class TabSwitcherTests: IDisposable {
         var window = MainWindowBuilder.Build(announcer, settings: settings);
         try {
             window.Size = window.FromDip(WindowSize);
-            window.ShowWithEditorFocused();
+            MainWindowBuilder.ShowInBackground(window);
             window.Page.UntitledName = "a";
             foreach (var name in LaterNames) {
                 window.Tabs.AddUntitled().UntitledName = name;
@@ -248,14 +243,7 @@ public sealed class TabSwitcherTests: IDisposable {
 
     [Fact]
     public Task KeepsTheFocusInTheEditorAfterEachSwitch() => WithWindow(CtrlTabOrder.MostRecentlyUsed, async (window, _) => {
-        window.Raise();
-        try {
-            // Well within the test's own time, so the test skips rather than timing out.
-            await Gui.WaitUntil(() => window.IsActive, ActivationTimeout);
-        } catch (TimeoutException) {
-            Assert.Skip("The system did not make the test's window active.");
-        }
-
+        // The window's own focus, which the system gives a window in the background too.
         await Gui.WaitUntil(() => Window.FindFocus() == window.Editor);
         PressControlTab(window);
         Window.FindFocus().Should().BeSameAs(window.Editor, "choosing leaves the focus where it was");

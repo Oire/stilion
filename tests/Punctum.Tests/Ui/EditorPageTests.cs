@@ -27,11 +27,6 @@ public sealed class EditorPageTests {
     /// <summary>The size the frame holding the page is shown at, in device-independent pixels.</summary>
     private static readonly Size FrameSize = new(800, 600);
 
-    /// <summary>
-    /// How long to wait for the system to make the test's window active before skipping: well under
-    /// <see cref="Gui.Timeout"/>.
-    /// </summary>
-    private static readonly TimeSpan ActivationTimeout = TimeSpan.FromSeconds(3);
 
     /// <summary>
     /// A keyword, an operator in the default color, a comment and a string, on lines that all fit
@@ -49,7 +44,7 @@ public sealed class EditorPageTests {
             frame.Size = frame.FromDip(FrameSize);
             EditorPage page = new(frame, Catalog, LightPlus);
             page.SetLanguage(".cs");
-            frame.Show();
+            frame.ShowWithoutActivating();
             page.Editor.SetFocus();
             await body(page);
         } finally {
@@ -374,7 +369,7 @@ public sealed class EditorPageTests {
         Frame frame = new(null, nameof(ShiftEnterTypesASoftLineBreakInARichEditOfItsOwn));
         try {
             TextCtrl editor = new(frame, style: TextCtrlStyle.MultiLine | TextCtrlStyle.Rich2);
-            frame.Show();
+            frame.ShowWithoutActivating();
             editor.ChangeValue("ab");
             editor.SetSelection(1, 1);
 
@@ -397,8 +392,9 @@ public sealed class EditorPageTests {
     [Fact]
     public Task ShowsTextAsAFileJustOpenedWithTheFocusInTheEditor() => WithPage(async page => {
         var frame = (Frame)page.Parent!;
-        frame.Raise();
-        await WaitForFocusOrSkip(frame, page);
+        // The frame's own focus, which the system gives a window in the background too.
+        page.Editor.SetFocus();
+        await Gui.WaitUntil(() => Window.FindFocus() == page.Editor);
         frame.SetFocus();
         await Gui.WaitUntil(() => Window.FindFocus() != page.Editor);
 
@@ -964,21 +960,4 @@ public sealed class EditorPageTests {
             frame.Destroy();
         }
     });
-
-    /// <summary>
-    /// Waits until the editor has the focus, or skips the test when the system won't make the
-    /// frame active, as it lets only the foreground application take the focus.
-    /// </summary>
-    private static async Task WaitForFocusOrSkip(Frame frame, EditorPage page) {
-        try {
-            // Well within the test's own time, so the test skips rather than timing out.
-            await Gui.WaitUntil(() => frame.IsActive, ActivationTimeout);
-        } catch (TimeoutException) {
-            Assert.Skip("The system did not make the test's window active.");
-        }
-
-        // The window's own focus, which it keeps when another application is in front; MSAA's
-        // focused state follows the system's, which a test run can't count on.
-        await Gui.WaitUntil(() => Window.FindFocus() == page.Editor);
-    }
 }

@@ -78,7 +78,7 @@ public sealed class DocumentServiceTests: IDisposable {
             window.Documents.ChooseEncoding =
                 (title, _, _) => throw new InvalidOperationException($"Asked: {title}");
             window.ShowError = message => throw new InvalidOperationException($"Told: {message}");
-            window.ShowWithEditorFocused();
+            MainWindowBuilder.ShowInBackground(window);
             await body(window);
         } finally {
             window.Destroy();

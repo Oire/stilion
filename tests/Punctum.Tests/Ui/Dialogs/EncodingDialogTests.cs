@@ -13,13 +13,18 @@ public sealed class EncodingDialogTests {
     private const int RoleList = 0x21;
 
     /// <summary>Shows the dialog over a frame, without waiting, runs <paramref name="body"/>, and destroys both.</summary>
+    /// <remarks>
+    /// The frame is shown, so destroying the dialog hides it at once: wxWidgets doesn't hide the last
+    /// window shown, which would stay on screen until the next idle time.
+    /// </remarks>
     private static Task WithDialog(TextFileFormat current, bool withByteOrderMarks, Action<EncodingDialog> body) =>
         Gui.Run(() => {
             Frame frame = new(null, nameof(EncodingDialogTests));
             try {
+                frame.ShowWithoutActivating();
                 var choices = EncodingDialog.ChoicesFor(withByteOrderMarks);
                 using EncodingDialog dialog = new(frame, "Reopen with Encoding", choices, EncodingDialog.ChoiceOf(choices, current));
-                dialog.Show();
+                dialog.ShowWithoutActivating();
                 body(dialog);
             } finally {
                 frame.Destroy();
@@ -84,7 +89,7 @@ public sealed class EncodingDialogTests {
     public Task EscapeCancels() => Gui.Run(async () => {
         Frame frame = new(null, nameof(EncodingDialogTests));
         try {
-            frame.Show();
+            frame.ShowWithoutActivating();
             var escape = DialogCloser.PressWhenShown(KeyPresser.Escape, TimeSpan.FromSeconds(5), "Save with Encoding", null);
 
             var chosen = EncodingDialog.Ask(frame, "Save with Encoding", true, new TextFileFormat(65001, false, LineEnding.Lf));
@@ -100,7 +105,7 @@ public sealed class EncodingDialogTests {
     public Task EnterChoosesTheEncodingSelected() => Gui.Run(async () => {
         Frame frame = new(null, nameof(EncodingDialogTests));
         try {
-            frame.Show();
+            frame.ShowWithoutActivating();
             var enter = DialogCloser.PressWhenShown(KeyPresser.Return, TimeSpan.FromSeconds(5), "Save with Encoding", null);
 
             var chosen = EncodingDialog.Ask(frame, "Save with Encoding", true, new TextFileFormat(1200, true, LineEnding.Lf));

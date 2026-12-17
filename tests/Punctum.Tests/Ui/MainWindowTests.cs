@@ -58,7 +58,7 @@ public sealed class MainWindowTests: IDisposable {
         var window = MainWindowBuilder.Build(folders: folders);
         try {
             window.Size = window.FromDip(WindowSize);
-            window.ShowWithEditorFocused();
+            MainWindowBuilder.ShowInBackground(window);
             await body(window);
         } finally {
             window.Destroy();
@@ -147,7 +147,7 @@ public sealed class MainWindowTests: IDisposable {
     [Fact]
     public Task GoesAwayWithoutAnUnhandledException() => Gui.Run(async () => {
         var window = MainWindowBuilder.Build();
-        window.ShowWithEditorFocused();
+        MainWindowBuilder.ShowInBackground(window);
 
         window.Destroy();
         // wxWidgets destroys a top-level window when it next goes idle.
@@ -365,10 +365,17 @@ public sealed class MainWindowTests: IDisposable {
         window.Editor.SelectionLength.Should().Be(Sample.Length);
     });
 
+    // The one test that shows the window as the app does, with Show, which may make it active.
     [Fact]
-    public Task FocusesTheEditorWhenShown() => WithWindow(async window => {
-        window.Raise();
-        await WaitForFocusOrSkip(window);
+    public Task FocusesTheEditorWhenShown() => Gui.Run(async () => {
+        var window = MainWindowBuilder.Build();
+        try {
+            window.Size = window.FromDip(WindowSize);
+            window.ShowWithEditorFocused();
+            await WaitForFocusOrSkip(window);
+        } finally {
+            window.Destroy();
+        }
     });
 
     [Fact]
@@ -558,7 +565,7 @@ public sealed class MainWindowTests: IDisposable {
         var window = MainWindowBuilder.Build(announcer, folders, settings);
         try {
             window.Size = window.FromDip(WindowSize);
-            window.ShowWithEditorFocused();
+            MainWindowBuilder.ShowInBackground(window);
             var first = window.Page;
             first.IsWordWrapped.Should().BeFalse("the setting is off by default");
             const int View = 2;
@@ -675,7 +682,7 @@ public sealed class MainWindowTests: IDisposable {
     [Fact]
     public Task ExitClosesTheWindow() => Gui.Run(async () => {
         var window = MainWindowBuilder.Build();
-        window.Show();
+        window.ShowWithoutActivating();
 
         window.ProcessCommand((int)CommandId.Exit).Should().BeTrue();
 
@@ -707,8 +714,8 @@ public sealed class MainWindowTests: IDisposable {
     });
 
     /// <summary>
-    /// Waits until the editor has the focus, or skips the test when the system won't make the
-    /// window active, as it lets only the foreground application take the focus.
+    /// Waits until the editor has the focus, or skips the test when showing the window didn't make
+    /// it active, which the system decides: it may refuse an application in the background.
     /// </summary>
     private static async Task WaitForFocusOrSkip(MainWindow window) {
         try {

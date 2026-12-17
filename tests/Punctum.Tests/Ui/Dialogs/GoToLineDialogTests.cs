@@ -56,11 +56,11 @@ public sealed class GoToLineDialogTests {
         Frame frame = new(null, nameof(GoToLineDialogTests));
         try {
             frame.Size = frame.FromDip(FrameSize);
-            frame.Show();
+            frame.ShowWithoutActivating();
             CapturingAnnouncer announcer = new();
             List<int> wentTo = [];
             using GoToLineDialog dialog = new(frame, new LineMap(Text), 5, announcer, wentTo.Add);
-            dialog.Show();
+            dialog.ShowWithoutActivating();
             body(dialog, announcer, wentTo);
         } finally {
             frame.Destroy();
@@ -76,7 +76,7 @@ public sealed class GoToLineDialogTests {
         try {
             frame.Size = frame.FromDip(FrameSize);
             EditorPage page = new(frame, Catalog, LightPlus);
-            frame.Show();
+            frame.ShowWithoutActivating();
             page.ShowText(Text, ".cs");
             await body(frame, page);
         } finally {
@@ -295,7 +295,7 @@ public sealed class GoToLineDialogTests {
         try {
             frame.Size = frame.FromDip(FrameSize);
             EditorPage page = new(frame, Catalog, LightPlus);
-            frame.Show();
+            frame.ShowWithoutActivating();
             // Every line long enough to wrap, a few with a soft line break too.
             var comment = " // " + String.Join(" ", Enumerable.Range(0, 40).Select(word => $"word{word}"));
             var text = String.Join('\n', Text.Split('\n').Select((line, index) =>
@@ -306,7 +306,7 @@ public sealed class GoToLineDialogTests {
             displayLines.Should().BeGreaterThan(LineCount * 2, "the lines wrap");
             List<int> wentTo = [];
             using GoToLineDialog dialog = new(frame, page.Lines, 1, new CapturingAnnouncer(), page.GoToPosition);
-            dialog.Show();
+            dialog.ShowWithoutActivating();
             dialog.FieldLabel.Label.Should().Be($"&Line number, 1 to {LineCount}:", "display lines aren't counted");
 
             dialog.Field.Value = "150:3";

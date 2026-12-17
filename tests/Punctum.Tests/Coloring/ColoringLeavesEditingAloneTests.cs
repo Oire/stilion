@@ -64,7 +64,7 @@ public sealed class ColoringLeavesEditingAloneTests {
                     | TextCtrlStyle.DontWrap
             );
             UiaProviderBlocker.Attach(editor);
-            window.Show();
+            window.ShowWithoutActivating();
             editor.ChangeValue(text);
             editor.EmptyUndoBuffer();
             editor.DiscardEdits();
@@ -274,12 +274,9 @@ public sealed class ColoringLeavesEditingAloneTests {
     // there only while the editor has the focus.
     [Fact]
     public Task LeavesABackwardSelectionWithItsCaretAtItsStart() => WithEditor(Text, async (editor, colorizer) => {
+        // The window's own focus, which the system gives a window in the background too.
         editor.SetFocus();
-        try {
-            await Gui.WaitUntil(() => Window.FindFocus() == editor, TimeSpan.FromSeconds(3));
-        } catch (TimeoutException) {
-            Assert.Skip("The editor didn't get the focus, so it has no caret to read.");
-        }
+        await Gui.WaitUntil(() => Window.FindFocus() == editor);
 
         editor.SetSelection(3, 30);
         NativeMethods.GetCaretPos(out var forwardCaret).Should().BeTrue();
@@ -394,7 +391,7 @@ public sealed class ColoringLeavesEditingAloneTests {
         Frame frame = new(null, "Plain");
         try {
             TextCtrl plain = new(frame, "plain text", style: TextCtrlStyle.MultiLine);
-            frame.Show();
+            frame.ShowWithoutActivating();
             TextColorizer colorizer = new(plain);
 
             var apply = () => colorizer.Apply(Runs.Take(1));

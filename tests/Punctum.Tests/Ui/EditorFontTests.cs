@@ -38,7 +38,7 @@ public sealed class EditorFontTests {
                 page.SetLanguage(extension);
             }
 
-            frame.Show();
+            frame.ShowWithoutActivating();
             page.Editor.SetFocus();
             body(page);
         } finally {

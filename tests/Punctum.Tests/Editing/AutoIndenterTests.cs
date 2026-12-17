@@ -33,7 +33,7 @@ public sealed class AutoIndenterTests {
         try {
             frame.Size = frame.FromDip(FrameSize);
             EditorPage page = new(frame, Catalog, LightPlus);
-            frame.Show();
+            frame.ShowWithoutActivating();
             page.ShowText(text, ".txt");
             body(page);
         } finally {
@@ -326,7 +326,7 @@ public sealed class AutoIndenterTests {
         var window = MainWindowBuilder.Build(announcer);
         try {
             window.Size = window.FromDip(FrameSize);
-            window.ShowWithEditorFocused();
+            MainWindowBuilder.ShowInBackground(window);
             var first = window.Page;
             window.Tabs.AddUntitled();
             window.Tabs.Select(first);

@@ -239,7 +239,7 @@ public sealed class ColoringMeasurerTests: IDisposable {
     public Task FailsWhenTheCommentOpensNoComment() => Gui.Run(async () => {
         var window = MainWindowBuilder.Build();
         try {
-            window.Show();
+            window.ShowWithoutActivating();
             window.ShowText("class Sample {\n    string text = @\"\nnamespace inside\n\";\n}", ".cs");
 
             var measure = () => ColoringMeasurer.MeasureComments(window.Page, KeystrokeMethod.CharMessage, 2, 1);
@@ -256,7 +256,7 @@ public sealed class ColoringMeasurerTests: IDisposable {
     public Task FailsWhenAKeystrokeIsNotColoredBeforeItReturns() => Gui.Run(() => {
         var window = MainWindowBuilder.Build();
         try {
-            window.Show();
+            window.ShowWithoutActivating();
             window.ShowText("class Sample {}", ".cs");
             window.Coloring.Dispose();
 

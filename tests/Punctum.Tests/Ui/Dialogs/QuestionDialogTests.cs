@@ -9,7 +9,7 @@ public sealed class QuestionDialogTests {
     private static Task<bool> AskPressing(int key, bool isNoDefault) => Gui.Run(async () => {
         Frame frame = new(null, nameof(QuestionDialogTests));
         try {
-            frame.Show();
+            frame.ShowWithoutActivating();
             var press = DialogCloser.PressWhenShown(key, TimeSpan.FromSeconds(5));
 
             var answer = QuestionDialog.Ask(

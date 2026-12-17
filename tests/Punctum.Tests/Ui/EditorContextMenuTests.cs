@@ -69,7 +69,7 @@ public sealed class EditorContextMenuTests {
         var window = MainWindowBuilder.Build();
         try {
             window.Size = window.FromDip(WindowSize);
-            window.ShowWithEditorFocused();
+            MainWindowBuilder.ShowInBackground(window);
             window.ShowText(Sample, ".cs");
             await body(window);
         } finally {

@@ -45,7 +45,7 @@ public sealed class ColoringControllerTests {
             frame.Size = frame.FromDip(FrameSize);
             EditorPage page = new(frame, Catalog, LightPlus);
             page.SetLanguage(".cs");
-            frame.Show();
+            frame.ShowWithoutActivating();
             page.Coloring.Load(text);
             await body(page);
         } finally {

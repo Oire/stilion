@@ -29,7 +29,7 @@ public sealed class LiveRegionAnnouncerTests {
             Frame frame = new(null, "Live region announcer");
             LiveRegion region = new(frame);
             region.Prepare();
-            frame.Show();
+            frame.ShowWithoutActivating();
             return (frame, region, new LiveRegionAnnouncer(region));
         });
         try {

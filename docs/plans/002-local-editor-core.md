@@ -1821,14 +1821,24 @@ it passes alone, and failed the same way from Task 20's commit on), and
 hangs or flakes hides real failures, and every later task's validation depends on it.
 
 #### Steps
-- [ ] Find why the Change Language dialog never closes when other classes run first (a leftover
+- [x] Find why the Change Language dialog never closes when other classes run first (a leftover
   top-level window catching the `DialogCloser`, as Task 18 found, the focus, or a modal loop) and fix
   the cause in the test or the dialog, not with a watchdog; no test may wait without a bound.
-- [ ] Make the focus- and key-dependent tests independent of what else is on the screen: post their
+  Done: the leftover. The class's own modeless tests showed the dialog over a frame never shown, so
+  destroying it left it on screen until the next idle time, and `DialogCloser` pressed Enter in it,
+  not in the modal one. Those frames are shown now, `DialogCloser` takes only a window that came
+  after it was called, and when its time runs out it closes the new dialog and fails the test.
+- [x] Make the focus- and key-dependent tests independent of what else is on the screen: post their
   messages to their own windows, and don't rely on the foreground window or the real keyboard state.
-- [ ] Run the whole app suite three times in a row, with JAWS running, on this machine: every run
+  Done: tests show their windows with `ShowWithoutActivating` (`MainWindowBuilder.ShowInBackground`),
+  never `Show` or `Raise`, and check the window's own focus, which `SetFocus` gives in the background,
+  so the activation skips are gone. Only `FocusesTheEditorWhenShown` shows the window as the app does,
+  and skips if the system doesn't make it active. `Gui.WaitUntil` posts an empty message each turn,
+  since wxWidgets goes idle only after a native message; `Gui.Run` lets a timed-out body end before
+  the next test.
+- [x] Run the whole app suite three times in a row, with JAWS running, on this machine: every run
   passes with only the expected skips. Say in the log how long each run took.
-- [ ] validation commands pass
+- [x] validation commands pass
 
 ### ➕ Task 21a: Import languages from VS Code extensions
 

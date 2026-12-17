@@ -291,6 +291,15 @@ For both:
   on `Idle`, as it does after a key or a wheel turn. Every wait fits inside `Gui.Timeout` (10
   seconds) in a Debug build, and a wait that may time out without failing the test (one that
   skips) takes a shorter timeout of its own, so it ends before the test does.
+- **Never the foreground.** A test shows its windows with `ShowWithoutActivating`
+  (`MainWindowBuilder.ShowInBackground` for a main window), never `Show` or `Raise`, which can take
+  the foreground: the user would lose their place, and their keys and clicks would reach the test.
+  The focus a test checks is the window's own (`Window.FindFocus`), which `SetFocus` gives a window
+  in the background too. Keys go as messages to the test's own windows (`KeyPresser`,
+  `DialogCloser`), never through `SendInput`. A modal dialog's test starts `DialogCloser` just
+  before showing it: it takes only a window that came after, since a dialog an earlier test
+  destroyed can stay on screen until the next idle time, and it fails the test rather than wait
+  for ever.
 - **With JAWS running.** On the developer's machine, GUI tests and measurements run with JAWS
   running: the maintainer always has it on, so that's the real case, and some findings only show
   with a screen reader there (it was JAWS that reached RichEdit's own UI Automation provider). Don't

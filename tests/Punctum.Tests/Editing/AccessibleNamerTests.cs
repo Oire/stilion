@@ -22,7 +22,7 @@ public sealed class AccessibleNamerTests {
         try {
             TextCtrl editor = new(frame, style: TextCtrlStyle.MultiLine | TextCtrlStyle.Rich2);
             editor.ChangeValue(Text);
-            frame.Show();
+            frame.ShowWithoutActivating();
             body(editor);
         } finally {
             frame.Destroy();

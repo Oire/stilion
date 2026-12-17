@@ -33,11 +33,6 @@ public sealed class WordWrapTests {
     /// <summary>The size the frame holding the page is shown at, in device-independent pixels.</summary>
     private static readonly Size FrameSize = new(800, 600);
 
-    /// <summary>
-    /// How long to wait for the system to make the test's window active before skipping: well under
-    /// <see cref="Gui.Timeout"/>.
-    /// </summary>
-    private static readonly TimeSpan ActivationTimeout = TimeSpan.FromSeconds(3);
 
     /// <summary>
     /// How long to wait for events that don't come: silence can't be waited for, only given time to
@@ -59,7 +54,7 @@ public sealed class WordWrapTests {
         try {
             frame.Size = frame.FromDip(FrameSize);
             EditorPage page = new(frame, Catalog, LightPlus);
-            frame.Show();
+            frame.ShowWithoutActivating();
             page.ShowText(Text, ".cs");
             await body(frame, page);
         } finally {
@@ -218,7 +213,7 @@ public sealed class WordWrapTests {
 
     [Fact]
     public Task KeepsTheCaretAtTheActiveEndOfABackwardSelection() => WithPage(async (frame, page) => {
-        await WaitForFocusOrSkip(frame, page);
+        await FocusEditor(page);
         var start = page.Lines.GetLineStart(3) + 2;
         Select(page.Editor, start + 8, start);
 
@@ -256,16 +251,11 @@ public sealed class WordWrapTests {
     }
 
     /// <summary>
-    /// Waits until the editor has the focus, or skips the test when the system won't make the
-    /// frame active, as it lets only the foreground application take the focus.
+    /// Puts the focus in the editor and waits until it's there: the frame's own focus, which the
+    /// system gives a window in the background too, so the test never needs the foreground.
     /// </summary>
-    private static async Task WaitForFocusOrSkip(Frame frame, EditorPage page) {
-        try {
-            await Gui.WaitUntil(() => frame.IsActive, ActivationTimeout);
-        } catch (TimeoutException) {
-            Assert.Skip("The system did not make the test's window active.");
-        }
-
+    private static async Task FocusEditor(EditorPage page) {
+        page.Editor.SetFocus();
         await Gui.WaitUntil(() => Window.FindFocus() == page.Editor);
     }
 }

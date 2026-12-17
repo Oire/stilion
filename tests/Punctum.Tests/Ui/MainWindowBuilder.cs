@@ -25,4 +25,20 @@ internal static class MainWindowBuilder {
         var shown = folders ?? AppFolders.ForCheckRun();
         return new MainWindow(shown, settings ?? new SettingsService(shown), _ => captured);
     }
+
+    /// <summary>
+    /// Shows <paramref name="window"/> with the focus in its current editor, as
+    /// <see cref="MainWindow.ShowWithEditorFocused"/> does, without making it the foreground window:
+    /// the focus is the window's own, which the system gives a window in the background too.
+    /// </summary>
+    /// <remarks>
+    /// A test run must never take the foreground: the user's keys and clicks would reach the test's
+    /// window, and the user would lose their place. Call it on the GUI thread.
+    /// </remarks>
+    public static void ShowInBackground(MainWindow window) {
+        ArgumentNullException.ThrowIfNull(window);
+
+        window.ShowWithoutActivating();
+        window.Tabs.FocusCurrent();
+    }
 }

@@ -18,11 +18,6 @@ public sealed class EditorTabsTests: IDisposable {
     /// <summary>The size the window is shown at, in device-independent pixels.</summary>
     private static readonly Size WindowSize = new(800, 600);
 
-    /// <summary>
-    /// How long to wait for the system to make the test's window active before skipping: well under
-    /// <see cref="Gui.Timeout"/>.
-    /// </summary>
-    private static readonly TimeSpan ActivationTimeout = TimeSpan.FromSeconds(3);
 
     /// <summary>A folder of this test class's own, for files to open and save.</summary>
     private readonly string folder = Path.Combine(
@@ -49,7 +44,7 @@ public sealed class EditorTabsTests: IDisposable {
             window.Size = window.FromDip(WindowSize);
             window.Tabs.AskToSave = name => throw new InvalidOperationException($"Asked to save {name}.");
             window.ChooseSavePath = (_, name) => throw new InvalidOperationException($"Asked where to save {name}.");
-            window.ShowWithEditorFocused();
+            MainWindowBuilder.ShowInBackground(window);
             await body(window);
         } finally {
             window.Destroy();
@@ -403,8 +398,7 @@ public sealed class EditorTabsTests: IDisposable {
 
     [Fact]
     public Task KeepsTheFocusInTheEditorOfTheCurrentTab() => WithWindow(async window => {
-        window.Raise();
-        await WaitUntilActiveOrSkip(window);
+        // The window's own focus, which the system gives a window in the background too.
         await Gui.WaitUntil(() => Window.FindFocus() == window.Editor);
 
         window.Commands.Run(CommandId.New);
@@ -433,14 +427,4 @@ public sealed class EditorTabsTests: IDisposable {
             other.Destroy();
         }
     });
-
-    /// <summary>Waits until the window is active, or skips the test when the system won't make it so.</summary>
-    private static async Task WaitUntilActiveOrSkip(MainWindow window) {
-        try {
-            // Well within the test's own time, so the test skips rather than timing out.
-            await Gui.WaitUntil(() => window.IsActive, ActivationTimeout);
-        } catch (TimeoutException) {
-            Assert.Skip("The system did not make the test's window active.");
-        }
-    }
 }

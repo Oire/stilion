@@ -35,7 +35,7 @@ public sealed class UndoAnnouncerTests {
         var window = MainWindowBuilder.Build(announcer);
         try {
             window.Size = window.FromDip(WindowSize);
-            window.ShowWithEditorFocused();
+            MainWindowBuilder.ShowInBackground(window);
             window.ShowText(Sample, ".cs");
             announcer.Clear();
             await body(window, announcer);

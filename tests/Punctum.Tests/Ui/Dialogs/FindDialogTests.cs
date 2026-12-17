@@ -37,7 +37,7 @@ public sealed class FindDialogTests {
         Frame frame = new(null, nameof(FindDialogTests));
         try {
             frame.Size = frame.FromDip(FrameSize);
-            frame.Show();
+            frame.ShowWithoutActivating();
             FindDialog dialog = new(frame);
             List<string> raised = [];
             dialog.FindNextRequested += (_, _) => raised.Add("next");
@@ -45,7 +45,7 @@ public sealed class FindDialogTests {
             dialog.ReplaceRequested += (_, _) => raised.Add("replace");
             dialog.ReplaceAllRequested += (_, _) => raised.Add("all");
             dialog.Closed += (_, _) => raised.Add("closed");
-            dialog.Show();
+            dialog.ShowWithoutActivating();
             dialog.FindField.SetFocus();
             await body(dialog, raised);
         } finally {
@@ -226,7 +226,7 @@ public sealed class FindDialogTests {
         dialog.IsShown.Should().BeFalse();
         raised.Should().Equal("closed");
 
-        dialog.Show();
+        dialog.ShowWithoutActivating();
         dialog.Close().Should().BeFalse("closing is vetoed, and the dialog hidden");
 
         dialog.IsShown.Should().BeFalse();

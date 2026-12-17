@@ -114,6 +114,15 @@ internal static partial class NativeMethods {
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool IsWindowVisible(nint window);
 
+    /// <summary>
+    /// <c>IsWindowEnabled</c> (<c>WinUser.h</c>): whether the window takes input; a modal loop
+    /// disables the windows other than its dialog.
+    /// </summary>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool IsWindowEnabled(nint window);
+
     /// <summary><c>PostMessageW</c> (<c>WinUser.h</c>): queues a message for a window, from any thread.</summary>
     [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

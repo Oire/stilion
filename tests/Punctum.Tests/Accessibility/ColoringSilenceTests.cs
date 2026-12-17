@@ -79,7 +79,7 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
             window = new Frame(null, nameof(ColoringSilenceTests));
             window.Size = window.FromDip(FrameSize);
             page = new EditorPage(window, Catalog, LightPlus) { IsColoringOn = false };
-            window.Show();
+            window.ShowWithoutActivating();
             page.SetText(text);
             Editor.EmptyUndoBuffer();
             Editor.DiscardEdits();

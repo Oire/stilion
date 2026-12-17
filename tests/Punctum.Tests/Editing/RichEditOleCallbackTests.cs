@@ -61,7 +61,7 @@ public sealed class RichEditOleCallbackTests {
         try {
             frame.Size = frame.FromDip(FrameSize);
             EditorPage page = new(frame, Catalog, LightPlus);
-            frame.Show();
+            frame.ShowWithoutActivating();
             page.ShowText(Sample, ".cs");
             body(page);
         } finally {
@@ -161,7 +161,7 @@ public sealed class RichEditOleCallbackTests {
             BoxSizer sizer = new(Orientation.Vertical);
             sizer.Add(editor, new SizerFlags(1).Expand());
             frame.Sizer = sizer;
-            frame.Show();
+            frame.ShowWithoutActivating();
             editor.ChangeValue(Sample);
             var position = Sample.IndexOf("a comment", StringComparison.Ordinal);
             var data = DataOf(

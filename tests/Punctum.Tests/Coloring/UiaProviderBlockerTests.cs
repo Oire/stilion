@@ -54,7 +54,7 @@ public sealed class UiaProviderBlockerTests {
                 window.Page.UiaProviderBlocker.Dispose();
             }
 
-            window.Show();
+            window.ShowWithoutActivating();
             window.ShowText(Text, ".cs");
             return window.Editor.NativeHandle;
         });
@@ -78,7 +78,7 @@ public sealed class UiaProviderBlockerTests {
     public Task MsaaReadsTheEditorsRoleNameValueAndCaret() => Gui.Run(() => {
         var window = MainWindowBuilder.Build();
         try {
-            window.ShowWithEditorFocused();
+            MainWindowBuilder.ShowInBackground(window);
             window.ShowText(Text, ".cs");
             var handle = window.Editor.NativeHandle;
 
@@ -101,7 +101,7 @@ public sealed class UiaProviderBlockerTests {
     public Task TypingStillMovesTheCaretAndTheSelectionForMsaa() => Gui.Run(async () => {
         var window = MainWindowBuilder.Build();
         try {
-            window.ShowWithEditorFocused();
+            MainWindowBuilder.ShowInBackground(window);
             window.ShowText(Text, ".cs");
             using WinEventRecorder recorder = new(window.Editor.NativeHandle);
 

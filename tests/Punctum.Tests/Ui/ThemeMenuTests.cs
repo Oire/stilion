@@ -51,7 +51,7 @@ public sealed class ThemeMenuTests: IDisposable {
                 window.ReadSystemTheme = () => system;
                 window.ApplyTheme();
                 window.Size = window.FromDip(WindowSize);
-                window.ShowWithEditorFocused();
+                MainWindowBuilder.ShowInBackground(window);
                 body(window, settings, announcer);
             } finally {
                 window.Destroy();

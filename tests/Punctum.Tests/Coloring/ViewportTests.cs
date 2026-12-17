@@ -24,7 +24,7 @@ public sealed class ViewportTests {
     private static Task WithViewport(string text, Func<EditorPage, Viewport, Task> body) => Gui.Run(async () => {
         var window = MainWindowBuilder.Build();
         try {
-            window.Show();
+            window.ShowWithoutActivating();
             window.Page.SetLanguage(".cs");
             window.Coloring.Load(text);
             await body(window.Page, window.Page.Viewport);

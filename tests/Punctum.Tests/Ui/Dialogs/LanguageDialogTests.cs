@@ -35,13 +35,18 @@ public sealed class LanguageDialogTests {
     /// Shows the dialog over a frame, without waiting, with <paramref name="current"/> selected, runs
     /// <paramref name="body"/>, and destroys both.
     /// </summary>
+    /// <remarks>
+    /// The frame is shown, so destroying the dialog hides it at once: wxWidgets doesn't hide the last
+    /// window shown, which would stay on screen until the next idle time.
+    /// </remarks>
     private static Task WithDialog(CodeLanguage? current, Action<LanguageDialog, CapturingAnnouncer> body) =>
         Gui.Run(() => {
             Frame frame = new(null, nameof(LanguageDialogTests));
             try {
+                frame.ShowWithoutActivating();
                 CapturingAnnouncer announcer = new();
                 using LanguageDialog dialog = new(frame, Catalog.Languages, current, announcer);
-                dialog.Show();
+                dialog.ShowWithoutActivating();
                 body(dialog, announcer);
             } finally {
                 frame.Destroy();
@@ -167,7 +172,7 @@ public sealed class LanguageDialogTests {
     public Task EscapeCancels() => Gui.Run(async () => {
         Frame frame = new(null, nameof(LanguageDialogTests));
         try {
-            frame.Show();
+            frame.ShowWithoutActivating();
             var escape = DialogCloser.PressWhenShown(KeyPresser.Escape, DialogTimeout, Title, null);
 
             var chosen = LanguageDialog.Ask(frame, Catalog, Kotlin, new CapturingAnnouncer());
@@ -183,7 +188,7 @@ public sealed class LanguageDialogTests {
     public Task EnterChoosesTheLanguageSelected() => Gui.Run(async () => {
         Frame frame = new(null, nameof(LanguageDialogTests));
         try {
-            frame.Show();
+            frame.ShowWithoutActivating();
             var enter = DialogCloser.PressWhenShown(KeyPresser.Return, DialogTimeout, Title, null);
 
             var chosen = LanguageDialog.Ask(frame, Catalog, Kotlin, new CapturingAnnouncer());

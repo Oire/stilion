@@ -53,11 +53,6 @@ public sealed class SidewaysScrollerTests {
     /// <summary>The size the frame holding the page is shown at, in device-independent pixels.</summary>
     private static readonly Size FrameSize = new(800, 600);
 
-    /// <summary>
-    /// How long to wait for the system to make the test's window active before skipping: well under
-    /// <see cref="Gui.Timeout"/>.
-    /// </summary>
-    private static readonly TimeSpan ActivationTimeout = TimeSpan.FromSeconds(3);
 
     /// <summary>How long to give the WinEvents of the keys pressed to arrive.</summary>
     private static readonly TimeSpan QuietPeriod = TimeSpan.FromMilliseconds(500);
@@ -78,7 +73,7 @@ public sealed class SidewaysScrollerTests {
             // A face every Windows has, at a size that makes the line about two and a half views
             // wide, whatever the default face installed.
             EditorPage page = new(frame, Catalog, LightPlus) { TextFont = new EditorFont("Consolas", 8) };
-            frame.Show();
+            frame.ShowWithoutActivating();
             page.ShowText(Text, ".txt");
             await body(frame, page);
         } finally {
@@ -182,16 +177,10 @@ public sealed class SidewaysScrollerTests {
     }
 
     /// <summary>
-    /// Waits until the editor has the focus, or skips the test when the system won't make the
-    /// frame active, as it lets only the foreground application take the focus.
+    /// Puts the focus in the editor and waits until it's there: the frame's own focus, which the
+    /// system gives a window in the background too, so the test never needs the foreground.
     /// </summary>
-    private static async Task WaitForFocusOrSkip(Frame frame, EditorPage page) {
-        try {
-            await Gui.WaitUntil(() => frame.IsActive, ActivationTimeout);
-        } catch (TimeoutException) {
-            Assert.Skip("The system did not make the test's window active.");
-        }
-
+    private static async Task FocusEditor(EditorPage page) {
         page.Editor.SetFocus();
         await Gui.WaitUntil(() => Window.FindFocus() == page.Editor);
     }
@@ -222,8 +211,8 @@ public sealed class SidewaysScrollerTests {
 
     // The control for the tests above: RichEdit alone scrolls once per character past the edge.
     [Fact]
-    public Task RichEditAloneScrollsOncePerCharacterPastTheEdge() => WithPage(async (frame, page) => {
-        await WaitForFocusOrSkip(frame, page);
+    public Task RichEditAloneScrollsOncePerCharacterPastTheEdge() => WithPage(async (_, page) => {
+        await FocusEditor(page);
         page.SidewaysScroller.IsOn = false;
 
         var scrolls = PressAndCountScrolls(page.Editor, VirtualKey.Right, LineLength);
@@ -270,8 +259,8 @@ public sealed class SidewaysScrollerTests {
 
     // The active end of a selection is the caret's, which only a focused control has.
     [Fact]
-    public Task ScrollsByThirdsWhileSelectingForwardAndBackward() => WithPage(async (frame, page) => {
-        await WaitForFocusOrSkip(frame, page);
+    public Task ScrollsByThirdsWhileSelectingForwardAndBackward() => WithPage(async (_, page) => {
+        await FocusEditor(page);
         page.Editor.InsertionPoint = 0;
 
         var forward = PressAndCountScrolls(
@@ -304,8 +293,8 @@ public sealed class SidewaysScrollerTests {
     // changing, nothing a screen reader takes for the text or its selection that RichEdit doesn't
     // raise itself.
     [Fact]
-    public Task RaisesNothingRichEditsOwnScrollingDoesNot() => WithPage(async (frame, page) => {
-        await WaitForFocusOrSkip(frame, page);
+    public Task RaisesNothingRichEditsOwnScrollingDoesNot() => WithPage(async (_, page) => {
+        await FocusEditor(page);
 
         async Task<HashSet<(uint EventType, int ObjectId)>> RecordArrowingAlongTheLine() {
             page.Editor.InsertionPoint = 0;
