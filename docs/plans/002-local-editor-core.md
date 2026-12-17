@@ -2026,6 +2026,9 @@ the same: editors such as VS Code retry such a rename briefly.
   Escape, "Don't ask again" turning the setting off, and no question with the setting off), new file
   and folder; a file created on disk appears in its loaded folder without the tree losing its selection
   or focus; a change in a folder not loaded does nothing
+- [ ] ➕ A file another program holds gets its own `WorkspaceError.InUse` (sharing and lock violations
+  left after Task 21c's retries), and every save, rename, delete and reload says it in one sentence:
+  "X is open in another program. Close it there and try again." rather than pointing to the log.
 - [ ] validation commands pass
 
 ### Task 24: Reload files changed on disk
