@@ -98,7 +98,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 ### Reference repositories
 
 - **WxKit** (`github.com/trypsynth/wxkit`), pinned at 0.2.0-preview.3 until Task 1 moves it to
-  0.2.0-preview.4 (wxWidgets 3.4.0). The classes this phase uses all exist there: `Notebook`,
+  0.2.0-preview.5 (wxWidgets 3.4.0). The classes this phase uses all exist there: `Notebook`,
   `TreeCtrl`, `SingleInstance` (`Claim(name, message)` returns null when another copy took the
   message), `LiveRegion`, `StatusBar`, `Timer`, `Sound`, `FileHistory`, `Clipboard`,
   `RichMessageDialog` (`ShowCheckBox`), `Application.SetAppearance` and `SystemColorsChanged`.
@@ -106,7 +106,13 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   to keep in settings) and `TopLevelWindow.SaveGeometry` and `RestoreGeometry` (a window's place,
   size and maximized state as text), and `DisposedToken` on every window, to give the work an `async`
   handler awaits. Its renames (the `ScrollWin` events, `SystemMenu`, `GraphicsContext.Brush` and
-  `Pen`) touch nothing Punctum uses. Read the source or the release notes
+  `Pen`) touch nothing Punctum uses. Preview.5 adds `TextCtrl.SetStyles` (trypsynth/wxkit#38): many
+  ranges styled at once through TOM, in WxKit's native shim, out of the undo history, the modified
+  flag kept, no `TextChanged`, the control drawn once; and `SetStyle` and `GetStyle` style and read
+  the range itself through TOM rather than the selection (trypsynth/wxkit#37), though `SetStyle`
+  stays undoable and marks the control modified. Task 1a moves coloring onto `SetStyles`. Its fixes
+  for menus, `FileHistory`, notebook pages destroyed with `Destroy`, dialogs destroyed while modal
+  and `LiveRegion` all touch what this phase builds. Read the source or the release notes
   (`github.com/trypsynth/wxkit/releases`) when a name in this plan doesn't compile.
 - **Refractor** (`github.com/trypsynth/refractor`, NuGet `Refractor` 0.1.0): .NET bindings to prism,
   with Native AOT support; it links prism into the executable. `new Prism()`, `CreateBest()`,
@@ -123,7 +129,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 
 ### Packages (pinned exact)
 
-- Existing: `WxKit` 0.2.0-preview.3 (0.2.0-preview.4 from Task 1), `TextMateSharp` and
+- Existing: `WxKit` 0.2.0-preview.3 (0.2.0-preview.5 from Task 1), `TextMateSharp` and
   `TextMateSharp.Grammars` 2.0.5, `StaticLink.libonigwrap` 1.0.11.3, `GitVersion.MsBuild` 7.0.1,
   `Microsoft.CodeAnalysis.NetAnalyzers` 11.0.100; tests: `xunit.v3` 4.0.3, `AwesomeAssertions` 9.6.0.
   `coverlet.collector` 10.1.1 goes in Task 1: CI collects no coverage, and it is a VSTest data
@@ -151,10 +157,14 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   `LocalWorkspace`, Linux paths remotely); the workspace joins and splits them. The Recycle Bin is
   Windows-only, so the app gives `LocalWorkspace` an `IRecycleBin`.
 - **The editor control stays as Phase 0 left it**: `TextCtrl` with `MultiLine | Rich2 | ProcessTab`,
-  `UiaProviderBlocker` attached right after creation, colors and fonts through TOM only, plain-text
-  paste. Fonts and tab stops are set through TOM too (`ITextFont` name and size,
-  `ITextDocument::SetDefaultTabStop`), with the same freeze, undo suspension and modified flag as
-  coloring, never through wxWidgets' `SetFont` or `SetStyle`, which go through `EM_SETCHARFORMAT`.
+  `UiaProviderBlocker` attached right after creation, plain-text paste. Colors and fonts go on
+  through WxKit's `TextCtrl.SetStyles` from Task 1a (the user's decision: WxKit 0.2.0-preview.5 does
+  through TOM, in its shim, what `TomColorizer` did, and the user landed it there for this), never
+  through `SetStyle`, which stays undoable and marks the control modified, nor wxWidgets' `SetFont`,
+  which goes through `EM_SETCHARFORMAT`. The default tab stop, which WxKit doesn't offer
+  (`TextStyle.Tabs` sets each paragraph's own stops, and RichEdit keeps at most 32), goes through
+  TOM's `ITextDocument::SetDefaultTabStop`, with the freeze, undo suspension and modified flag
+  `TomColorizer` used.
 - **Line numbers.** The control holds a line break as one `\n`. The file's lines are the text's lines,
   split at `\n` alone; RichEdit's line messages count display lines (wrapped lines and VT soft breaks),
   so they are never shown to the user. Every line or column the user sees, and every line `Viewport`
@@ -190,7 +200,8 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - GUI tests follow CLAUDE.md's rules: fixed frame sizes, a few hundred lines rather than 5,000,
   `Gui.WaitUntil` within `Gui.Timeout`, one colorer at a time. On the developer's machine they run
   with JAWS running.
-- Coloring changes keep `TomColorizerTests`, the silence tests and the controller tests passing; run
+- Coloring changes keep `TomColorizerTests` (from Task 1a, the tests that replace them), the silence
+  tests and the controller tests passing; run
   the measurements after a change that may make coloring slower.
 - Every dialog closes with Escape (Cancel, or No in a confirmation). Every mouse action has a keyboard
   equivalent. Focus moves only when the user asked, or the move is announced.
@@ -213,7 +224,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   `.github/workflows/dotnet.yml`, `CLAUDE.md`
 
 #### Steps
-- [ ] Move `WxKit` to 0.2.0-preview.4 everywhere it's pinned, and CLAUDE.md's Dependencies with it;
+- [ ] Move `WxKit` to 0.2.0-preview.5 everywhere it's pinned, and CLAUDE.md's Dependencies with it;
   build, test and `./scripts/Test-Publish.ps1` before anything else changes, so a regression from
   wxWidgets 3.4.0 shows on its own.
 - [ ] Remove `coverlet.collector` from `Punctum.Tests.csproj`, and the comment in `Punctum.csproj` that
@@ -233,6 +244,51 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - [ ] CLAUDE.md: Layering names the Engine and what belongs in it; Tests says there are two test
   projects and why (the user's decision: the Engine must run on Linux).
 - [ ] validation commands pass, including the Engine tests on Linux in CI (or in WSL locally)
+
+### ➕ Task 1a: Color through WxKit's `SetStyles`
+
+The user's decision: WxKit 0.2.0-preview.5's `TextCtrl.SetStyles` (trypsynth/wxkit#38) does in
+WxKit's native shim, through TOM, what `TomColorizer` does: one range moved from run to run,
+`Freeze`, `Undo(tomSuspend)`, the modified flag kept, `ENM_CHANGE` off, the control drawn once.
+Punctum colors through it and drops its own TOM coloring code.
+
+#### Files
+- Modify: `src/Punctum/Coloring/ColoringController.cs`, `src/Punctum/Ui/SpikeWindow.cs`,
+  `src/Punctum/Measuring/ColoringMeasurer.cs`, `src/Punctum/Smoke.cs`, `CLAUDE.md`,
+  `docs/spikes/coloring.md`
+- Delete: `src/Punctum/Coloring/Tom/TomColorizer.cs`, `ITextRange.cs`, `ITextFont.cs`, and `PointL.cs`
+  if nothing uses it. Keep `ITextDocument.cs` and the `EM_GETOLEINTERFACE` path in `NativeMethods.cs`
+  with their full slot lists: Task 17 sets the default tab stop through them.
+- Replace: `tests/Punctum.Tests/Coloring/TomColorizerTests.cs` with tests named after what they check
+
+#### Steps
+- [ ] `ColoringController` hands each pass's runs to `TextCtrl.SetStyles` as `TextStyleRange`s, one
+  `TextStyle` per color (WxKit sends each distinct style once), and the theme's default color over the
+  whole text the same way, in place of `TomColorizer.SetDefaultColor`. `ShownColorTracker` still
+  decides what to set, slides and remembered selections included: `SetStyles` doesn't skip what the
+  text already shows.
+- [ ] The spike window sets the default color again after an undo or a redo with no controller
+  through `SetStyles` too.
+- [ ] Delete `TomColorizer`, `ITextRange` and `ITextFont`; the controller holds no TOM document any
+  more, so its release on destroy or `Dispose` goes too (WxKit releases what its shim takes).
+- [ ] tests: what `TomColorizerTests` proved holds through `SetStyles` in the editor as Punctum builds
+  it (`Rich2`, `UiaProviderBlocker` attached): the text, the selection (a backward one too) and the
+  insertion point unchanged, the scroll position kept, an undo right after coloring undoes only the
+  user's last edit, the modified flag kept both set and clear, no `TextChanged`, the colors read back
+  with `GetStyle`. The silence tests (WinEvents and UI Automation, with their control tests, the
+  control that hands RichEdit's own provider back included) and the controller tests assert what they
+  did before.
+- [ ] Measure with `./scripts/Measure-Coloring.ps1`, with JAWS running, against the budgets and Phase
+  0's numbers in `docs/spikes/coloring.md`. If `SetStyles` misses a budget that `TomColorizer` met, or
+  a silence test fails, stop and answer `BLOCKED` with the numbers rather than choosing.
+- [ ] CLAUDE.md, Coloring: "TOM only" becomes colors through `SetStyles`, never `SetStyle` (undoable,
+  and it marks the control modified) or `SetFont`; "Coloring leaves editing alone" names what
+  `SetStyles` guarantees and the tests that prove it; "TextChanged during coloring", "COM objects
+  released at once" and "The TOM vtable" shrink to what still holds, the vtable rule kept for every
+  `[GeneratedComInterface]` Punctum declares (`ITextDocument`, and `IAccPropServices` from Task 8).
+  `docs/spikes/coloring.md` gets a short section: coloring moved to WxKit's `SetStyles` in Phase 1,
+  with the numbers measured.
+- [ ] validation commands pass, `./scripts/Test-Publish.ps1` included
 
 ### Task 2: Log to a file with Serilog
 
@@ -432,7 +488,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - [ ] `AccessibleNamer`: names the editor's window through `IAccPropServices::SetHwndPropStr`
   (`PROPID_ACC_NAME`, `OBJID_CLIENT`, `CHILDID_SELF`), and clears it with `ClearHwndProps` when the
   control is destroyed. Declare `IAccPropServices` with `[GeneratedComInterface]` in `oleacc.h`'s exact
-  slot order, as the TOM interfaces are (CLAUDE.md, "The TOM vtable"). The page names its editor
+  slot order, as `ITextDocument` is (CLAUDE.md's vtable rule). The page names its editor
   after its document ("Untitled" until saved; Task 10 gives the file's name).
 - [ ] ➕ Send the fix upstream, so `AccessibleNamer` can go: a pull request to wxWidgets fixing
   wxWidgets/wxWidgets#27501 (on MSW, `SetAccessibleName` on a native control that has an MSAA
@@ -688,8 +744,9 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - Create: `src/Punctum.Engine/EditorConfig/EditorConfigReader.cs`, `EditorConfigProperties.cs`,
   `EditorConfigSection.cs`, `EditorConfigGlob.cs`, `IndentStyle.cs`
 - Create: `src/Punctum/Editing/AutoIndenter.cs`
-- Modify: `src/Punctum/Ui/EditorPage.cs`, `src/Punctum/Documents/DocumentService.cs`, `src/Punctum/Coloring/Tom/TomColorizer.cs`
-  (tab stops), `ITextDocument.cs` (type `SetDefaultTabStop`)
+- Modify: `src/Punctum/Ui/EditorPage.cs`, `src/Punctum/Documents/DocumentService.cs`,
+  `src/Punctum/Coloring/Tom/ITextDocument.cs` (type `SetDefaultTabStop`)
+- Create: `src/Punctum/Coloring/Tom/TabStopSetter.cs`
 - Create: `tests/Punctum.Engine.Tests/EditorConfig/EditorConfigReaderTests.cs`, `EditorConfigGlobTests.cs`,
   `tests/Punctum.Tests/Editing/AutoIndenterTests.cs`
 
@@ -700,8 +757,10 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   `insert_final_newline` for the file, following the EditorConfig specification (later sections and
   closer files win; globs with `*`, `**`, `?`, `[...]`, `{a,b}` and `{1..3}`). Unknown properties and
   bad lines are ignored, never fatal.
-- [ ] The document applies it: tab stops from `tab_width` through TOM (`ITextDocument::SetDefaultTabStop`,
-  in points, from the font's character width; check its slot against `tom.h`); a new file's line
+- [ ] The document applies it: tab stops from `tab_width` through TOM (`TabStopSetter` calls
+  `ITextDocument::SetDefaultTabStop`, in points, from the font's character width, with the freeze,
+  undo suspension, saved modified flag and `ENM_CHANGE` off that `TomColorizer` used, each undone in a
+  `finally`, and every COM object released at once; check its slot against `tom.h`); a new file's line
   ending and charset; on save, `trim_trailing_whitespace` and `insert_final_newline` through one
   undoable edit before encoding. With no `.editorconfig`: 4 spaces, the tab width 4.
 - [ ] `AutoIndenter`: Enter inserts `\n` and the previous line's leading whitespace, as one undoable
@@ -820,7 +879,7 @@ open document's unsaved text.
   `src/Punctum/Coloring/SystemTheme.cs`, `src/Punctum/Coloring/VsixPackage.cs` (reads a `.vsix`'s
   `package.json` and files; Task 21a reuses it)
 - Modify: `src/Punctum/Coloring/GrammarCatalog.cs`, `ThemeColors.cs`, `src/Punctum/Ui/MainWindow.cs`,
-  `src/Punctum/Ui/EditorPage.cs`, `TomColorizer.cs` (fonts), `CommandCatalog.cs`
+  `src/Punctum/Ui/EditorPage.cs`, `CommandCatalog.cs`
 - Create: `tests/Punctum.Tests/Coloring/ThemeCatalogTests.cs`, `ThemeImporterTests.cs`, `SystemThemeTests.cs`
 
 #### Steps
@@ -836,13 +895,16 @@ open document's unsaved text.
   allowed, `include` followed; or a `.vsix`, reading its `package.json` `contributes.themes`), copied
   into the `themes` folder; a file that isn't a theme says so in one sentence. View, Theme lists every
   theme as a radio item, plus Follow Windows.
-- [ ] Every open editor switches theme at once: the default color and background through TOM and
-  `BackgroundColor`, then recolors, leaving the text, selection, undo history and modified flag alone.
-  The font from settings is set through TOM on the whole story (name and size; type their `ITextFont`
-  slots against `tom.h`), never through `SetFont`.
+- [ ] Every open editor switches theme at once: the default color through `SetStyles` and the
+  background through `BackgroundColor`, then recolors, leaving the text, selection, undo history and
+  modified flag alone. The font from settings goes on the whole text through `SetStyles` (`FaceName`,
+  `FontSize`), never through `SetFont`; text typed into an empty editor must get it too, so check
+  whether `SetDefaultStyle` on Windows moves the selection, reaches the undo history or marks the
+  control modified before using it, and say what was found in the progress log.
 - [ ] tests: following Windows picks light, dark and high contrast themes; high contrast's fallback
   for low-contrast tokens; importing a JSON theme with comments and an `include`, a `.vsix`, and a
-  file that isn't a theme; switching themes keeps the editor clean (the `TomColorizerTests` checks)
+  file that isn't a theme; switching themes keeps the editor clean (the checks Task 1a moved from
+  `TomColorizerTests`)
 - [ ] validation commands pass
 
 ### ➕ Task 21a: Import languages from VS Code extensions
@@ -1098,7 +1160,8 @@ open document's unsaved text.
   backups live, and `./scripts/Measure-Performance.ps1`.
 - [ ] CLAUDE.md: the Engine and the two test projects (Task 1 did the first part); `IWorkspace` for
   every file operation; `CommandCatalog` for every command; `IAnnouncer` and `CapturingAnnouncer`;
-  `LineMap` for every line the user sees; fonts and tab stops through TOM; `AccessibleNamer` for the
+  `LineMap` for every line the user sees; colors and fonts through `SetStyles`, the default tab stop
+  through TOM; `AccessibleNamer` for the
   editor's name; settings, logs and session locations; anything else a later agent needs that this
   phase found. Keep it under about 40,000 characters, moving coloring details to
   `docs/architecture/coloring.md` if it grows past that.
@@ -1194,8 +1257,7 @@ through `SessionJsonContext`. A tab's state: `path` (null for untitled) and `unt
   `ComposeHwndIdentityString`, `DecomposeHwndIdentityString`, `SetHmenuProp`, `SetHmenuPropStr`,
   `SetHmenuPropServer`, `ClearHmenuProps`, `ComposeHmenuIdentityString`,
   `DecomposeHmenuIdentityString`. `PROPID_ACC_NAME` is 608D3DF8-8128-4AA7-A428-F55E49267291.
-- `ITextDocument::SetDefaultTabStop` takes points as a `float`; `ITextFont::SetName` takes a `BSTR`,
-  `SetSize` a `float`. Check every slot against `tom.h`.
+- `ITextDocument::SetDefaultTabStop` takes points as a `float`. Check its slot against `tom.h`.
 - Check every value against the installed Windows SDK's headers before relying on it, as Phase 0 did.
 
 ### Shortcuts
