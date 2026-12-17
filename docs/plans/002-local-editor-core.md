@@ -266,6 +266,14 @@ these, the task that moves it removes the workaround named here.
   trypsynth/wxkit#55 (`TextCtrl.AcceptOnlyPlainText`): until a WxKit release has it,
   `RichEditOleCallback` (Task 15) and the `wxEVT_TEXT_PASTE` handler (Task 8) do it; both go then,
   except the paste handler's turning VT and `\r` into `\n`, which `AcceptOnlyPlainText` doesn't do.
+- **Theme colors from an included theme**, danipen/TextMateSharp#153: until a TextMateSharp release has
+  it, `ThemeColors` skips theme rules with no color (Task 20).
+- **Grammars in plist form**, danipen/TextMateSharp#154 (and #156, booleans and numbers in JSON
+  grammars): until a release has them, Erlang's grammar ships converted to JSON (Task 20).
+- **Languages by file name**, danipen/TextMateSharp#155: until then `GrammarCatalog` keeps VS Code's
+  file names itself (Task 20).
+- **Showing and hiding a sizer item**, trypsynth/wxkit#56: until then `FindDialog` hides the Replace
+  row's windows and lays out again (Task 19).
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
 
@@ -1802,6 +1810,25 @@ open document's unsaved text.
   to the test's window). The smoke run imports a theme file with an include and a `.vsix`.
 - [x] validation commands pass
   Done: `punctum.exe` went from 24,669,184 to 25,167,360 bytes.
+
+### ➕ Task 21b: Make the app's tests pass every time
+
+Task 21's full runs didn't all pass: `LanguageDialogTests.EnterChoosesTheLanguageSelected` hangs the
+suite whenever it runs together with other test classes (its Change Language dialog never closes;
+it passes alone, and failed the same way from Task 20's commit on), and
+`MainWindowTests.LeavesTheStatusBarAloneWhileScrolling`, a `DocumentServiceTests` case and
+`DocumentServiceTests.SaveAllRunsFromItsChord` each failed once and passed on a rerun. A suite that
+hangs or flakes hides real failures, and every later task's validation depends on it.
+
+#### Steps
+- [ ] Find why the Change Language dialog never closes when other classes run first (a leftover
+  top-level window catching the `DialogCloser`, as Task 18 found, the focus, or a modal loop) and fix
+  the cause in the test or the dialog, not with a watchdog; no test may wait without a bound.
+- [ ] Make the focus- and key-dependent tests independent of what else is on the screen: post their
+  messages to their own windows, and don't rely on the foreground window or the real keyboard state.
+- [ ] Run the whole app suite three times in a row, with JAWS running, on this machine: every run
+  passes with only the expected skips. Say in the log how long each run took.
+- [ ] validation commands pass
 
 ### ➕ Task 21a: Import languages from VS Code extensions
 
