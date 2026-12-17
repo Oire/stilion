@@ -100,4 +100,40 @@ public sealed class TextFileEncoderTests {
 
         encode.Should().Throw<NotSupportedException>();
     }
+
+    [Fact]
+    public void EncodesExactlyWhatTheCodePageHolds() {
+        TextFileFormat windows1251 = new(1251, false, LineEnding.CrLf);
+
+        TextFileEncoder.TryEncodeExactly("Привет\nмир\n", windows1251)
+            .Should().Equal(TextFileEncoder.Encode("Привет\nмир\n", windows1251));
+        TextFileEncoder.TryEncodeExactly("x\n", new TextFileFormat(CodePage.Utf8, true, LineEnding.Lf))
+            .Should().Equal([0xEF, 0xBB, 0xBF, (byte)'x', (byte)'\n'], "the byte order mark comes first");
+        TextFileEncoder.TryEncodeExactly("😀\n", new TextFileFormat(CodePage.Utf16BigEndian, false, LineEnding.Lf))
+            .Should().Equal(TextFileEncoder.Encode("😀\n", new TextFileFormat(CodePage.Utf16BigEndian, false, LineEnding.Lf)));
+    }
+
+    [Theory]
+    [InlineData("Привет", CodePage.Windows1252)]
+    [InlineData("caf\u00e9 \u0100", CodePage.Windows1252)]
+    [InlineData("\u0105", 1251)]
+    public void RefusesTextTheCodePageCannotHold(string text, int codePage) {
+        TextFileFormat format = new(codePage, false, LineEnding.Lf);
+
+        TextFileEncoder.TryEncodeExactly(text, format).Should().BeNull(
+            "Encode would write a replacement or a closest match, such as A for \u0100"
+        );
+        TextFileEncoder.Encode(text, format).Should().NotBeEmpty("Encode itself still writes it");
+    }
+
+    // Built here: a test's arguments come through a serializer that makes a lone surrogate U+FFFD.
+    [Theory]
+    [InlineData(CodePage.Utf8)]
+    [InlineData(CodePage.Utf16LittleEndian)]
+    [InlineData(CodePage.Utf16BigEndian)]
+    public void RefusesALoneSurrogate(int codePage) {
+        var text = "lone " + (char)0xD800 + " surrogate";
+
+        TextFileEncoder.TryEncodeExactly(text, new TextFileFormat(codePage, true, LineEnding.Lf)).Should().BeNull();
+    }
 }

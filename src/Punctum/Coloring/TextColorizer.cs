@@ -94,8 +94,27 @@ internal sealed class TextColorizer(TextCtrl control) {
         return style;
     }
 
+    /// <remarks>
+    /// RichEdit's TOM styles no text of a read-only control, so a read-only one is made editable
+    /// while it's styled, then read-only again (a file opened anyway though it looked binary is
+    /// colored before it's made read-only, which keeps this to a theme changed afterwards).
+    /// </remarks>
     private void Style(IEnumerable<TextStyleRange> styled) {
-        if (!control.SetStyles(styled)) {
+        var isReadOnly = !control.IsEditable;
+        if (isReadOnly) {
+            control.IsEditable = true;
+        }
+
+        bool isStyled;
+        try {
+            isStyled = control.SetStyles(styled);
+        } finally {
+            if (isReadOnly) {
+                control.IsEditable = false;
+            }
+        }
+
+        if (!isStyled) {
             throw new InvalidOperationException(
                 "Coloring: the text control can't style its text; it isn't a multi-line Rich2 control."
             );

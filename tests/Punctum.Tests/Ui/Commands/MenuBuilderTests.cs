@@ -1,10 +1,17 @@
 using AwesomeAssertions;
 using Oire.Punctum.Ui.Commands;
 using WxKit;
+using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
 
 namespace Oire.Punctum.Tests.Ui.Commands;
 
 public sealed class MenuBuilderTests {
+    /// <summary><c>WM_INITMENUPOPUP</c> (<c>WinUser.h</c>): a menu is about to open.</summary>
+    private const int WmInitMenuPopup = 0x0117;
+
+    /// <summary><c>WM_UNINITMENUPOPUP</c> (<c>WinUser.h</c>): a menu has closed.</summary>
+    private const int WmUninitMenuPopup = 0x0125;
+
     private static AppCommand Command(
         CommandId id,
         CommandMenu menu,
@@ -101,5 +108,71 @@ public sealed class MenuBuilderTests {
 
         Enum.GetValues<CommandMenu>().Select(MenuBuilder.TitleOf)
             .Should().Equal("&File", "&Edit", "&View", "&Window", "&Help");
+    });
+
+    private static AppCommand Radio(CommandId id, string label, Func<bool> isChecked) => new() {
+        Id = id,
+        Menu = CommandMenu.File,
+        Group = 1,
+        Submenu = "Line &Endings",
+        Label = label,
+        Kind = MenuItemKind.Radio,
+        IsChecked = isChecked,
+        Run = () => { },
+    };
+
+    [Fact]
+    public Task PutsTheCommandsOfASubmenuInItWhereTheFirstOfThemGoes() => WithBar(
+        [
+            Command(CommandId.Open, CommandMenu.File, 0, "&Open..."),
+            Radio(CommandId.LineEndingLf, "&LF", () => true),
+            Command(CommandId.Exit, CommandMenu.File, 2, "E&xit"),
+            Radio(CommandId.LineEndingCrLf, "&CRLF", () => false),
+        ],
+        bar => {
+            var items = bar.GetMenu(0)!.Items;
+            items.Select(item => item.IsSeparator ? "-" : item.Label)
+                .Should().Equal("&Open...", "-", "Line &Endings", "-", "E&xit");
+            var submenu = items[2].SubMenu!;
+            submenu.Items.Select(item => item.Label).Should().Equal("&LF", "&CRLF");
+            submenu.Items.Select(item => item.Id).Should().Equal((int)CommandId.LineEndingLf, (int)CommandId.LineEndingCrLf);
+        }
+    );
+
+    // The menu opening is told to the frame, as Windows tells it, so its handler checks the items.
+    [Fact]
+    public Task ChecksARadioItemAsItsMenuOpens() => Gui.Run(() => {
+        var isCrLf = false;
+        CommandCatalog catalog = new();
+        catalog.Add(Command(CommandId.Open, CommandMenu.File, 0, "&Open..."));
+        catalog.Add(Radio(CommandId.LineEndingLf, "&LF", () => !isCrLf));
+        catalog.Add(Radio(CommandId.LineEndingCrLf, "&CRLF", () => isCrLf));
+        Frame frame = new(null, nameof(MenuBuilderTests));
+        try {
+            MenuBuilder.Attach(frame, catalog);
+            var lf = frame.MenuBar!.FindItem((int)CommandId.LineEndingLf)!;
+            var crLf = frame.MenuBar!.FindItem((int)CommandId.LineEndingCrLf)!;
+            var nativeMenu = NativeMethods.GetSubMenu(NativeMethods.GetMenu(frame.NativeHandle), 0);
+
+            isCrLf = true;
+            TomNativeMethods.SendMessage(frame.NativeHandle, WmInitMenuPopup, nativeMenu, 0);
+            TomNativeMethods.SendMessage(frame.NativeHandle, WmUninitMenuPopup, nativeMenu, 0);
+
+            crLf.IsChecked.Should().BeTrue();
+            lf.IsChecked.Should().BeFalse("checking a radio item unchecks the others of its group");
+        } finally {
+            frame.Destroy();
+        }
+    });
+
+    [Fact]
+    public Task RefusesASubmenuWithASingleItem() => Gui.Run(() => {
+        CommandCatalog catalog = new();
+        catalog.Add(Command(CommandId.Open, CommandMenu.File, 0, "&Open..."));
+        catalog.Add(Radio(CommandId.LineEndingLf, "&LF", () => true));
+
+        var build = () => MenuBuilder.Build(catalog);
+
+        build.Should().Throw<InvalidOperationException>().WithMessage("*submenu Line &Endings*LineEndingLf alone*");
     });
 }

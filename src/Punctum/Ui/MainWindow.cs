@@ -76,18 +76,13 @@ internal sealed class MainWindow: Frame {
         this.folders = folders;
         this.settings = settings;
         ShowAboutBox = info => AboutBox.Show(info, this);
-        ShowError = message => MessageBox.Show(
-            message,
-            App.Name,
-            MessageDialogStyle.Ok | MessageDialogStyle.IconError,
-            this
-        );
-        ChooseSavePath = ChooseSavePathInDialog;
         Size = FromDip(InitialSize);
 
-        Tabs = new EditorTabs(this, catalog, catalog.LoadTheme(ThemeName.LightPlus)) { Save = SaveAsync };
+        Tabs = new EditorTabs(this, catalog, catalog.LoadTheme(ThemeName.LightPlus));
         // It shows nothing, so it stays out of the sizer.
         Announcer = createAnnouncer(new LiveRegion(this));
+        Documents = new DocumentService(this, Tabs, Announcer, settings) { ShowMessage = ShowMessage };
+        Tabs.Save = Documents.SaveAsync;
         BoxSizer sizer = new(Orientation.Vertical);
         sizer.Add(Tabs, new SizerFlags(1).Expand());
         Sizer = sizer;
@@ -97,6 +92,13 @@ internal sealed class MainWindow: Frame {
         AddCommands();
         MenuBuilder.Attach(this, Commands);
         WindowMenu = new WindowMenu(this, Commands, Tabs);
+        Chords = new ChordHandler(Commands, ShowMessage, Announcer);
+        // Every key, before the focused control has it: a chord's keys go no further.
+        CharHook += (_, e) => {
+            if (!Chords.HandleKey(e.KeyCode, e.Modifiers)) {
+                e.Skip();
+            }
+        };
 
         // The native status bar, which screen readers read on request. Menu items have no help
         // text to show in it.
@@ -105,8 +107,17 @@ internal sealed class MainWindow: Frame {
 
         Idle += OnIdle;
         Tabs.CurrentChanged += (_, _) => {
+            // A message, or a chord waiting, was about the document before.
+            Chords.Cancel();
+            ShowMessage(String.Empty);
             ShowTitle();
             ShowStatus();
+        };
+        Documents.DocumentChanged += (_, page) => {
+            if (ReferenceEquals(page, Tabs.Current)) {
+                ShowTitle();
+                ShowStatus();
+            }
         };
         Tabs.PageEdited += (sender, _) => {
             if (ReferenceEquals(sender, Tabs.Current)) {
@@ -118,6 +129,7 @@ internal sealed class MainWindow: Frame {
             e.Skip();
             if (!e.IsActive) {
                 Switcher.Forget();
+                Chords.Cancel();
             }
         };
 
@@ -134,6 +146,12 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>The Window menu's list of the open documents.</summary>
     internal WindowMenu WindowMenu { get; }
+
+    /// <summary>Opens files into the tabs and saves them.</summary>
+    internal DocumentService Documents { get; }
+
+    /// <summary>Waits for the second key of a chord, such as Save All's Ctrl+K S.</summary>
+    internal ChordHandler Chords { get; }
 
     /// <summary>The current document's editor page.</summary>
     /// <exception cref="InvalidOperationException">No document is open.</exception>
@@ -164,13 +182,19 @@ internal sealed class MainWindow: Frame {
     internal Action<AboutDialogInfo> ShowAboutBox { get; set; }
 
     /// <summary>Tells the user something went wrong; tests replace it, since it waits for the user.</summary>
-    internal Action<string> ShowError { get; set; }
+    internal Action<string> ShowError {
+        get => Documents.ShowError;
+        set => Documents.ShowError = value;
+    }
 
     /// <summary>
-    /// Asks where to save the untitled document named so, null when the user canceled; tests replace
-    /// it, since the dialog waits for the user.
+    /// Asks where to save the document named so, starting in the folder given (null for none), null
+    /// when the user canceled; tests replace it, since the dialog waits for the user.
     /// </summary>
-    internal Func<string, string?> ChooseSavePath { get; set; }
+    internal Func<string?, string, string?> ChooseSavePath {
+        get => Documents.ChooseSavePath;
+        set => Documents.ChooseSavePath = value;
+    }
 
     /// <summary>What a field of the status bar shows.</summary>
     internal string GetStatusText(StatusBarField field) => StatusBar?.GetStatusText((int)field) ?? String.Empty;
@@ -201,118 +225,20 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>
     /// Opens the file at <paramref name="path"/> through a <see cref="LocalWorkspace"/> on its
-    /// folder, in the encoding <see cref="TextFileDecoder"/> finds, or says why it can't. A file
-    /// already open switches to its tab. The file goes on a tab of its own, unless the current tab
-    /// holds an untitled document still empty and unchanged, which it takes the place of. Task 11
-    /// opens files properly: binary files, large files, and the problems the decoder reports.
+    /// folder (<see cref="DocumentService.OpenAsync"/>), or switches to its tab when it's open.
     /// </summary>
     internal async Task OpenAsync(string path) {
         ArgumentException.ThrowIfNullOrEmpty(path);
 
         var fullPath = Path.GetFullPath(path);
-        if (Tabs.Find(WorkspaceKind.Local, fullPath) is { } open) {
-            Tabs.Select(open);
-            return;
-        }
-
         // The document keeps it, to save through; a local workspace holds nothing to dispose.
         LocalWorkspace workspace = new(Path.GetDirectoryName(fullPath) ?? fullPath);
-        var name = workspace.GetName(fullPath);
-        DecodedTextFile file;
-        try {
-            file = TextFileDecoder.Decode(await workspace.ReadFileAsync(fullPath, DisposedToken));
-        } catch (WorkspaceException error) {
-            logger.Warning(error, "Unable to open {Path}", fullPath);
-            ShowError(OpenFailureMessage(name, error.Error));
-            Tabs.FocusCurrent();
-            return;
-        }
-
-        // Opened meanwhile, by a second Open of the same file.
-        if (Tabs.Find(WorkspaceKind.Local, fullPath) is { } opened) {
-            Tabs.Select(opened);
-            return;
-        }
-
-        var page = Tabs.Current is { } current && IsUntouched(current) ? current : Tabs.Add();
-        page.Document.Format = file.Format;
-        // Before the text is shown and colored: the screen reader reads the title when the window
-        // comes back to the front, which may be before then.
-        page.SetFile(workspace, fullPath);
-        Tabs.ShowLabel(page);
-        Tabs.Select(page);
-        ShowText(file.Text, Path.GetExtension(fullPath));
-        logger.Information(
-            "Opened {Path}: code page {CodePage}, {LineEnding}",
-            fullPath,
-            file.Format.CodePage,
-            file.Format.LineEnding
-        );
+        await Documents.OpenAsync(workspace, fullPath);
     }
 
-    /// <summary>
-    /// Saves <paramref name="page"/>'s document: encoded in its format and written through its
-    /// workspace, or, while it's untitled, to the file the user chooses, which it then holds. The
-    /// modified flag is cleared only once the write succeeded, and only if the text didn't change
-    /// meanwhile. A failure is told in one sentence, and the text stays. Task 11 saves properly:
-    /// Save As after access denied, and text the encoding can't hold.
-    /// </summary>
+    /// <summary>Saves <paramref name="page"/>'s document (<see cref="DocumentService.SaveAsync"/>).</summary>
     /// <returns>Whether the document was saved; false when the user canceled or the write failed.</returns>
-    internal async Task<bool> SaveAsync(EditorPage page) {
-        ArgumentNullException.ThrowIfNull(page);
-
-        var document = page.Document;
-        var workspace = document.Workspace;
-        var path = document.Path;
-        if (workspace is null || path is null) {
-            if (ChooseSavePath(document.Name) is not { } chosen) {
-                return false;
-            }
-
-            path = Path.GetFullPath(chosen);
-            workspace = new LocalWorkspace(Path.GetDirectoryName(path) ?? path);
-        }
-
-        var name = workspace.GetName(path);
-        var text = page.Editor.Value;
-        try {
-            var bytes = TextFileEncoder.Encode(text, document.Format);
-            await workspace.WriteFileAsync(path, bytes, DisposedToken);
-        } catch (WorkspaceException error) {
-            logger.Warning(error, "Unable to save {Path}", path);
-            ShowError(SaveFailureMessage(name, error.Error));
-            return false;
-        }
-
-        if (page.IsDisposed) {
-            return true;
-        }
-
-        if (document.IsUntitled) {
-            page.SetFile(workspace, path);
-            page.SetLanguage(Path.GetExtension(path));
-        }
-
-        if (String.Equals(page.Editor.Value, text, StringComparison.Ordinal)) {
-            page.Editor.DiscardEdits();
-        }
-
-        Tabs.ShowLabel(page);
-        if (ReferenceEquals(page, Tabs.Current)) {
-            ShowTitle();
-            ShowStatus();
-        }
-
-        logger.Information("Saved {Path}", path);
-        return true;
-    }
-
-    /// <summary>
-    /// Whether <paramref name="page"/> holds an untitled document still empty and unchanged, which a
-    /// file opened takes the place of.
-    /// </summary>
-    private static bool IsUntouched(EditorPage page) =>
-        page.Document.IsUntitled && !page.Document.IsModified && page.Editor.LastPosition == 0;
+    internal Task<bool> SaveAsync(EditorPage page) => Documents.SaveAsync(page);
 
     /// <summary>
     /// The window's title: the document's name, with <c>*</c> before it when it's modified, then the
@@ -357,20 +283,6 @@ internal sealed class MainWindow: Frame {
         return metadata >= 0 ? informational[..metadata] : informational;
     }
 
-    /// <summary>What the user is told when a file isn't saved, for <paramref name="error"/>.</summary>
-    private static string SaveFailureMessage(string name, WorkspaceError error) => error switch {
-        WorkspaceError.AccessDenied => _("Punctum couldn't save {0}: you may not write there.", name),
-        WorkspaceError.NotFound => _("Punctum couldn't save {0}: its folder isn't there.", name),
-        _ => _("Punctum couldn't save {0}. The log has the details.", name),
-    };
-
-    /// <summary>What the user is told when a file doesn't open, for <paramref name="error"/>.</summary>
-    private static string OpenFailureMessage(string name, WorkspaceError error) => error switch {
-        WorkspaceError.NotFound => _("Punctum couldn't open {0}: the file isn't there.", name),
-        WorkspaceError.AccessDenied => _("Punctum couldn't open {0}: you may not read it.", name),
-        _ => _("Punctum couldn't open {0}. The log has the details.", name),
-    };
-
     /// <summary>Adds the window's commands to <see cref="Commands"/>.</summary>
     private void AddCommands() {
         // TRANSLATORS: The letter after & in each menu item is its mnemonic: on each menu, every
@@ -392,9 +304,72 @@ internal sealed class MainWindow: Frame {
             Run = async () => await ChooseAndOpenAsync(),
         });
         Commands.Add(new AppCommand {
-            Id = CommandId.CloseTab,
+            Id = CommandId.Save,
             Menu = CommandMenu.File,
             Group = 1,
+            Label = _("&Save"),
+            Shortcut = "Ctrl+S",
+            Run = async () => {
+                if (Tabs.Current is { } page) {
+                    await Documents.SaveAsync(page);
+                }
+            },
+            IsEnabled = () => Tabs.Current?.Document.CanSave == true,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.SaveAs,
+            Menu = CommandMenu.File,
+            Group = 1,
+            Label = _("Save &As..."),
+            Shortcut = "Ctrl+Shift+S",
+            Run = async () => {
+                if (Tabs.Current is { } page) {
+                    await Documents.SaveAsAsync(page);
+                }
+            },
+            IsEnabled = () => Tabs.Current?.Document.CanSave == true,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.SaveAll,
+            Menu = CommandMenu.File,
+            Group = 1,
+            Label = _("Save A&ll"),
+            // VS Code's chord, the user's decision: Ctrl+Alt+S would be AltGr+S, a letter on some layouts.
+            Shortcut = "Ctrl+K S",
+            Run = async () => await Documents.SaveAllAsync(),
+            IsEnabled = () => Tabs.Pages.Any(page => page.Document.IsModified && page.Document.CanSave),
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.ReopenWithEncoding,
+            Menu = CommandMenu.File,
+            Group = 2,
+            Label = _("&Reopen with Encoding..."),
+            Run = async () => {
+                if (Tabs.Current is { } page) {
+                    await Documents.ReopenWithEncodingAsync(page);
+                }
+            },
+            IsEnabled = () => Tabs.Current?.Document.IsUntitled == false,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.SaveWithEncoding,
+            Menu = CommandMenu.File,
+            Group = 2,
+            Label = _("Save &with Encoding..."),
+            Run = async () => {
+                if (Tabs.Current is { } page) {
+                    await Documents.SaveWithEncodingAsync(page);
+                }
+            },
+            IsEnabled = () => Tabs.Current?.Document.CanSave == true,
+        });
+        AddLineEndingCommand(CommandId.LineEndingLf, _("&LF (Linux and macOS)"), LineEnding.Lf);
+        AddLineEndingCommand(CommandId.LineEndingCrLf, _("&CRLF (Windows)"), LineEnding.CrLf);
+        AddLineEndingCommand(CommandId.LineEndingCr, _("C&R (classic Mac OS)"), LineEnding.Cr);
+        Commands.Add(new AppCommand {
+            Id = CommandId.CloseTab,
+            Menu = CommandMenu.File,
+            Group = 3,
             Label = _("&Close Tab"),
             Shortcut = "Ctrl+W",
             Run = async () => {
@@ -494,6 +469,34 @@ internal sealed class MainWindow: Frame {
         });
     }
 
+    /// <summary>
+    /// Adds the item of File, Line Endings that gives the current document <paramref name="lineEnding"/>,
+    /// checked when the document has it.
+    /// </summary>
+    private void AddLineEndingCommand(CommandId id, string label, LineEnding lineEnding) =>
+        Commands.Add(new AppCommand {
+            Id = id,
+            Menu = CommandMenu.File,
+            Group = 2,
+            Submenu = _("Line &Endings"),
+            Label = label,
+            Kind = MenuItemKind.Radio,
+            Run = () => {
+                if (Tabs.Current is { } page) {
+                    Documents.SetLineEnding(page, lineEnding);
+                }
+            },
+            IsEnabled = () => Tabs.Current?.Document.CanSave == true,
+            IsChecked = () => Tabs.Current?.Document.Format.LineEnding == lineEnding,
+        });
+
+    /// <summary>Puts <paramref name="message"/> in the status bar's messages field; an empty one clears it.</summary>
+    internal void ShowMessage(string message) {
+        ArgumentNullException.ThrowIfNull(message);
+
+        SetField(StatusBarField.Message, message);
+    }
+
     /// <summary>File, Open: asks for a file and opens it.</summary>
     private async Task ChooseAndOpenAsync() {
         string path;
@@ -512,18 +515,6 @@ internal sealed class MainWindow: Frame {
         }
 
         await OpenAsync(path);
-    }
-
-    /// <summary>Asks with the native file dialog where to save the document <paramref name="name"/>.</summary>
-    private string? ChooseSavePathInDialog(string name) {
-        using FileDialog dialog = new(
-            this,
-            _("Save As"),
-            defaultFileName: name,
-            wildcard: _("All files (*.*)|*.*"),
-            style: FileDialogStyle.Save | FileDialogStyle.OverwritePrompt
-        );
-        return dialog.ShowModal() == StandardId.Ok ? dialog.Path : null;
     }
 
     /// <summary>

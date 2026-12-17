@@ -667,6 +667,44 @@ public sealed class EditorPageTests {
         }));
 
     [Fact]
+    public Task ShowsALargeFileWithoutColoring() => WithPage(page => {
+        page.Document.IsLargeFile = true;
+
+        page.ShowText(Sample, ".cs");
+
+        page.IsColored.Should().BeFalse();
+        page.HasGrammar.Should().BeFalse();
+        page.LanguageName.Should().Be("Plain text, large file");
+        ShownColors(page, RunsOf(LightPlus)).Should().OnlyContain(color => color == LightPlus.DefaultForeground);
+    });
+
+    // A file opened anyway though it looked binary is read-only: a theme changed afterwards still colors it.
+    [Fact]
+    public Task ColorsAReadOnlyEditorAndLeavesItReadOnly() => WithPage(page => {
+        page.Document.IsBinary = true;
+        page.ShowText(Sample, ".cs");
+        page.Document.IsReadOnly = true;
+
+        page.Theme = DarkPlus;
+
+        page.Editor.IsEditable.Should().BeFalse();
+        new TextColorizer(page.Editor).GetColor(0).Should().Be(DarkPlus.DefaultForeground);
+        page.Document.IsModified.Should().BeFalse();
+    });
+
+    // A canary for WxKit: TOM styles no text of a read-only RichEdit control, so SetStyles refuses it,
+    // and TextColorizer makes the control editable while it styles. Once a WxKit release styles a
+    // read-only control, this fails: then TextColorizer's workaround goes.
+    [Fact]
+    public Task SetStylesStillRefusesAReadOnlyControl() => WithPage(page => {
+        page.Editor.ChangeValue(Sample);
+        page.Editor.IsEditable = false;
+
+        page.Editor.SetStyles([new TextStyleRange(0, 5, new TextStyle { ForegroundColor = new Color(255, 0, 0) })])
+            .Should().BeFalse();
+    });
+
+    [Fact]
     public Task RejectsMissingArguments() => WithPage(page => {
         ((Action)(() => page.ShowText(null!, ".cs"))).Should().Throw<ArgumentNullException>();
         ((Action)(() => page.ShowText("", null!))).Should().Throw<ArgumentNullException>();

@@ -44,4 +44,28 @@ internal enum CommandId {
 
     /// <summary>Help, About.</summary>
     About,
+
+    /// <summary>File, Save: in the document's format, or where the user chooses while it's untitled.</summary>
+    Save,
+
+    /// <summary>File, Save As: where the user chooses.</summary>
+    SaveAs,
+
+    /// <summary>File, Save All: every modified document.</summary>
+    SaveAll,
+
+    /// <summary>File, Reopen with Encoding: reads the file again in the encoding the user chooses.</summary>
+    ReopenWithEncoding,
+
+    /// <summary>File, Save with Encoding: saves in the encoding the user chooses.</summary>
+    SaveWithEncoding,
+
+    /// <summary>File, Line Endings, LF.</summary>
+    LineEndingLf,
+
+    /// <summary>File, Line Endings, CRLF.</summary>
+    LineEndingCrLf,
+
+    /// <summary>File, Line Endings, CR.</summary>
+    LineEndingCr,
 }

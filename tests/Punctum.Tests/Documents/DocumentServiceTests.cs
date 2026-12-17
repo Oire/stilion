@@ -1,0 +1,637 @@
+using System.Text;
+using AwesomeAssertions;
+using Oire.Punctum.Engine.Text;
+using Oire.Punctum.Engine.Workspaces;
+using Oire.Punctum.Services;
+using Oire.Punctum.Tests.Ui;
+using Oire.Punctum.Ui;
+using Oire.Punctum.Ui.Commands;
+using Oire.Punctum.Ui.Dialogs;
+using Oire.Punctum.Utils;
+using WxKit;
+using App = Oire.Punctum.Utils.Constants.App;
+using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using UiNativeMethods = Oire.Punctum.Tests.Ui.NativeMethods;
+
+namespace Oire.Punctum.Tests.Documents;
+
+/// <summary>
+/// Opening and saving files through the main window: byte for byte in every format, what the
+/// decoder found said or asked about, large files, the largest file that opens, Save As after
+/// access denied, encodings and line endings chosen by hand, Save All and its chord.
+/// </summary>
+public sealed class DocumentServiceTests: IDisposable {
+    /// <summary>The size the window is shown at, in device-independent pixels.</summary>
+    private static readonly Size WindowSize = new(800, 600);
+
+    /// <summary><c>WM_INITMENUPOPUP</c> (<c>WinUser.h</c>): a menu is about to open.</summary>
+    private const int WmInitMenuPopup = 0x0117;
+
+    /// <summary><c>WM_UNINITMENUPOPUP</c> (<c>WinUser.h</c>): a menu has closed.</summary>
+    private const int WmUninitMenuPopup = 0x0125;
+
+    /// <summary>A megabyte, in bytes.</summary>
+    private const int Megabyte = 1024 * 1024;
+
+    /// <summary>A Russian sentence, long enough for its encoding to be guessed from its bytes.</summary>
+    private const string Russian = "Съешь же ещё этих мягких французских булок, да выпей чаю.\n"
+        + "В чащах юга жил бы цитрус? Да, но фальшивый экземпляр!\n";
+
+    /// <summary>A folder of this test class's own, for files to open and save.</summary>
+    private readonly string folder = Path.Combine(
+        AppContext.BaseDirectory,
+        "DocumentServiceTests",
+        Guid.NewGuid().ToString("N")
+    );
+
+    public DocumentServiceTests() => Directory.CreateDirectory(folder);
+
+    public void Dispose() {
+        foreach (var file in Directory.EnumerateFiles(folder)) {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        Directory.Delete(folder, recursive: true);
+    }
+
+    /// <summary>
+    /// Shows a main window at a fixed size, announcing into <paramref name="announcer"/>, whose
+    /// questions, file dialogs and error messages fail the test unless the test answers them, runs
+    /// <paramref name="body"/>, and destroys the window.
+    /// </summary>
+    private static Task WithWindow(
+        Func<MainWindow, Task> body,
+        CapturingAnnouncer? announcer = null,
+        SettingsService? settings = null
+    ) => Gui.Run(async () => {
+        var window = MainWindowBuilder.Build(announcer, settings: settings);
+        try {
+            window.Size = window.FromDip(WindowSize);
+            window.Documents.Ask = question => throw new InvalidOperationException($"Asked: {question.Text}");
+            window.Documents.ChooseSavePath =
+                (_, name) => throw new InvalidOperationException($"Asked where to save {name}.");
+            window.Documents.ChooseEncoding =
+                (title, _, _) => throw new InvalidOperationException($"Asked: {title}");
+            window.ShowError = message => throw new InvalidOperationException($"Told: {message}");
+            window.ShowWithEditorFocused();
+            await body(window);
+        } finally {
+            window.Destroy();
+        }
+    });
+
+    /// <summary>Writes <paramref name="bytes"/> to <paramref name="name"/> in the test's folder; returns its path.</summary>
+    private string WriteFile(string name, byte[] bytes) {
+        var path = Path.Combine(folder, name);
+        File.WriteAllBytes(path, bytes);
+        return path;
+    }
+
+    /// <summary>Records each question asked, answering <paramref name="answer"/>.</summary>
+    private static List<string> AnswerQuestions(MainWindow window, bool answer) {
+        List<string> asked = [];
+        window.Documents.Ask = question => {
+            asked.Add(question.Text);
+            return answer;
+        };
+        return asked;
+    }
+
+    /// <summary>Records each error message shown.</summary>
+    private static List<string> CollectErrors(MainWindow window) {
+        List<string> errors = [];
+        window.ShowError = errors.Add;
+        return errors;
+    }
+
+    /// <summary>Answers the encoding dialog with the code page <paramref name="codePage"/>, recording each title asked with.</summary>
+    private static List<string> ChooseEncoding(MainWindow window, int codePage, bool hasByteOrderMark = false) {
+        List<string> titles = [];
+        window.Documents.ChooseEncoding = (title, withByteOrderMarks, current) => {
+            titles.Add(title);
+            return EncodingDialog.ChoicesFor(withByteOrderMarks)
+                .First(choice => choice.CodePage == codePage && choice.HasByteOrderMark == hasByteOrderMark);
+        };
+        return titles;
+    }
+
+    /// <summary>The bytes of <paramref name="text"/> in a legacy code page.</summary>
+    private static byte[] Legacy(string text, int codePage) =>
+        CodePagesEncodingProvider.Instance.GetEncoding(codePage)!.GetBytes(text);
+
+    public static TheoryData<string, byte[]> Formats() => new() {
+        { "UTF-8, LF", "first\nsecond\n"u8.ToArray() },
+        { "UTF-8 with BOM, CRLF", [0xEF, 0xBB, 0xBF, .. "first\r\nвторая\r\n"u8] },
+        { "UTF-8, CR", "first\rsecond\r"u8.ToArray() },
+        { "UTF-16 LE, CRLF", [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes("first\r\nвторая\r\n")] },
+        {
+            "UTF-16 BE, LF",
+            [.. Encoding.BigEndianUnicode.Preamble, .. Encoding.BigEndianUnicode.GetBytes("first\nвторая\n")]
+        },
+        { "no final line break", "first\r\nsecond"u8.ToArray() },
+        { "empty", [] },
+    };
+
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public Task AFileOpenedAndSavedUnchangedIsTheSameByteForByte(string format, byte[] bytes) =>
+        WithWindow(async window => {
+            var path = WriteFile("file.txt", bytes);
+            await window.OpenAsync(path);
+
+            (await window.Documents.SaveAsync(window.Page)).Should().BeTrue(format);
+
+            File.ReadAllBytes(path).Should().Equal(bytes, format);
+            window.Page.Document.IsModified.Should().BeFalse();
+        });
+
+    [Fact]
+    public Task SavesAnEditInTheFilesEncodingAndLineEndings() => WithWindow(async window => {
+        var path = WriteFile(
+            "file.txt",
+            [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes("first\r\nsecond\r\n")]
+        );
+        await window.OpenAsync(path);
+        window.Editor.SetSelection(0, 0);
+        window.Editor.WriteText("new\n");
+        window.Page.Document.IsModified.Should().BeTrue();
+
+        window.Commands.Run(CommandId.Save).Should().BeTrue();
+        await Gui.WaitUntil(() => !window.Page.Document.IsModified);
+
+        File.ReadAllBytes(path).Should().Equal(
+            [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes("new\r\nfirst\r\nsecond\r\n")]
+        );
+        window.Title.Should().Be($"file.txt - {App.Name}");
+    });
+
+    [Fact]
+    public Task AsksBeforeOpeningABinaryFileAndNoLeavesItClosed() => WithWindow(async window => {
+        var asked = AnswerQuestions(window, false);
+        var untitled = window.Page;
+
+        await window.OpenAsync(WriteFile("image.bin", [0x47, 0x49, 0x46, 0x00, 0x01, 0x00, 0x0A]));
+
+        asked.Should().Equal("image.bin looks like a binary file. Open it anyway?");
+        window.Tabs.Pages.Should().Equal(untitled);
+        window.Page.Document.IsUntitled.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task OpensABinaryFileReadOnlyWithItsNulsShownAndNeverSavesIt() => WithWindow(async window => {
+        AnswerQuestions(window, true);
+        byte[] bytes = [0x47, 0x49, 0x46, 0x00, 0x01, 0x00, 0x0A];
+        var path = WriteFile("image.cs", bytes);
+
+        await window.OpenAsync(path);
+
+        window.Editor.Value.Should().Be("GIF\u2400\u0001\u2400\n");
+        window.Page.Document.IsBinary.Should().BeTrue();
+        window.Page.Document.IsReadOnly.Should().BeTrue();
+        window.Editor.IsEditable.Should().BeFalse();
+        window.Page.IsColored.Should().BeFalse("a binary file isn't colored, whatever its extension");
+        window.GetStatusText(StatusBarField.Language).Should().Be("Plain Text");
+        window.Commands.Find(CommandId.Save)!.CanRun.Should().BeFalse();
+        window.Commands.Find(CommandId.SaveAs)!.CanRun.Should().BeFalse();
+        window.Commands.Find(CommandId.SaveWithEncoding)!.CanRun.Should().BeFalse();
+        window.Commands.Find(CommandId.LineEndingCrLf)!.CanRun.Should().BeFalse();
+        (await window.Documents.SaveAsync(window.Page)).Should().BeFalse();
+        File.ReadAllBytes(path).Should().Equal(bytes);
+    });
+
+    [Fact]
+    public Task OpensAFileOverTheLargeFileLimitWithoutColoring() {
+        SettingsService settings = new(AppFolders.ForCheckRun());
+        settings.Current.Editor.LargeFileLimitMegabytes = 1;
+        return WithWindow(async window => {
+            StringBuilder text = new();
+            while (text.Length <= Megabyte) {
+                text.Append("int x = 1; // a comment\n");
+            }
+
+            var path = WriteFile("large.cs", Encoding.UTF8.GetBytes(text.ToString()));
+            await window.OpenAsync(path);
+
+            window.Page.Document.IsLargeFile.Should().BeTrue();
+            window.Page.IsColored.Should().BeFalse();
+            window.Page.HasGrammar.Should().BeFalse();
+            window.GetStatusText(StatusBarField.Language).Should().Be("Plain text, large file");
+            window.Editor.LastPosition.Should().Be(text.Length);
+
+            // Saved under another name, it stays uncolored.
+            var copy = Path.Combine(folder, "copy.cs");
+            window.ChooseSavePath = (_, _) => copy;
+            (await window.Documents.SaveAsAsync(window.Page)).Should().BeTrue();
+            window.Page.IsColored.Should().BeFalse();
+            window.GetStatusText(StatusBarField.Language).Should().Be("Plain text, large file");
+        }, settings: settings);
+    }
+
+    [Fact]
+    public Task OpensAFileUnderTheLargeFileLimitColored() => WithWindow(async window => {
+        await window.OpenAsync(WriteFile("small.cs", "int x = 1;\n"u8.ToArray()));
+
+        window.Page.Document.IsLargeFile.Should().BeFalse();
+        window.Page.IsColored.Should().BeTrue();
+        window.GetStatusText(StatusBarField.Language).Should().Be("C#");
+    });
+
+    [Fact]
+    public Task SaysWhyAFileOverTheLargestSizeDoesNotOpen() => WithWindow(async window => {
+        var errors = CollectErrors(window);
+        window.Documents.MaximumFileBytes = Megabyte;
+        var path = WriteFile("huge.log", new byte[Megabyte + 1]);
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+
+        (await window.Documents.OpenAsync(workspace, path)).Should().BeNull();
+
+        errors.Should().Equal("huge.log is 2 MB. Punctum opens files up to 1 MB.");
+        workspace.ReadCount.Should().Be(0, "the size is checked before the file is read");
+        window.Tabs.Count.Should().Be(1);
+        window.Page.Document.IsUntitled.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task OpensAFileOfTheLargestSize() => WithWindow(async window => {
+        window.Documents.MaximumFileBytes = 16;
+
+        (await window.Documents.OpenAsync(new LocalWorkspace(folder), WriteFile("edge.txt", "0123456789abcdef"u8.ToArray())))
+            .Should().NotBeNull();
+    });
+
+    [Fact]
+    public Task SaysOnceThatAFileIsNotUtf8() {
+        CapturingAnnouncer announcer = new();
+        return WithWindow(async window => {
+            var bytes = Legacy(Russian, 1251);
+            var guessed = FormatNames.OfEncoding(TextFileDecoder.Decode(bytes).Format);
+
+            await window.OpenAsync(WriteFile("russian.txt", bytes));
+
+            var message = $"russian.txt isn't UTF-8. Opened as {guessed}. "
+                + "Reopen with Encoding, on the File menu, chooses another.";
+            announcer.Messages.Should().Equal(message);
+            window.GetStatusText(StatusBarField.Message).Should().Be(message);
+            window.GetStatusText(StatusBarField.Encoding).Should().Be(guessed);
+            window.Page.Document.IsModified.Should().BeFalse();
+        }, announcer);
+    }
+
+    [Fact]
+    public Task SaysOnceThatLineEndingsWereMixedAndSavesThemAsLf() {
+        CapturingAnnouncer announcer = new();
+        return WithWindow(async window => {
+            var path = WriteFile("mixed.txt", "a\r\nb\nc\rd"u8.ToArray());
+
+            await window.OpenAsync(path);
+
+            announcer.Messages.Should().Equal("mixed.txt had mixed line endings. They're all LF now.");
+            window.GetStatusText(StatusBarField.LineEnding).Should().Be("LF");
+            window.Editor.Value.Should().Be("a\nb\nc\nd");
+            (await window.Documents.SaveAsync(window.Page)).Should().BeTrue();
+            File.ReadAllBytes(path).Should().Equal("a\nb\nc\nd"u8.ToArray());
+        }, announcer);
+    }
+
+    [Fact]
+    public Task SaysNothingOfAFileWithNothingWrong() {
+        CapturingAnnouncer announcer = new();
+        return WithWindow(async window => {
+            await window.OpenAsync(WriteFile("plain.txt", "plain\n"u8.ToArray()));
+
+            announcer.Messages.Should().BeEmpty();
+            window.GetStatusText(StatusBarField.Message).Should().BeEmpty();
+        }, announcer);
+    }
+
+    [Fact]
+    public Task SaysOpeningWhenAFileTakesLong() {
+        CapturingAnnouncer announcer = new();
+        return WithWindow(async window => {
+            window.Documents.OpeningNoticeDelay = TimeSpan.FromMilliseconds(50);
+            var path = WriteFile("slow.txt", "slow\n"u8.ToArray());
+            await using GatedWorkspace workspace = new(folder);
+
+            var opening = window.Documents.OpenAsync(workspace, path);
+            await Gui.WaitUntil(() => announcer.Messages.Count > 0);
+            announcer.Messages.Should().Equal("Opening slow.txt.");
+            window.GetStatusText(StatusBarField.Message).Should().Be("Opening slow.txt.");
+            window.Page.Document.IsUntitled.Should().BeTrue("the file is still being read");
+
+            workspace.Release();
+            (await opening).Should().NotBeNull();
+            window.Editor.Value.Should().Be("slow\n");
+            window.GetStatusText(StatusBarField.Message).Should().BeEmpty("the message was about opening");
+        }, announcer);
+    }
+
+    [Fact]
+    public Task KeepsTheModifiedFlagAndTheTextWhenAWriteFails() => WithWindow(async window => {
+        var errors = CollectErrors(window);
+        var path = WriteFile("notes.txt", "on disk\n"u8.ToArray());
+        await using GatedWorkspace workspace = new(folder) { WriteError = WorkspaceError.Other };
+        workspace.Release();
+        await window.Documents.OpenAsync(workspace, path);
+        window.Editor.WriteText("changed ");
+
+        (await window.Documents.SaveAsync(window.Page)).Should().BeFalse();
+
+        errors.Should().Equal("Punctum couldn't save notes.txt. The log has the details.");
+        window.Page.Document.IsModified.Should().BeTrue();
+        window.Editor.Value.Should().Be("changed on disk\n");
+        window.Title.Should().Be($"*notes.txt - {App.Name}");
+        File.ReadAllBytes(path).Should().Equal("on disk\n"u8.ToArray());
+    });
+
+    [Fact]
+    public Task OffersSaveAsWhenWritingIsDenied() => WithWindow(async window => {
+        var asked = AnswerQuestions(window, true);
+        var path = WriteFile("locked.txt", "on disk\n"u8.ToArray());
+        await window.OpenAsync(path);
+        File.SetAttributes(path, FileAttributes.ReadOnly);
+        window.Editor.WriteText("changed ");
+        var elsewhere = Path.Combine(folder, "elsewhere.cs");
+        List<(string? Folder, string Name)> chooser = [];
+        window.ChooseSavePath = (start, name) => {
+            chooser.Add((start, name));
+            return elsewhere;
+        };
+
+        (await window.Documents.SaveAsync(window.Page)).Should().BeTrue();
+
+        asked.Should().Equal("Punctum couldn't save locked.txt: you may not write there. Save it somewhere else?");
+        chooser.Should().Equal((folder, "locked.txt"));
+        File.ReadAllBytes(path).Should().Equal("on disk\n"u8.ToArray());
+        File.ReadAllBytes(elsewhere).Should().Equal("changed on disk\n"u8.ToArray());
+        window.Page.Document.Path.Should().Be(elsewhere);
+        window.Page.Document.IsModified.Should().BeFalse();
+        window.Page.LanguageName.Should().Be("C#", "the language follows the new file's extension");
+        window.Title.Should().Be($"elsewhere.cs - {App.Name}");
+    });
+
+    [Fact]
+    public Task KeepsTheTextWhenSaveAsIsDeclinedAfterWritingIsDenied() => WithWindow(async window => {
+        var asked = AnswerQuestions(window, false);
+        var path = WriteFile("locked.txt", "on disk\n"u8.ToArray());
+        await window.OpenAsync(path);
+        File.SetAttributes(path, FileAttributes.ReadOnly);
+        window.Editor.WriteText("changed ");
+
+        (await window.Documents.SaveAsync(window.Page)).Should().BeFalse();
+
+        asked.Should().ContainSingle();
+        window.Page.Document.IsModified.Should().BeTrue();
+        window.Page.Document.Path.Should().Be(path);
+    });
+
+    [Fact]
+    public Task SaveAsStartsInTheFilesFolderAndCancelingKeepsTheDocument() => WithWindow(async window => {
+        var path = WriteFile("notes.txt", "notes\n"u8.ToArray());
+        await window.OpenAsync(path);
+        List<(string? Folder, string Name)> chooser = [];
+        window.ChooseSavePath = (start, name) => {
+            chooser.Add((start, name));
+            return null;
+        };
+
+        window.Commands.Run(CommandId.SaveAs).Should().BeTrue();
+        await Gui.WaitUntil(() => chooser.Count == 1);
+
+        chooser.Should().Equal((folder, "notes.txt"));
+        window.Page.Document.Path.Should().Be(path);
+    });
+
+    [Fact]
+    public Task AsksBeforeSavingALossyDocumentAndNoLeavesTheFileAsItWas() {
+        CapturingAnnouncer announcer = new();
+        return WithWindow(async window => {
+            byte[] bytes = [(byte)'o', (byte)'k', 0xFF, 0xFE, 0x81, (byte)'\n'];
+            var path = WriteFile("lossy.txt", bytes);
+            AnswerQuestions(window, true);
+            await window.OpenAsync(path);
+            announcer.Clear();
+            var titles = ChooseEncoding(window, 65001);
+
+            (await window.Documents.ReopenWithEncodingAsync(window.Page)).Should().BeTrue();
+
+            titles.Should().Equal("Reopen with Encoding");
+            window.Page.Document.IsLossy.Should().BeTrue();
+            announcer.Messages.Should().Equal("Some bytes of lossy.txt aren't UTF-8 characters. Saving will change them.");
+            var asked = AnswerQuestions(window, false);
+
+            (await window.Documents.SaveAsync(window.Page)).Should().BeFalse();
+
+            asked.Should().Equal(
+                "Saving lossy.txt as UTF-8 will change characters that couldn't be read. Save anyway?"
+            );
+            File.ReadAllBytes(path).Should().Equal(bytes);
+        }, announcer);
+    }
+
+    [Fact]
+    public Task AsksBeforeSavingCharactersTheEncodingCannotHold() => WithWindow(async window => {
+        var path = WriteFile("latin.txt", "x\n"u8.ToArray());
+        await window.OpenAsync(path);
+        ChooseEncoding(window, 1252);
+        (await window.Documents.ReopenWithEncodingAsync(window.Page)).Should().BeTrue();
+        window.GetStatusText(StatusBarField.Encoding).Should().Be("Windows-1252");
+        window.Editor.SetSelection(0, 0);
+        window.Editor.WriteText("Ж");
+        var asked = AnswerQuestions(window, false);
+
+        (await window.Documents.SaveAsync(window.Page)).Should().BeFalse();
+
+        asked.Should().Equal("latin.txt has characters Windows-1252 can't hold. Saving will change them. Save anyway?");
+        File.ReadAllBytes(path).Should().Equal("x\n"u8.ToArray());
+
+        AnswerQuestions(window, true);
+        (await window.Documents.SaveAsync(window.Page)).Should().BeTrue();
+        File.ReadAllBytes(path).Should().Equal(Legacy("Жx\n", 1252));
+    });
+
+    [Fact]
+    public Task ReopensWithTheEncodingChosen() => WithWindow(async window => {
+        var bytes = Legacy("Привет, мир!\n", 1251);
+        var path = WriteFile("short.txt", bytes);
+        AnswerQuestions(window, true);
+        await window.OpenAsync(path);
+        ChooseEncoding(window, 1251);
+
+        window.Commands.Run(CommandId.ReopenWithEncoding).Should().BeTrue();
+        await Gui.WaitUntil(() => window.Editor.Value == "Привет, мир!\n");
+
+        window.GetStatusText(StatusBarField.Encoding).Should().Be("Windows-1251");
+        window.Page.Document.IsModified.Should().BeFalse();
+        (await window.Documents.SaveAsync(window.Page)).Should().BeTrue();
+        File.ReadAllBytes(path).Should().Equal(bytes);
+    });
+
+    [Fact]
+    public Task AsksBeforeReopeningAModifiedDocument() => WithWindow(async window => {
+        await window.OpenAsync(WriteFile("notes.txt", "notes\n"u8.ToArray()));
+        window.Editor.WriteText("changed ");
+        ChooseEncoding(window, 1252);
+        var asked = AnswerQuestions(window, false);
+
+        (await window.Documents.ReopenWithEncodingAsync(window.Page)).Should().BeFalse();
+
+        asked.Should().Equal("Reopening notes.txt discards your changes. Reopen it anyway?");
+        window.Editor.Value.Should().Be("changed notes\n");
+        window.GetStatusText(StatusBarField.Encoding).Should().Be("UTF-8");
+    });
+
+    [Fact]
+    public Task ReopenCanBeCanceledAndNeedsAFile() => WithWindow(async window => {
+        window.Commands.Find(CommandId.ReopenWithEncoding)!.CanRun.Should().BeFalse("an untitled document has no file");
+        await window.OpenAsync(WriteFile("notes.txt", "notes\n"u8.ToArray()));
+        window.Documents.ChooseEncoding = (_, _, _) => null;
+
+        (await window.Documents.ReopenWithEncodingAsync(window.Page)).Should().BeFalse();
+
+        window.GetStatusText(StatusBarField.Encoding).Should().Be("UTF-8");
+    });
+
+    [Fact]
+    public Task SavesWithTheEncodingChosen() => WithWindow(async window => {
+        var path = WriteFile("notes.txt", "a\r\nb\r\n"u8.ToArray());
+        await window.OpenAsync(path);
+        List<(bool WithByteOrderMarks, TextFileFormat Current)> asked = [];
+        window.Documents.ChooseEncoding = (title, withByteOrderMarks, current) => {
+            title.Should().Be("Save with Encoding");
+            asked.Add((withByteOrderMarks, current));
+            return EncodingDialog.ChoicesFor(withByteOrderMarks).Single(choice => choice.Name == "UTF-16 LE");
+        };
+
+        (await window.Documents.SaveWithEncodingAsync(window.Page)).Should().BeTrue();
+
+        asked.Should().Equal((true, new TextFileFormat(65001, false, LineEnding.CrLf)));
+        File.ReadAllBytes(path).Should().Equal([.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes("a\r\nb\r\n")]);
+        window.GetStatusText(StatusBarField.Encoding).Should().Be("UTF-16 LE");
+    });
+
+    [Fact]
+    public Task SavesAnUntitledDocumentWithTheEncodingChosenWhereTheUserSays() => WithWindow(async window => {
+        window.Editor.WriteText("x\n");
+        ChooseEncoding(window, 65001, hasByteOrderMark: true);
+        var path = Path.Combine(folder, "new.txt");
+        window.ChooseSavePath = (start, _) => {
+            start.Should().BeNull("an untitled document has no folder");
+            return path;
+        };
+
+        (await window.Documents.SaveWithEncodingAsync(window.Page)).Should().BeTrue();
+
+        File.ReadAllBytes(path).Should().Equal([0xEF, 0xBB, 0xBF, (byte)'x', (byte)'\n']);
+        window.GetStatusText(StatusBarField.Encoding).Should().Be("UTF-8 with BOM");
+    });
+
+    [Fact]
+    public Task ChangesTheLineEndingsFromTheFileMenu() => WithWindow(async window => {
+        var path = WriteFile("notes.txt", "a\nb\n"u8.ToArray());
+        await window.OpenAsync(path);
+        WithFileMenuOpen(window, () => {
+            ItemOf(window, CommandId.LineEndingLf).IsChecked.Should().BeTrue();
+            ItemOf(window, CommandId.LineEndingCrLf).IsChecked.Should().BeFalse();
+        });
+
+        window.ProcessCommand((int)CommandId.LineEndingCrLf).Should().BeTrue();
+
+        window.GetStatusText(StatusBarField.LineEnding).Should().Be("CRLF");
+        window.Page.Document.IsModified.Should().BeTrue("the file would change");
+        window.Title.Should().Be($"*notes.txt - {App.Name}");
+        window.Tabs.Book.GetPageText(0).Should().Be("*notes.txt");
+        WithFileMenuOpen(window, () => {
+            ItemOf(window, CommandId.LineEndingCrLf).IsChecked.Should().BeTrue();
+            ItemOf(window, CommandId.LineEndingLf).IsChecked.Should().BeFalse();
+        });
+
+        (await window.Documents.SaveAsync(window.Page)).Should().BeTrue();
+        File.ReadAllBytes(path).Should().Equal("a\r\nb\r\n"u8.ToArray());
+
+        window.Documents.SetLineEnding(window.Page, LineEnding.CrLf);
+        window.Page.Document.IsModified.Should().BeFalse("it has that line ending already");
+    });
+
+    [Fact]
+    public Task SaveAllSavesEveryModifiedDocument() => WithWindow(async window => {
+        var first = WriteFile("first.txt", "first\n"u8.ToArray());
+        var second = WriteFile("second.txt", "second\n"u8.ToArray());
+        var untouched = WriteFile("untouched.txt", "untouched\n"u8.ToArray());
+        await window.OpenAsync(first);
+        window.Editor.WriteText("1");
+        await window.OpenAsync(untouched);
+        await window.OpenAsync(second);
+        window.Editor.WriteText("2");
+        window.Commands.Run(CommandId.New);
+        window.Editor.WriteText("3");
+        var created = Path.Combine(folder, "third.txt");
+        window.ChooseSavePath = (_, name) => name == "Untitled 1" ? created : null;
+        var untouchedTime = File.GetLastWriteTimeUtc(untouched);
+
+        (await window.Documents.SaveAllAsync()).Should().BeTrue();
+
+        File.ReadAllText(first).Should().Be("1first\n");
+        File.ReadAllText(second).Should().Be("2second\n");
+        File.ReadAllText(created).Should().Be("3");
+        File.GetLastWriteTimeUtc(untouched).Should().Be(untouchedTime);
+        window.Tabs.Pages.Should().OnlyContain(page => !page.Document.IsModified);
+        window.Commands.Find(CommandId.SaveAll)!.CanRun.Should().BeFalse("nothing is left to save");
+    });
+
+    [Fact]
+    public Task SaveAllRunsFromItsChord() => WithWindow(async window => {
+        var path = WriteFile("notes.txt", "notes\n"u8.ToArray());
+        await window.OpenAsync(path);
+        window.Editor.WriteText("x");
+
+        window.Chords.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
+        window.GetStatusText(StatusBarField.Message).Should().Be("Ctrl+K was pressed. Waiting for the second key.");
+        window.Chords.HandleKey((KeyCode)'S', KeyModifiers.None).Should().BeTrue();
+        await Gui.WaitUntil(() => !window.Page.Document.IsModified);
+
+        File.ReadAllText(path).Should().Be("xnotes\n");
+        window.GetStatusText(StatusBarField.Message).Should().BeEmpty();
+    });
+
+    [Fact]
+    public Task SaysWhenAChordIsNoCommand() {
+        CapturingAnnouncer announcer = new();
+        return WithWindow(window => {
+            window.Chords.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
+            window.Chords.HandleKey((KeyCode)'X', KeyModifiers.None).Should().BeTrue();
+
+            announcer.Messages.Should().Equal("Ctrl+K X isn't a command.");
+            window.GetStatusText(StatusBarField.Message).Should().Be("Ctrl+K X isn't a command.");
+            window.Chords.Pending.Should().BeNull();
+            return Task.CompletedTask;
+        }, announcer);
+    }
+
+    [Fact]
+    public Task RaisesTheEditorsTextLimitBeforeAnyTextGoesIn() => WithWindow(window => {
+        // EM_GETLIMITTEXT (WinUser.h; richedit.h's WM_USER + 37 is used only where WinUser.h's isn't).
+        const int EmGetLimitText = 0x00D5;
+
+        var limit = TomNativeMethods.SendMessage(window.Editor.NativeHandle, EmGetLimitText, 0, 0);
+
+        limit.Should().Be(0x7FFFFFFF, "RichEdit holds 32,767 characters unless told otherwise");
+        return Task.CompletedTask;
+    });
+
+    private static MenuItem ItemOf(MainWindow window, CommandId id) => window.MenuBar!.FindItem((int)id)!;
+
+    /// <summary>Tells the window its File menu opens, as Windows does, runs <paramref name="whileOpen"/>, then that it closed.</summary>
+    private static void WithFileMenuOpen(MainWindow window, Action whileOpen) {
+        var bar = UiNativeMethods.GetMenu(window.NativeHandle);
+        var menu = UiNativeMethods.GetSubMenu(bar, 0);
+        menu.Should().NotBe(0);
+
+        TomNativeMethods.SendMessage(window.NativeHandle, WmInitMenuPopup, menu, 0);
+        try {
+            whileOpen();
+        } finally {
+            TomNativeMethods.SendMessage(window.NativeHandle, WmUninitMenuPopup, menu, 0);
+        }
+    }
+}

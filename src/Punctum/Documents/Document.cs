@@ -18,7 +18,7 @@ namespace Oire.Punctum.Documents;
 internal sealed class Document {
     /// <summary>
     /// The format of an untitled document, which the status bar shows until it's saved: UTF-8 with no
-    /// byte order mark, LF. Task 11 settles what a new file is saved as.
+    /// byte order mark, LF, which a new file is saved as; Task 17's <c>.editorconfig</c> may say otherwise.
     /// </summary>
     public static readonly TextFileFormat UntitledFormat = new(CodePage.Utf8, false, LineEnding.Lf);
 
@@ -83,6 +83,29 @@ internal sealed class Document {
     /// <c>EM_GETMODIFY</c>, which wxWidgets' <see cref="TextCtrl.IsModified"/> reads.
     /// </summary>
     public bool IsModified => editor.IsModified;
+
+    /// <summary>
+    /// Whether the file looked binary (<see cref="TextFileProblem.Binary"/>) and was opened anyway:
+    /// read-only, its NUL characters shown as U+2400, and never saved, since saving would write
+    /// those symbols over the bytes.
+    /// </summary>
+    public bool IsBinary { get; set; }
+
+    /// <summary>
+    /// Whether the text, as read, doesn't encode back into the bytes it came from
+    /// (<see cref="TextFileProblem.Lossy"/>): saving it changes the characters that couldn't be read,
+    /// so it asks first. A save clears it, since the file then holds the text.
+    /// </summary>
+    public bool IsLossy { get; set; }
+
+    /// <summary>
+    /// Whether the file is over the large-file limit (<c>editor.largeFileLimitMegabytes</c>): it's
+    /// shown without coloring.
+    /// </summary>
+    public bool IsLargeFile { get; set; }
+
+    /// <summary>Whether the document may be saved: anything but a binary file opened anyway.</summary>
+    public bool CanSave => !IsBinary;
 
     /// <summary>Whether the text may not be edited. Setting it makes the editor read-only, or editable again.</summary>
     public bool IsReadOnly {

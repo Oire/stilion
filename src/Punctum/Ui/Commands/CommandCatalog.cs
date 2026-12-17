@@ -11,6 +11,8 @@ namespace Oire.Punctum.Ui.Commands;
 /// letter (on layouts with AltGr, Ctrl+Alt is AltGr, and the shortcut would swallow a letter the
 /// user types, as AltGr+O is ó in Polish), F1, which is kept for Help, User Manual (Phase 6), and
 /// Alt+1 to Alt+9, which are kept for the open documents on the Window menu (<see cref="WindowMenu"/>).
+/// A shortcut may be a chord of two keystrokes, such as "Ctrl+K S", which <see cref="ChordHandler"/>
+/// waits for; a keystroke that starts a chord is no command's shortcut of its own.
 /// </remarks>
 internal sealed class CommandCatalog {
     private const string ControlName = "Ctrl";
@@ -23,6 +25,7 @@ internal sealed class CommandCatalog {
     private readonly List<AppCommand> commands = [];
     private readonly Dictionary<CommandId, AppCommand> byId = [];
     private readonly Dictionary<string, AppCommand> byShortcut = new(StringComparer.Ordinal);
+    private readonly HashSet<string> chordStarts = new(StringComparer.Ordinal);
 
     /// <summary>The commands, in the order they were added.</summary>
     public IReadOnlyList<AppCommand> Commands => commands;
@@ -56,14 +59,31 @@ internal sealed class CommandCatalog {
                     nameof(command)
                 );
             }
+
+            CheckChord(command.Id, shortcut);
         }
 
         commands.Add(command);
         byId.Add(command.Id, command);
         if (shortcut is not null) {
             byShortcut.Add(shortcut, command);
+            if (shortcut.Split(' ') is [var first, _]) {
+                chordStarts.Add(first);
+            }
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="keystroke"/>, such as "Ctrl+K", is the first keystroke of a chord: a
+    /// shortcut of two keystrokes, such as Save All's "Ctrl+K S".
+    /// </summary>
+    public bool StartsChord(string keystroke) => chordStarts.Contains(Normalize(keystroke));
+
+    /// <summary>
+    /// The command whose shortcut is <paramref name="shortcut"/>, written any way
+    /// <see cref="Normalize"/> takes, or null when no command has it.
+    /// </summary>
+    public AppCommand? FindByShortcut(string shortcut) => byShortcut.GetValueOrDefault(Normalize(shortcut));
 
     /// <summary>The command with <paramref name="id"/>, or null when the catalog has none.</summary>
     public AppCommand? Find(CommandId id) => byId.GetValueOrDefault(id);
@@ -155,6 +175,35 @@ internal sealed class CommandCatalog {
 
         written.Add(key);
         return String.Join('+', written);
+    }
+
+    /// <summary>
+    /// Refuses a chord of more than two keystrokes, a keystroke that is a command's shortcut and
+    /// starts a chord too, which would leave the chord's second key never waited for, and a chord
+    /// started by another command's shortcut, in a normalized shortcut.
+    /// </summary>
+    private void CheckChord(CommandId id, string shortcut) {
+        var keystrokes = shortcut.Split(' ');
+        if (keystrokes.Length > 2) {
+            throw new ArgumentException(
+                $"The shortcut {shortcut} of {id} has more than two keystrokes.",
+                nameof(shortcut)
+            );
+        }
+
+        if (keystrokes.Length == 2 && byShortcut.TryGetValue(keystrokes[0], out var taken)) {
+            throw new ArgumentException(
+                $"The shortcut {shortcut} of {id} starts with {taken.Id}'s shortcut.",
+                nameof(shortcut)
+            );
+        }
+
+        if (keystrokes.Length == 1 && chordStarts.Contains(shortcut)) {
+            throw new ArgumentException(
+                $"The shortcut {shortcut} of {id} starts a chord already.",
+                nameof(shortcut)
+            );
+        }
     }
 
     /// <summary>Refuses Ctrl+Alt with a letter, F1, and Alt+1 to Alt+9, in a normalized shortcut.</summary>

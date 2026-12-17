@@ -32,10 +32,10 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - [x] files open in tabs; Ctrl+Tab and Ctrl+Shift+Tab switch in tab order or most-recently-used order
   (a setting) and say the file name; the Window menu lists the open files; Ctrl+W closes, asking to
   save, with Escape meaning Cancel
-- [ ] a file opened and saved unchanged is byte-for-byte the same for UTF-8 with and without a BOM,
+- [x] a file opened and saved unchanged is byte-for-byte the same for UTF-8 with and without a BOM,
   UTF-16 LE and BE, LF and CRLF; mixed line endings become LF and the user is told; saving goes
   through a temporary file and a rename; permission denied offers Save As
-- [ ] binary files ask first, files over the large-file limit open without coloring, files over the
+- [x] binary files ask first, files over the large-file limit open without coloring, files over the
   measured ceiling say why they don't open, and text that isn't valid UTF-8 opens in its guessed
   encoding and offers Reopen with Encoding
 - [ ] every line number the user sees counts the file's lines, with word wrap on or off and with
@@ -226,6 +226,14 @@ these, the task that moves it removes the workaround named here.
   has `Append` but no `Remove`, `Delete`, `Destroy` or `Insert`, which wxWidgets' `wxMenu` has.
   Until a WxKit release has them, `WindowMenu` (Task 10) builds the whole Window menu again when the
   number of open documents changes and puts it in place with `MenuBar.Replace`.
+- **Styling a read-only RichEdit control**, WxKit (not reported yet): `TextCtrl.SetStyles` returns
+  false for a read-only control, since TOM's `ITextRange::SetFont` refuses one, though styling isn't
+  editing. Until a WxKit release styles it, `TextColorizer` makes a read-only editor editable while
+  it styles (Task 11), and the canary `SetStylesStillRefusesAReadOnlyControl` fails once the fix is in.
+- **A multiline RichEdit control's text limit**, wxWidgets on MSW (not reported yet): wxWidgets
+  leaves RichEdit's 32,767 characters and raises the limit only on `EN_MAXTEXT`, so the key typed
+  at the limit is lost. Until a WxKit release raises it up front, `EditorPage` calls
+  `SetMaxLength(0)` (Task 11).
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
 
@@ -850,25 +858,81 @@ Punctum colors through it and drops its own TOM coloring code.
 - Create: `src/Punctum/Documents/DocumentService.cs`, `src/Punctum/Ui/Dialogs/EncodingDialog.cs`
 - Modify: `EditorTabs.cs`, `MainWindow.cs`, `CommandCatalog.cs`, `EditorPage.cs`
 - Create: `tests/Punctum.Tests/Documents/DocumentServiceTests.cs`, `tests/Punctum.Tests/Ui/Dialogs/EncodingDialogTests.cs`
+- Also created: `src/Punctum/Ui/Dialogs/EncodingChoice.cs` (one encoding the dialog lists),
+  `src/Punctum/Ui/Dialogs/Question.cs` and `QuestionDialog.cs` (a yes-or-no question, Windows' task
+  dialog with two buttons of its own labels, which Escape answers no), `src/Punctum/Ui/Commands/ChordHandler.cs`
+  (Ctrl+K and its second key), `tests/Punctum.Tests/Documents/GatedWorkspace.cs` (a local workspace
+  whose reads wait and whose writes fail on request), `tests/Punctum.Tests/Ui/Dialogs/QuestionDialogTests.cs`,
+  `tests/Punctum.Tests/Ui/Commands/ChordHandlerTests.cs`. Modified also: `Document` (`IsBinary`,
+  `IsLossy`, `IsLargeFile`, `CanSave`), `AppCommand` (`Submenu`, `Kind`, `IsChecked`), `MenuBuilder`
+  (submenus, radio items checked as their menu opens), `CommandId`, `TextColorizer` (a read-only
+  editor, below), `TextFileEncoder.TryEncodeExactly` and `CodePageEncodings.GetExact` in the Engine
+  (text an encoding can't hold), `DialogCloser` (a window of any title and class), and the tests of
+  the menus, the catalog, the page and the tabs.
 
 #### Steps
-- [ ] `DocumentService.OpenAsync(workspace, path)`: reads through the workspace and decodes; a
+- [x] `DocumentService.OpenAsync(workspace, path)`: reads through the workspace and decodes; a
   `Binary` file asks "X looks like a binary file. Open it anyway?" (Escape is No) and opens read-only,
   NUL shown as U+2400, never saved; a file over the large-file limit opens without coloring (the status
   bar's language field says "Plain text, large file"); `InvalidUtf8` opens in the guessed encoding,
   which the status bar shows, and says once "X isn't UTF-8. Opened as Windows-1251." with Reopen
   with Encoding offered; `MixedLineEndings` opens with LF and says so once. Reading and decoding run
   off the GUI thread; a file that takes over a second says "Opening X." first.
-- [ ] Save (Ctrl+S), Save As (Ctrl+Shift+S), Save All (Ctrl+K S): encode with the document's format and
+  (`MainWindow.OpenAsync(path)` makes a `LocalWorkspace` on the file's folder and calls it. The
+  question is Windows' task dialog with Open and Don't Open, Don't Open the default, since a task
+  dialog with Yes and No buttons doesn't close with Escape. A binary file shows in the default
+  color, "Plain Text", whatever its extension; Save, Save As, Save with Encoding and Line Endings
+  are disabled for it. The size is asked of the workspace before the file is read, so a file over
+  the ceiling isn't read at all. What the decoder found is said once, through the announcer at
+  medium priority, after the editor has the focus, and shown in the status bar's message field,
+  which clears when another document becomes current: "X isn't UTF-8. Opened as Windows-1251.
+  Reopen with Encoding, on the File menu, chooses another." and "X had mixed line endings. They're
+  all LF now.", in one announcement when both apply. "Opening X." goes the same way, and clears
+  once the file shows. RichEdit's TOM styles no text of a read-only control, so a binary file's
+  page is colored first and made read-only after; `TextColorizer` makes a read-only editor
+  editable while it styles, for a theme changed afterwards (see "Waiting upstream").)
+- [x] Save (Ctrl+S), Save As (Ctrl+Shift+S), Save All (Ctrl+K S): encode with the document's format and
   write through the workspace; the modified flag is cleared (`EM_SETMODIFY`) only after the write
   succeeds; `AccessDenied` offers Save As; any other failure says what failed in one sentence and keeps
   the text. Save As uses the native file dialog with the folder's path. A `Lossy` document asks
   first: "Saving X as Windows-1251 will change characters that couldn't be read. Save anyway?"
   (Escape is No). Auto save comes in Task 26a.
-- [ ] File, Reopen with Encoding and Save with Encoding (the `EncodingDialog`: a labeled list of
+  (The encoding runs off the GUI thread, exactly first (`TextFileEncoder.TryEncodeExactly`): text
+  holding characters the encoding can't write, a Cyrillic letter in Windows-1252 or a lone
+  surrogate, asks "X has characters Windows-1252 can't hold. Saving will change them. Save
+  anyway?", which Task 5 left open; a `Lossy` document asks its own question alone. Both have
+  Don't Save as the default. Access denied asks "Punctum couldn't save X: you may not write there.
+  Save it somewhere else?" (Save As, or Cancel), and Save As then keeps the format. Save As starts
+  in the file's folder, or nowhere for an untitled document, writes through a `LocalWorkspace` on
+  the folder chosen, and the document takes that file and the language of its extension (a large
+  file stays plain). Save All saves every modified document that may be saved, in tab order,
+  making an untitled one current before asking where. The chord: `CommandCatalog` knows the
+  shortcuts of two keystrokes (`StartsChord`, `FindByShortcut`) and refuses a keystroke that is
+  both a shortcut and a chord's start, and `ChordHandler` takes every key first through the
+  window's `CharHook`: after Ctrl+K the status bar says "Ctrl+K was pressed. Waiting for the second
+  key.", the second key runs the command, Escape cancels, a modifier alone does neither, and
+  anything else says "Ctrl+K X isn't a command." through the announcer and the status bar; the
+  window going to the background, or another document becoming current, cancels it. wxWidgets'
+  menus show "Ctrl+K S" after the tab as the item's shortcut text and make no accelerator of it,
+  which answers Technical details' question. An untitled document is still saved as UTF-8 without
+  a byte order mark, LF (Task 17's `.editorconfig` may say otherwise). Open keeps "All files" alone.)
+- [x] File, Reopen with Encoding and Save with Encoding (the `EncodingDialog`: a labeled list of
   encodings, UTF-8 first); File, Line Endings submenu: LF, CRLF, CR, checked as the document's,
   changing the format (the document becomes modified).
-- [ ] Find what the editor bears past the large-file limit. Raise RichEdit's text limit
+  (The dialog: "&Encoding:" then the list, named "Encoding", the document's encoding selected,
+  OK and Cancel; Enter or a double click chooses, Escape cancels. It lists UTF-8, UTF-8 with BOM
+  (Save with Encoding only: reading finds the mark), UTF-16 LE and BE with their marks, then 26
+  legacy code pages named as the status bar names them, with what each is for ("Windows-1251,
+  Cyrillic", "KOI8-R, Russian"). Reopen with Encoding asks first, when the document is modified,
+  "Reopening X discards your changes. Reopen it anyway?", and says when the file has bytes the
+  encoding can't read; Save with Encoding keeps the line endings and gives the document the
+  encoding once it's saved. Line Endings is a submenu of radio items, "LF (Linux and macOS)",
+  "CRLF (Windows)" and "CR (classic Mac OS)", checked as the File menu opens; choosing one marks
+  the document modified (`MarkDirty`, `EM_SETMODIFY`) and updates the tab, the title and the
+  status bar. `AppCommand` takes a submenu, an item kind and a check; `MenuBuilder` builds the
+  submenu where its first command goes, refuses one with a single item, and checks and enables
+  its items as their menu opens.)
+- [x] Find what the editor bears past the large-file limit. Raise RichEdit's text limit
   (`EM_EXLIMITTEXT`) if wxWidgets doesn't. Open generated files of 5, 20, 50, 100 and 200 MB and
   record, for each, the load time, the process's memory, and a keystroke's time. The keystroke is the
   likely wall: the page's `TextChangeTracker` reads the whole text on every edit (a copy of the
@@ -880,11 +944,48 @@ Punctum colors through it and drops its own TOM coloring code.
 
   Record the numbers and the decision in this task, and add the ceiling to the settings if the user
   wants it adjustable.
-- [ ] tests: open and save round trips through the window for each format; every problem's message
+  (wxWidgets doesn't raise the limit up front: a multiline RichEdit control holds 32,767
+  characters, wxWidgets raises the limit by 32K only when `EN_MAXTEXT` says it was reached, and
+  the key typed at the limit is lost (checked: 32,767 characters, then `x` and `y` typed, gave
+  32,768). `EditorPage` calls `SetMaxLength(0)`, which sends `EM_EXLIMITTEXT` with 0x7FFFFFFF,
+  before any text goes in (see "Waiting upstream").
+
+  The numbers, measured with JAWS running, in a Release build through `DocumentService.OpenAsync`
+  and the window (the default 5 MB large-file limit, so every file opened uncolored), a C# line of
+  70 characters repeated, keystrokes sent as `WM_CHAR` near the top and near the end, the medians
+  of seven and five:
+  - 5 MB: opened in 0.4 s; 71 MB private bytes for the whole test process; a keystroke 38 ms, of
+    which reading the control's text takes 30; RichEdit alone, in a bare control, 5 ms.
+  - 20 MB: 1.5 s; 206 MB; a keystroke 129 ms (reading the text 111); RichEdit alone 5 ms.
+  - 50 MB: 4.3 s; 398 MB; a keystroke 332 ms (reading 309); RichEdit alone 6 ms.
+  - 100 MB: 8.1 s; 746 MB; a keystroke 700 ms (reading 640); RichEdit alone 5 ms.
+  - 200 MB: 17.7 s; 1,461 MB; a keystroke 1.44 s (reading 1.29 s); RichEdit alone 6 ms.
+
+  RichEdit itself types in about 5 ms at every size; the tracker's copy of the text is the whole
+  cost, about 6.5 ms per megabyte, so it misses the 16 ms budget from about 2.5 MB, colored or not
+  (Tasks 13 and 14 should know). Opening costs about 85 ms and 7 MB of memory per megabyte.
+
+  Proposed to the user, awaiting the decision: a ceiling of 100 MB (8 seconds and 750 MB to open),
+  which `DocumentService.MaximumFileMegabytes` holds for now as a constant, not a setting; and,
+  past the large-file limit, the tracker turned off as well as coloring, so typing costs RichEdit's
+  5 ms rather than 35 ms at 5 MB and 700 ms at 100 MB, at the price of undo announcements in those
+  files. The tracker stays on everywhere until the user decides.)
+- [x] tests: open and save round trips through the window for each format; every problem's message
   and choice, with `CapturingAnnouncer` or the dialog result; Save As after access denied; a failed
   write keeps the modified flag and the text; a `Lossy` document asks before saving, and No keeps the
   file on disk as it was; a file over the ceiling doesn't open; the encoding dialog's MSAA names
-- [ ] validation commands pass
+  (Also: a file of the largest size opens, and the size is checked before reading; a binary file
+  never saves and its commands are disabled; a large file stays plain after Save As; nothing is
+  said of a file with nothing wrong; "Opening X." while a read waits; text an encoding can't hold
+  asks, and No and Yes; Reopen with Encoding asks before discarding, can be canceled and needs a
+  file; Save with Encoding, an untitled one too; the Line Endings radio items checked as the menu
+  opens; Save All and its chord, and a chord that's no command; the editor's text limit; Escape and
+  Enter in the question and in the encoding dialog; the chord rules of `CommandCatalog`; submenus
+  and radio items in `MenuBuilder`; `TryEncodeExactly` in the Engine; a canary that fails once
+  WxKit's `SetStyles` styles a read-only control. On the developer's machine they ran with JAWS
+  running.)
+- [x] validation commands pass
+  (`punctum.exe` is 22.4 MB.)
 
 ### Task 12: Count lines as the file does: word wrap, soft breaks, line and column
 

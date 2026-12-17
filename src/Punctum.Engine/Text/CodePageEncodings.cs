@@ -18,4 +18,14 @@ internal static class CodePageEncodings {
     /// <exception cref="ArgumentOutOfRangeException">The code page is out of range.</exception>
     /// <exception cref="NotSupportedException">.NET has no encoding with that code page.</exception>
     public static Encoding Get(int codePage) => Encoding.GetEncoding(codePage);
+
+    /// <summary>
+    /// The encoding of <paramref name="codePage"/>, which throws <see cref="EncoderFallbackException"/>
+    /// on a character it can't encode, rather than writing its closest match or its replacement
+    /// character, and replaces what it can't decode.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The code page is out of range.</exception>
+    /// <exception cref="NotSupportedException">.NET has no encoding with that code page.</exception>
+    public static Encoding GetExact(int codePage) =>
+        Encoding.GetEncoding(codePage, EncoderFallback.ExceptionFallback, DecoderFallback.ReplacementFallback);
 }

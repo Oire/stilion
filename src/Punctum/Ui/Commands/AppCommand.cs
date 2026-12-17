@@ -1,3 +1,5 @@
+using WxKit;
+
 namespace Oire.Punctum.Ui.Commands;
 
 /// <summary>
@@ -17,6 +19,19 @@ internal sealed record AppCommand {
     /// then in the order they were added, with a separator between one group and the next.
     /// </summary>
     public required int Group { get; init; }
+
+    /// <summary>
+    /// The submenu its item is on, inside <see cref="Menu"/>: the submenu's label, translated, with an
+    /// ampersand before its mnemonic, such as "Line &amp;Endings"; null for an item on the menu
+    /// itself. The commands with the same submenu share it, which goes where the first of them would.
+    /// </summary>
+    public string? Submenu { get; init; }
+
+    /// <summary>What kind of item it is: a plain one, or a radio item checked as <see cref="IsChecked"/> says.</summary>
+    public MenuItemKind Kind { get; init; } = MenuItemKind.Normal;
+
+    /// <summary>Whether its check or radio item is checked now, read as its menu opens; null for a plain item.</summary>
+    public Func<bool>? IsChecked { get; init; }
 
     /// <summary>
     /// The item's text, translated, with an ampersand before its mnemonic, such as "&amp;Open...";

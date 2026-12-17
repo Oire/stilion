@@ -44,7 +44,7 @@ public sealed class EditorTabsTests: IDisposable {
         try {
             window.Size = window.FromDip(WindowSize);
             window.Tabs.AskToSave = name => throw new InvalidOperationException($"Asked to save {name}.");
-            window.ChooseSavePath = name => throw new InvalidOperationException($"Asked where to save {name}.");
+            window.ChooseSavePath = (_, name) => throw new InvalidOperationException($"Asked where to save {name}.");
             window.ShowWithEditorFocused();
             await body(window);
         } finally {
@@ -179,7 +179,7 @@ public sealed class EditorTabsTests: IDisposable {
         AnswerSaveChanges(window, SaveChangesAnswer.Save);
         var path = Path.Combine(folder, "new.cs");
         List<string> askedWhere = [];
-        window.ChooseSavePath = name => {
+        window.ChooseSavePath = (_, name) => {
             askedWhere.Add(name);
             return path;
         };
@@ -194,7 +194,7 @@ public sealed class EditorTabsTests: IDisposable {
     [Fact]
     public Task KeepsTheTabWhenWhereToSaveIsCanceled() => WithWindow(async window => {
         AnswerSaveChanges(window, SaveChangesAnswer.Save);
-        window.ChooseSavePath = _ => null;
+        window.ChooseSavePath = (_, _) => null;
         window.Editor.WriteText("keep me");
 
         (await window.Tabs.CloseAsync(window.Page)).Should().BeFalse();
@@ -209,7 +209,7 @@ public sealed class EditorTabsTests: IDisposable {
         AnswerSaveChanges(window, SaveChangesAnswer.Save);
         List<string> errors = [];
         window.ShowError = errors.Add;
-        window.ChooseSavePath = _ => Path.Combine(folder, "missing", "new.txt");
+        window.ChooseSavePath = (_, _) => Path.Combine(folder, "missing", "new.txt");
         window.Editor.WriteText("keep me");
 
         (await window.Tabs.CloseAsync(window.Page)).Should().BeFalse();
@@ -224,7 +224,7 @@ public sealed class EditorTabsTests: IDisposable {
     [Fact]
     public Task SavingNamesTheTabAfterTheFileAndClearsItsAsterisk() => WithWindow(async window => {
         var path = Path.Combine(folder, "named.cs");
-        window.ChooseSavePath = _ => path;
+        window.ChooseSavePath = (_, _) => path;
         window.Editor.WriteText("class A {}\n");
 
         (await window.SaveAsync(window.Page)).Should().BeTrue();

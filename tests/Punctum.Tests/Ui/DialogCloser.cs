@@ -16,14 +16,22 @@ internal static class DialogCloser {
     /// <paramref name="key"/>'s key down and key up.
     /// </summary>
     /// <returns>Whether a dialog came within <paramref name="timeout"/> and got the key.</returns>
-    public static Task<bool> PressWhenShown(int key, TimeSpan timeout) => Task.Run(async () => {
+    public static Task<bool> PressWhenShown(int key, TimeSpan timeout) => PressWhenShown(key, timeout, App.Name, DialogClass);
+
+    /// <summary>
+    /// Waits, off the GUI thread, for a visible window of this process titled <paramref name="title"/>,
+    /// of the class <paramref name="className"/> (any class when null), such as one of wxWidgets' own
+    /// dialogs, and posts it <paramref name="key"/>'s key down and key up.
+    /// </summary>
+    /// <returns>Whether a window came within <paramref name="timeout"/> and got the key.</returns>
+    public static Task<bool> PressWhenShown(int key, TimeSpan timeout, string title, string? className) => Task.Run(async () => {
         var deadline = DateTime.UtcNow + timeout;
         var processId = (uint)Environment.ProcessId;
         while (DateTime.UtcNow < deadline) {
             nint dialog = 0;
-            for (nint window = NativeMethods.FindWindowEx(0, 0, DialogClass, App.Name);
+            for (nint window = NativeMethods.FindWindowEx(0, 0, className, title);
                 window != 0;
-                window = NativeMethods.FindWindowEx(0, window, DialogClass, App.Name)) {
+                window = NativeMethods.FindWindowEx(0, window, className, title)) {
                 NativeMethods.GetWindowThreadProcessId(window, out var owner);
                 if (owner == processId && NativeMethods.IsWindowVisible(window)) {
                     dialog = window;

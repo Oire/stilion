@@ -185,4 +185,53 @@ public sealed class CommandCatalogTests {
 
         add.Should().Throw<ArgumentNullException>();
     }
+
+    [Fact]
+    public void FindsAChordAndWhatStartsIt() {
+        CommandCatalog catalog = new();
+        var saveAll = Command(CommandId.SaveAll, "Save A&ll", "Ctrl+K S");
+        catalog.Add(saveAll);
+
+        catalog.StartsChord("Ctrl+K").Should().BeTrue();
+        catalog.StartsChord("ctrl+k").Should().BeTrue("a keystroke is compared written one way");
+        catalog.StartsChord("Ctrl+S").Should().BeFalse();
+        catalog.StartsChord("S").Should().BeFalse();
+        catalog.FindByShortcut("Ctrl+K S").Should().BeSameAs(saveAll);
+        catalog.FindByShortcut("control+K s").Should().BeSameAs(saveAll);
+        catalog.FindByShortcut("Ctrl+K Ctrl+S").Should().BeNull();
+    }
+
+    [Fact]
+    public void RefusesAKeystrokeThatStartsAChordAsAShortcutOfItsOwn() {
+        CommandCatalog catalog = new();
+        catalog.Add(Command(CommandId.SaveAll, "Save A&ll", "Ctrl+K S"));
+
+        var add = () => catalog.Add(Command(CommandId.Open, shortcut: "Ctrl+K"));
+
+        add.Should().Throw<ArgumentException>().WithMessage("*starts a chord*");
+    }
+
+    [Fact]
+    public void RefusesAChordStartedByAnotherCommandsShortcut() {
+        CommandCatalog catalog = new();
+        catalog.Add(Command(CommandId.Open, shortcut: "Ctrl+K"));
+
+        var add = () => catalog.Add(Command(CommandId.SaveAll, "Save A&ll", "Ctrl+K S"));
+
+        add.Should().Throw<ArgumentException>().WithMessage("*starts with Open's shortcut*");
+    }
+
+    [Fact]
+    public void RefusesAChordOfMoreThanTwoKeystrokes() {
+        var add = () => new CommandCatalog().Add(Command(CommandId.SaveAll, "Save A&ll", "Ctrl+K Ctrl+S S"));
+
+        add.Should().Throw<ArgumentException>().WithMessage("*more than two keystrokes*");
+    }
+
+    [Fact]
+    public void KeepsTheChordRulesForEveryKeystroke() {
+        var add = () => new CommandCatalog().Add(Command(CommandId.SaveAll, "Save A&ll", "Ctrl+K F1"));
+
+        add.Should().Throw<ArgumentException>().WithMessage("*F1*");
+    }
 }

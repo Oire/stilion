@@ -174,35 +174,51 @@ public sealed class MainWindowTests: IDisposable {
             CommandCatalog.HasMnemonic(title).Should().BeTrue($"the menu {title} is opened with Alt and its letter");
             menuMnemonics.Add(MnemonicOf(title));
 
-            var items = bar.GetMenu(position)!.Items.Where(item => !item.IsSeparator).ToList();
-            items.Should().HaveCountGreaterThan(1, $"no menu holds a single item, and {title} holds {items.Count}");
-            List<char> itemMnemonics = [];
-            foreach (var item in items) {
-                if (item.Id >= WindowMenu.FirstFileId) {
-                    // An open document's item: its number, and Alt with it.
-                    item.Label.Should().MatchRegex(@"^&[1-9] [^\t]*\tAlt\+[1-9]$");
-                    itemMnemonics.Add(MnemonicOf(item.Label));
-                    continue;
-                }
-
-                var command = window.Commands.Find(item.Id);
-                command.Should().NotBeNull($"the item {item.Label} runs a command of the catalog");
-                item.Label.Should().MatchRegex("^[^\t]*&[^&\t]", "an item is chosen with its letter");
-                itemMnemonics.Add(MnemonicOf(item.Label));
-                if (command!.Shortcut is { } shortcut) {
-                    item.Label.Should().EndWith("\t" + shortcut, "an item shows its shortcut");
-                } else {
-                    item.Label.Should().NotContain("\t");
-                }
-            }
-
-            itemMnemonics.Should().OnlyHaveUniqueItems($"each item of {title} has a letter of its own");
+            CheckItems(window, bar.GetMenu(position)!, title);
         }
 
         menuMnemonics.Should().OnlyHaveUniqueItems();
         window.Commands.Commands.Select(command => command.Id)
             .Should().OnlyContain(id => bar.FindItem((int)id) != null, "every command has its menu item");
     });
+
+    /// <summary>
+    /// Checks that <paramref name="menu"/> holds more than one item, each with a mnemonic of its own
+    /// and its command's shortcut shown, and each of its submenus likewise.
+    /// </summary>
+    private static void CheckItems(MainWindow window, Menu menu, string title) {
+        var items = menu.Items.Where(item => !item.IsSeparator).ToList();
+        items.Should().HaveCountGreaterThan(1, $"no menu holds a single item, and {title} holds {items.Count}");
+        List<char> itemMnemonics = [];
+        foreach (var item in items) {
+            if (item.SubMenu is { } submenu) {
+                item.Label.Should().MatchRegex("^[^\t]*&[^&\t]", "a submenu is opened with its letter");
+                item.Label.Should().NotContain("\t");
+                itemMnemonics.Add(MnemonicOf(item.Label));
+                CheckItems(window, submenu, item.Label);
+                continue;
+            }
+
+            if (item.Id >= WindowMenu.FirstFileId) {
+                // An open document's item: its number, and Alt with it.
+                item.Label.Should().MatchRegex(@"^&[1-9] [^\t]*\tAlt\+[1-9]$");
+                itemMnemonics.Add(MnemonicOf(item.Label));
+                continue;
+            }
+
+            var command = window.Commands.Find(item.Id);
+            command.Should().NotBeNull($"the item {item.Label} runs a command of the catalog");
+            item.Label.Should().MatchRegex("^[^\t]*&[^&\t]", "an item is chosen with its letter");
+            itemMnemonics.Add(MnemonicOf(item.Label));
+            if (command!.Shortcut is { } shortcut) {
+                item.Label.Should().EndWith("\t" + shortcut, "an item shows its shortcut");
+            } else {
+                item.Label.Should().NotContain("\t");
+            }
+        }
+
+        itemMnemonics.Should().OnlyHaveUniqueItems($"each item of {title} has a letter of its own");
+    }
 
     /// <summary>The letter after the ampersand of <paramref name="label"/>, in capitals.</summary>
     private static char MnemonicOf(string label) {
@@ -215,6 +231,9 @@ public sealed class MainWindowTests: IDisposable {
         Dictionary<CommandId, string> expected = new() {
             [CommandId.New] = "Ctrl+N",
             [CommandId.Open] = "Ctrl+O",
+            [CommandId.Save] = "Ctrl+S",
+            [CommandId.SaveAs] = "Ctrl+Shift+S",
+            [CommandId.SaveAll] = "Ctrl+K S",
             [CommandId.CloseTab] = "Ctrl+W",
             [CommandId.NextTab] = "Ctrl+Tab",
             [CommandId.PreviousTab] = "Ctrl+Shift+Tab",

@@ -79,25 +79,55 @@ internal static class MenuBuilder {
             return null;
         }
 
-        if (commands.Count == 1) {
+        // A submenu is one item of the menu, wherever its first command goes.
+        var itemCount = commands.Count(command => command.Submenu is null)
+            + commands.Where(command => command.Submenu is not null).Select(command => command.Submenu).Distinct().Count();
+        if (itemCount == 1) {
             throw new InvalidOperationException(
-                $"The {kind} menu would hold {commands[0].Id} alone; no menu holds a single item."
+                $"The {kind} menu would hold {commands[0].Submenu ?? commands[0].Id.ToString()} alone; "
+                + "no menu holds a single item."
             );
         }
 
         Menu menu = new();
+        Dictionary<string, Menu> submenus = new(StringComparer.Ordinal);
         int? group = null;
         foreach (var command in commands) {
+            if (command.Submenu is { } label && submenus.TryGetValue(label, out var shared)) {
+                AppendCommand(shared, command, catalog);
+                continue;
+            }
+
             if (group is { } previous && previous != command.Group) {
                 menu.AppendSeparator();
             }
 
             group = command.Group;
-            var id = command.Id;
-            menu.Append((int)id, command.MenuLabel).Click += (_, _) => catalog.Run(id);
+            if (command.Submenu is { } submenuLabel) {
+                var submenuCommands = commands.Count(other => other.Submenu == submenuLabel);
+                if (submenuCommands == 1) {
+                    throw new InvalidOperationException(
+                        $"The submenu {submenuLabel} would hold {command.Id} alone; no menu holds a single item."
+                    );
+                }
+
+                Menu submenu = new();
+                submenus.Add(submenuLabel, submenu);
+                AppendCommand(submenu, command, catalog);
+                menu.AppendSubMenu(submenu, submenuLabel);
+                continue;
+            }
+
+            AppendCommand(menu, command, catalog);
         }
 
         return menu;
+    }
+
+    /// <summary>Appends <paramref name="command"/>'s item to <paramref name="menu"/>, running it through the catalog.</summary>
+    private static void AppendCommand(Menu menu, AppCommand command, CommandCatalog catalog) {
+        var id = command.Id;
+        menu.Append((int)id, command.MenuLabel, kind: command.Kind).Click += (_, _) => catalog.Run(id);
     }
 
     /// <summary>The title of the menu <paramref name="kind"/>, with its mnemonic.</summary>
@@ -112,20 +142,34 @@ internal static class MenuBuilder {
 
     /// <summary>
     /// As <paramref name="menu"/> opens: enables each of its items whose command can be done now, and
-    /// disables the rest.
+    /// disables the rest, and checks each check or radio item whose command says so; its submenus'
+    /// items too, since a submenu opening may not be told.
     /// </summary>
     private static void ShowEnabled(Menu menu, CommandCatalog catalog) {
         foreach (var item in menu.Items) {
-            if (catalog.Find(item.Id) is { } command) {
+            if (item.SubMenu is { } submenu) {
+                ShowEnabled(submenu, catalog);
+            } else if (catalog.Find(item.Id) is { } command) {
                 item.IsEnabled = command.CanRun;
+                // A radio item is only ever checked, which unchecks the others of its group.
+                if (command.IsChecked?.Invoke() is { } check
+                    && check != item.IsChecked
+                    && (check || command.Kind != MenuItemKind.Radio)) {
+                    item.IsChecked = check;
+                }
             }
         }
     }
 
-    /// <summary>As <paramref name="menu"/> closes: enables every item, so every shortcut reaches its command.</summary>
+    /// <summary>
+    /// As <paramref name="menu"/> closes: enables every item, its submenus' too, so every shortcut
+    /// reaches its command.
+    /// </summary>
     private static void EnableAll(Menu menu, CommandCatalog catalog) {
         foreach (var item in menu.Items) {
-            if (catalog.Find(item.Id) is not null) {
+            if (item.SubMenu is { } submenu) {
+                EnableAll(submenu, catalog);
+            } else if (catalog.Find(item.Id) is not null) {
                 item.IsEnabled = true;
             }
         }

@@ -84,6 +84,11 @@ internal sealed class EditorPage: Panel {
         // Every paste is plain text, in the format of the text around it.
         Editor.Bind(EventType.ControlTextPaste, OnPaste);
 
+        // RichEdit holds 32,767 characters unless told otherwise. wxWidgets raises the limit only
+        // when text put in or typed reaches it, and a key typed at the limit is lost; 0 raises it
+        // to the most RichEdit takes (EM_EXLIMITTEXT), before any text goes in.
+        Editor.SetMaxLength(0);
+
         Restart();
         // wxWidgets leaves a multiline RichEdit control marked modified once it's created, with no
         // text in it; nothing has been edited yet.
@@ -172,7 +177,8 @@ internal sealed class EditorPage: Panel {
     /// <summary>
     /// Shows <paramref name="text"/> in the editor as a file just opened: unmodified, with nothing
     /// to undo, the insertion point at the start, colored with the grammar for
-    /// <paramref name="extension"/>, and the focus in the editor.
+    /// <paramref name="extension"/> unless the document is a large or binary file, and the focus in
+    /// the editor.
     /// </summary>
     /// <param name="text">The file's text; its line breaks may be <c>\r\n</c>, <c>\r</c> or <c>\n</c>.</param>
     /// <param name="extension">
@@ -222,8 +228,17 @@ internal sealed class EditorPage: Panel {
         Namer.SetName(Document.Name);
     }
 
-    /// <summary>Finds the grammar and the language name for <paramref name="extension"/>.</summary>
+    /// <summary>
+    /// Finds the grammar and the language name for <paramref name="extension"/>. A large file, or a
+    /// binary one opened anyway, has neither: it's shown without coloring.
+    /// </summary>
     private void FindLanguage(string extension) {
+        if (Document.IsLargeFile || Document.IsBinary) {
+            grammar = null;
+            Document.LanguageName = Document.IsLargeFile ? _("Plain text, large file") : _("Plain Text");
+            return;
+        }
+
         grammar = catalog.FindGrammar(extension);
         Document.LanguageName = catalog.FindLanguageName(extension) ?? _("Plain Text");
     }
