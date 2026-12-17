@@ -198,7 +198,7 @@ these, the task that moves it removes the workaround named here.
 
 - **Default tab stop**, trypsynth/wxkit#40 (merged, in WxKit's next release) (`TextCtrl.SetDefaultTabInterval(millimeters)`): until
   then Task 17's `TabStopSetter` and `ITextDocument`'s tab stop slots, deleted once it lands.
-- **Replacing a range without moving the selection** (found in Task 17, being sent upstream):
+- **Replacing a range without moving the selection** (wxWidgets/wxWidgets#27571, an issue: `Replace` and `Remove` move the insertion point by documented design, so the fix is new API or a choice for the maintainers):
   WxKit's `TextCtrl.Replace` and `Remove`, as wxWidgets' do, select the range and replace the
   selection, which a screen reader may read as a selection change. Until WxKit offers a replace that
   leaves the selection alone, `TomDocument.Replace` goes through TOM (`ITextDocument::Range`,
