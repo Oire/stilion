@@ -246,8 +246,60 @@ public sealed class EditorPageTests {
 
         edits.Should().HaveCount(2);
         edits.Should().OnlyContain(edit => edit.IsUndoOrRedo);
+        edits.Should().OnlyContain(edit => edit.Kind == EditKind.Edit, "only the page's own undo is known for one");
         edits[0].Change!.RemovedText.Should().Be("x");
         edits[1].Change!.InsertedText.Should().Be("x");
+    });
+
+    // A space typed after "sum " could as well have been typed before it, so an edit's change
+    // reaches back over the slide; an undo or a redo the page ran is raised as such, with exactly
+    // what it took away or put back.
+    [Fact]
+    public Task RaisesItsOwnUndoAndRedoAsSuchWithExactlyWhatTheyChanged() => WithPage(page => {
+        page.ShowText(Sample, ".cs");
+        var position = Sample.IndexOf("sum ", StringComparison.Ordinal) + "sum ".Length;
+        Type(page.Editor, position, " ");
+        var edits = CollectEdits(page);
+
+        page.Undo().Should().BeTrue();
+        page.Editor.Value.Should().Be(Sample);
+        page.Redo().Should().BeTrue();
+        page.Editor.Value.Should().Be(Sample.Insert(position, " "));
+
+        edits.Should().HaveCount(2);
+        edits.Should().OnlyContain(edit => edit.IsUndoOrRedo);
+        edits[0].Kind.Should().Be(EditKind.Undo);
+        edits[0].Change.Should().Match<TextChange>(change =>
+            change.Start == position && change.RemovedText == " " && change.InsertedText == "");
+        edits[1].Kind.Should().Be(EditKind.Redo);
+        edits[1].Change.Should().Match<TextChange>(change =>
+            change.Start == position && change.RemovedText == "" && change.InsertedText == " ");
+    });
+
+    [Fact]
+    public Task UndoesAndRedoesNothingWhenThereIsNothingToUndoOrRedo() => WithPage(page => {
+        page.ShowText(Sample, ".cs");
+        var edits = CollectEdits(page);
+
+        page.Undo().Should().BeFalse();
+        page.Redo().Should().BeFalse();
+
+        page.Editor.Value.Should().Be(Sample);
+        edits.Should().BeEmpty();
+    });
+
+    // The edit after the page's undo is typing again, though there is something to redo: it's
+    // guessed for an undo, as before, and colors more, but it's no undo the page ran.
+    [Fact]
+    public Task RaisesTheEditAfterItsUndoAsAnEdit() => WithPage(page => {
+        page.ShowText(Sample, ".cs");
+        Type(page.Editor, 0, "x");
+        page.Undo();
+        var edits = CollectEdits(page);
+
+        Type(page.Editor, 0, "y");
+
+        edits.Should().ContainSingle().Which.Kind.Should().Be(EditKind.Edit);
     });
 
     // Text put in by the page is where the edits after it are counted from: the next typed
@@ -562,6 +614,26 @@ public sealed class EditorPageTests {
 
             editor.Undo();
             editor.Value.Should().Be(Sample);
+        }));
+
+    // Undoing a paste brings back the text it replaced in the formats it had, Light+'s here; the
+    // page's undo is one the controller knows for sure, and colors it all again in Dark+.
+    [Fact]
+    public Task UndoingAPasteAfterAThemeSwitchColorsWhatComesBackInTheNewTheme() => WithPage(page =>
+        TestClipboard.With(new ClipboardContent { Text = "x" }, page.Editor, async () => {
+            page.ShowText(Sample, ".cs");
+            var editor = page.Editor;
+            var position = Sample.IndexOf("string text", StringComparison.Ordinal);
+            editor.SetSelection(position, position + "string text = \"hello\";".Length);
+            await PasteUntilTheTextChanges(editor, Sample);
+            page.Theme = DarkPlus;
+
+            page.Undo().Should().BeTrue();
+            await WaitForIdle(editor);
+
+            editor.Value.Should().Be(Sample);
+            var dark = RunsOf(DarkPlus);
+            ShownColors(page, dark).Should().Equal(dark.Select(run => run.Color));
         }));
 
     // A pasted VT would be a soft line break, a line of its own to RichEdit and none to the text,

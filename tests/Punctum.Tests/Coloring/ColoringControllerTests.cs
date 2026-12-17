@@ -533,10 +533,35 @@ public sealed class ColoringControllerTests {
             ShouldShowTheirColors(page, Expected(editor), new LineRange(1, 3));
         });
 
+    /// <summary>
+    /// Undoes the last edit through the page, as Edit, Undo does, which raises it as an undo for
+    /// sure, or through the control alone, as an undo reached some other way, taken for one by its
+    /// redo.
+    /// </summary>
+    private static void Undo(EditorPage page, bool isThroughPage) {
+        if (isThroughPage) {
+            page.Undo().Should().BeTrue();
+        } else {
+            page.Editor.Undo();
+        }
+    }
+
+    /// <summary>Redoes, as <see cref="Undo"/> undoes.</summary>
+    private static void Redo(EditorPage page, bool isThroughPage) {
+        if (isThroughPage) {
+            page.Redo().Should().BeTrue();
+        } else {
+            page.Editor.Redo();
+        }
+    }
+
     // RichEdit's undo brings back the replaced text in the formats it had, Light+'s here, though
-    // the text is the same and nothing was selected before the undo.
-    [Fact]
-    public Task UndoingAPasteOfTheSameTextAfterAThemeSwitchColorsItInTheNewTheme() =>
+    // the text is the same and nothing was selected before the undo. Edit, Undo goes through the
+    // page; an undo reached some other way, if one remains, is guessed from what there is to redo.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task UndoingAPasteOfTheSameTextAfterAThemeSwitchColorsItInTheNewTheme(bool isThroughPage) =>
         WithPage("class C {\n    string s = \"red\";\n}", async page => {
             var editor = page.Editor;
             var text = editor.Value;
@@ -547,7 +572,7 @@ public sealed class ColoringControllerTests {
             page.Theme = DarkPlus;
             ShouldShowTheirColors(page, Expected(editor, DarkPlus), new LineRange(0, 2));
 
-            editor.Undo();
+            Undo(page, isThroughPage);
             await WaitForIdle(editor);
 
             editor.Value.Should().Be(text, "the text is the same");
@@ -557,8 +582,10 @@ public sealed class ColoringControllerTests {
     // The undo brings back all of the replaced lines in the formats they had when they were
     // replaced, never colored then, though comparing the texts finds only the first character
     // changed; the redo brings back the pasted lines as they were when undone.
-    [Fact]
-    public Task UndoingAndRedoingAReplacementColorsAllOfTheTextItBringsBack() =>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task UndoingAndRedoingAReplacementColorsAllOfTheTextItBringsBack(bool isThroughPage) =>
         WithPage(Sample, async page => {
             var editor = page.Editor;
             var text = editor.Value;
@@ -573,14 +600,14 @@ public sealed class ColoringControllerTests {
             await ScrollToAndWait(page, Expected(editor), start);
             ShouldShowTheirColors(page, Expected(editor), new LineRange(first, last));
 
-            editor.Undo();
+            Undo(page, isThroughPage);
             editor.ShowPosition(start);
             await WaitForIdle(editor);
 
             editor.Value.Should().Be(text);
             ShouldShowTheirColors(page, original, new LineRange(first, last));
 
-            editor.Redo();
+            Redo(page, isThroughPage);
             editor.ShowPosition(start);
             await WaitForIdle(editor);
 

@@ -6,6 +6,8 @@ namespace Oire.Punctum.Ui.Commands;
 /// <summary>
 /// Builds a frame's menu bar from its <see cref="CommandCatalog"/>: the File, Edit, View, Window and
 /// Help menus, each item showing its shortcut, and each item enabled or disabled as its menu opens.
+/// A command's extra shortcuts, such as Redo's Ctrl+Shift+Z, become the frame's own accelerators,
+/// which send its item's id, as its shortcut does.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -31,6 +33,7 @@ internal static class MenuBuilder {
         ArgumentNullException.ThrowIfNull(catalog);
 
         frame.MenuBar = Build(catalog);
+        frame.Accelerators = BuildAccelerators(catalog);
         frame.MenuOpened += (_, e) => {
             // wxWidgets' own handler runs after, for its update events.
             e.Skip();
@@ -45,6 +48,22 @@ internal static class MenuBuilder {
                 EnableAll(menu, catalog);
             }
         };
+    }
+
+    /// <summary>
+    /// The accelerators for <paramref name="catalog"/>'s extra shortcuts
+    /// (<see cref="AppCommand.ExtraShortcuts"/>), each sending its command's id, which its menu item
+    /// takes as it takes its shortcut's: like the menu's, they reach the frame before the focused
+    /// control.
+    /// </summary>
+    internal static List<Accelerator> BuildAccelerators(CommandCatalog catalog) {
+        ArgumentNullException.ThrowIfNull(catalog);
+
+        return [
+            .. catalog.Commands.SelectMany(command =>
+                command.ExtraShortcuts.Select(shortcut => Accelerator.Parse(shortcut, (int)command.Id))
+            ),
+        ];
     }
 
     /// <summary>The menu bar for <paramref name="catalog"/>.</summary>

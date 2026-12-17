@@ -47,6 +47,28 @@ public sealed class MenuBuilderTests {
         }
     });
 
+    // Extra shortcuts send their command's id, as its item's own shortcut does.
+    [Fact]
+    public Task GivesTheFrameAnAcceleratorForEachExtraShortcut() => Gui.Run(() => {
+        CommandCatalog catalog = new();
+        catalog.Add(Command(CommandId.Undo, CommandMenu.Edit, 0, "&Undo", "Ctrl+Z"));
+        catalog.Add(Command(CommandId.Redo, CommandMenu.Edit, 0, "&Redo", "Ctrl+Y") with {
+            ExtraShortcuts = ["Ctrl+Shift+Z"],
+        });
+        Frame frame = new(null, nameof(MenuBuilderTests));
+        try {
+            MenuBuilder.Attach(frame, catalog);
+
+            frame.Accelerators.Should().ContainSingle().Which.Should().Match<Accelerator>(accelerator =>
+                accelerator.Id == (int)CommandId.Redo
+                && accelerator.Key == (KeyCode)'Z'
+                && accelerator.Modifiers == (KeyModifiers.Control | KeyModifiers.Shift));
+            frame.MenuBar!.FindItem((int)CommandId.Redo)!.Label.Should().Be("&Redo\tCtrl+Y");
+        } finally {
+            frame.Destroy();
+        }
+    });
+
     [Fact]
     public Task PutsTheItemsInTheOrderOfTheirGroupsWithASeparatorBetweenGroups() => WithBar(
         [

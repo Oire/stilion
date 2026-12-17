@@ -45,8 +45,21 @@ internal sealed record AppCommand {
     /// </summary>
     public string? Shortcut { get; init; }
 
+    /// <summary>
+    /// More shortcuts that run the command, each a single keystroke written as <see cref="Shortcut"/>
+    /// is, such as Redo's "Ctrl+Shift+Z" beside its "Ctrl+Y": the menu item shows only
+    /// <see cref="Shortcut"/>, and the window's own accelerators take these. Empty for none.
+    /// </summary>
+    public IReadOnlyList<string> ExtraShortcuts { get; init; } = [];
+
     /// <summary>What the command does. Called on the GUI thread, only while <see cref="CanRun"/>.</summary>
     public required Action Run { get; init; }
+
+    /// <summary>
+    /// What happens when the command is asked for while it can't be done, from its shortcut, since
+    /// its menu items are disabled then, such as Undo saying there is nothing to undo; null for nothing.
+    /// </summary>
+    public Action? Refused { get; init; }
 
     /// <summary>Whether the command can be done now; null when it always can.</summary>
     public Func<bool>? IsEnabled { get; init; }

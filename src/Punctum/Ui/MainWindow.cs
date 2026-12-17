@@ -1,6 +1,7 @@
 using System.Reflection;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Documents;
+using Oire.Punctum.Editing;
 using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Engine.Workspaces;
 using Oire.Punctum.Services;
@@ -90,6 +91,7 @@ internal sealed class MainWindow: Frame {
         };
         // It shows nothing, so it stays out of the sizer.
         Announcer = createAnnouncer(new LiveRegion(this));
+        UndoAnnouncer = new UndoAnnouncer(Announcer);
         Documents = new DocumentService(this, Tabs, Announcer, settings) { ShowMessage = ShowMessage };
         Tabs.Save = Documents.SaveAsync;
         BoxSizer sizer = new(Orientation.Vertical);
@@ -127,10 +129,13 @@ internal sealed class MainWindow: Frame {
                 ShowStatus();
             }
         };
-        Tabs.PageEdited += (sender, _) => {
+        Tabs.PageEdited += (sender, e) => {
             if (ReferenceEquals(sender, Tabs.Current)) {
                 ShowTitle();
             }
+
+            // An undo or a redo Edit, Undo or Edit, Redo ran says what it changed; typing says nothing.
+            UndoAnnouncer.Announce(e);
         };
         // Ctrl may be released in another window, and the release never comes here.
         Activated += (_, e) => {
@@ -178,6 +183,9 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>What the window announces through: prism's screen reader, or else its live region.</summary>
     internal IAnnouncer Announcer { get; }
+
+    /// <summary>Says what Undo and Redo changed, or that there was nothing to undo or redo.</summary>
+    internal UndoAnnouncer UndoAnnouncer { get; }
 
     /// <summary>The format of the current document: how its file stores the text.</summary>
     /// <exception cref="InvalidOperationException">No document is open.</exception>
@@ -402,8 +410,10 @@ internal sealed class MainWindow: Frame {
             Group = 0,
             Label = _("&Undo"),
             Shortcut = "Ctrl+Z",
-            Run = () => Tabs.Current?.Editor.Undo(),
+            // The page's, not the control's, so its edit is raised as an undo.
+            Run = () => Tabs.Current?.Undo(),
             IsEnabled = () => Tabs.Current?.Editor.CanUndo == true,
+            Refused = UndoAnnouncer.AnnounceNothingToUndo,
         });
         Commands.Add(new AppCommand {
             Id = CommandId.Redo,
@@ -411,8 +421,10 @@ internal sealed class MainWindow: Frame {
             Group = 0,
             Label = _("&Redo"),
             Shortcut = "Ctrl+Y",
-            Run = () => Tabs.Current?.Editor.Redo(),
+            ExtraShortcuts = ["Ctrl+Shift+Z"],
+            Run = () => Tabs.Current?.Redo(),
             IsEnabled = () => Tabs.Current?.Editor.CanRedo == true,
+            Refused = UndoAnnouncer.AnnounceNothingToRedo,
         });
         Commands.Add(new AppCommand {
             Id = CommandId.Cut,

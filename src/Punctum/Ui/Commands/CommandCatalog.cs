@@ -12,7 +12,9 @@ namespace Oire.Punctum.Ui.Commands;
 /// user types, as AltGr+O is ó in Polish), F1, which is kept for Help, User Manual (Phase 6), and
 /// Alt+1 to Alt+9, which are kept for the open documents on the Window menu (<see cref="WindowMenu"/>).
 /// A shortcut may be a chord of two keystrokes, such as "Ctrl+K S", which <see cref="ChordHandler"/>
-/// waits for; a keystroke that starts a chord is no command's shortcut of its own.
+/// waits for; a keystroke that starts a chord is no command's shortcut of its own. A command's extra
+/// shortcuts (<see cref="AppCommand.ExtraShortcuts"/>) follow the same rules, and are single
+/// keystrokes, which the window's accelerators take.
 /// </remarks>
 internal sealed class CommandCatalog {
     private const string ControlName = "Ctrl";
@@ -32,8 +34,9 @@ internal sealed class CommandCatalog {
 
     /// <summary>Adds <paramref name="command"/>.</summary>
     /// <exception cref="ArgumentException">
-    /// The command breaks a rule: its label has no mnemonic, its id or its shortcut is taken, or its
-    /// shortcut is Ctrl+Alt with a letter, F1, or Alt with a digit from 1 to 9.
+    /// The command breaks a rule: its label has no mnemonic, its id or one of its shortcuts is taken,
+    /// a shortcut is Ctrl+Alt with a letter, F1, or Alt with a digit from 1 to 9, or an extra shortcut
+    /// is a chord.
     /// </exception>
     public void Add(AppCommand command) {
         ArgumentNullException.ThrowIfNull(command);
@@ -49,28 +52,55 @@ internal sealed class CommandCatalog {
             throw new ArgumentException($"The command {command.Id} is in the catalog already.", nameof(command));
         }
 
-        string? shortcut = null;
+        List<string> shortcuts = [];
         if (command.Shortcut is not null) {
-            shortcut = Normalize(command.Shortcut);
-            CheckShortcut(command.Id, shortcut);
-            if (byShortcut.TryGetValue(shortcut, out var other)) {
+            shortcuts.Add(CheckNewShortcut(command, command.Shortcut, shortcuts));
+        }
+
+        foreach (var extra in command.ExtraShortcuts) {
+            var shortcut = CheckNewShortcut(command, extra, shortcuts);
+            if (shortcut.Contains(' ', StringComparison.Ordinal)) {
                 throw new ArgumentException(
-                    $"The shortcut {command.Shortcut} of {command.Id} is {other.Id}'s already.",
+                    $"The extra shortcut {extra} of {command.Id} is a chord; only its main shortcut may be one.",
                     nameof(command)
                 );
             }
 
-            CheckChord(command.Id, shortcut);
+            shortcuts.Add(shortcut);
         }
 
         commands.Add(command);
         byId.Add(command.Id, command);
-        if (shortcut is not null) {
+        foreach (var shortcut in shortcuts) {
             byShortcut.Add(shortcut, command);
             if (shortcut.Split(' ') is [var first, _]) {
                 chordStarts.Add(first);
             }
         }
+    }
+
+    /// <summary>
+    /// <paramref name="shortcut"/> of <paramref name="command"/>, normalized, once checked against the
+    /// house rules, the catalog's shortcuts, and <paramref name="earlier"/>, the command's own
+    /// shortcuts checked before it.
+    /// </summary>
+    /// <exception cref="ArgumentException">The shortcut breaks a rule, or is taken.</exception>
+    private string CheckNewShortcut(AppCommand command, string shortcut, List<string> earlier) {
+        var normalized = Normalize(shortcut);
+        CheckShortcut(command.Id, normalized);
+        if (byShortcut.TryGetValue(normalized, out var other)) {
+            throw new ArgumentException(
+                $"The shortcut {shortcut} of {command.Id} is {other.Id}'s already.",
+                nameof(command)
+            );
+        }
+
+        if (earlier.Contains(normalized)) {
+            throw new ArgumentException($"The shortcut {shortcut} of {command.Id} is given twice.", nameof(command));
+        }
+
+        CheckChord(command.Id, normalized);
+        return normalized;
     }
 
     /// <summary>
@@ -94,10 +124,16 @@ internal sealed class CommandCatalog {
 
     /// <summary>
     /// Runs the command with <paramref name="id"/> if it can be done now, and says whether it ran.
-    /// Must be called on the GUI thread.
+    /// One that can't be done does what it does when refused (<see cref="AppCommand.Refused"/>),
+    /// such as saying why. Must be called on the GUI thread.
     /// </summary>
     public bool Run(CommandId id) {
-        if (Find(id) is not { CanRun: true } command) {
+        if (Find(id) is not { } command) {
+            return false;
+        }
+
+        if (!command.CanRun) {
+            command.Refused?.Invoke();
             return false;
         }
 

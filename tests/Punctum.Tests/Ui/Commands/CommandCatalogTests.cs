@@ -60,6 +60,63 @@ public sealed class CommandCatalogTests {
     }
 
     [Fact]
+    public void DoesWhatACommandDoesWhenRefusedWhenItCantBeDone() {
+        CommandCatalog catalog = new();
+        var runs = 0;
+        var refusals = 0;
+        var isEnabled = false;
+        catalog.Add(Command(CommandId.Undo, "&Undo", run: () => runs++, isEnabled: () => isEnabled) with {
+            Refused = () => refusals++,
+        });
+
+        catalog.Run(CommandId.Undo).Should().BeFalse();
+        (runs, refusals).Should().Be((0, 1));
+
+        isEnabled = true;
+        catalog.Run(CommandId.Undo).Should().BeTrue();
+        (runs, refusals).Should().Be((1, 1), "a command that can be done isn't refused");
+    }
+
+    [Fact]
+    public void FindsACommandByAnExtraShortcutAsByItsOwn() {
+        CommandCatalog catalog = new();
+        var redo = Command(CommandId.Redo, "&Redo", "Ctrl+Y") with { ExtraShortcuts = ["Ctrl+Shift+Z"] };
+
+        catalog.Add(redo);
+
+        catalog.FindByShortcut("Ctrl+Y").Should().BeSameAs(redo);
+        catalog.FindByShortcut("Shift+Ctrl+Z").Should().BeSameAs(redo);
+        redo.MenuLabel.Should().Be("&Redo\tCtrl+Y", "the item shows its own shortcut alone");
+    }
+
+    [Theory]
+    [InlineData("Ctrl+Z", "the shortcut is another command's")]
+    [InlineData("Ctrl+Y", "the extra shortcut is the command's own")]
+    [InlineData("Ctrl+Alt+Z", "Ctrl+Alt with a letter is AltGr's")]
+    [InlineData("Ctrl+K Z", "an accelerator can't wait for a second key")]
+    public void RefusesAnExtraShortcutThatBreaksARule(string extra, string because) {
+        CommandCatalog catalog = new();
+        catalog.Add(Command(CommandId.Undo, "&Undo", "Ctrl+Z"));
+        var redo = Command(CommandId.Redo, "&Redo", "Ctrl+Y") with { ExtraShortcuts = [extra] };
+
+        var add = () => catalog.Add(redo);
+
+        add.Should().Throw<ArgumentException>(because);
+        catalog.Find(CommandId.Redo).Should().BeNull();
+        catalog.FindByShortcut("Ctrl+Y").Should().BeNull("a command refused leaves none of its shortcuts behind");
+    }
+
+    [Fact]
+    public void RefusesAShortcutTakenByAnotherCommandsExtraShortcut() {
+        CommandCatalog catalog = new();
+        catalog.Add(Command(CommandId.Redo, "&Redo", "Ctrl+Y") with { ExtraShortcuts = ["Ctrl+Shift+Z"] });
+
+        var add = () => catalog.Add(Command(CommandId.Undo, "&Undo", "Ctrl+Shift+Z"));
+
+        add.Should().Throw<ArgumentException>().WithMessage("*Redo*");
+    }
+
+    [Fact]
     public void ShowsTheShortcutAfterATabInTheMenuLabel() {
         Command(CommandId.Open, shortcut: "Ctrl+O").MenuLabel.Should().Be("&Open...\tCtrl+O");
         Command(CommandId.About, "&About").MenuLabel.Should().Be("&About");

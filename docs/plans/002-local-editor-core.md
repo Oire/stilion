@@ -47,7 +47,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   VS Code extension's grammars can be imported
 - [ ] the theme follows Windows (light, dark, high contrast with system colors), any bundled theme can
   be chosen, and a VS Code theme file can be imported
-- [ ] Undo and Redo say what they changed through the announcer, which speaks only when a screen
+- [x] Undo and Redo say what they changed through the announcer, which speaks only when a screen
   reader is running
 - [ ] closing the app with unsaved tabs loses nothing: the next start restores the session and the
   unsaved text; tabs are backed up every 30 seconds
@@ -1337,24 +1337,55 @@ misses the 16 ms budget, colored or not, and a 100 MB file takes 700 ms a key.
 - Create: `src/Punctum/Editing/UndoAnnouncer.cs`
 - Modify: `src/Punctum/Ui/EditorPage.cs`, `CommandCatalog.cs`, `src/Punctum/Coloring/ColoringController.cs`
 - Create: `tests/Punctum.Tests/Editing/UndoAnnouncerTests.cs`
+- Also created: `Editing/EditKind.cs`. Also modified: `EditedEventArgs` (its `Kind`), `AppCommand`
+  (`ExtraShortcuts`, `Refused`), `MenuBuilder` (the frame's accelerators), `MainWindow`; in the tests,
+  `KeyPresser` (`PostWithControlAndShift`), `EditorPageTests`, `ColoringControllerTests`,
+  `CommandCatalogTests`, `MenuBuilderTests`.
 
 #### Steps
-- [ ] Edit, Undo (Ctrl+Z) and Redo (Ctrl+Y, Ctrl+Shift+Z) are app commands: the menu accelerators
+- [x] Edit, Undo (Ctrl+Z) and Redo (Ctrl+Y, Ctrl+Shift+Z) are app commands: the menu accelerators
   reach the frame before RichEdit, and the context menu calls the same commands. Each calls the
   control's undo or redo, then tells the page the next `Edited` is an undo or a redo, so the coloring
   controller knows for sure instead of guessing from `EM_CANREDO` (keep the guess for undo reached
   any other way, if one remains).
-- [ ] `UndoAnnouncer` announces the change: text put back is read as itself ("Undo: hello."), text
+  (The commands call `EditorPage.Undo` and `Redo`, which run the control's with every `Edited` it
+  raises, synchronously, marked `EditKind.Undo` or `Redo` (`EditedEventArgs.Kind`); such an edit's
+  change is exactly what comparing the texts finds, with no slide and no selection, since the
+  controller forgets what every line shows for any undo or redo anyway. The `EM_CANREDO` guess stays
+  (`IsUndoOrRedo` covers both). Ctrl+Shift+Z is Redo's `AppCommand.ExtraShortcuts`, which the menu
+  item doesn't show; `MenuBuilder` makes the frame's own accelerators of them (`Window.Accelerators`),
+  sending Redo's id, which its menu item takes as it takes Ctrl+Y's, before RichEdit. A command asked
+  for while it can't be done runs its `Refused`: Undo's and Redo's say there is nothing to undo or
+  redo.)
+- [x] `UndoAnnouncer` announces the change: text put back is read as itself ("Undo: hello."), text
   taken away as "Undo removed: hello.", a replacement as "Undo: hello replaced by world.", Redo the
   same with "Redo"; long text cut to its first 80 characters and "and N more lines"; nothing to undo
   says "Nothing to undo." Short sentences, through `_()` with placeholders, medium priority.
-- [ ] Check by ear that JAWS and NVDA don't also read the change (they didn't in Phase 0's check);
+  (A replacement reads as what was taken away, then what was put in its place: undoing "world"
+  typed over "hello" says "Undo: world replaced by hello." The text read is its first line with
+  anything, without its indentation, cut to 80 characters, then "and N more lines" counting the lines
+  with anything after it (`_n`); spaces, tabs or line breaks alone, which a screen reader reads as
+  nothing, are said as "1 line break", "4 spaces", "2 tabs" or "blank text". An undo that left the
+  text the same says "Undo, the text is the same."; nothing to redo says "Nothing to redo." The
+  window's `UndoAnnouncer` hears every page's `Edited` and speaks only for `EditKind.Undo` and `Redo`.)
+- [x] Check by ear that JAWS and NVDA don't also read the change (they didn't in Phase 0's check);
   never announce typing or Backspace, which they echo themselves. With Narrator alone, check that the
   announcement comes through the live region (Task 4's fallback), said once.
-- [ ] tests: each kind of change gives its message through `CapturingAnnouncer`; a long multi-line
+  (skipped: not automatable; in Post-completion's manual check. Typing and Backspace announce
+  nothing: only an undo or a redo the app ran is announced, which the tests check.)
+- [x] tests: each kind of change gives its message through `CapturingAnnouncer`; a long multi-line
   undo is cut; undo after a paste restores colors (the controller's undo path still runs); nothing to
   undo
-- [ ] validation commands pass
+  (`UndoAnnouncerTests`: every sentence, the cut, blank text; in a main window, typing says nothing,
+  Undo and Redo of typing, a delete and a replacement each say theirs once at medium priority, a long
+  multi-line undo is cut, nothing to undo or redo, Undo from its menu item's id, Ctrl+Shift+Z in the
+  catalog and the frame's accelerators, Redo from the accelerator's `WM_COMMAND` and from Ctrl+Shift+Z
+  posted through the message loop. `EditorPageTests`: the page's undo and redo raised as such with
+  exactly their change, nothing raised with nothing to undo, the edit after an undo is an edit, and
+  undoing a real paste after switching to Dark+ colors it in Dark+. `ColoringControllerTests`' undo
+  tests run through the page and through the control alone. `CommandCatalogTests` and
+  `MenuBuilderTests`: refusals, extra shortcuts and their rules, the frame's accelerators.)
+- [x] validation commands pass
 
 ### Task 17: Read `.editorconfig` and indent
 
@@ -1905,10 +1936,12 @@ as the item's shortcut text, or show it in the label.
 
 - **Manual check with JAWS and NVDA, by the user**, on the published build: open a folder, move
   through the explorer, open files, switch tabs both ways (does the tab-order switch say the name on
-  its own?), type with coloring, undo and redo (each says what it changed, once), Find and Replace,
+  its own?), type with coloring, undo and redo (each says what it changed, once, and JAWS and NVDA
+  don't also read the change), Find and Replace,
   Go to Line, word wrap on and off with line numbers, the settings dialog, the theme following Windows
   including high contrast, hot exit and restore, the command line from a terminal. Also Narrator for
-  the editor and the dialogs.
+  the editor and the dialogs, and, with Narrator alone, undo and redo: the announcement comes through
+  the live region (Task 4's fallback), said once (Task 16).
 - Report to Vispero, if not done yet, the findings `docs/spikes/coloring.md` lists for them.
 - Follow the wxWidgets and WxKit pull requests for the accessible name (Task 8); when a WxKit release
   carries the fix, do what Task 30's step says, if Task 30 couldn't.

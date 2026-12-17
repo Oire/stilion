@@ -257,7 +257,9 @@ internal sealed class ColoringController: IDisposable {
     /// brings back text in the formats it had, over a span wider than the change (all the text a
     /// paste replaced), whatever coloring has set since, a theme switch included, even when the text
     /// is the same: what every line shows is forgotten, and the lines in view are colored all over
-    /// again, which costs about 5 µs a color (<c>docs/spikes/coloring.md</c>). Coloring raises no
+    /// again, which costs about 5 µs a color (<c>docs/spikes/coloring.md</c>). The page knows an
+    /// undo or a redo the app ran for sure (<see cref="EditedEventArgs.Kind"/>), and guesses one
+    /// reached some other way (<see cref="EditedEventArgs.IsUndoOrRedo"/> covers both). Coloring raises no
     /// <see cref="TextCtrl.TextChanged"/>, since <see cref="TextCtrl.SetStyles"/> turns
     /// <c>ENM_CHANGE</c> off, so no edit comes of it.
     /// </remarks>

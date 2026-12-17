@@ -56,6 +56,12 @@ internal sealed class EditorPage: Panel {
     private bool isWordWrapped;
 
     /// <summary>
+    /// What the edits raised now are: an undo or a redo while <see cref="Undo"/> or <see cref="Redo"/>
+    /// runs the control's, otherwise <see cref="EditKind.Edit"/>.
+    /// </summary>
+    private EditKind runningKind = EditKind.Edit;
+
+    /// <summary>
     /// Whether a key, a paste or a cut has come since the last idle time and the last edit, so the
     /// next edit is one made at the selection (<see cref="TryFindChangeNearSelection"/>).
     /// </summary>
@@ -371,10 +377,52 @@ internal sealed class EditorPage: Panel {
     }
 
     /// <summary>
+    /// Undoes the editor's last edit, as Edit, Undo does, and raises its <see cref="Edited"/> as an
+    /// undo (<see cref="EditKind.Undo"/>), so coloring and the undo announcement know it for one.
+    /// </summary>
+    /// <returns>Whether there was anything to undo.</returns>
+    internal bool Undo() => RunHistory(EditKind.Undo);
+
+    /// <summary>
+    /// Redoes the edit the last undo took back, as Edit, Redo does, and raises its
+    /// <see cref="Edited"/> as a redo (<see cref="EditKind.Redo"/>).
+    /// </summary>
+    /// <returns>Whether there was anything to redo.</returns>
+    internal bool Redo() => RunHistory(EditKind.Redo);
+
+    /// <summary>
+    /// Runs the control's undo or redo, <paramref name="kind"/> says which, with every edit it
+    /// raises, synchronously, taken for one.
+    /// </summary>
+    private bool RunHistory(EditKind kind) {
+        var canRun = kind == EditKind.Undo ? Editor.CanUndo : Editor.CanRedo;
+        if (!canRun) {
+            return false;
+        }
+
+        // Whatever was expected of a key is not this.
+        isEditExpected = false;
+        runningKind = kind;
+        try {
+            if (kind == EditKind.Undo) {
+                Editor.Undo();
+            } else {
+                Editor.Redo();
+            }
+        } finally {
+            runningKind = EditKind.Edit;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// After an edit: finds what changed, with its slide and the selection it replaced, moves
-    /// <see cref="Lines"/> along, and raises <see cref="Edited"/>. An edit with anything to redo
-    /// before or after it (<c>EM_CANREDO</c>) is taken for an undo or a redo, which brings text back
-    /// in the formats it had when it went, even when the text is the same.
+    /// <see cref="Lines"/> along, and raises <see cref="Edited"/>. An undo or a redo run through
+    /// <see cref="Undo"/> or <see cref="Redo"/> is raised as such, with exactly what it changed. An
+    /// edit with anything to redo before or after it (<c>EM_CANREDO</c>) is taken for an undo or a
+    /// redo too, one reached some other way, if one remains: either brings text back in the formats
+    /// it had when it went, even when the text is the same.
     /// </summary>
     /// <remarks>
     /// An edit made at the selection, by a key, a paste or a cut, is found by reading only around
@@ -386,9 +434,10 @@ internal sealed class EditorPage: Panel {
     private void OnTextChanged(object? sender, CommandEventArgs e) {
         e.Skip();
         var started = Stopwatch.GetTimestamp();
+        var kind = runningKind;
         // An undo leaves something to redo, and a redo starts with something to redo. So does the
         // first edit after an undo, which then colors more than it needs to.
-        var isUndoOrRedo = canRedo;
+        var isUndoOrRedo = canRedo || kind != EditKind.Edit;
         canRedo = Editor.CanRedo;
         isUndoOrRedo |= canRedo;
 
@@ -398,14 +447,20 @@ internal sealed class EditorPage: Panel {
 
         string? value = null;
         TextChange? change;
-        if (!isUndoOrRedo && isExpected && TryFindChangeNearSelection(out change)) {
+        if (kind != EditKind.Edit) {
+            // Exactly what the undo or the redo changed, which the announcement says: the selection
+            // it left has nothing to do with it, and the formats it brings back, wider than any
+            // change, make coloring take every line in view for changed anyway.
+            value = Editor.Value;
+            change = changes.Update(value);
+        } else if (!isUndoOrRedo && isExpected && TryFindChangeNearSelection(out change)) {
             EditsFoundNearSelection++;
         } else {
             value = Editor.Value;
             change = changes.Update(value, selectionStart, selectionLength);
         }
 
-        if (change is not null) {
+        if (change is not null && kind == EditKind.Edit) {
             change = changes.IncludeSlide(change);
         }
 
@@ -416,8 +471,8 @@ internal sealed class EditorPage: Panel {
         }
 
         var edited = value is null
-            ? new EditedEventArgs(change, isUndoOrRedo, () => changes.Text, started)
-            : new EditedEventArgs(change, isUndoOrRedo, value, started);
+            ? new EditedEventArgs(change, kind, isUndoOrRedo, () => changes.Text, started)
+            : new EditedEventArgs(change, kind, isUndoOrRedo, value, started);
         Edited?.Invoke(this, edited);
         edited.EndRaising();
         if (coloring is null) {

@@ -175,6 +175,39 @@ internal static class KeyPresser {
         }
     }
 
+    /// <summary>
+    /// Presses <paramref name="key"/> with Ctrl and Shift held, in <paramref name="window"/>, through the
+    /// GUI thread's message loop, as a real key press comes: its key down and key up are posted, not
+    /// sent, so the loop gives them to the frame's accelerators first, then waits until
+    /// <paramref name="condition"/> holds, with the keyboard state saying Ctrl and Shift are down
+    /// until then. Ctrl with a letter makes no character.
+    /// </summary>
+    public static async Task PostWithControlAndShift(nint window, int key, Func<bool> condition) {
+        ArgumentNullException.ThrowIfNull(condition);
+
+        var saved = new byte[256];
+        if (!NativeMethods.GetKeyboardState(saved)) {
+            throw new InvalidOperationException("GetKeyboardState failed.");
+        }
+
+        var pressed = (byte[])saved.Clone();
+        pressed[Control] |= Down;
+        pressed[LeftControl] |= Down;
+        pressed[Shift] |= Down;
+        pressed[LeftShift] |= Down;
+        if (!NativeMethods.SetKeyboardState(pressed)) {
+            throw new InvalidOperationException("SetKeyboardState failed.");
+        }
+
+        try {
+            NativeMethods.PostMessage(window, KeyDown, key, Press);
+            NativeMethods.PostMessage(window, KeyUp, key, Release);
+            await Gui.WaitUntil(condition);
+        } finally {
+            NativeMethods.SetKeyboardState(saved);
+        }
+    }
+
     /// <summary>Presses Escape in <paramref name="window"/> while Ctrl is held: its key down alone, as a held Ctrl leaves no character.</summary>
     public static void PressEscapeWithControl(nint window) =>
         WithControlDown(() => TomNativeMethods.SendMessage(window, KeyDown, Escape, Press));
