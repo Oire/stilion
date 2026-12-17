@@ -137,11 +137,14 @@ v1 does five things:
   (status bar, Go to Line, diagnostics, search results) counts the file's lines, never wrapped
   display lines, which RichEdit's line messages count once text wraps. Undo and redo say what they
   changed, through the announcer, since RichEdit with its provider refused doesn't let screen
-  readers read it. Find and Replace is a modeless Notepad-style dialog with F3 and Shift+F3.
+  readers read it. Find and Replace is a modeless dialog of Punctum's own, laid out as Notepad's,
+  with Match case, Whole word and Regular expression, and F3 and Shift+F3. Files can save themselves
+  after a delay or when the focus leaves the editor (off by default).
 - Panes: explorer on the left, a bottom pane for search results and problems. F6 and Shift+F6 cycle
   through them, every pane can be hidden, Escape returns to the editor.
 - Explorer (Ctrl+Shift+E, `TreeCtrl`): folders load on expand; Enter opens, F2 renames, Delete
-  sends to the Recycle Bin locally and asks first on a remote; the context menu has New File and New
+  sends to the Recycle Bin locally, asking first unless the user turned that off (on by default),
+  and always asks on a remote, which has no bin; the context menu has New File and New
   Folder; the watcher updates only changed items, never rebuilding the tree or moving focus;
   `.gitignore` and the exclude settings hide folders.
 - Search pane (Ctrl+Shift+F), hidden by default: query, Match case, Whole word, Regular expression,

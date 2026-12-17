@@ -22,11 +22,12 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 
 ## Done when
 
-- [ ] `punctum.exe` opens a main window with the File, Edit, View, Go, Window and Help menus, every
-  command with its shortcut, and a native status bar showing line and column, encoding, line endings
-  and language
+- [ ] `punctum.exe` opens a main window with the File, Edit, View, Window and Help menus (Go comes
+  with Phase 2, which has enough to put in it), every command with its shortcut, and a native status
+  bar showing line and column, encoding, line endings and language
 - [ ] a folder opens in the explorer (Ctrl+Shift+E), which loads folders on expand, hides what
-  `.gitignore` and the exclude settings hide, renames (F2), sends to the Recycle Bin (Delete), makes
+  `.gitignore` and the exclude settings hide, renames (F2), sends to the Recycle Bin (Delete, asking
+  first unless the user turned that off), makes
   new files and folders, and follows changes on disk without rebuilding the tree or moving focus
 - [ ] files open in tabs; Ctrl+Tab and Ctrl+Shift+Tab switch in tab order or most-recently-used order
   (a setting) and say the file name; the Window menu lists the open files; Ctrl+W closes, asking to
@@ -34,12 +35,16 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - [ ] a file opened and saved unchanged is byte-for-byte the same for UTF-8 with and without a BOM,
   UTF-16 LE and BE, LF and CRLF; mixed line endings become LF and the user is told; saving goes
   through a temporary file and a rename; permission denied offers Save As
-- [ ] binary files ask first, files over the large-file limit open without coloring, and text that
-  isn't valid UTF-8 offers Reopen with Encoding
+- [ ] binary files ask first, files over the large-file limit open without coloring, files over the
+  measured ceiling say why they don't open, and text that isn't valid UTF-8 opens in its guessed
+  encoding and offers Reopen with Encoding
 - [ ] every line number the user sees counts the file's lines, with word wrap on or off and with
   soft line breaks in the text; word wrap toggles from the View menu
 - [ ] `.editorconfig` sets indentation; Enter auto-indents; Ctrl+G goes to a line; the modeless Find
-  and Replace dialog works with F3 and Shift+F3
+  and Replace dialog finds plain text and regular expressions, with F3 and Shift+F3
+- [ ] files can save themselves (off by default): after a delay, or when the focus leaves the editor
+- [ ] every language TextMateSharp bundles colors, plus Kotlin and a list of extra grammars, and a
+  VS Code extension's grammars can be imported
 - [ ] the theme follows Windows (light, dark, high contrast with system colors), any bundled theme can
   be chosen, and a VS Code theme file can be imported
 - [ ] Undo and Redo say what they changed through the announcer, which speaks only when a screen
@@ -92,13 +97,17 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 
 ### Reference repositories
 
-- **WxKit** (`github.com/trypsynth/wxkit`), pinned at 0.2.0-preview.3. The classes this phase uses all
-  exist there: `Notebook`, `TreeCtrl`, `FindReplaceDialog` (the Windows common Find and Replace
-  dialogs, which Notepad uses), `SingleInstance` (`Claim(name, message)` returns null when another
-  copy took the message), `LiveRegion`, `StatusBar`, `Timer`, `Sound`, `FileHistory`, `Clipboard`,
-  `Application.SetAppearance` and `SystemColorsChanged`. Read the source or the release notes when a
-  name in this plan doesn't compile. A later 0.2 preview may be adopted when it helps (the scroll
-  events of `github.com/trypsynth/wxkit/pull/32` are not needed: `Idle` already catches scrolling).
+- **WxKit** (`github.com/trypsynth/wxkit`), pinned at 0.2.0-preview.3 until Task 1 moves it to
+  0.2.0-preview.4 (wxWidgets 3.4.0). The classes this phase uses all exist there: `Notebook`,
+  `TreeCtrl`, `SingleInstance` (`Claim(name, message)` returns null when another copy took the
+  message), `LiveRegion`, `StatusBar`, `Timer`, `Sound`, `FileHistory`, `Clipboard`,
+  `RichMessageDialog` (`ShowCheckBox`), `Application.SetAppearance` and `SystemColorsChanged`.
+  Preview.4 adds what Tasks 22 and 27 would otherwise write: `FileHistory.Files` (the recent files,
+  to keep in settings) and `TopLevelWindow.SaveGeometry` and `RestoreGeometry` (a window's place,
+  size and maximized state as text), and `DisposedToken` on every window, to give the work an `async`
+  handler awaits. Its renames (the `ScrollWin` events, `SystemMenu`, `GraphicsContext.Brush` and
+  `Pen`) touch nothing Punctum uses. Read the source or the release notes
+  (`github.com/trypsynth/wxkit/releases`) when a name in this plan doesn't compile.
 - **Refractor** (`github.com/trypsynth/refractor`, NuGet `Refractor` 0.1.0): .NET bindings to prism,
   with Native AOT support; it links prism into the executable. `new Prism()`, `CreateBest()`,
   `Backend.Speak(text, interrupt)`, `GetFeatures()` with `BackendFeatures.IsScreenReader`, and
@@ -114,14 +123,16 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 
 ### Packages (pinned exact)
 
-- Existing: `WxKit` 0.2.0-preview.3, `TextMateSharp` and `TextMateSharp.Grammars` 2.0.5,
-  `StaticLink.libonigwrap` 1.0.11.3, `GitVersion.MsBuild` 7.0.1,
-  `Microsoft.CodeAnalysis.NetAnalyzers` 11.0.100; tests: `xunit.v3` 4.0.3, `AwesomeAssertions` 9.6.0,
-  `coverlet.collector` 10.1.1.
+- Existing: `WxKit` 0.2.0-preview.3 (0.2.0-preview.4 from Task 1), `TextMateSharp` and
+  `TextMateSharp.Grammars` 2.0.5, `StaticLink.libonigwrap` 1.0.11.3, `GitVersion.MsBuild` 7.0.1,
+  `Microsoft.CodeAnalysis.NetAnalyzers` 11.0.100; tests: `xunit.v3` 4.0.3, `AwesomeAssertions` 9.6.0.
+  `coverlet.collector` 10.1.1 goes in Task 1: CI collects no coverage, and it is a VSTest data
+  collector, which Microsoft.Testing.Platform doesn't load.
 - New: `Refractor` 0.1.0 (Task 4); `Serilog` 4.4.0, `Serilog.Sinks.File` 7.0.0,
-  `Serilog.Formatting.Compact` 3.0.0, Ondine's versions (Task 2). Check each publishes under Native AOT
-  with no warning (`./scripts/Test-Publish.ps1`); a package that can't is dropped and the task says
-  what replaces it.
+  `Serilog.Formatting.Compact` 3.0.0, Ondine's versions (Task 2); `UTF.Unknown` 2.8.0 in the Engine
+  (Task 5; MPL-1.1, credited in `THIRD-PARTY-NOTICES.md`, its source public at
+  `github.com/CharsetDetector/UTF-unknown`). Check each publishes under Native AOT with no warning
+  (`./scripts/Test-Publish.ps1`); a package that can't is dropped and the task says what replaces it.
 
 ### Decisions already made (do not revisit)
 
@@ -161,7 +172,10 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   check for whether it's enabled); menus are built from it, and Phase 2's command palette lists it.
 - **Accessible name of the editor**: MSAA Dynamic Annotation (`IAccPropServices::SetHwndPropStr` with
   `PROPID_ACC_NAME` on the editor's window, `OBJID_CLIENT`, `CHILDID_SELF`), the file's name. Never
-  wxWidgets' `SetAccessibleName`, which replaces RichEdit's MSAA object (wxWidgets/wxWidgets#27501).
+  wxWidgets' `SetAccessibleName` as it is today, which replaces RichEdit's MSAA object
+  (wxWidgets/wxWidgets#27501). The fix belongs upstream (the user's decision: this is too low-level
+  for Punctum to keep): Task 8 sends it to wxWidgets and WxKit, and Punctum's own `AccessibleNamer`
+  stays only until a WxKit release carries the fix.
 
 ## Development approach
 
@@ -180,6 +194,10 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   the measurements after a change that may make coloring slower.
 - Every dialog closes with Escape (Cancel, or No in a confirmation). Every mouse action has a keyboard
   equivalent. Focus moves only when the user asked, or the move is announced.
+- No menu holds a single item: it is awkward with JAWS, and the house conventions forbid it. A
+  command waits in another menu until its own has company.
+- No shortcut uses Ctrl+Alt with a letter: on layouts with AltGr (Polish, among others), Ctrl+Alt is
+  AltGr, and the shortcut would swallow a letter the user types (AltGr+O is ó in Polish).
 - When scope changes, update this plan: new tasks get a "➕" prefix, blockers a "⚠️" prefix.
 
 ## Implementation steps
@@ -191,14 +209,21 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - Create: `tests/Punctum.Engine.Tests/Punctum.Engine.Tests.csproj`, `tests/Punctum.Engine.Tests/xunit.runner.json`
 - Move: `src/Punctum/Editing/TextChange.cs`, `TextChangeTracker.cs` to `src/Punctum.Engine/Text/`
 - Move: `tests/Punctum.Tests/Editing/TextChangeTrackerTests.cs` to `tests/Punctum.Engine.Tests/Text/`
-- Modify: `Punctum.slnx`, `src/Punctum/Punctum.csproj`, `.github/workflows/dotnet.yml`, `CLAUDE.md`
+- Modify: `Punctum.slnx`, `src/Punctum/Punctum.csproj`, `tests/Punctum.Tests/Punctum.Tests.csproj`,
+  `.github/workflows/dotnet.yml`, `CLAUDE.md`
 
 #### Steps
+- [ ] Move `WxKit` to 0.2.0-preview.4 everywhere it's pinned, and CLAUDE.md's Dependencies with it;
+  build, test and `./scripts/Test-Publish.ps1` before anything else changes, so a regression from
+  wxWidgets 3.4.0 shows on its own.
+- [ ] Remove `coverlet.collector` from `Punctum.Tests.csproj`, and the comment in `Punctum.csproj` that
+  gives coverlet as the reason for portable PDBs (they stay portable: the SDK's default, and what
+  debuggers and stack traces read).
 - [ ] Create `Punctum.Engine.csproj`: `net10.0`, `IsAotCompatible` true, the app's analyzer, warning
   and nullable settings, `InternalsVisibleTo` for both test projects. The app references it.
 - [ ] Create `Punctum.Engine.Tests.csproj`: `net10.0`, xunit.v3 on Microsoft.Testing.Platform with the
-  generated entry point (no GUI thread is needed), AwesomeAssertions, coverlet, a reference to the
-  Engine only. Add both projects to `Punctum.slnx`.
+  generated entry point (no GUI thread is needed), AwesomeAssertions, a reference to the Engine only.
+  Add both projects to `Punctum.slnx`.
 - [ ] Move `TextChange` and `TextChangeTracker` to `Oire.Punctum.Engine.Text`, made public, and their
   tests with them; fix every `using` in the app and the app's tests. Add `RemovedText` to `TextChange`
   (the tracker knows the old text), which Task 16's undo announcements need, with tests.
@@ -218,7 +243,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 
 #### Steps
 - [ ] `AppFolders`: the settings folder (`%APPDATA%\Oire\Punctum`), the local folder
-  (`%LOCALAPPDATA%\Oire\Punctum`) with `logs`, `session` and `themes` under the right one, each
+  (`%LOCALAPPDATA%\Oire\Punctum`) with `logs`, `session`, `themes` and `grammars` under the right one, each
   created on first use; a constructor taking the two roots, so tests use a temporary folder.
 - [ ] `LoggingService`: Serilog with `Serilog.Sinks.File` to `logs\punctum-.log`, rolling daily, 14
   files kept, `Serilog.Formatting.Compact` as Ondine does; no reflection-based configuration (Native
@@ -235,14 +260,17 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 
 #### Files
 - Create: `src/Punctum/Services/SettingsService.cs`, `src/Punctum/Services/SettingsJsonContext.cs`
+  (`SettingsService` does work and ends in `Service`; `SettingsJsonContext` holds System.Text.Json's
+  generated metadata, a noun named as System.Text.Json names every `JsonSerializerContext`)
 - Create: `src/Punctum/Services/Configuration/AppSettings.cs`, `GeneralSettings.cs`, `EditorSettings.cs`,
-  `AppearanceSettings.cs`, `FilesSettings.cs`, `CtrlTabOrder.cs`, `ThemeMode.cs`
+  `AppearanceSettings.cs`, `FilesSettings.cs`, `CtrlTabOrder.cs`, `ThemeMode.cs`, `AutoSaveMode.cs`
 - Create: `tests/Punctum.Tests/Services/SettingsServiceTests.cs`
 
 #### Steps
 - [ ] The settings records, each section with defaults (see Technical details, "Settings"): general
   (interface language, Ctrl+Tab order), editor (font face and size, word wrap, large-file limit in MB,
-  default 5), appearance (theme mode, the light, dark and fixed theme names), files (exclude patterns).
+  default 5), appearance (theme mode, the light, dark and fixed theme names), files (exclude patterns,
+  confirm before deleting, auto save and its delay).
   Later phases add sections; unknown properties in the file are kept on save.
 - [ ] `SettingsService`: loads `settings.json` from `AppFolders`, saves it through a temporary file and
   a rename, raises `Changed` with the section that changed. A missing file gives the defaults; a file
@@ -287,18 +315,29 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 #### Files
 - Create: `src/Punctum.Engine/Text/TextFileDecoder.cs`, `TextFileEncoder.cs`, `TextFileFormat.cs`,
   `LineEnding.cs`, `DecodedTextFile.cs`, `TextFileProblem.cs`
+- Create: `THIRD-PARTY-NOTICES.md` (UTF.Unknown first; Task 20 adds the grammars)
+- Modify: `src/Punctum.Engine/Punctum.Engine.csproj`
 - Create: `tests/Punctum.Engine.Tests/Text/TextFileDecoderTests.cs`, `TextFileEncoderTests.cs`
 
 #### Steps
 - [ ] `TextFileFormat`: the code page, whether it has a byte order mark, and the `LineEnding` (`Lf`,
   `CrLf`, `Cr`). `DecodedTextFile`: the text with every line ending as `\n`, the format, and any
-  `TextFileProblem` (`MixedLineEndings`, `Binary`, `InvalidUtf8`).
-- [ ] `TextFileDecoder.Decode(bytes, codePage = null)`: a BOM picks UTF-8, UTF-16 LE or UTF-16 BE; with
-  no BOM, strict UTF-8 (a `UTF8Encoding` that throws on invalid bytes); invalid UTF-8 decodes with
-  replacement characters and reports `InvalidUtf8`; NUL bytes (outside UTF-16) report `Binary`. The
-  line ending is the one used; mixed ones report `MixedLineEndings` with LF as the format. A given
-  `codePage` decodes with it (Reopen with Encoding), through `CodePagesEncodingProvider`, registered
-  once.
+  `TextFileProblem` (`MixedLineEndings`, `Binary`, `InvalidUtf8`, `Lossy`).
+- [ ] Add `UTF.Unknown` 2.8.0 to the Engine and credit it in `THIRD-PARTY-NOTICES.md` with its
+  license (MPL-1.1). `./scripts/Test-Publish.ps1` must pass with no new warning; if it can't, drop
+  it, keep the fallback code page below as the only guess, and say so here.
+- [ ] `TextFileDecoder.Decode(bytes, codePage = null, fallbackCodePage = null)`: a BOM picks UTF-8,
+  UTF-16 LE or UTF-16 BE; with no BOM, strict UTF-8 (a `UTF8Encoding` that throws on invalid bytes).
+  Text that isn't valid UTF-8 reports `InvalidUtf8` and decodes with the encoding UTF.Unknown
+  guesses when it's confident (UTF-16 without a BOM, or a legacy code page such as Windows-1251),
+  else with the fallback code page (the caller's; by default the current culture's ANSI code page,
+  `TextInfo.ANSICodePage`, which Notepad also falls back to). Never with replacement characters:
+  they lose the original bytes, and a save would write them over the file. NUL bytes (outside
+  UTF-16) report `Binary`. The line ending is the one used; mixed ones report `MixedLineEndings` with
+  LF as the format. A given `codePage` decodes with it (Reopen with Encoding), through
+  `CodePagesEncodingProvider`, registered once.
+- [ ] A decoding that wouldn't give back the same bytes (re-encode the text with the format and
+  compare) reports `Lossy`, so the app asks before saving it (Task 11).
 - [ ] `TextFileEncoder.Encode(text, format)`: turns `\n` into the format's line ending, writes the BOM
   if the format has one, and encodes with the code page. VT (U+000B) and other characters pass
   through untouched.
@@ -306,9 +345,12 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   CRLF and CR, an empty file, a file with no final line ending, emoji (surrogate pairs), a file
   ending in `\r\n\r\n`
 - [ ] tests, problems: mixed endings give LF and the problem; NUL bytes give `Binary`; invalid UTF-8
-  gives `InvalidUtf8`; reopening the same bytes as Windows-1252 and Windows-1251 decodes them
-  correctly; a text with no line break gets the platform's default (LF; Task 17 lets `.editorconfig`
-  choose for new files)
+  gives `InvalidUtf8`; a Russian Windows-1251 text and a French Windows-1252 text of a few lines are
+  guessed as such and round-trip byte for byte; a short text UTF.Unknown can't place takes the
+  fallback code page; UTF-16 LE without a BOM is guessed; a decoding that can't round-trip reports
+  `Lossy`; reopening the same bytes as Windows-1252 and Windows-1251 decodes them correctly; a text
+  with no line break gets the platform's default (LF; Task 17 lets `.editorconfig` choose for new
+  files)
 - [ ] validation commands pass
 
 ### Task 6: Introduce `IWorkspace` and `LocalWorkspace`
@@ -392,6 +434,14 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   control is destroyed. Declare `IAccPropServices` with `[GeneratedComInterface]` in `oleacc.h`'s exact
   slot order, as the TOM interfaces are (CLAUDE.md, "The TOM vtable"). The page names its editor
   after its document ("Untitled" until saved; Task 10 gives the file's name).
+- [ ] ➕ Send the fix upstream, so `AccessibleNamer` can go: a pull request to wxWidgets fixing
+  wxWidgets/wxWidgets#27501 (on MSW, `SetAccessibleName` on a native control that has an MSAA
+  object of its own, RichEdit first, names it through Dynamic Annotation instead of replacing the
+  object), and one to WxKit carrying it as a patch until a wxWidgets release has it, with a WxKit GUI
+  test that a `Rich2` `TextCtrl` keeps the role editable text and takes the name. Follow WxKit's
+  conventions, as Phase 0's scroll events did. Punctum doesn't wait for them: when a WxKit release
+  has the fix, the page calls `SetAccessibleName` and `AccessibleNamer` is deleted (Task 30, or
+  Post-completion if it comes later), and CLAUDE.md's Labels rule loses its RichEdit exception.
 - [ ] Shift+Enter inserts `\n` like Enter (RichEdit would insert a VT soft line break).
 - [ ] tests: MSAA reports the editor with role editable text and the name set through the namer
   (`MsaaReader`), and the role stays editable text (not client); typing raises `Edited` once per
@@ -411,7 +461,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 
 #### Steps
 - [ ] `CommandCatalog` and `AppCommand` (id, label with mnemonic, shortcut, handler, `IsEnabled`
-  check); `MenuBuilder` builds the File, Edit, View, Go, Window and Help menus from it, every item
+  check); `MenuBuilder` builds the File, Edit, View, Window and Help menus from it, every item
   showing its shortcut, menus enabled and disabled on open. Commands whose task comes later are in
   the catalog from the start only when they work; each later task adds its own.
 - [ ] `MainWindow`: a `Frame` titled `<file> - <folder> - Punctum` (`*` before a modified file's name,
@@ -471,20 +521,35 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - [ ] `DocumentService.OpenAsync(workspace, path)`: reads through the workspace and decodes; a
   `Binary` file asks "X looks like a binary file. Open it anyway?" (Escape is No) and opens read-only,
   NUL shown as U+2400, never saved; a file over the large-file limit opens without coloring (the status
-  bar's language field says "Plain text, large file"); `InvalidUtf8` opens with replacement characters
-  and a message offering Reopen with Encoding; `MixedLineEndings` opens with LF and says so once.
+  bar's language field says "Plain text, large file"); `InvalidUtf8` opens in the guessed encoding,
+  which the status bar shows, and says once "X isn't UTF-8. Opened as Windows-1251." with Reopen
+  with Encoding offered; `MixedLineEndings` opens with LF and says so once. Reading and decoding run
+  off the GUI thread; a file that takes over a second says "Opening X." first.
 - [ ] Save (Ctrl+S), Save As (Ctrl+Shift+S), Save All (Ctrl+K S): encode with the document's format and
   write through the workspace; the modified flag is cleared (`EM_SETMODIFY`) only after the write
   succeeds; `AccessDenied` offers Save As; any other failure says what failed in one sentence and keeps
-  the text. Save As uses the native file dialog with the folder's path.
+  the text. Save As uses the native file dialog with the folder's path. A `Lossy` document asks
+  first: "Saving X as Windows-1251 will change characters that couldn't be read. Save anyway?"
+  (Escape is No). Auto save comes in Task 26a.
 - [ ] File, Reopen with Encoding and Save with Encoding (the `EncodingDialog`: a labeled list of
   encodings, UTF-8 first); File, Line Endings submenu: LF, CRLF, CR, checked as the document's,
   changing the format (the document becomes modified).
-- [ ] Check that a 20 MB file loads whole into the control (RichEdit's text limit, `EM_EXLIMITTEXT`;
-  set it if wxWidgets doesn't), and record how long it takes.
+- [ ] Find what the editor bears past the large-file limit. Raise RichEdit's text limit
+  (`EM_EXLIMITTEXT`) if wxWidgets doesn't. Open generated files of 5, 20, 50, 100 and 200 MB and
+  record, for each, the load time, the process's memory, and a keystroke's time. The keystroke is the
+  likely wall: the page's `TextChangeTracker` reads the whole text on every edit (a copy of the
+  control's text, then a compare), which costs nothing at 5 MB and grows with the file. From the
+  numbers, propose to the user:
+  - a ceiling: a file over it doesn't open and says "X is 300 MB. Punctum opens files up to N MB.";
+  - what a file past the large-file limit turns off besides coloring, if typing gets slow (the
+    tracker, and with it undo announcements).
+
+  Record the numbers and the decision in this task, and add the ceiling to the settings if the user
+  wants it adjustable.
 - [ ] tests: open and save round trips through the window for each format; every problem's message
   and choice, with `CapturingAnnouncer` or the dialog result; Save As after access denied; a failed
-  write keeps the modified flag and the text; the encoding dialog's MSAA names
+  write keeps the modified flag and the text; a `Lossy` document asks before saving, and No keeps the
+  file on disk as it was; a file over the ceiling doesn't open; the encoding dialog's MSAA names
 - [ ] validation commands pass
 
 ### Task 12: Count lines as the file does: word wrap, soft breaks, line and column
@@ -577,7 +642,13 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - [ ] `RichEditOleCallback`: our own `IRichEditOleCallback` (`[GeneratedComClass]`, every method of
   `richole.h` in slot order), set with `EM_SETOLECALLBACK` in place of wxWidgets'. `QueryAcceptData`
   asks for `CF_UNICODETEXT`, so text dragged in and dropped comes in plain, as pastes already do.
-  `GetContextMenu` returns no menu (wxWidgets' callback built its context menu there).
+  `GetContextMenu` returns no menu (wxWidgets' callback built its context menu there). Why not
+  wxWidgets: it has no way to accept only plain text from a drop. Its own callback exists only to
+  build its context menu, which `EditorContextMenu` replaces (with wxWidgets' `Menu` and
+  `PopupMenu`), and it accepts every format. `SetDropTarget` with a `TextDropTarget` would replace
+  RichEdit's drop handling whole, losing dragging a selection to move it within the editor and the
+  drop caret. A wxWidgets change would be new API, not a bug fix; if the accessible-name fix (Task 8)
+  is welcomed, offer this one too.
 - [ ] `EditorContextMenu`: Undo, Redo, Cut, Copy, Paste, Delete, Select All, then later phases' items
   (Go to Definition and the rest, Phase 3), each running the same command as its menu item. It opens
   on a right click, Shift+F10 and the Applications key, once each, at the caret when from the
@@ -650,8 +721,9 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - Create: `tests/Punctum.Tests/Ui/Dialogs/GoToLineDialogTests.cs`
 
 #### Steps
-- [ ] Go, Go to Line (Ctrl+G): a dialog with the label "Line number, 1 to N:" (or `line:column`)
-  before its text field, OK and Cancel in a `StdDialogButtonSizer`; Escape cancels.
+- [ ] Edit, Go to Line (Ctrl+G), where Notepad has it, since a Go menu with one item is forbidden;
+  Phase 2 moves it to the Go menu it creates. A dialog with the label "Line number, 1 to N:" (or
+  `line:column`) before its text field, OK and Cancel in a `StdDialogButtonSizer`; Escape cancels.
 - [ ] It moves the caret to the start of that text line (or the column) through `LineMap`, scrolls it
   into view, and closes. A number out of range or not a number keeps the dialog open and says why
   next to the field, read by the screen reader.
@@ -663,57 +735,90 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 
 #### Files
 - Create: `src/Punctum.Engine/Text/TextSearcher.cs`, `TextSearchOptions.cs`, `TextSearchMatch.cs`
-- Create: `src/Punctum/Ui/FindReplaceController.cs`
+- Create: `src/Punctum/Ui/FindReplaceController.cs`, `src/Punctum/Ui/Dialogs/FindDialog.cs` (not
+  `FindReplaceDialog`, which is WxKit's)
 - Modify: `CommandCatalog.cs`, `src/Punctum/Ui/MainWindow.cs`
-- Create: `tests/Punctum.Engine.Tests/Text/TextSearcherTests.cs`, `tests/Punctum.Tests/Ui/FindReplaceControllerTests.cs`
+- Create: `tests/Punctum.Engine.Tests/Text/TextSearcherTests.cs`, `tests/Punctum.Tests/Ui/FindReplaceControllerTests.cs`,
+  `tests/Punctum.Tests/Ui/Dialogs/FindDialogTests.cs`
+
+Why a dialog of our own: the user wants regular expressions inside a file, and the Windows common
+Find and Replace dialogs (Notepad's, which WxKit's `FindReplaceDialog` wraps) have no place for
+them. Phase 2's search pane doesn't cover this: it runs ripgrep over the files on disk, never over an
+open document's unsaved text.
 
 #### Steps
-- [ ] `TextSearcher`: find the next or previous match from a position, with Match case and Whole word,
-  wrapping around; replace all, returning the count. Plain text, as Notepad's dialog offers (regular
-  expressions come with the search pane, Phase 2).
-- [ ] `FindReplaceController`: Edit, Find (Ctrl+F) and Replace (Ctrl+H) open WxKit's modeless
-  `FindReplaceDialog` (the Windows common dialogs Notepad uses), seeded with the selection or the word
-  at the caret; F3 and Shift+F3 find the next and previous match with the dialog open or closed. A
-  match is selected and scrolled into view; wrapping says "Wrapped to the top." (or bottom); no match
-  says "Can't find X."; Replace All says "Replaced N." All through the announcer, in one undoable edit
-  for Replace All.
-- [ ] The dialog belongs to the window and follows the current tab; Escape closes it and returns focus
-  to the editor.
+- [ ] `TextSearcher`: find the next or previous match from a position, with Match case, Whole word and
+  Regular expression, wrapping around; replace one match and replace all, returning the count.
+  Regular expressions are .NET's (`Regex`, `RegexOptions.Multiline` so `^` and `$` work per line,
+  `CultureInvariant`), with a match timeout of one second, so a pattern that backtracks without end
+  can't hang the GUI thread; a timeout says "The search took too long and was stopped.". Replacing
+  takes `$1` and `${name}`. Whole word with a regular expression wraps it in `\b(?:…)\b`. A bad
+  pattern returns its error, never throws. Phase 2's pane uses ripgrep's syntax, which differs from
+  .NET's in edge cases; the README says which each uses.
+- [ ] `FindDialog`: modeless, owned by the window. Find (Ctrl+F) shows "Find what"; Replace (Ctrl+H)
+  shows "Replace with" under it too. Each field and check box (Match case, Whole word, Regular
+  expression) has a `StaticText` label created before it. Buttons: Find Next (the default, so Enter
+  in a field finds), Find Previous, Replace and Replace All in Replace mode, Close. Escape closes it
+  and returns focus to the editor. A bad pattern says why in a `StaticText` beside the field, read
+  by the screen reader, as Go to Line does. Each check box has a mnemonic, and the options are kept
+  for the window's session.
+- [ ] `FindReplaceController`: opens the dialog seeded with the selection or the word at the caret;
+  F3 and Shift+F3 find the next and previous match with the dialog open or closed. A match is selected
+  and scrolled into view. With the focus in the dialog, the screen reader doesn't read the editor, so
+  each match is announced with its text line ("Line 12: " and the line, cut to 80 characters); from
+  the editor, check by ear whether JAWS and NVDA read the new selection on their own, announce only if
+  they don't, and record the answer. Wrapping says "Wrapped to the top." (or bottom); no match says
+  "Can't find X."; Replace All says "Replaced N." All through the announcer, in one undoable edit for
+  Replace All.
+- [ ] The dialog follows the current tab.
 - [ ] tests: `TextSearcher` with case, whole word, wrapping both ways, overlapping matches, an empty
-  query, emoji; the controller's selections and announcements; Replace All undone in one step
+  query, emoji; regular expressions with `^` and `$` per line, groups in the replacement, whole word, a
+  bad pattern, a pattern that times out; the dialog's MSAA names and roles in both modes, Escape, Enter
+  finding; the controller's selections and announcements; Replace All undone in one step
 - [ ] validation commands pass
 
-### Task 20: Color every bundled language and Kotlin
+### Task 20: Color every bundled language, Kotlin and more
 
 #### Files
-- Modify: `src/Punctum/Coloring/GrammarCatalog.cs`
-- Create: `src/Punctum/Coloring/Grammars/kotlin.tmLanguage.json` (embedded resource),
-  `src/Punctum/Ui/Dialogs/LanguageDialog.cs`, `THIRD-PARTY-NOTICES.md`
+- Modify: `src/Punctum/Coloring/GrammarCatalog.cs`, `THIRD-PARTY-NOTICES.md`
+- Create: `src/Punctum/Coloring/Grammars/kotlin.tmLanguage.json` and the extra grammars (embedded
+  resources), `src/Punctum/Ui/Dialogs/LanguageDialog.cs`
 - Create or modify: `tests/Punctum.Tests/Coloring/GrammarCatalogTests.cs`, `tests/Punctum.Tests/Ui/Dialogs/LanguageDialogTests.cs`
 
 #### Steps
 - [ ] `GrammarCatalog` finds a grammar for every extension the bundled languages claim (through the
   language, not `GetScopeByExtension`, as Phase 0 found), and for files known by name (`Makefile`,
   `Dockerfile`), so TypeScript, JSON, Markdown, HTML, CSS, XML, Python, shell and the rest color too.
+  `TextMateSharp.Grammars` 2.0.5 bundles 51 languages, Go, Rust, C++, Swift, Dart, Lua, Julia,
+  PowerShell and SQL among them; check that `.c` and `.h` get the C grammar (VS Code's `cpp`
+  extension, which TextMateSharp takes, carries C beside C++).
 - [ ] Kotlin: find a Kotlin TextMate grammar under a license that allows bundling (MIT or Apache 2.0,
   for example the one in `fwcd/vscode-kotlin`, or JetBrains' own if published), embed it, load it
   through TextMateSharp's registry for `.kt` and `.kts`, and credit it in `THIRD-PARTY-NOTICES.md`
   with its license. Check its declaration scopes as Phase 0 did for the others and add the result to
   `docs/spikes/coloring.md`, "Function and method declaration scopes".
+- [ ] ➕ The extra languages (the user's decision: bundle more, and let users import the rest, Task
+  21a): at least D, Elixir, Erlang, Haskell, Nim, OCaml, Scala, TOML and Zig, and any other language
+  the user names while this task runs. Bundle each the way Kotlin is, only from a grammar under MIT,
+  Apache 2.0 or BSD (usually the language's own VS Code extension), credited in
+  `THIRD-PARTY-NOTICES.md`; a language with no such grammar is listed in this task with what was
+  found, and left to import. Check each grammar's `include`s resolve (an embedded language it
+  references must be bundled too, or the include is dropped and noted).
 - [ ] The status bar's language field names the language ("C#", "Kotlin", "Plain text"). View, Change
   Language (Ctrl+K M): a dialog with a filter box and a list of languages, labeled; choosing one
   recolors the document.
-- [ ] tests: each listed extension resolves, Kotlin included and colored (a keyword gets the theme's
-  keyword color); an unknown extension is plain text; changing the language recolors; the dialog's
-  MSAA names
-- [ ] validation commands pass, including `./scripts/Test-Publish.ps1` (the embedded grammar loads
-  under Native AOT: add a Kotlin line to the smoke run)
+- [ ] tests: each listed extension resolves, Kotlin and every extra language included and colored (a
+  keyword gets the theme's keyword color); `.c` is C; an unknown extension is plain text; changing the
+  language recolors; the dialog's MSAA names
+- [ ] validation commands pass, including `./scripts/Test-Publish.ps1` (the embedded grammars load
+  under Native AOT: add a Kotlin line to the smoke run); record the executable's size change
 
 ### Task 21: Follow Windows' theme, choose any theme, import VS Code themes
 
 #### Files
 - Create: `src/Punctum/Coloring/ThemeCatalog.cs`, `src/Punctum/Coloring/ThemeImporter.cs`,
-  `src/Punctum/Coloring/SystemTheme.cs`
+  `src/Punctum/Coloring/SystemTheme.cs`, `src/Punctum/Coloring/VsixPackage.cs` (reads a `.vsix`'s
+  `package.json` and files; Task 21a reuses it)
 - Modify: `src/Punctum/Coloring/GrammarCatalog.cs`, `ThemeColors.cs`, `src/Punctum/Ui/MainWindow.cs`,
   `src/Punctum/Ui/EditorPage.cs`, `TomColorizer.cs` (fonts), `CommandCatalog.cs`
 - Create: `tests/Punctum.Tests/Coloring/ThemeCatalogTests.cs`, `ThemeImporterTests.cs`, `SystemThemeTests.cs`
@@ -740,6 +845,31 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   file that isn't a theme; switching themes keeps the editor clean (the `TomColorizerTests` checks)
 - [ ] validation commands pass
 
+### ➕ Task 21a: Import languages from VS Code extensions
+
+#### Files
+- Create: `src/Punctum/Coloring/GrammarImporter.cs`
+- Modify: `src/Punctum/Coloring/GrammarCatalog.cs`, `src/Punctum/Ui/Dialogs/LanguageDialog.cs`, `CommandCatalog.cs`
+- Create: `tests/Punctum.Tests/Coloring/GrammarImporterTests.cs`
+
+#### Steps
+- [ ] `GrammarImporter`: View, Import Language (a `.vsix`, through `VsixPackage`): reads
+  `contributes.languages` (id, aliases, extensions, file names) and `contributes.grammars` (language,
+  scope name, path, embedded languages), copies the grammars into the `grammars` folder, one folder
+  per extension, and says "Imported Elixir." (or the languages' names). An extension with no grammar,
+  or a grammar that doesn't load, says so in one sentence and imports nothing of it.
+- [ ] `GrammarCatalog` loads the imported grammars at start through TextMateSharp's registry, after the
+  bundled ones: an imported language takes its extensions over from a bundled one (the user chose
+  it). A grammar that fails to load at start is logged and skipped, never fatal.
+- [ ] `LanguageDialog` marks imported languages and has a Remove button, enabled for an imported one
+  only, which deletes its folder and recolors open documents of that language as whatever now claims
+  their extension.
+- [ ] tests: importing a small `.vsix` built in the test (a language with one grammar) colors a file of
+  its extension; an extension with no grammars; a broken grammar; an imported language overriding a
+  bundled one; Remove
+- [ ] validation commands pass, including `./scripts/Test-Publish.ps1` (a grammar loaded from a file
+  under Native AOT)
+
 ### Task 22: Open a folder and show it in the explorer
 
 #### Files
@@ -756,7 +886,8 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - [ ] File, Open Folder (Ctrl+K Ctrl+O): the native folder dialog; one folder per window, so a window
   that has one asks to save its modified tabs and closes them first, or File, New Window (Ctrl+Shift+N)
   opens another. File, Open Recent lists recent folders and files (WxKit `FileHistory`, kept in
-  settings), Ctrl+R for the list.
+  settings through `FileHistory.Files`), Ctrl+Shift+R for the list (the user's choice over VS Code's
+  Ctrl+R).
 - [ ] `ExplorerPane` on the left (Ctrl+Shift+E shows and focuses it): a `TreeCtrl` labeled "Explorer"
   (a `StaticText` before it, and `SetAccessibleName`), the folder as the root, folders first then
   files, case-insensitive order; a folder loads its children on expand, never earlier, through
@@ -777,9 +908,12 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 #### Steps
 - [ ] F2 renames in place (the tree's label edit); a name that exists or is invalid says why and
   keeps editing; an open document follows its file's new name.
-- [ ] Delete sends the selection to the Recycle Bin without asking (locally; Phase 4's remote
-  workspaces ask first, since they have no bin) and says "Moved X to the Recycle Bin."; a modified
-  open document of that file stays open, marked as deleted from disk.
+- [ ] Delete asks first, by default: "Move X to the Recycle Bin?" with Yes and No (Escape is No) and a
+  "Don't ask again" check box (WxKit's `RichMessageDialog.ShowCheckBox`), which turns the setting off.
+  The setting (Files, "Confirm before deleting", on by default) is the user's decision: deleting
+  without asking is too easy to do by mistake. Yes sends the selection to the Recycle Bin and says
+  "Moved X to the Recycle Bin."; a modified open document of that file stays open, marked as deleted
+  from disk. Phase 4's remote workspaces always ask, whatever the setting, since they have no bin.
 - [ ] The context menu (right click, Shift+F10, the Applications key): New File, New Folder (the
   `NameDialog`, labeled), Rename, Delete, Reveal in File Explorer, Copy Path, Copy Relative Path. A new
   file opens in a tab.
@@ -787,8 +921,9 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   touches, inside folders already loaded, keeping the selection, the expanded folders and the focus
   where they were; it never rebuilds the tree. A `Rescan` reloads the loaded folders in place, the
   same way. A deleted selected item moves the selection to its neighbor and says so.
-- [ ] tests: rename, rename to an existing name, delete through a fake `IRecycleBin`, new file and
-  folder; a file created on disk appears in its loaded folder without the tree losing its selection
+- [ ] tests: rename, rename to an existing name, delete through a fake `IRecycleBin` (asked, Yes, No,
+  Escape, "Don't ask again" turning the setting off, and no question with the setting off), new file
+  and folder; a file created on disk appears in its loaded folder without the tree losing its selection
   or focus; a change in a folder not loaded does nothing
 - [ ] validation commands pass
 
@@ -843,16 +978,46 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - [ ] File, Settings (Ctrl+,): a dialog with a list of pages (a `Listbook` or `Treebook`, whichever
   reads better with JAWS and NVDA; check by ear), OK, Cancel and Apply in a `StdDialogButtonSizer`;
   Escape cancels; every field has a label created before it. Follow Ondine's `SettingsDialog`.
-- [ ] Pages: General (interface language, English plus any language whose catalog is embedded; Ctrl+Tab
+- [ ] Pages: General (interface language: "System" first and the default, following Windows' display
+  language, as in Ondine and SIC!, then English and every language whose catalog is embedded; Ctrl+Tab
   order); Editor (font, through the native font dialog with the current choice read in the field before
   the button; word wrap for new tabs; large-file limit in MB); Appearance (follow Windows or a fixed
   theme, the light and dark themes, Import); Files (exclude patterns, one per line, in a labeled
-  multi-line field).
+  multi-line field; Confirm before deleting; auto save, Task 26a).
 - [ ] Applying saves through `SettingsService`; open windows react to `Changed` (theme, font, word
   wrap for new tabs, excludes reload the explorer's loaded folders, the interface language says it
   applies after a restart).
-- [ ] tests: each field's MSAA name and role; Cancel and Escape change nothing; OK saves; a bad limit
-  (not a number, zero) says why and keeps the dialog open
+- [ ] tests: each field's MSAA name and role; "System" is the first language and selected with an
+  empty `interfaceLanguage`; Cancel and Escape change nothing; OK saves; a bad limit (not a number,
+  zero) says why and keeps the dialog open
+- [ ] validation commands pass
+
+### ➕ Task 26a: Save automatically
+
+#### Files
+- Create: `src/Punctum/Documents/AutoSaver.cs`
+- Modify: `src/Punctum/Documents/DocumentService.cs`, `src/Punctum/Ui/EditorTabs.cs`,
+  `src/Punctum/Ui/SettingsPages/FilesSettingsPage.cs`
+- Create: `tests/Punctum.Tests/Documents/AutoSaverTests.cs`
+
+#### Steps
+- [ ] The setting, as VS Code's `files.autoSave`: Off (the default; hot exit already keeps unsaved
+  text), After a delay (`autoSaveDelayMilliseconds`, default 1,000), or When the focus leaves the
+  editor (to another pane, a dialog or another application). On the Files settings page, a labeled
+  choice and a labeled delay field, enabled only for After a delay.
+- [ ] `AutoSaver` saves through the same path as Save, only documents that have a file, are modified,
+  and aren't read-only or `Lossy`; untitled tabs are left to hot exit. A save after a delay leaves out
+  `trim_trailing_whitespace` and `insert_final_newline`, so the text doesn't change under the caret
+  while the user types; Save and a save on focus change apply them. If the user types while the write
+  runs, the document stays modified (compare an edit counter taken before the write).
+- [ ] Silent when it works: no announcement, only the `*` gone from the tab and the title. Check by ear
+  that JAWS and NVDA don't read the title or tab label changing; if they do, record it and decide
+  with the user. A failure never opens a dialog: the status bar says "Couldn't save X: reason." and
+  it's announced once, until a save of that document succeeds; the text stays.
+- [ ] Our own saves are already ignored by `DiskChangeWatcher` (Task 24).
+- [ ] tests: each mode saves when it should and not otherwise; untitled, read-only and `Lossy`
+  documents are skipped; typing during the write keeps the document modified; a delayed save doesn't
+  trim the caret's line; a failure is announced once and the text kept
 - [ ] validation commands pass
 
 ### Task 27: Hot exit and session restore
@@ -864,8 +1029,8 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - Create: `tests/Punctum.Tests/Services/SessionServiceTests.cs`
 
 #### Steps
-- [ ] `SessionState` (see Technical details, "Session"): each window's folder, size, position and
-  panes, its tabs in order (path or untitled name, format, caret, selection, first visible line,
+- [ ] `SessionState` (see Technical details, "Session"): each window's folder, geometry (WxKit's
+  `SaveGeometry`, put back with `RestoreGeometry`) and panes, its tabs in order (path or untitled name, format, caret, selection, first visible line,
   language when chosen by hand, the backup file's name if unsaved), the active tab.
 - [ ] Every 30 seconds (a WxKit `Timer`), each tab changed since its last backup is written to
   `session\backups\` as UTF-8, through a temporary file and a rename, with the session; a saved tab's
@@ -896,7 +1061,10 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   an error otherwise. `--smoke` and `--measure-coloring` keep working and never claim the instance.
 - [ ] `Program` calls `SingleInstance.Claim(App.Name, message)` with the current folder and the paths;
   a second copy calls `AllowSetForegroundWindow(ASFW_ANY)` first, so the running copy can come to
-  the front, hands over its message and exits with success.
+  the front, hands over its message and exits with success. One process, any number of windows
+  (File, New Window, or `punctum <folder>`), as VS Code: one process writes the session and the
+  backups, routes the command line to the window that has the folder, and tells every window when
+  settings change.
 - [ ] `CommandLineRouter` routes each request on the GUI thread: a folder brings forward the window
   that has it, or opens a new window with it; a file opens in the window whose folder holds it, or in
   the last active window, at its line and column. The window that receives it comes to the front.
@@ -935,8 +1103,12 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   phase found. Keep it under about 40,000 characters, moving coloring details to
   `docs/architecture/coloring.md` if it grows past that.
 - [ ] `docs/spikes/coloring.md`: the Phase 1 sections the tasks above added are complete.
+- [ ] If a WxKit release carries the accessible-name fix (Task 8), name the editor with
+  `SetAccessibleName`, delete `AccessibleNamer` and its COM interface, and drop the RichEdit exception
+  from CLAUDE.md's Labels rule; if not, it's in Post-completion.
 - [ ] Tick Phase 1 in `docs/plans/000-master-plan.md`, and change later phases if this one changed
-  them.
+  them: Phase 2 creates the Go menu and moves Go to Line into it; its search pane's Regular
+  expression uses ripgrep's syntax, beside the Find dialog's .NET syntax.
 - [ ] validation commands pass
 
 ## Technical details
@@ -979,12 +1151,16 @@ remotely. Keep the interface free of anything Windows-only.
   "general": { "interfaceLanguage": "", "ctrlTabOrder": "MostRecentlyUsed" },
   "editor": { "fontFace": "Cascadia Mono", "fontSize": 11, "wordWrap": false, "largeFileLimitMegabytes": 5 },
   "appearance": { "themeMode": "FollowWindows", "lightTheme": "Light+", "darkTheme": "Dark+", "fixedTheme": "Dark+" },
-  "files": { "excludes": ["**/.git", "**/.svn", "**/.hg", "**/CVS", "**/.DS_Store", "**/Thumbs.db"] },
+  "files": {
+    "excludes": ["**/.git", "**/.svn", "**/.hg", "**/CVS", "**/.DS_Store", "**/Thumbs.db"],
+    "confirmDelete": true, "autoSave": "Off", "autoSaveDelayMilliseconds": 1000
+  },
   "recent": { "folders": [], "files": [] }
 }
 ```
 
-An empty `interfaceLanguage` follows Windows. If Cascadia Mono isn't installed, the default is
+An empty `interfaceLanguage` follows Windows ("System" in the dialog). `autoSave` is `Off`,
+`AfterDelay` or `OnFocusChange`. If Cascadia Mono isn't installed, the default is
 Consolas. Phase 3 adds `intelliSense` and `languageServers`.
 
 ### Status bar
@@ -1001,7 +1177,8 @@ field may open the same command, as a shortcut for mouse users, never the only w
 through `SessionJsonContext`. A tab's state: `path` (null for untitled) and `untitledName`, `codePage`,
 `byteOrderMark`, `lineEnding`, `language` (only when chosen by hand), `selectionStart`,
 `selectionLength`, `firstVisibleLine` (a text line), `backup` (file name or null). A window's state:
-`folder`, `bounds` (in DIPs), `maximized`, `explorerVisible`, `explorerWidth`, `tabs`, `activeTab`.
+`folder`, `geometry` (WxKit's `WindowGeometry` as text: place, size, maximized), `explorerVisible`,
+`explorerWidth`, `tabs`, `activeTab`.
 
 ### Constants and interop to check against the SDK
 
@@ -1024,15 +1201,20 @@ through `SessionJsonContext`. A tab's state: `path` (null for untitled) and `unt
 ### Shortcuts
 
 File: New Ctrl+N, New Window Ctrl+Shift+N, Open Ctrl+O, Open Folder Ctrl+K Ctrl+O, Open Recent
-Ctrl+R, Save Ctrl+S, Save As Ctrl+Shift+S, Save All Ctrl+K S, Close Tab Ctrl+W, Settings Ctrl+Comma,
-Exit Alt+F4. Edit: Undo Ctrl+Z, Redo Ctrl+Y and Ctrl+Shift+Z, Cut, Copy, Paste, Select All, Find
-Ctrl+F, Replace Ctrl+H, Find Next F3, Find Previous Shift+F3. View: Explorer Ctrl+Shift+E, Word Wrap
-Alt+Z, Change Language Ctrl+K M, Theme submenu, Wider and Narrower Side Bar. Go: Go to Line Ctrl+G.
-Window: Next Tab Ctrl+Tab, Previous Tab Ctrl+Shift+Tab, the open files with Alt+1 to Alt+9. Help:
-About, Open Log Folder. F1 is kept for Help, User Manual (Phase 6), never given to another command. Two-key chords (Ctrl+K then a key) need a small chord handler in the
-`CommandCatalog`: after Ctrl+K, the status bar says "Ctrl+K was pressed. Waiting for the second key."
-and the next key completes or cancels it; check that wxWidgets' menus can show a chord as the item's
-shortcut text, or show it in the label.
+Ctrl+Shift+R, Save Ctrl+S, Save As Ctrl+Shift+S, Save All Ctrl+K S, Close Tab Ctrl+W, Settings
+Ctrl+Comma, Exit Alt+F4. Edit: Undo Ctrl+Z, Redo Ctrl+Y and Ctrl+Shift+Z, Cut, Copy, Paste, Select
+All, Find Ctrl+F, Replace Ctrl+H, Find Next F3, Find Previous Shift+F3, Go to Line Ctrl+G (until
+Phase 2's Go menu). View: Explorer Ctrl+Shift+E, Word Wrap Alt+Z, Change Language Ctrl+K M, Import
+Language, Theme submenu, Wider and Narrower Side Bar. Window: Next Tab Ctrl+Tab, Previous Tab
+Ctrl+Shift+Tab, the open files with Alt+1 to Alt+9. Help: About, Open Log Folder. F1 is kept for
+Help, User Manual (Phase 6), never given to another command.
+
+Open Folder and Save All keep only VS Code's chords (the user's decision): Ctrl+Shift+O is Phase 3's
+Go to Symbol in File, and Ctrl+Alt with a letter clashes with AltGr (see Development approach). Each
+is also reached through the File menu. Two-key chords (Ctrl+K then a key) need a small chord handler
+in the `CommandCatalog`: after Ctrl+K, the status bar says "Ctrl+K was pressed. Waiting for the
+second key." and the next key completes or cancels it; check that wxWidgets' menus can show a chord
+as the item's shortcut text, or show it in the label.
 
 ## Post-completion
 
@@ -1043,6 +1225,8 @@ shortcut text, or show it in the label.
   including high contrast, hot exit and restore, the command line from a terminal. Also Narrator for
   the editor and the dialogs.
 - Report to Vispero, if not done yet, the findings `docs/spikes/coloring.md` lists for them.
+- Follow the wxWidgets and WxKit pull requests for the accessible name (Task 8); when a WxKit release
+  carries the fix, do what Task 30's step says, if Task 30 couldn't.
 - If JAWS or NVDA announce the status bar's line and column changes, decide with the user whether to
   update it less often.
 - Phase 2's plan (`003-navigation-and-search.md`) was written before this phase landed: check its
