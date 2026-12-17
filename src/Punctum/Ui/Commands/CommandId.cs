@@ -3,11 +3,23 @@ namespace Oire.Punctum.Ui.Commands;
 /// <summary>
 /// The id of each command in the <see cref="CommandCatalog"/>, which its menu item sends. The
 /// values start above the ids wxWidgets keeps for itself (up to <c>wxID_HIGHEST</c>, 5999) and stay
-/// below 32768, the most a Windows menu item's id can be.
+/// below <see cref="WindowMenu.FirstFileId"/>, where the Window menu's open documents start.
 /// </summary>
 internal enum CommandId {
     /// <summary>File, Open: asks for a file and opens it.</summary>
     Open = 6001,
+
+    /// <summary>File, New: a new untitled document, in a tab of its own.</summary>
+    New,
+
+    /// <summary>File, Close Tab: closes the current tab, asking to save its changes.</summary>
+    CloseTab,
+
+    /// <summary>Window, Next Tab: in tab order, or most recently used first.</summary>
+    NextTab,
+
+    /// <summary>Window, Previous Tab: in tab order, or most recently used first.</summary>
+    PreviousTab,
 
     /// <summary>File, Exit.</summary>
     Exit,

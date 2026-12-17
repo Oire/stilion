@@ -54,6 +54,10 @@ internal static class Program {
             e.SetObserved();
         };
 
+        // Read once, before the window: a missing or broken file gives the defaults, logged.
+        SettingsService settings = new(folders);
+        settings.Load();
+
         // An exception thrown by an event handler on the GUI thread is logged and the event loop
         // goes on, rather than taking the app down.
         Application.UnhandledException += (_, e) => {
@@ -101,7 +105,7 @@ internal static class Program {
                     return;
                 }
 
-                OpenMainWindow(folders);
+                OpenMainWindow(folders, settings);
             });
 
             var exitCode = options.GetExitCode(loopResult, runResult);
@@ -121,10 +125,10 @@ internal static class Program {
     /// Opens the main window with the focus in its editor, announcing through the app's one
     /// <see cref="PrismAnnouncer"/>, which goes with the window. Must be called on the GUI thread.
     /// </summary>
-    private static void OpenMainWindow(AppFolders folders) {
+    private static void OpenMainWindow(AppFolders folders, SettingsService settings) {
         PrismAnnouncer prism = new();
         try {
-            MainWindow window = new(folders, prism);
+            MainWindow window = new(folders, settings, prism);
             window.Disposed += (_, _) => prism.Dispose();
             window.ShowWithEditorFocused();
         } catch {

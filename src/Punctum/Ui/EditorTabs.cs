@@ -1,0 +1,321 @@
+using Oire.Punctum.Coloring;
+using Oire.Punctum.Editing;
+using Oire.Punctum.Engine.Workspaces;
+using Oire.Punctum.Ui.Dialogs;
+using WxKit;
+using static WxKit.Gettext;
+
+namespace Oire.Punctum.Ui;
+
+/// <summary>
+/// The open documents, each an <see cref="EditorPage"/> on a tab of a <see cref="Notebook"/>, its
+/// label the document's name with <c>*</c> before it when it's modified. With no document open, an
+/// empty area takes the notebook's place and says how to open one.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The focus stays in the editor of the current tab: a tab chosen with Ctrl+Tab, the Window menu or
+/// the mouse gives its editor the focus, which a screen reader announces by the editor's name, the
+/// document's. Closing a tab gives the focus to the editor used before it, or to the empty area
+/// when it was the last.
+/// </para>
+/// <para>Every member must be called on the GUI thread.</para>
+/// </remarks>
+internal sealed class EditorTabs: Panel {
+    private readonly GrammarCatalog catalog;
+    private readonly ThemeColors theme;
+    private readonly List<EditorPage> pages = [];
+    private readonly List<EditorPage> recentlyUsed = [];
+    private readonly Dictionary<EditorPage, string> labels = [];
+    private EditorPage? current;
+
+    /// <summary>Creates the tabs in <paramref name="parent"/>, with no document open.</summary>
+    /// <param name="parent">The window the tabs fill.</param>
+    /// <param name="catalog">Where each page's grammars come from.</param>
+    /// <param name="theme">The theme each page is colored with.</param>
+    public EditorTabs(Window parent, GrammarCatalog catalog, ThemeColors theme) : base(parent) {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(theme);
+
+        this.catalog = catalog;
+        this.theme = theme;
+        AskToSave = name => SaveChangesDialog.Ask(this, name);
+
+        Book = new Notebook(this);
+        EmptyArea = new Panel(this);
+        EmptyMessage = _("No file is open. Press Ctrl+N for a new file, or Ctrl+O to open one.");
+        StaticText message = new(EmptyArea, EmptyMessage);
+        // Nothing in it takes the focus, so the panel does, and a screen reader reads its name.
+        EmptyArea.SetAccessibleName(EmptyMessage);
+        BoxSizer emptySizer = new(Orientation.Vertical);
+        emptySizer.Add(message, new SizerFlags().Border(Direction.All, FromDip(12)));
+        EmptyArea.Sizer = emptySizer;
+
+        BoxSizer sizer = new(Orientation.Vertical);
+        sizer.Add(Book, new SizerFlags(1).Expand());
+        sizer.Add(EmptyArea, new SizerFlags(1).Expand());
+        Sizer = sizer;
+        ShowEmptyArea(true);
+
+        // A tab the user clicked, which takes the focus from the editor: it goes to the tab's editor.
+        // The tabs' own changes go through Select, which raises no event.
+        Book.PageChanged += (_, e) => {
+            e.Skip();
+            FollowSelection();
+            current?.Editor.SetFocus();
+        };
+    }
+
+    /// <summary>Raised after another page became current, or none did, the last having closed.</summary>
+    public event EventHandler? CurrentChanged;
+
+    /// <summary>
+    /// Raised after a page was added or closed, or after a tab's label changed: what the Window menu
+    /// lists.
+    /// </summary>
+    public event EventHandler? PagesChanged;
+
+    /// <summary>Raised after a page was added, with the page, before it's made current.</summary>
+    public event EventHandler<EditorPage>? PageAdded;
+
+    /// <summary>Raised after each edit of any page's text; the sender is the page.</summary>
+    public event EventHandler<EditedEventArgs>? PageEdited;
+
+    /// <summary>The notebook the pages are the tabs of.</summary>
+    internal Notebook Book { get; }
+
+    /// <summary>What shows when no document is open, and takes the focus then.</summary>
+    internal Panel EmptyArea { get; }
+
+    /// <summary>What <see cref="EmptyArea"/> says: how to open a file.</summary>
+    internal string EmptyMessage { get; }
+
+    /// <summary>The pages, in the order of their tabs.</summary>
+    internal IReadOnlyList<EditorPage> Pages => pages;
+
+    /// <summary>The pages, the one used last first: the current one, then the one before it, and so on.</summary>
+    internal IReadOnlyList<EditorPage> RecentlyUsed => recentlyUsed;
+
+    /// <summary>How many documents are open.</summary>
+    internal int Count => pages.Count;
+
+    /// <summary>The page whose tab shows, or null when no document is open.</summary>
+    internal EditorPage? Current => current;
+
+    /// <summary>
+    /// Asks whether to save the document named so before its tab closes; tests replace it, since the
+    /// dialog waits for the user.
+    /// </summary>
+    internal Func<string, SaveChangesAnswer> AskToSave { get; set; }
+
+    /// <summary>
+    /// Saves a page's document, saying whether it was saved; the window sets it. Without it, Save
+    /// keeps the tab open.
+    /// </summary>
+    internal Func<EditorPage, Task<bool>>? Save { get; set; }
+
+    /// <summary>
+    /// Adds a page for a new untitled document, named "Untitled" and the lowest number no other
+    /// untitled document has, and makes it current, with the focus in its editor.
+    /// </summary>
+    internal EditorPage AddUntitled() {
+        var page = Add();
+        Select(page);
+        return page;
+    }
+
+    /// <summary>
+    /// Adds a page, untitled and empty, named as <see cref="AddUntitled"/> names it, on a tab after
+    /// the others, without making it current, unless it's the only one: the caller gives it its
+    /// document, then calls <see cref="Select"/>.
+    /// </summary>
+    internal EditorPage Add() {
+        var untitledName = NextUntitledName();
+        EditorPage page = new(Book, catalog, theme) { UntitledName = untitledName };
+        page.Edited += OnPageEdited;
+        pages.Add(page);
+        labels[page] = LabelOf(page);
+        Book.AddPage(page, labels[page], false, -1);
+        if (pages.Count == 1) {
+            ShowEmptyArea(false);
+        }
+
+        // Adding the first page shows it.
+        FollowSelection();
+        PageAdded?.Invoke(this, page);
+        PagesChanged?.Invoke(this, EventArgs.Empty);
+        return page;
+    }
+
+    /// <summary>Makes <paramref name="page"/> current, shows its tab, and gives its editor the focus.</summary>
+    internal void Select(EditorPage page) {
+        var index = IndexOf(page);
+        if (Book.Selection != index) {
+            Book.Selection = index;
+        }
+
+        FollowSelection();
+        page.Editor.SetFocus();
+    }
+
+    /// <summary>
+    /// The page holding the file <paramref name="path"/> in a workspace of <paramref name="kind"/>,
+    /// or null when it isn't open.
+    /// </summary>
+    internal EditorPage? Find(WorkspaceKind kind, string path) {
+        ArgumentNullException.ThrowIfNull(path);
+
+        return pages.FirstOrDefault(page => page.Document.IsFile(kind, path));
+    }
+
+    /// <summary>
+    /// Closes <paramref name="page"/>'s tab. When its document is modified, first asks whether to
+    /// save it: Cancel, or Escape, keeps the tab, and so does a save that didn't happen. The editor
+    /// used before it becomes current and takes the focus, or the empty area when it was the last.
+    /// </summary>
+    /// <returns>Whether the tab closed.</returns>
+    internal async Task<bool> CloseAsync(EditorPage page) {
+        IndexOf(page);
+        if (page.Document.IsModified) {
+            switch (AskToSave(page.DocumentName)) {
+                case SaveChangesAnswer.Save:
+                    if (Save is null || !await Save(page)) {
+                        FocusCurrent();
+                        return false;
+                    }
+
+                    break;
+                case SaveChangesAnswer.DontSave:
+                    break;
+                default:
+                    FocusCurrent();
+                    return false;
+            }
+
+            // The page may have closed while the dialog or the save waited.
+            if (!pages.Contains(page)) {
+                return true;
+            }
+        }
+
+        Remove(page);
+        return true;
+    }
+
+    /// <summary>Gives the focus to the current page's editor, or to the empty area when no document is open.</summary>
+    internal void FocusCurrent() {
+        if (current is { } page) {
+            page.Editor.SetFocus();
+        } else {
+            EmptyArea.SetFocus();
+        }
+    }
+
+    /// <summary>
+    /// Puts <paramref name="page"/>'s name, with <c>*</c> before it when it's modified, on its tab,
+    /// unless the tab says that already.
+    /// </summary>
+    internal void ShowLabel(EditorPage page) {
+        var label = LabelOf(page);
+        if (String.Equals(labels[page], label, StringComparison.Ordinal)) {
+            return;
+        }
+
+        labels[page] = label;
+        Book.SetPageText(IndexOf(page), label);
+        PagesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>The label of <paramref name="page"/>'s tab: its name, with <c>*</c> before it when it's modified.</summary>
+    internal static string LabelOf(EditorPage page) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        return page.Document.IsModified ? "*" + page.DocumentName : page.DocumentName;
+    }
+
+    /// <summary>"Untitled" and the lowest number from 1 that no open untitled document has.</summary>
+    internal string NextUntitledName() {
+        HashSet<string> taken = pages
+            .Where(page => page.Document.IsUntitled)
+            .Select(page => page.UntitledName)
+            .ToHashSet(StringComparer.Ordinal);
+        for (var number = 1; ; number++) {
+            var name = _("Untitled {0}", number);
+            if (!taken.Contains(name)) {
+                return name;
+            }
+        }
+    }
+
+    /// <summary>The index of <paramref name="page"/>'s tab.</summary>
+    /// <exception cref="ArgumentException">The page isn't one of these tabs.</exception>
+    private int IndexOf(EditorPage page) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        var index = pages.IndexOf(page);
+        return index >= 0 ? index : throw new ArgumentException("The page isn't one of these tabs.", nameof(page));
+    }
+
+    /// <summary>
+    /// Takes the page the notebook shows for current: it becomes the most recently used, and
+    /// <see cref="CurrentChanged"/> is raised when it's another than before.
+    /// </summary>
+    private void FollowSelection() {
+        var selection = Book.Selection;
+        var shown = selection >= 0 && selection < pages.Count ? pages[selection] : null;
+        if (shown is not null) {
+            recentlyUsed.Remove(shown);
+            recentlyUsed.Insert(0, shown);
+        }
+
+        if (ReferenceEquals(shown, current)) {
+            return;
+        }
+
+        current = shown;
+        CurrentChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Takes <paramref name="page"/>'s tab away and destroys the page, after making the page used
+    /// before it current; shows the empty area when it was the last.
+    /// </summary>
+    private void Remove(EditorPage page) {
+        recentlyUsed.Remove(page);
+        if (ReferenceEquals(page, current)) {
+            if (recentlyUsed.Count > 0) {
+                // First, so the focus goes from one editor to the other and never falls between.
+                Select(recentlyUsed[0]);
+            } else {
+                ShowEmptyArea(true);
+                EmptyArea.SetFocus();
+            }
+        }
+
+        page.Edited -= OnPageEdited;
+        pages.Remove(page);
+        labels.Remove(page);
+        // WxKit's Destroy takes the page from the notebook first. The page isn't the one shown,
+        // unless it was the last, so the notebook shows the same page, or none, and raises nothing.
+        page.Destroy();
+        FollowSelection();
+        PagesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Shows the empty area in the notebook's place, or the notebook in its place.</summary>
+    private void ShowEmptyArea(bool show) {
+        Book.Show(!show);
+        EmptyArea.Show(show);
+        Layout();
+    }
+
+    /// <summary>After an edit of a page: passes it on, and puts <c>*</c> on the tab once the document is modified.</summary>
+    private void OnPageEdited(object? sender, EditedEventArgs e) {
+        if (sender is not EditorPage page) {
+            return;
+        }
+
+        ShowLabel(page);
+        PageEdited?.Invoke(page, e);
+    }
+}

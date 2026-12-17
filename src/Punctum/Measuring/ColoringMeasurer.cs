@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.Win32;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Coloring.Tom;
+using Oire.Punctum.Services;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Utils;
 using TextMateSharp.Grammars;
@@ -13,6 +14,7 @@ using App = Oire.Punctum.Utils.Constants.App;
 using CommandLine = Oire.Punctum.Utils.Constants.CommandLine;
 using ControlText = Oire.Punctum.Engine.Utils.Constants.ControlText;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
+using NativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
 using RichEdit = Oire.Punctum.Utils.Constants.RichEdit;
 using WindowMessage = Oire.Punctum.Utils.Constants.WindowMessage;
 
@@ -192,7 +194,9 @@ internal static class ColoringMeasurer {
 
         // Announcing through its live region alone: nothing is announced, and prism's polling for
         // screen readers would run beside the measurements.
-        MainWindow window = new(AppFolders.ForCheckRun(), static region => new LiveRegionAnnouncer(region));
+        var folders = AppFolders.ForCheckRun();
+        // The defaults: the measurements read no setting, and a check run leaves the user's alone.
+        MainWindow window = new(folders, new SettingsService(folders), static region => new LiveRegionAnnouncer(region));
         try {
             window.Show();
             // The grammar loads here, so every language is opened with its grammar loaded, as the

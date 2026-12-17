@@ -1,6 +1,8 @@
 using System.Text;
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
+using Oire.Punctum.Documents;
+using Oire.Punctum.Services;
 using Oire.Punctum.Tests.Accessibility;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Ui.Commands;
@@ -120,7 +122,7 @@ public sealed class MainWindowTests: IDisposable {
 
     [Fact]
     public Task IsNamedAfterItsTitle() => WithWindow(window => {
-        window.Title.Should().Be($"Untitled - {App.Name}");
+        window.Title.Should().Be($"Untitled 1 - {App.Name}");
         AccessibilityInfo.Of(window).Name.Should().Be(window.Title);
     });
 
@@ -130,7 +132,7 @@ public sealed class MainWindowTests: IDisposable {
 
         window.Editor.WriteText("x");
 
-        window.Title.Should().Be($"*Untitled - {App.Name}");
+        window.Title.Should().Be($"*Untitled 1 - {App.Name}");
         AccessibilityInfo.Of(window).Name.Should().Be(window.Title);
     });
 
@@ -154,12 +156,13 @@ public sealed class MainWindowTests: IDisposable {
         Gui.TakeAssertions().Should().BeEmpty();
     });
 
-    // View and Window come with the tasks that give them two commands or more.
+    // View comes with the task that gives it two commands or more.
     [Fact]
-    public Task HasTheFileEditAndHelpMenus() => WithWindow(window => {
+    public Task HasTheFileEditWindowAndHelpMenus() => WithWindow(window => {
         var bar = window.MenuBar!;
 
-        Enumerable.Range(0, bar.MenuCount).Select(bar.GetMenuLabel).Should().Equal("&File", "&Edit", "&Help");
+        Enumerable.Range(0, bar.MenuCount).Select(bar.GetMenuLabel)
+            .Should().Equal("&File", "&Edit", "&Window", "&Help");
     });
 
     [Fact]
@@ -175,6 +178,13 @@ public sealed class MainWindowTests: IDisposable {
             items.Should().HaveCountGreaterThan(1, $"no menu holds a single item, and {title} holds {items.Count}");
             List<char> itemMnemonics = [];
             foreach (var item in items) {
+                if (item.Id >= WindowMenu.FirstFileId) {
+                    // An open document's item: its number, and Alt with it.
+                    item.Label.Should().MatchRegex(@"^&[1-9] [^\t]*\tAlt\+[1-9]$");
+                    itemMnemonics.Add(MnemonicOf(item.Label));
+                    continue;
+                }
+
                 var command = window.Commands.Find(item.Id);
                 command.Should().NotBeNull($"the item {item.Label} runs a command of the catalog");
                 item.Label.Should().MatchRegex("^[^\t]*&[^&\t]", "an item is chosen with its letter");
@@ -203,7 +213,11 @@ public sealed class MainWindowTests: IDisposable {
     [Fact]
     public Task GivesTheCommandsTheirShortcuts() => WithWindow(window => {
         Dictionary<CommandId, string> expected = new() {
+            [CommandId.New] = "Ctrl+N",
             [CommandId.Open] = "Ctrl+O",
+            [CommandId.CloseTab] = "Ctrl+W",
+            [CommandId.NextTab] = "Ctrl+Tab",
+            [CommandId.PreviousTab] = "Ctrl+Shift+Tab",
             [CommandId.Exit] = "Alt+F4",
             [CommandId.Cut] = "Ctrl+X",
             [CommandId.Copy] = "Ctrl+C",
@@ -323,13 +337,14 @@ public sealed class MainWindowTests: IDisposable {
 
         errors.Should().ContainSingle().Which.Should().Be("Punctum couldn't open gone.cs: the file isn't there.");
         window.Editor.Value.Should().Be(Sample, "the document shown stays");
-        window.Title.Should().Be($"Untitled - {App.Name}");
+        window.Title.Should().Be($"Untitled 1 - {App.Name}");
+        window.Tabs.Count.Should().Be(1, "no tab opens for a file that doesn't");
     });
 
     [Fact]
     public Task ShowsTheStatusOfAnUntitledDocument() => WithWindow(window => {
         StatusFields(window).Should().Equal("", "Line 1, column 1", "UTF-8", "LF", "Plain Text", "", "");
-        window.Format.Should().Be(MainWindow.UntitledFormat);
+        window.Format.Should().Be(Document.UntitledFormat);
     });
 
     [Fact]
@@ -465,7 +480,7 @@ public sealed class MainWindowTests: IDisposable {
             registry: null,
             logger: null
         );
-        MainWindow window = new(AppFolders.ForCheckRun(), prism);
+        MainWindow window = new(AppFolders.ForCheckRun(), new SettingsService(AppFolders.ForCheckRun()), prism);
         try {
             window.Announcer.Should().BeOfType<CompositeAnnouncer>();
             ((Action)(() => window.Announcer.Announce("Test.", AnnouncementPriority.Low))).Should().NotThrow();

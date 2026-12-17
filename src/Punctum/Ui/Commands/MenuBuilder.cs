@@ -54,37 +54,50 @@ internal static class MenuBuilder {
 
         MenuBar bar = new();
         foreach (var kind in Enum.GetValues<CommandMenu>()) {
-            // OrderBy is stable: within a group, the items come in the order they were added.
-            var commands = catalog.Commands
-                .Where(command => command.Menu == kind)
-                .OrderBy(command => command.Group)
-                .ToList();
-            if (commands.Count == 0) {
-                continue;
+            if (BuildMenu(catalog, kind) is { } menu) {
+                bar.Append(menu, TitleOf(kind));
             }
-
-            if (commands.Count == 1) {
-                throw new InvalidOperationException(
-                    $"The {kind} menu would hold {commands[0].Id} alone; no menu holds a single item."
-                );
-            }
-
-            Menu menu = new();
-            int? group = null;
-            foreach (var command in commands) {
-                if (group is { } previous && previous != command.Group) {
-                    menu.AppendSeparator();
-                }
-
-                group = command.Group;
-                var id = command.Id;
-                menu.Append((int)id, command.MenuLabel).Click += (_, _) => catalog.Run(id);
-            }
-
-            bar.Append(menu, TitleOf(kind));
         }
 
         return bar;
+    }
+
+    /// <summary>
+    /// The menu <paramref name="kind"/> for <paramref name="catalog"/>, each item running its command
+    /// through the catalog, or null when no command is on it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The menu would hold a single item.</exception>
+    internal static Menu? BuildMenu(CommandCatalog catalog, CommandMenu kind) {
+        ArgumentNullException.ThrowIfNull(catalog);
+
+        // OrderBy is stable: within a group, the items come in the order they were added.
+        var commands = catalog.Commands
+            .Where(command => command.Menu == kind)
+            .OrderBy(command => command.Group)
+            .ToList();
+        if (commands.Count == 0) {
+            return null;
+        }
+
+        if (commands.Count == 1) {
+            throw new InvalidOperationException(
+                $"The {kind} menu would hold {commands[0].Id} alone; no menu holds a single item."
+            );
+        }
+
+        Menu menu = new();
+        int? group = null;
+        foreach (var command in commands) {
+            if (group is { } previous && previous != command.Group) {
+                menu.AppendSeparator();
+            }
+
+            group = command.Group;
+            var id = command.Id;
+            menu.Append((int)id, command.MenuLabel).Click += (_, _) => catalog.Run(id);
+        }
+
+        return menu;
     }
 
     /// <summary>The title of the menu <paramref name="kind"/>, with its mnemonic.</summary>

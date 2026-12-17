@@ -9,7 +9,8 @@ namespace Oire.Punctum.Ui.Commands;
 /// It refuses what the house rules forbid, so a command that breaks one fails every test that
 /// builds the window: a label without a mnemonic, an id or a shortcut taken twice, Ctrl+Alt with a
 /// letter (on layouts with AltGr, Ctrl+Alt is AltGr, and the shortcut would swallow a letter the
-/// user types, as AltGr+O is ó in Polish), and F1, which is kept for Help, User Manual (Phase 6).
+/// user types, as AltGr+O is ó in Polish), F1, which is kept for Help, User Manual (Phase 6), and
+/// Alt+1 to Alt+9, which are kept for the open documents on the Window menu (<see cref="WindowMenu"/>).
 /// </remarks>
 internal sealed class CommandCatalog {
     private const string ControlName = "Ctrl";
@@ -29,7 +30,7 @@ internal sealed class CommandCatalog {
     /// <summary>Adds <paramref name="command"/>.</summary>
     /// <exception cref="ArgumentException">
     /// The command breaks a rule: its label has no mnemonic, its id or its shortcut is taken, or its
-    /// shortcut is Ctrl+Alt with a letter, or F1.
+    /// shortcut is Ctrl+Alt with a letter, F1, or Alt with a digit from 1 to 9.
     /// </exception>
     public void Add(AppCommand command) {
         ArgumentNullException.ThrowIfNull(command);
@@ -156,7 +157,7 @@ internal sealed class CommandCatalog {
         return String.Join('+', written);
     }
 
-    /// <summary>Refuses Ctrl+Alt with a letter, and F1, in a normalized shortcut.</summary>
+    /// <summary>Refuses Ctrl+Alt with a letter, F1, and Alt+1 to Alt+9, in a normalized shortcut.</summary>
     private static void CheckShortcut(CommandId id, string shortcut) {
         foreach (var keystroke in shortcut.Split(' ')) {
             var parts = keystroke.Split('+');
@@ -172,6 +173,13 @@ internal sealed class CommandCatalog {
             if (keystroke == HelpKey) {
                 throw new ArgumentException(
                     $"The shortcut {shortcut} of {id} is F1, which is kept for Help, User Manual.",
+                    nameof(shortcut)
+                );
+            }
+
+            if (parts is [AltName, [>= '1' and <= '9']]) {
+                throw new ArgumentException(
+                    $"The shortcut {shortcut} of {id} is kept for the open documents on the Window menu.",
                     nameof(shortcut)
                 );
             }

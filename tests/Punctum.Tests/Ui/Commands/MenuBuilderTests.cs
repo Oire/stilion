@@ -67,6 +67,21 @@ public sealed class MenuBuilderTests {
     );
 
     [Fact]
+    public Task BuildsOneMenuOnItsOwnOrNoneWithoutCommands() => Gui.Run(() => {
+        CommandCatalog catalog = new();
+        catalog.Add(Command(CommandId.NextTab, CommandMenu.Window, 0, "&Next Tab", "Ctrl+Tab"));
+        catalog.Add(Command(CommandId.PreviousTab, CommandMenu.Window, 0, "&Previous Tab", "Ctrl+Shift+Tab"));
+
+        MenuBuilder.BuildMenu(catalog, CommandMenu.Edit).Should().BeNull();
+        var menu = MenuBuilder.BuildMenu(catalog, CommandMenu.Window)!;
+        try {
+            menu.Items.Select(item => item.Label).Should().Equal("&Next Tab\tCtrl+Tab", "&Previous Tab\tCtrl+Shift+Tab");
+        } finally {
+            menu.Dispose();
+        }
+    });
+
+    [Fact]
     public Task RefusesAMenuWithASingleItem() => Gui.Run(() => {
         CommandCatalog catalog = new();
         catalog.Add(Command(CommandId.Open, CommandMenu.File, 0, "&Open..."));

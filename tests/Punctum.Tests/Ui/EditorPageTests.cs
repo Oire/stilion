@@ -2,6 +2,7 @@ using System.Text;
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Editing;
+using Oire.Punctum.Engine.Workspaces;
 using Oire.Punctum.Tests.Accessibility;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Utils.Constants;
@@ -136,19 +137,31 @@ public sealed class EditorPageTests {
     });
 
     [Fact]
-    public Task NamesItsEditorAfterItsDocument() => WithPage(page => {
-        page.DocumentName = "notes.cs";
+    public Task NamesItsEditorAfterItsDocument() => WithPage(async page => {
+        page.UntitledName = "Untitled 3";
+        MsaaReader.Read(page.Editor.NativeHandle, ObjectId.Client).Name.Should().Be("Untitled 3");
+        page.DocumentName.Should().Be("Untitled 3");
+
+        var folder = Path.Combine(Path.GetTempPath(), "notes");
+        await using LocalWorkspace workspace = new(folder);
+        page.SetFile(workspace, Path.Combine(folder, "notes.cs"));
 
         var client = MsaaReader.Read(page.Editor.NativeHandle, ObjectId.Client);
         client.Name.Should().Be("notes.cs");
         client.Role.Should().Be(MsaaReader.RoleText);
         page.Namer.Name.Should().Be("notes.cs");
+        page.DocumentName.Should().Be("notes.cs");
+        page.Document.IsUntitled.Should().BeFalse();
+        page.Document.Workspace.Should().BeSameAs(workspace);
+
+        page.UntitledName = "Untitled 4";
+        page.DocumentName.Should().Be("notes.cs", "a document with a file goes by the file's name");
     });
 
     [Fact]
-    public Task RejectsAnEmptyDocumentName() => WithPage(page => {
-        ((Action)(() => page.DocumentName = "")).Should().Throw<ArgumentException>();
-        ((Action)(() => page.DocumentName = null!)).Should().Throw<ArgumentException>();
+    public Task RejectsAnEmptyUntitledName() => WithPage(page => {
+        ((Action)(() => page.UntitledName = "")).Should().Throw<ArgumentException>();
+        ((Action)(() => page.UntitledName = null!)).Should().Throw<ArgumentException>();
         page.DocumentName.Should().Be("Untitled");
     });
 

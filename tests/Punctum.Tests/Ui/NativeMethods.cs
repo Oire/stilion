@@ -93,4 +93,29 @@ internal static partial class NativeMethods {
     [LibraryImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     internal static partial nint GetSubMenu(nint menu, int position);
+
+    /// <summary><c>GetCurrentThreadId</c> (<c>processthreadsapi.h</c>).</summary>
+    [LibraryImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial uint GetCurrentThreadId();
+
+    /// <summary>
+    /// <c>FindWindowExW</c> (<c>WinUser.h</c>): the first top-level window, after
+    /// <paramref name="after"/>, of the class and with the title given, or 0.
+    /// </summary>
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint FindWindowEx(nint parent, nint after, string? className, string? title);
+
+    /// <summary><c>IsWindowVisible</c> (<c>WinUser.h</c>).</summary>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool IsWindowVisible(nint window);
+
+    /// <summary><c>PostMessageW</c> (<c>WinUser.h</c>): queues a message for a window, from any thread.</summary>
+    [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool PostMessage(nint window, int message, nint wParam, nint lParam);
 }

@@ -120,6 +120,27 @@ public sealed class CommandCatalogTests {
     }
 
     [Theory]
+    [InlineData("Alt+1")]
+    [InlineData("alt+9")]
+    public void KeepsAltWithADigitForTheWindowMenusDocuments(string shortcut) {
+        var add = () => new CommandCatalog().Add(Command(CommandId.Open, shortcut: shortcut));
+
+        add.Should().Throw<ArgumentException>().WithMessage("*kept for the open documents on the Window menu*");
+    }
+
+    [Theory]
+    [InlineData("Alt+0")]
+    [InlineData("Ctrl+1")]
+    [InlineData("Alt+Shift+1")]
+    public void TakesOtherDigitShortcuts(string shortcut) {
+        CommandCatalog catalog = new();
+
+        catalog.Add(Command(CommandId.Open, shortcut: shortcut));
+
+        catalog.Find(CommandId.Open)!.Shortcut.Should().Be(shortcut);
+    }
+
+    [Theory]
     [InlineData("F1")]
     [InlineData("f1")]
     public void KeepsF1ForTheUserManual(string shortcut) {

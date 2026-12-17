@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using Oire.Punctum.Coloring;
+using Oire.Punctum.Documents;
 using Oire.Punctum.Editing;
 using Oire.Punctum.Engine.Text;
+using Oire.Punctum.Engine.Workspaces;
 using TextMateSharp.Grammars;
 using WxKit;
 using static WxKit.Gettext;
@@ -38,8 +40,6 @@ internal sealed class EditorPage: Panel {
     private int selectionStart;
     private int selectionLength;
     private bool canRedo;
-    private string documentName = _("Untitled");
-    private string languageName = _("Plain Text");
 
     /// <summary>
     /// Creates the page in <paramref name="parent"/>, empty and untitled, in
@@ -69,7 +69,8 @@ internal sealed class EditorPage: Panel {
         // The editor has no label before it, and wxWidgets' SetAccessibleName would replace
         // RichEdit's MSAA object, whose role would then read as a client area rather than text.
         Namer = AccessibleNamer.Attach(Editor);
-        Namer.SetName(documentName);
+        Document = new Document(Editor, _("Untitled"));
+        Namer.SetName(Document.Name);
         colorizer = new TextColorizer(Editor);
 
         BoxSizer sizer = new(Orientation.Vertical);
@@ -108,16 +109,24 @@ internal sealed class EditorPage: Panel {
     /// <summary>Names the editor for screen readers after its document.</summary>
     internal AccessibleNamer Namer { get; }
 
+    /// <summary>The document the editor holds: its file, its format, its language, and whether it's modified.</summary>
+    internal Document Document { get; }
+
     /// <summary>
     /// The name of the document the editor holds, which screen readers say as the editor's name:
-    /// "Untitled" until it has a file.
+    /// its file's name, or its untitled name (<see cref="UntitledName"/>) until it has a file.
     /// </summary>
-    internal string DocumentName {
-        get => documentName;
+    internal string DocumentName => Document.Name;
+
+    /// <summary>
+    /// The name the document goes by until it has a file: "Untitled" until the tabs number it, as
+    /// "Untitled 1". Setting it renames the editor for screen readers while the document is untitled.
+    /// </summary>
+    internal string UntitledName {
+        get => Document.UntitledName;
         set {
-            ArgumentException.ThrowIfNullOrEmpty(value);
-            documentName = value;
-            Namer.SetName(value);
+            Document.UntitledName = value;
+            Namer.SetName(Document.Name);
         }
     }
 
@@ -136,7 +145,7 @@ internal sealed class EditorPage: Panel {
     /// The name of the text's language, as VS Code shows it, such as "C#": "Plain Text" until a
     /// language is chosen, and for an extension no bundled language takes.
     /// </summary>
-    internal string LanguageName => languageName;
+    internal string LanguageName => Document.LanguageName;
 
     /// <summary>The theme the editor is colored with. Setting it colors the text again.</summary>
     internal ThemeColors Theme {
@@ -204,10 +213,19 @@ internal sealed class EditorPage: Panel {
         Restart();
     }
 
+    /// <summary>
+    /// Gives the document its file, <paramref name="path"/> in <paramref name="workspace"/>, and names
+    /// the editor after it for screen readers. The text, its language and its coloring stay as they are.
+    /// </summary>
+    internal void SetFile(IWorkspace workspace, string path) {
+        Document.SetFile(workspace, path);
+        Namer.SetName(Document.Name);
+    }
+
     /// <summary>Finds the grammar and the language name for <paramref name="extension"/>.</summary>
     private void FindLanguage(string extension) {
         grammar = catalog.FindGrammar(extension);
-        languageName = catalog.FindLanguageName(extension) ?? _("Plain Text");
+        Document.LanguageName = catalog.FindLanguageName(extension) ?? _("Plain Text");
     }
 
     /// <summary>

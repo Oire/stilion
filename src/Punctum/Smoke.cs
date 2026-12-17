@@ -2,7 +2,10 @@ using System.Globalization;
 using System.Text;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Engine.Text;
+using Oire.Punctum.Services;
+using Oire.Punctum.Services.Configuration;
 using Oire.Punctum.Ui;
+using Oire.Punctum.Ui.Commands;
 using Oire.Punctum.Utils;
 using TextMateSharp.Grammars;
 using TextMateSharp.Registry;
@@ -16,11 +19,13 @@ namespace Oire.Punctum;
 
 /// <summary>
 /// The smoke check, run with <c>--smoke</c>: proves that TextMateSharp loads the C# grammar and the
-/// Light+ theme and tokenizes code as expected, then that a real <see cref="MainWindow"/> builds its
-/// menus and colors code through WxKit's <c>SetStyles</c>, that prism (Refractor) starts, and that a Windows-1251
-/// file is guessed and read, in whatever build runs it. The published build (Native AOT, if it's
-/// kept) is checked this way, from a folder holding only the executable: it's what proves WxKit's
-/// native shim and its styling, prism, and the legacy code pages and UTF.Unknown work there.
+/// Light+ theme and tokenizes code as expected, then that the settings file is read, that a real
+/// <see cref="MainWindow"/> builds its menus, colors code through WxKit's <c>SetStyles</c> and
+/// switches tabs in the order the settings chose, that prism (Refractor) starts, and that a
+/// Windows-1251 file is guessed and read, in whatever build runs it. The published build (Native
+/// AOT, if it's kept) is checked this way, from a folder holding only the executable: it's what
+/// proves WxKit's native shim and its styling, the settings' generated serializer, prism, and the
+/// legacy code pages and UTF.Unknown work there.
 /// </summary>
 internal static class Smoke {
     /// <summary>
@@ -55,6 +60,17 @@ internal static class Smoke {
 
     /// <summary>Windows-1251's code page.</summary>
     private const int Windows1251 = 1251;
+
+    /// <summary>
+    /// The settings file the window check reads: Ctrl+Tab in tab order, which isn't the default, so
+    /// only a file read through the generated serializer gives it.
+    /// </summary>
+    private const string SettingsJson = """
+        {
+          // Comments and trailing commas, as a file edited by hand may have.
+          "general": { "ctrlTabOrder": "TabOrder", },
+        }
+        """;
 
     /// <summary>The scopes of a C# block comment, which the theme check colors.</summary>
     private static readonly List<string> CommentScopes = ["source.cs", "comment.block.cs"];
@@ -151,21 +167,43 @@ internal static class Smoke {
     }
 
     /// <summary>
-    /// Shows a <see cref="MainWindow"/>, announcing through prism's silent No Speech backend, with
-    /// <see cref="Lines"/> as C#, lets its controller color them in Light+, reads colors back
-    /// (<see cref="TextColorizer.GetColor"/>), checks them against what the theme gives the tokens
-    /// there, checks the window has its menus, and closes the window. Must be called on the GUI
-    /// thread.
+    /// Reads <see cref="SettingsJson"/> as the settings file of a folder of its own, then shows a
+    /// <see cref="MainWindow"/> with those settings, announcing through prism's silent No Speech
+    /// backend, with <see cref="Lines"/> as C#, lets its controller color them in Light+, reads
+    /// colors back (<see cref="TextColorizer.GetColor"/>), checks them against what the theme gives
+    /// the tokens there, checks the window has its menus, opens a second tab and goes back to the
+    /// first with Ctrl+Tab's command, and closes the window. Must be called on the GUI thread.
     /// </summary>
-    /// <returns>What failed, or null when every color is the theme's and the menus are there.</returns>
+    /// <returns>
+    /// What failed, or null when the settings were read, every color is the theme's, the menus are
+    /// there and the tabs switched.
+    /// </returns>
     internal static string? CheckWindow() {
         var text = String.Join(ControlText.LineBreak, Lines);
+        var root = Path.Combine(Path.GetTempPath(), $"punctum-smoke-{Guid.NewGuid():N}");
+        try {
+            AppFolders folders = new(root, root);
+            File.WriteAllText(Path.Combine(folders.Settings, SettingsService.FileName), SettingsJson);
+            SettingsService settings = new(folders);
+            var order = settings.Load().General.CtrlTabOrder;
+            if (order != CtrlTabOrder.TabOrder) {
+                return $"Settings: the file asks for Ctrl+Tab in tab order, and {order} was read.";
+            }
+
+            return CheckWindow(text, folders, settings);
+        } finally {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>The window part of <see cref="CheckWindow()"/>, with the settings read.</summary>
+    private static string? CheckWindow(string text, AppFolders folders, SettingsService settings) {
         using PrismAnnouncer prism = new(
             static prism => PrismAnnouncer.CreateInitialized(prism, BackendId.NoSpeech),
             registry: null,
             logger: null
         );
-        MainWindow window = new(AppFolders.ForCheckRun(), prism);
+        MainWindow window = new(folders, settings, prism);
         try {
             window.ShowWithEditorFocused();
             window.Page.SetLanguage(".cs");
@@ -202,6 +240,16 @@ internal static class Smoke {
 
             if (window.MenuBar is not { MenuCount: > 0 }) {
                 failures.AppendLine("Window: the main window has no menus.");
+            }
+
+            var first = window.Page;
+            window.Commands.Run(CommandId.New);
+            window.Commands.Run(CommandId.NextTab);
+            if (window.Tabs.Count != 2 || !ReferenceEquals(window.Tabs.Current, first)) {
+                failures.AppendLine(
+                    CultureInfo.InvariantCulture,
+                    $"Window: Ctrl+Tab in tab order didn't go back to the first of {window.Tabs.Count} tabs."
+                );
             }
 
             return failures.Length == 0 ? null : failures.ToString();

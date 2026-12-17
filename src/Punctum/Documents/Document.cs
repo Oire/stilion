@@ -1,0 +1,119 @@
+using Oire.Punctum.Engine.Text;
+using Oire.Punctum.Engine.Workspaces;
+using WxKit;
+using static WxKit.Gettext;
+using CodePage = Oire.Punctum.Engine.Utils.Constants.CodePage;
+
+namespace Oire.Punctum.Documents;
+
+/// <summary>
+/// What one <see cref="Ui.EditorPage"/> holds: its file, through the workspace it came from (none
+/// while untitled), how the file stores its text, its language, and whether the text was changed
+/// since it was opened or saved, read from the editor itself.
+/// </summary>
+/// <remarks>
+/// The workspace isn't the document's to dispose: a folder's is shared by its documents (Task 22).
+/// Every member must be called on the GUI thread.
+/// </remarks>
+internal sealed class Document {
+    /// <summary>
+    /// The format of an untitled document, which the status bar shows until it's saved: UTF-8 with no
+    /// byte order mark, LF. Task 11 settles what a new file is saved as.
+    /// </summary>
+    public static readonly TextFileFormat UntitledFormat = new(CodePage.Utf8, false, LineEnding.Lf);
+
+    private readonly TextCtrl editor;
+    private string untitledName;
+
+    /// <summary>Creates an untitled document shown in <paramref name="editor"/>.</summary>
+    /// <param name="editor">The control the text is shown and edited in.</param>
+    /// <param name="untitledName">Its name until it has a file, such as "Untitled 1".</param>
+    public Document(TextCtrl editor, string untitledName) {
+        ArgumentNullException.ThrowIfNull(editor);
+        ArgumentException.ThrowIfNullOrEmpty(untitledName);
+
+        this.editor = editor;
+        this.untitledName = untitledName;
+    }
+
+    /// <summary>The workspace the file is read and written through; null while untitled.</summary>
+    public IWorkspace? Workspace { get; private set; }
+
+    /// <summary>The file, in the workspace's own path form; null while untitled.</summary>
+    public string? Path { get; private set; }
+
+    /// <summary>Whether the document has no file yet.</summary>
+    public bool IsUntitled => Path is null;
+
+    /// <summary>The name it goes by until it has a file, such as "Untitled 1".</summary>
+    public string UntitledName {
+        get => untitledName;
+        set {
+            ArgumentException.ThrowIfNullOrEmpty(value);
+            untitledName = value;
+        }
+    }
+
+    /// <summary>The name shown and said for it: the file's name, or <see cref="UntitledName"/>.</summary>
+    public string Name => Workspace is { } workspace && Path is { } path ? workspace.GetName(path) : untitledName;
+
+    /// <summary>How its file stores the text, which saving writes it back as.</summary>
+    public TextFileFormat Format {
+        get;
+        set {
+            ArgumentNullException.ThrowIfNull(value);
+            field = value;
+        }
+    } = UntitledFormat;
+
+    /// <summary>
+    /// The name of the text's language, as VS Code shows it, such as "C#", or "Plain Text" with no
+    /// grammar.
+    /// </summary>
+    public string LanguageName {
+        get;
+        set {
+            ArgumentException.ThrowIfNullOrEmpty(value);
+            field = value;
+        }
+    } = _("Plain Text");
+
+    /// <summary>
+    /// Whether the text was changed since it was opened or saved: the editor's own modified flag,
+    /// <c>EM_GETMODIFY</c>, which wxWidgets' <see cref="TextCtrl.IsModified"/> reads.
+    /// </summary>
+    public bool IsModified => editor.IsModified;
+
+    /// <summary>Whether the text may not be edited. Setting it makes the editor read-only, or editable again.</summary>
+    public bool IsReadOnly {
+        get => !editor.IsEditable;
+        set => editor.IsEditable = !value;
+    }
+
+    /// <summary>Gives the document its file: <paramref name="path"/> in <paramref name="workspace"/>.</summary>
+    public void SetFile(IWorkspace workspace, string path) {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        Workspace = workspace;
+        Path = path;
+    }
+
+    /// <summary>
+    /// Whether the document's file is <paramref name="path"/> in a workspace of
+    /// <paramref name="kind"/>: compared without case on this machine, as Windows does, and with it
+    /// elsewhere.
+    /// </summary>
+    public bool IsFile(WorkspaceKind kind, string path) {
+        ArgumentNullException.ThrowIfNull(path);
+
+        if (Workspace is not { } workspace || Path is not { } own || workspace.Kind != kind) {
+            return false;
+        }
+
+        var comparison = kind == WorkspaceKind.Local && OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return String.Equals(own, path, comparison);
+    }
+}

@@ -29,7 +29,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   `.gitignore` and the exclude settings hide, renames (F2), sends to the Recycle Bin (Delete, asking
   first unless the user turned that off), makes
   new files and folders, and follows changes on disk without rebuilding the tree or moving focus
-- [ ] files open in tabs; Ctrl+Tab and Ctrl+Shift+Tab switch in tab order or most-recently-used order
+- [x] files open in tabs; Ctrl+Tab and Ctrl+Shift+Tab switch in tab order or most-recently-used order
   (a setting) and say the file name; the Window menu lists the open files; Ctrl+W closes, asking to
   save, with Escape meaning Cancel
 - [ ] a file opened and saved unchanged is byte-for-byte the same for UTF-8 with and without a BOM,
@@ -222,6 +222,10 @@ these, the task that moves it removes the workaround named here.
   `wxTextCtrl` with `wxTE_MULTILINE` and `wxTE_RICH` or `wxTE_RICH2` says `IsModified()` before
   anything was typed (single-line and plain multiline ones don't). Until a WxKit release fixes it,
   `EditorPage` calls `DiscardEdits` once it has created its editor (Task 9).
+- **Taking an item off a menu, or putting one between others**, WxKit (not reported yet): `Menu`
+  has `Append` but no `Remove`, `Delete`, `Destroy` or `Insert`, which wxWidgets' `wxMenu` has.
+  Until a WxKit release has them, `WindowMenu` (Task 10) builds the whole Window menu again when the
+  number of open documents changes and puts it in place with `MenuBar.Replace`.
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
 
@@ -760,28 +764,85 @@ Punctum colors through it and drops its own TOM coloring code.
   `src/Punctum/Ui/TabSwitcher.cs`, `src/Punctum/Ui/Dialogs/SaveChangesDialog.cs`
 - Modify: `src/Punctum/Ui/MainWindow.cs`, `src/Punctum/Ui/EditorPage.cs`, `CommandCatalog.cs`
 - Create: `tests/Punctum.Tests/Ui/EditorTabsTests.cs`, `tests/Punctum.Tests/Ui/TabSwitcherTests.cs`
+- Also created: `src/Punctum/Ui/Dialogs/SaveChangesAnswer.cs`, `src/Punctum/Ui/Commands/WindowMenu.cs`
+  (the Window menu's open documents), `src/Punctum/Ui/NativeMethods.cs` (`GetKeyState`, whether
+  Ctrl is held as the command runs), `src/Punctum/Utils/Constants/VirtualKey.cs`,
+  `tests/Punctum.Tests/Ui/DialogCloser.cs` (presses Escape in the real question, from a thread of
+  its own, while the GUI thread waits in its modal loop). Modified also: `CommandId`, `MenuBuilder`
+  (`BuildMenu`, one menu on its own), `Program` and `Smoke` (the settings, below),
+  `ColoringMeasurer`, `KeyPresser` (Ctrl held, released, and Escape with it), and the tests that
+  named the untitled document "Untitled".
 
 #### Steps
-- [ ] `Document`: the workspace and path (null while untitled), the `TextFileFormat`, the language,
+- [x] `Document`: the workspace and path (null while untitled), the `TextFileFormat`, the language,
   whether it's modified (the control's modified flag, `EM_GETMODIFY`), read-only. One per
   `EditorPage`.
-- [ ] `EditorTabs`: a `Notebook` of `EditorPage`s. File, New (Ctrl+N) adds "Untitled 1", "Untitled 2";
+  (The page owns it: `DocumentName` is the file's name or the untitled name, and `SetFile` and
+  `UntitledName` rename the editor for screen readers. `Document.UntitledFormat` takes the place of
+  `MainWindow.UntitledFormat`. The workspace isn't the document's to dispose: a folder's will be
+  shared by its documents (Task 22), and a local one holds nothing.)
+- [x] `EditorTabs`: a `Notebook` of `EditorPage`s. File, New (Ctrl+N) adds "Untitled 1", "Untitled 2";
   Ctrl+W closes the current tab, asking "Save changes to X?" with Save, Don't Save and Cancel when
   it's modified (Escape is Cancel); closing the last tab leaves an empty editor area that says how to
   open a file. Focus stays in the editor of the current tab; the tab's label is the file name with `*`
   when modified. Opening a file already open switches to its tab.
-- [ ] `TabSwitcher`: Ctrl+Tab and Ctrl+Shift+Tab. In tab order, each press switches at once, and the
+  (The window starts with "Untitled 1"; a new document takes the lowest number no open untitled
+  document has. A file opened goes on a tab of its own, unless the current tab holds an untitled
+  document still empty and unchanged, which it takes the place of, as Notepad++ and VS Code do; a
+  file already open, its path compared without case, switches to its tab and isn't read again.
+  Closing a tab makes the one used before it current, as VS Code does, and gives its editor the
+  focus before the closed page is destroyed, so the focus never falls between them; closing the
+  last shows a panel that takes the focus and is named, for screen readers, with what it shows:
+  "No file is open. Press Ctrl+N for a new file, or Ctrl+O to open one." The title is then
+  Punctum alone and the status bar empty. A tab clicked gives its editor the focus. The question
+  is wxWidgets' message dialog, which on Windows, with labels of its own, is Windows' task dialog,
+  as Notepad asks; a test presses Escape in it. Save, there, needs saving before Task 11: the window
+  encodes the text in the document's format and writes it through its workspace, asks where for an
+  untitled document (the native Save dialog), clears the modified flag only after the write, and
+  only if the text didn't change meanwhile, and says in one sentence why a write failed, keeping
+  the tab; Task 11 adds the commands, Save As after access denied, and text the encoding can't hold.)
+- [x] `TabSwitcher`: Ctrl+Tab and Ctrl+Shift+Tab. In tab order, each press switches at once, and the
   editor that takes the focus is named after its file. In most-recently-used order (the setting),
   holding Ctrl and pressing Tab moves through the files without switching, announcing each file's
   name; releasing Ctrl switches; Escape while Ctrl is held cancels. Find out by ear with JAWS and NVDA
   whether the tab-order switch says the name on its own (the focus change); announce it only if not,
   and record the answer here.
-- [ ] Window menu: the open files, the current one checked, the first nine on Alt+1 to Alt+9 (check
+  (By ear: skipped, not automatable here; Post-completion's manual check answers it. Until then the
+  tab-order switch announces nothing: the editor that takes the focus is named after its document
+  through Dynamic Annotation, and both screen readers say a focused edit control's name. The
+  most-recently-used order goes through the documents as they stood at the first press, the one
+  used last first; each name is announced at high priority, so a quick press cuts off the name
+  before. Escape, with Ctrl held, stays and says the current document's name; still to check by
+  hand that Windows passes Escape on while Ctrl is held, rather than taking Ctrl+Esc for the Start
+  menu. Ctrl held is read with `GetKeyState`, the state as of the key that ran the command: the
+  command run from the Window menu, without Ctrl, switches at once, to the document used before the
+  current one, or, for Previous Tab, to the one used longest ago. The release is the current
+  editor's key up; the window going to the background forgets the choice, and so does a page
+  closing while Ctrl is held. The order is read from the settings at each press: `Program` now
+  loads `SettingsService` at startup, before the window, and the smoke run reads a settings file
+  of its own, with a comment and trailing commas, asking for tab order, and switches tabs with it.)
+- [x] Window menu: the open files, the current one checked, the first nine on Alt+1 to Alt+9 (check
   that no menu mnemonic is lost); Next Tab and Previous Tab.
-- [ ] tests: new, close, close with changes (each answer, Escape), the order and the announcements of
+  (`WindowMenu` lists the documents after Next Tab and Previous Tab and a separator, each item
+  the tab's label, `&1 notes.cs` to `&9`, `1&0` for the tenth and no mnemonic after, as check
+  items. No mnemonic is lost: every menu's is a letter, and Alt with a digit opens none; the catalog
+  refuses Alt+1 to Alt+9 for any command. WxKit's `Menu` can't take an item away or insert one
+  (see "Waiting upstream"), so when the number of documents changes the menu is built again and
+  put in place with `MenuBar.Replace`, which also rebuilds wxWidgets' accelerators; otherwise
+  labels and checks change in place.)
+- [x] tests: new, close, close with changes (each answer, Escape), the order and the announcements of
   both Ctrl+Tab modes through `CapturingAnnouncer`, the Window menu's items, the editor keeping focus
   after each switch
-- [ ] validation commands pass
+  (Also: the tab's `*`, raised once; Save for a file keeps its line endings, Save of an untitled
+  document asks where, canceling or failing keeps the tab and the text; the empty area's MSAA name,
+  the title and status bar with no document, commands disabled then; the tab used before becoming
+  current; opening on an untouched untitled tab, on a new tab, and switching to a file already
+  open; ten documents and more on the Window menu; Escape without choosing reaches the editor; the
+  command without Ctrl; forgetting the choice; one document can't switch; the order read at each
+  press; Alt+1 to Alt+9 refused, other digits taken; `BuildMenu`. On the developer's machine they ran
+  with JAWS running, and the focus tests weren't skipped.)
+- [x] validation commands pass
+  (`punctum.exe` is 22.2 MB.)
 
 ### Task 11: Open and save files properly
 
