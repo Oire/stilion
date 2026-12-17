@@ -755,6 +755,30 @@ internal sealed class EditorPage: Panel {
     }
 
     /// <summary>
+    /// Moves the caret to <paramref name="position"/>, with nothing selected, as Go to Line does.
+    /// A line already in view stays where it is; one out of view is scrolled to about the middle of
+    /// the view, or as near as the text's ends let it, and always into view. The text, the undo
+    /// history and the modified flag stay as they are.
+    /// </summary>
+    /// <param name="position">A position in the text, from 0 to its length; one outside is taken to the nearest end.</param>
+    internal void GoToPosition(int position) {
+        var lines = Lines;
+        position = Math.Clamp(position, 0, lines.Length);
+        var line = lines.GetLine(position);
+        var visible = Viewport.GetVisibleLines(lines.LineCount);
+        if (!visible.Contains(line)) {
+            // Setting the selection alone would scroll as little as it can, which leaves the line at
+            // the very edge of the view. These are text lines, not display lines: with lines wrapped,
+            // the middle is a guess, which setting the selection then corrects if it must.
+            Viewport.ScrollToLine(Math.Max(0, line - ((visible.Count - 1) / 2)));
+        }
+
+        // Scrolls the caret into view, sideways too, if it isn't.
+        Editor.SetSelection(position, position);
+        RememberSelection();
+    }
+
+    /// <summary>
     /// Remembers the selection, which the next edit may replace: after text goes in, after each
     /// edit, at each idle time and before each key. Only a selection made by code and replaced
     /// before the next idle time goes unseen; one that is no longer there only makes the change

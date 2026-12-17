@@ -83,4 +83,10 @@ internal enum CommandId {
 
     /// <summary>Edit, Delete: the selected text, as the Delete key deletes it.</summary>
     Delete,
+
+    /// <summary>
+    /// Go to Line: asks for a line of the file, or a line and a column, and moves the caret there; on
+    /// the Edit menu, where Notepad has it, until Phase 2's Go menu.
+    /// </summary>
+    GoToLine,
 }

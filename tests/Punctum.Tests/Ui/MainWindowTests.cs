@@ -245,6 +245,7 @@ public sealed class MainWindowTests: IDisposable {
             [CommandId.Paste] = "Ctrl+V",
             [CommandId.SelectAll] = "Ctrl+A",
             [CommandId.WordWrap] = "Alt+Z",
+            [CommandId.GoToLine] = "Ctrl+G",
         };
 
         foreach (var (id, shortcut) in expected) {
@@ -286,6 +287,27 @@ public sealed class MainWindowTests: IDisposable {
             _ => ItemOf(window, CommandId.SelectAll).IsEnabled.Should().BeFalse("there is no text")
         );
         ItemOf(window, CommandId.SelectAll).IsEnabled.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task GoesToALineFromTheEditMenuBeforeSelectAll() => WithWindow(async window => {
+        var edit = window.MenuBar!.GetMenu(1)!;
+        var ids = edit.Items.Where(item => !item.IsSeparator).Select(item => item.Id).ToList();
+        ids.IndexOf((int)CommandId.GoToLine).Should().Be(ids.IndexOf((int)CommandId.SelectAll) - 1, "where Notepad has it");
+        ItemOf(window, CommandId.GoToLine).Label.Should().Be("&Go to Line...\tCtrl+G");
+
+        window.ShowText(Sample, ".cs");
+        window.Editor.SetSelection(LineStart(Sample, 2) + 4, LineStart(Sample, 2) + 6);
+        // The dialog fills in the caret's line, 3; Enter takes it.
+        var enter = DialogCloser.PressWhenShown(KeyPresser.Return, TimeSpan.FromSeconds(5), "Go to Line", null);
+
+        window.ProcessCommand((int)CommandId.GoToLine).Should().BeTrue();
+
+        (await enter).Should().BeTrue("the dialog was shown");
+        window.Editor.SelectionStart.Should().Be(LineStart(Sample, 2));
+        window.Editor.SelectionLength.Should().Be(0);
+        window.Editor.Value.Should().Be(Sample);
+        Window.FindFocus().Should().BeSameAs(window.Editor, "the editor has the focus back, and the screen reader reads its line");
     });
 
     [Fact]

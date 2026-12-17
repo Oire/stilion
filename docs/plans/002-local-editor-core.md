@@ -1535,15 +1535,41 @@ it. This is the orchestrator's call under the user's "fix everything you can"; t
 - Create: `tests/Punctum.Tests/Ui/Dialogs/GoToLineDialogTests.cs`
 
 #### Steps
-- [ ] Edit, Go to Line (Ctrl+G), where Notepad has it, since a Go menu with one item is forbidden;
+- [x] Edit, Go to Line (Ctrl+G), where Notepad has it, since a Go menu with one item is forbidden;
   Phase 2 moves it to the Go menu it creates. A dialog with the label "Line number, 1 to N:" (or
   `line:column`) before its text field, OK and Cancel in a `StdDialogButtonSizer`; Escape cancels.
-- [ ] It moves the caret to the start of that text line (or the column) through `LineMap`, scrolls it
+  (`GoToLineDialog`, in a group of its own just before Select All, as Notepad's Go To sits; the
+  label is "&Line number, 1 to N:", and the field takes `12` or `12:5`, spaces around either
+  number allowed, with the caret's line filled in and selected, so typing replaces it. The commands
+  are added in `MainWindow.AddCommands`, as every other's; `CommandCatalog.cs` needed no change.)
+- [x] It moves the caret to the start of that text line (or the column) through `LineMap`, scrolls it
   into view, and closes. A number out of range or not a number keeps the dialog open and says why
   next to the field, read by the screen reader.
-- [ ] tests: the dialog's MSAA names and roles; line 1, the last line, `12:5`, out of range, garbage,
+  (`EditorPage.GoToPosition`: a line in view stays where it is; one out of view is scrolled to about
+  the middle of the view, then setting the selection makes sure the caret shows, sideways too. The
+  caret moves before the dialog closes, so the editor, which wxWidgets gives the focus back to, is
+  read at its new line; the window then focuses the current tab's editor, canceled or not. Columns
+  are the status bar's, from 1 to one past the line's last character. The problem shows in a
+  `StaticText` after the field, wrapped, and goes through the window's announcer at Medium; the
+  field's text and the focus stay, and typing clears the problem. Messages: "Type a line number.",
+  "Type a line number, such as 12, or a line and a column, such as 12:5.", "There's no line N. Type
+  a number from 1 to M.", "Line N has columns 1 to M.")
+- [x] tests: the dialog's MSAA names and roles; line 1, the last line, `12:5`, out of range, garbage,
   Escape; with word wrap on, line N is the file's line N
-- [ ] validation commands pass
+  (`GoToLineDialogTests`: the field's MSAA name from its label, role and value, the buttons' names
+  and roles; lines, columns, spaces, an empty text; out of range lines and columns, digits past
+  `int`; garbage of ten kinds; the problem shown and announced, cleared by typing; OK staying open
+  on a problem and closing on a line; Enter through the modal loop; Escape leaving the caret;
+  scrolling into view and leaving a line in view alone, with no edit; word wrap on with soft line
+  breaks, lines counted as the file's. `MainWindowTests`: Ctrl+G, the item's place before Select
+  All, and Enter from the command, the editor getting the focus back. A test's frame is shown
+  before its modeless dialog: wxWidgets doesn't hide the last window shown when it's destroyed,
+  and the next test's `DialogCloser` found that dialog in place of its own.)
+- [x] validation commands pass
+  (Build, app tests (807: 806 passed, 1 skipped, on the developer's machine), Engine tests (456:
+  452 passed, 4 skipped), `dotnet format --verify-no-changes`, `./scripts/Test-Publish.ps1` (AOT,
+  smoke passed, 23 MB). Whether JAWS and NVDA read the new line as the editor gets the focus back
+  is left to the manual check by ear.)
 
 ### Task 19: Find and Replace
 

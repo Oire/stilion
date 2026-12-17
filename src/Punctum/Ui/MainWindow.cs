@@ -6,6 +6,7 @@ using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Engine.Workspaces;
 using Oire.Punctum.Services;
 using Oire.Punctum.Ui.Commands;
+using Oire.Punctum.Ui.Dialogs;
 using Oire.Punctum.Utils;
 using Oire.Punctum.Utils.Constants;
 using Serilog;
@@ -465,9 +466,19 @@ internal sealed class MainWindow: Frame {
             IsEnabled = () => Tabs.Current?.Editor.CanCut == true,
         });
         Commands.Add(new AppCommand {
-            Id = CommandId.SelectAll,
+            Id = CommandId.GoToLine,
+            // Go, Go to Line, once Phase 2 gives the Go menu more: no menu holds a single item.
             Menu = CommandMenu.Edit,
             Group = 2,
+            Label = _("&Go to Line..."),
+            Shortcut = "Ctrl+G",
+            Run = GoToLine,
+            IsEnabled = () => Tabs.Current is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.SelectAll,
+            Menu = CommandMenu.Edit,
+            Group = 3,
             Label = _("Select &All"),
             Shortcut = "Ctrl+A",
             // The text alone: SelectAll would take RichEdit's final paragraph mark too.
@@ -480,7 +491,7 @@ internal sealed class MainWindow: Frame {
             // View, Word Wrap, as VS Code has it, once the View menu has another command: no menu
             // holds a single item.
             Menu = CommandMenu.Edit,
-            Group = 3,
+            Group = 4,
             Label = _("&Word Wrap"),
             Shortcut = "Alt+Z",
             Kind = MenuItemKind.Check,
@@ -568,6 +579,20 @@ internal sealed class MainWindow: Frame {
         if (current.Editor.WordWrap != isWrapped) {
             settings.Update(current with { Editor = current.Editor with { WordWrap = isWrapped } });
         }
+    }
+
+    /// <summary>
+    /// Go to Line: asks for a line of the current document and moves its caret there
+    /// (<see cref="GoToLineDialog"/>), then gives its editor the focus, whose line the screen reader
+    /// reads, whether the user went or canceled.
+    /// </summary>
+    private void GoToLine() {
+        if (Tabs.Current is not { } page) {
+            return;
+        }
+
+        GoToLineDialog.Ask(this, page, Announcer);
+        Tabs.FocusCurrent();
     }
 
     /// <summary>Puts <paramref name="message"/> in the status bar's messages field; an empty one clears it.</summary>
