@@ -188,9 +188,11 @@ v1 does five things:
   Tree-sitter is the fallback if Phase 0 shows TextMateSharp can't work.
 - The tokenizer keeps its state per line, re-tokenizes from the changed line until a line's state
   matches what it was, and colors only the visible lines plus a margin.
-- Colors go on through RichEdit's TOM (`EM_GETOLEINTERFACE`, `ITextDocument`, `Freeze`,
-  `Undo(tomSuspend)`) with the COM source generator, so they never enter the undo history, never
-  mark the file changed, never move the selection, and never raise change events.
+- Colors go on through RichEdit's TOM (`Freeze`, `Undo(tomSuspend)`), so they never enter the undo
+  history, never mark the file changed, never move the selection, and never raise change events.
+  Phase 0 called TOM through the COM source generator; from Phase 1, WxKit's `TextCtrl.SetStyles`
+  does the same in WxKit's shim (WxKit 0.2.0-preview.5), and Punctum declares only the TOM it still
+  needs (the default tab stop).
 - RichEdit's own UI Automation provider is refused on every editor (`UiaProviderBlocker`): with
   it, every color raised UI Automation text and value changes and cost 0.6 to 5 ms (Phase 0), so
   the "never raise change events" above holds only with it refused.

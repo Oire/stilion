@@ -136,7 +136,8 @@ the code and update this plan where they differ (mark the changes with "➕").
 - Never block the GUI thread on a server: requests are awaited asynchronously, results applied on the
   GUI thread, and a result that arrives after the document changed is dropped (versions), never
   applied to the wrong text.
-- Underlines and semantic colors go through `TomColorizer`, under the same rules as coloring
+- Underlines and semantic colors go through WxKit's `TextCtrl.SetStyles` (Punctum's
+  `TextColorizer`), under the same rules as coloring
   (CLAUDE.md, "Coloring"): no undo entry, no modified flag, no selection change, no `TextChanged`, no
   event a screen reader announces; the silence tests cover them.
 - Follow CLAUDE.md throughout. When scope changes, update this plan: new tasks get a "➕" prefix,
@@ -333,8 +334,8 @@ the code and update this plan where they differ (mark the changes with "➕").
 
 #### Files
 - Create: `src/Punctum/Lsp/DiagnosticStore.cs`, `src/Punctum/Coloring/DiagnosticUnderliner.cs`
-- Modify: `src/Punctum/Coloring/Tom/TomColorizer.cs`, `ITextFont.cs` (type the underline slots),
-  `src/Punctum/Ui/MainWindow.cs` (the problems field)
+- Modify: `src/Punctum/Coloring/TextColorizer.cs` (underlines), `src/Punctum/Ui/MainWindow.cs` (the
+  problems field)
 - Create: `tests/Punctum.Tests/Lsp/DiagnosticStoreTests.cs`, `tests/Punctum.Tests/Coloring/DiagnosticUnderlinerTests.cs`
 - Modify: `tests/Punctum.Tests/Accessibility/ColoringSilenceTests.cs`
 
@@ -343,14 +344,15 @@ the code and update this plan where they differ (mark the changes with "➕").
   severity, range, message, source and code; it raises `Changed` with the URIs that changed, on the GUI
   thread. Ranges in an open document shift with its edits until the server publishes again.
 - [ ] `DiagnosticUnderliner`: underlines errors and warnings in view with a wavy underline in red or
-  amber (information and hints get none), through `TomColorizer` (`ITextFont::SetUnderline` with
-  `tomWave`, the color as RichEdit's TOM takes it; check the values in `tom.h` and RichEdit's
-  documentation), with the same freeze, undo suspension, modified flag and event mask as colors, and
-  setting only what differs from what the text shows, as `ShownColorTracker` does for colors.
+  amber (information and hints get none), through `TextColorizer` and WxKit's `SetStyles`
+  (`TextStyle.Underline = TextUnderline.Special`, the wavy line, with `UnderlineColor`, and
+  `TextUnderline.None` to take one away; a style that sets only the underline leaves the colors as
+  they are), so it stays out of the undo history and the modified flag as colors do, and setting
+  only what differs from what the text shows, as `ShownColorTracker` does for colors.
 - [ ] The status bar's problems field: "2 errors, 1 warning", "No problems", or empty with no server.
   It changes silently.
 - [ ] tests: the store replaces, clears and shifts ranges with edits; underlining keeps the text,
-  selection, undo history and modified flag (the `TomColorizerTests` checks) and raises nothing a
+  selection, undo history and modified flag (the `ColoringLeavesEditingAloneTests` checks) and raises nothing a
   screen reader announces (a silence test beside the coloring ones, with its control test); the status
   bar's text
 - [ ] validation commands pass
