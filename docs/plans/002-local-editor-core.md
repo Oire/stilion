@@ -330,24 +330,37 @@ Punctum colors through it and drops its own TOM coloring code.
   (`SettingsService` does work and ends in `Service`; `SettingsJsonContext` holds System.Text.Json's
   generated metadata, a noun named as System.Text.Json names every `JsonSerializerContext`)
 - Create: `src/Punctum/Services/Configuration/AppSettings.cs`, `GeneralSettings.cs`, `EditorSettings.cs`,
-  `AppearanceSettings.cs`, `FilesSettings.cs`, `CtrlTabOrder.cs`, `ThemeMode.cs`, `AutoSaveMode.cs`
-- Create: `tests/Punctum.Tests/Services/SettingsServiceTests.cs`
+  `AppearanceSettings.cs`, `FilesSettings.cs`, `CtrlTabOrder.cs`, `ThemeMode.cs`, `AutoSaveMode.cs`,
+  `SettingsSection.cs` and `SettingsChangedEventArgs.cs` (what `Changed` names)
+- Create: `tests/Punctum.Tests/Services/SettingsServiceTests.cs`, `CollectingSink.cs` (a Serilog sink in
+  memory, for checking what was logged)
 
 #### Steps
-- [ ] The settings records, each section with defaults (see Technical details, "Settings"): general
+- [x] The settings records, each section with defaults (see Technical details, "Settings"): general
   (interface language, Ctrl+Tab order), editor (font face and size, word wrap, large-file limit in MB,
   default 5), appearance (theme mode, the light, dark and fixed theme names), files (exclude patterns,
   confirm before deleting, auto save and its delay).
   Later phases add sections; unknown properties in the file are kept on save.
-- [ ] `SettingsService`: loads `settings.json` from `AppFolders`, saves it through a temporary file and
+  (`[JsonExtensionData]` on `AppSettings` and on each section, so an unknown section, `recent` until
+  Task 22 adds it, and an unknown property inside a known section both survive. `EditorSettings`
+  holds `FallbackFontFace`, Consolas, for the code that applies the font when Cascadia Mono isn't
+  installed: settings can't check, since WxKit has no font enumerator.)
+- [x] `SettingsService`: loads `settings.json` from `AppFolders`, saves it through a temporary file and
   a rename, raises `Changed` with the section that changed. A missing file gives the defaults; a file
   that doesn't parse is renamed to `settings.json.bad`, logged, and the defaults are used (report and
   degrade, never a dialog from here).
-- [ ] `SettingsJsonContext`: System.Text.Json source generation for every record, camelCase, indented,
-  enums as strings.
-- [ ] tests: round trip; defaults with no file; a broken file is set aside and logged; an unknown
+  (Also as Ondine: a file that exists but can't be read, or a broken one that can't be renamed, is
+  never overwritten that session; a null section, an empty name, a number not above zero or an enum
+  value with no member is put back to its default and logged. `Changed` carries a `SettingsSection`
+  and is raised by `Update` once per section whose JSON differs, after the save; `Load` raises none.
+  Nothing loads the settings at startup yet: the first task that reads a setting does.)
+- [x] `SettingsJsonContext`: System.Text.Json source generation for every record, camelCase, indented,
+  enums as strings. (Comments and trailing commas allowed, and `Readable`, with the relaxed encoder,
+  so the file says `"Light+"`, not `"Light\u002B"`. An enum name the file has and this version
+  doesn't know makes the file broken, set aside as above.)
+- [x] tests: round trip; defaults with no file; a broken file is set aside and logged; an unknown
   property survives a save; `Changed` names the section
-- [ ] validation commands pass
+- [x] validation commands pass, `./scripts/Test-Publish.ps1` included
 
 ### Task 4: Announce through the screen reader
 
