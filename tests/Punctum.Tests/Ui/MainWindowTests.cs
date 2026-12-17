@@ -36,6 +36,9 @@ public sealed class MainWindowTests: IDisposable {
     /// <summary><c>WM_UNINITMENUPOPUP</c> (<c>WinUser.h</c>): a menu has closed.</summary>
     private const int WmUninitMenuPopup = 0x0125;
 
+    /// <summary><c>EM_SCROLLCARET</c> (<c>WinUser.h</c>): scrolls the insertion point into view.</summary>
+    private const int EmScrollCaret = 0x00B7;
+
     /// <summary>
     /// A keyword, an operator in the default color, a comment and a string, on lines that all fit
     /// in view.
@@ -599,20 +602,30 @@ public sealed class MainWindowTests: IDisposable {
     });
 
     // Coloring the lines that come into view changes nothing the status bar shows, and a screen
-    // reader may announce a change of it.
+    // reader may announce a change of it: it shows the insertion point's line and column, and the
+    // file's, whatever was colored.
     [Fact]
     public Task LeavesTheStatusBarAloneWhileScrolling() => WithWindow(async window => {
-        window.ShowText(SampleSources.Build(SampleLanguage.CSharp, 300), ".cs");
-        var shown = StatusFields(window);
+        var text = SampleSources.Build(SampleLanguage.CSharp, 300);
+        window.ShowText(text, ".cs");
         var applied = window.Coloring.AppliedRunCount;
+        var lastLineLength = text.Length - (text.LastIndexOf('\n') + 1);
 
+        // The insertion point goes to the end with the view: the window may become active at any
+        // moment (it does when nothing else holds the foreground), and RichEdit then scrolls back to
+        // the insertion point, as EM_SCROLLCARET does here. Left at the top, it took the view back
+        // to lines colored already, and nothing came to color.
+        window.Editor.InsertionPoint = window.Editor.LastPosition;
         window.Editor.ShowPosition(window.Editor.LastPosition);
+        TomNativeMethods.SendMessage(window.Editor.NativeHandle, EmScrollCaret, 0, 0);
         await Gui.WaitUntil(() => window.Coloring.AppliedRunCount > applied);
         var idles = CountIdleEvents(window);
         await Gui.WaitUntil(() => idles() >= 2);
 
-        window.Editor.InsertionPoint.Should().Be(0, "scrolling leaves the insertion point where it was");
-        StatusFields(window).Should().Equal(shown);
+        window.Page.Viewport.LastVisibleLine.Should().Be(299);
+        window.Editor.InsertionPoint
+            .Should().Be(window.Editor.LastPosition, "coloring leaves the insertion point where it is");
+        StatusFields(window).Should().Equal("", $"Line 300, column {lastLineLength + 1}", "UTF-8", "LF", "C#", "", "");
     });
 
     [Fact]

@@ -25,8 +25,19 @@ public sealed class LineTokenizerTests {
     private static readonly IGrammar CSharp = Catalog.FindGrammar(".cs")!;
     private static readonly ThemeColors LightPlus = Catalog.LoadTheme(ThemeName.LightPlus);
 
+    /// <summary>
+    /// No time limit for a line, so a tokenizer gives what its text alone decides: a grammar's first
+    /// lines compile its patterns inside the limit, and on a busy machine a line could run out of
+    /// time, and differ from the fresh load it's compared with (<see cref="LineTokenizer.DefaultLineTimeLimit"/>).
+    /// </summary>
+    private static readonly TimeSpan NoTimeLimit = TimeSpan.MaxValue;
+
+    /// <summary>What the random edits insert: openers and closers of comments, strings and blocks.</summary>
+    private static readonly string[] RandomInsertions =
+        ["/*", "*/", "\"", "x", "\n", "// ", "<?php ", "?>", "{\n}", "'", "`"];
+
     private static LineTokenizer Load(string text) {
-        LineTokenizer tokenizer = new(CSharp, LightPlus);
+        LineTokenizer tokenizer = new(CSharp, LightPlus, NoTimeLimit);
         tokenizer.Load(text);
         return tokenizer;
     }
@@ -75,6 +86,22 @@ public sealed class LineTokenizerTests {
         tokenizer.LineCount.Should().Be(starts.Count);
         Enumerable.Range(0, tokenizer.LineCount).Select(tokenizer.GetLineStart).Should().Equal(starts);
         tokenizer.GetRuns(0, tokenizer.LineCount - 1).Should().Equal(fresh.GetRuns(0, fresh.LineCount - 1));
+    }
+
+    /// <summary>
+    /// The tokenizer holds what loading <paramref name="text"/> from scratch with
+    /// <paramref name="grammar"/> would give, after the random edits made from <paramref name="seed"/>,
+    /// which a failure names.
+    /// </summary>
+    private static void ShouldMatchAFreshLoad(LineTokenizer tokenizer, IGrammar grammar, string text, int seed) {
+        LineTokenizer fresh = new(grammar, LightPlus, NoTimeLimit);
+        fresh.Load(text);
+        var because = $"the edits from seed {seed} should leave what a fresh load gives";
+
+        tokenizer.LineCount.Should().Be(fresh.LineCount, because);
+        Enumerable.Range(0, tokenizer.LineCount).Select(tokenizer.GetLineStart)
+            .Should().Equal(LineStarts(text), because);
+        tokenizer.GetRuns(0, tokenizer.LineCount - 1).Should().Equal(fresh.GetRuns(0, fresh.LineCount - 1), because);
     }
 
     private static List<int> LineStarts(string text) {
@@ -140,7 +167,7 @@ public sealed class LineTokenizerTests {
 
     [Fact]
     public void GivesALinesRunsRelativeToItsStartAndItsLength() {
-        LineTokenizer tokenizer = new(CSharp, LightPlus);
+        LineTokenizer tokenizer = new(CSharp, LightPlus, NoTimeLimit);
         tokenizer.LoadLines(Small);
         var lines = Small.Split('\n');
 
@@ -304,27 +331,27 @@ public sealed class LineTokenizerTests {
         ShouldMatchAFreshLoad(tokenizer, newText);
     }
 
+    // The edits are random, from the seed: a seed that fails is replayed by giving it to a row.
     [Theory]
     // By name: SampleLanguage is internal, and a test method is public.
-    [InlineData(nameof(SampleLanguage.CSharp))]
-    [InlineData(nameof(SampleLanguage.Php))]
-    [InlineData(nameof(SampleLanguage.Cpp))]
-    [InlineData(nameof(SampleLanguage.JavaScript))]
-    public void ManyEditsLeaveWhatAFreshLoadGives(string languageName) {
+    [InlineData(nameof(SampleLanguage.CSharp), 0)]
+    [InlineData(nameof(SampleLanguage.Php), 1)]
+    [InlineData(nameof(SampleLanguage.Cpp), 2)]
+    [InlineData(nameof(SampleLanguage.JavaScript), 3)]
+    public void ManyEditsLeaveWhatAFreshLoadGives(string languageName, int seed) {
         var language = Enum.Parse<SampleLanguage>(languageName);
         var grammar = Catalog.FindGrammar(SampleSources.GetExtension(language))!;
         var text = SampleSources.Build(language, 150);
-        LineTokenizer tokenizer = new(grammar, LightPlus);
+        LineTokenizer tokenizer = new(grammar, LightPlus, NoTimeLimit);
         tokenizer.Load(text);
         TextChangeTracker tracker = new(text);
-        string[] insertions = ["/*", "*/", "\"", "x", "\n", "// ", "<?php ", "?>", "{\n}", "'", "`"];
-        Random random = new((int)language);
+        Random random = new(seed);
 
         for (var step = 0; step < 40; step++) {
             var position = random.Next(text.Length + 1);
             var newText = random.Next(3) == 0 && position < text.Length
                 ? text.Remove(position, Math.Min(random.Next(1, 30), text.Length - position))
-                : text.Insert(position, insertions[random.Next(insertions.Length)]);
+                : text.Insert(position, RandomInsertions[random.Next(RandomInsertions.Length)]);
             var change = tracker.Update(newText);
             if (change is not null) {
                 // Every line at once, or as far as a view somewhere in the text, the rest left for later.
@@ -335,11 +362,7 @@ public sealed class LineTokenizerTests {
             text = newText;
         }
 
-        LineTokenizer fresh = new(grammar, LightPlus);
-        fresh.Load(text);
-        tokenizer.LineCount.Should().Be(fresh.LineCount);
-        tokenizer.GetRuns(0, tokenizer.LineCount - 1).Should().Equal(fresh.GetRuns(0, fresh.LineCount - 1));
-        Enumerable.Range(0, tokenizer.LineCount).Select(tokenizer.GetLineStart).Should().Equal(LineStarts(text));
+        ShouldMatchAFreshLoad(tokenizer, grammar, text, seed);
     }
 
     [Fact]
@@ -353,7 +376,7 @@ public sealed class LineTokenizerTests {
     [Fact]
     public void LoadLinesFindsTheLinesWithoutTokenizingAny() {
         var text = SampleSources.Build(SampleLanguage.CSharp, 200);
-        LineTokenizer tokenizer = new(CSharp, LightPlus);
+        LineTokenizer tokenizer = new(CSharp, LightPlus, NoTimeLimit);
 
         tokenizer.LoadLines(text);
 
@@ -366,7 +389,7 @@ public sealed class LineTokenizerTests {
     [Fact]
     public void GetRunsTokenizesAsFarAsTheLinesAskedFor() {
         var text = SampleSources.Build(SampleLanguage.CSharp, 200);
-        LineTokenizer tokenizer = new(CSharp, LightPlus);
+        LineTokenizer tokenizer = new(CSharp, LightPlus, NoTimeLimit);
         tokenizer.LoadLines(text);
 
         var runs = tokenizer.GetRuns(20, 29);
@@ -378,7 +401,7 @@ public sealed class LineTokenizerTests {
     [Fact]
     public void TokenizeForGoesOnInStepsUntilEveryLineIsTokenized() {
         var text = SampleSources.Build(SampleLanguage.CSharp, 300);
-        LineTokenizer tokenizer = new(CSharp, LightPlus);
+        LineTokenizer tokenizer = new(CSharp, LightPlus, NoTimeLimit);
         tokenizer.LoadLines(text);
         tokenizer.GetRuns(0, 9);
 
@@ -400,7 +423,7 @@ public sealed class LineTokenizerTests {
     [Fact]
     public void AnEditBeyondTheTokenizedLinesTokenizesNothing() {
         var text = Statements(100);
-        LineTokenizer tokenizer = new(CSharp, LightPlus);
+        LineTokenizer tokenizer = new(CSharp, LightPlus, NoTimeLimit);
         tokenizer.LoadLines(text);
         tokenizer.GetRuns(0, 19);
         TextChangeTracker tracker = new(text);
@@ -529,7 +552,7 @@ public sealed class LineTokenizerTests {
     [Fact]
     public void AnEditAcrossTheEndOfTheTokenizedLinesUntokenizesFromWhereItStarts() {
         var text = Statements(100);
-        LineTokenizer tokenizer = new(CSharp, LightPlus);
+        LineTokenizer tokenizer = new(CSharp, LightPlus, NoTimeLimit);
         tokenizer.LoadLines(text);
         tokenizer.GetRuns(0, 19);
         TextChangeTracker tracker = new(text);
@@ -543,20 +566,20 @@ public sealed class LineTokenizerTests {
         ShouldMatchAFreshLoad(tokenizer, newText);
     }
 
+    // As above, a seed that fails is replayed by giving it to a row.
     [Theory]
-    [InlineData(nameof(SampleLanguage.CSharp))]
-    [InlineData(nameof(SampleLanguage.Php))]
-    [InlineData(nameof(SampleLanguage.Cpp))]
-    [InlineData(nameof(SampleLanguage.JavaScript))]
-    public void ManyEditsWhileTokenizingInStepsLeaveWhatAFreshLoadGives(string languageName) {
+    [InlineData(nameof(SampleLanguage.CSharp), 100)]
+    [InlineData(nameof(SampleLanguage.Php), 101)]
+    [InlineData(nameof(SampleLanguage.Cpp), 102)]
+    [InlineData(nameof(SampleLanguage.JavaScript), 103)]
+    public void ManyEditsWhileTokenizingInStepsLeaveWhatAFreshLoadGives(string languageName, int seed) {
         var language = Enum.Parse<SampleLanguage>(languageName);
         var grammar = Catalog.FindGrammar(SampleSources.GetExtension(language))!;
         var text = SampleSources.Build(language, 150);
-        LineTokenizer tokenizer = new(grammar, LightPlus);
+        LineTokenizer tokenizer = new(grammar, LightPlus, NoTimeLimit);
         tokenizer.LoadLines(text);
         TextChangeTracker tracker = new(text);
-        string[] insertions = ["/*", "*/", "\"", "x", "\n", "// ", "<?php ", "?>", "{\n}", "'", "`"];
-        Random random = new(100 + (int)language);
+        Random random = new(seed);
 
         for (var step = 0; step < 40; step++) {
             // As the controller does: some lines are colored, and some more tokenized when idle.
@@ -569,7 +592,7 @@ public sealed class LineTokenizerTests {
             var position = random.Next(text.Length + 1);
             var newText = random.Next(3) == 0 && position < text.Length
                 ? text.Remove(position, Math.Min(random.Next(1, 30), text.Length - position))
-                : text.Insert(position, insertions[random.Next(insertions.Length)]);
+                : text.Insert(position, RandomInsertions[random.Next(RandomInsertions.Length)]);
             var change = tracker.Update(newText);
             if (change is not null) {
                 tokenizer.Apply(change, newText, random.Next(tokenizer.LineCount + 10));
@@ -578,11 +601,33 @@ public sealed class LineTokenizerTests {
             text = newText;
         }
 
-        LineTokenizer fresh = new(grammar, LightPlus);
-        fresh.Load(text);
-        tokenizer.LineCount.Should().Be(fresh.LineCount);
-        tokenizer.GetRuns(0, tokenizer.LineCount - 1).Should().Equal(fresh.GetRuns(0, fresh.LineCount - 1));
-        Enumerable.Range(0, tokenizer.LineCount).Select(tokenizer.GetLineStart).Should().Equal(LineStarts(text));
+        ShouldMatchAFreshLoad(tokenizer, grammar, text, seed);
+    }
+
+    [Fact]
+    public void GivesTheGrammarTheDefaultTimeLimitForEachLineOrTheOneGiven() {
+        FailingGrammar grammar = new(CSharp);
+        LineTokenizer limited = new(grammar, LightPlus);
+
+        limited.Load(Small);
+
+        grammar.LastTimeLimit.Should().Be(TimeSpan.FromMilliseconds(500));
+        LineTokenizer.DefaultLineTimeLimit.Should().Be(TimeSpan.FromMilliseconds(500));
+
+        LineTokenizer unlimited = new(grammar, LightPlus, NoTimeLimit);
+        unlimited.Load(Small);
+
+        grammar.LastTimeLimit.Should().Be(TimeSpan.MaxValue);
+        unlimited.GetRuns(0, unlimited.LineCount - 1).Should().Equal(limited.GetRuns(0, limited.LineCount - 1));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void RejectsATimeLimitThatIsNotPositive(int milliseconds) {
+        var act = () => new LineTokenizer(CSharp, LightPlus, TimeSpan.FromMilliseconds(milliseconds));
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
     }
 
     [Fact]
@@ -639,7 +684,7 @@ public sealed class LineTokenizerTests {
     [Fact]
     public void GivesTheLinesTokenizedSinceItWasLastAsked() {
         var text = Statements(100);
-        LineTokenizer tokenizer = new(CSharp, LightPlus);
+        LineTokenizer tokenizer = new(CSharp, LightPlus, NoTimeLimit);
         tokenizer.LoadLines(text);
         tokenizer.TakeTokenizedLines().Should().BeEmpty();
 

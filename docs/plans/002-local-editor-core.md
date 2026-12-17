@@ -1842,6 +1842,38 @@ hangs or flakes hides real failures, and every later task's validation depends o
   passes with only the expected skips. Say in the log how long each run took.
 - [x] validation commands pass
 
+Follow-up, after Task 21a's three full runs, where two tests failed once each:
+- `MainWindowTests.LeavesTheStatusBarAloneWhileScrolling` timed out: it scrolled to the end with
+  the insertion point left at the top, and waited for the end's lines to be colored. A test's
+  window may become active at any moment (it does when nothing else holds the foreground), and
+  RichEdit then scrolls back to the insertion point; if that came before the idle time, the idle
+  time's look found the top's lines, colored already, and nothing ever came to color. Sending
+  `EM_SCROLLCARET` right after the scroll times the old test out every time. Now the insertion point
+  goes to the end with the view, as `ViewportTests` and `ColoringControllerTests` already do, the
+  test sends `EM_SCROLLCARET` itself, so the case is covered rather than left to chance, and the
+  status bar must show the end's line and column and the file's fields.
+- `LineTokenizerTests.ManyEditsWhileTokenizingInStepsLeaveWhatAFreshLoadGives(Cpp)` failed on a
+  busy run (338 s against about 180). Its edits come from a fixed seed and nothing runs beside it,
+  so the one input that varies is time: `LineTokenizer` gives TextMateSharp 500 ms a line, and a
+  grammar compiles its patterns inside that limit the first time a line reaches them. Measured on
+  an idle machine with a fresh catalog, the first C++ and PHP lines need 40 to 80 ms (about 150 to
+  200 ms with the rule tree built before the limit starts), against about 1 ms once compiled. A line
+  that runs out of time keeps partial colors and a mid-line state, so the tokenizer that took the
+  cold grammar differs from the fresh load it's compared with. `LineTokenizer` now takes the limit
+  (`DefaultLineTimeLimit`, 500 ms, unless given), and `LineTokenizerTests` gives `TimeSpan.MaxValue`,
+  so what it compares depends on the text alone. Both random theories take their seed as data
+  (the same seeds as before) and name it in a failure, so a seed is replayed by giving it to a row.
+  TextMateSharp gap: `ITokenizeLineResult` doesn't expose `StoppedEarly` (vscode-textmate's
+  `stoppedEarly`), so the app can't tell a line that ran out of time and tokenize it again.
+- With JAWS running: `LineTokenizerTests` 10 times in a row, 50 passed each time, 2.1 to 2.2 s;
+  `MainWindowTests` 10 times, 34 passed each time, 7.1 to 7.9 s. The whole app suite twice: run 1
+  2 min 37 s, 1,099 passed, 1 skipped (the screen reader one), 1 failed:
+  `DocumentServiceTests.AsksBeforeSavingCharactersTheEncodingCannotHold`, "Punctum couldn't save
+  latin.txt", a `WorkspaceError.Other` from `LocalWorkspace.WriteFileAsync`, perhaps another
+  process holding the file just written while `File.Replace` swapped it in (not confirmed: the
+  tests keep no log). Task 21 saw a `DocumentServiceTests` case fail once too; it passed in 6 runs of
+  its class since and is left for its own look. Run 2 2 min 25 s, 1,100 passed, 1 skipped.
+
 ### ➕ Task 21a: Import languages from VS Code extensions
 
 #### Files

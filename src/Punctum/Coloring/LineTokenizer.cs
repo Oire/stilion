@@ -38,24 +38,49 @@ internal sealed class LineTokenizer {
     /// How long one line may take to tokenize. TextMateSharp stops a line that takes longer and
     /// carries on with the next, so a pathological line can't hang the editor.
     /// </summary>
-    private static readonly TimeSpan LineTimeLimit = TimeSpan.FromMilliseconds(500);
+    /// <remarks>
+    /// The limit is wall-clock time, and a grammar compiles its patterns the first time a line
+    /// reaches them, inside the limit: the first line of a C++ or PHP file took 40 to 80 ms on an
+    /// idle machine, and 1 ms once compiled. On a busy machine such a line can run out of time, and
+    /// its colors and the state after it then differ from what the same text gives another time.
+    /// </remarks>
+    internal static readonly TimeSpan DefaultLineTimeLimit = TimeSpan.FromMilliseconds(500);
 
     private readonly IGrammar grammar;
     private readonly ThemeColors colors;
+    private readonly TimeSpan lineTimeLimit;
     private readonly List<TokenizedLine> lines = [];
     private readonly List<ColorRun> runBuffer = [];
     private readonly List<LineRange> tokenizedLines = [];
     private string text = String.Empty;
 
-    /// <summary>Tokenizes with <paramref name="grammar"/> and colors with <paramref name="colors"/>.</summary>
+    /// <summary>
+    /// Tokenizes with <paramref name="grammar"/> and colors with <paramref name="colors"/>, each line
+    /// for up to <see cref="DefaultLineTimeLimit"/>.
+    /// </summary>
     /// <param name="grammar">The grammar, from <see cref="GrammarCatalog.FindGrammar"/>.</param>
     /// <param name="colors">The theme, from <see cref="GrammarCatalog.LoadTheme"/>.</param>
-    public LineTokenizer(IGrammar grammar, ThemeColors colors) {
+    public LineTokenizer(IGrammar grammar, ThemeColors colors) : this(grammar, colors, DefaultLineTimeLimit) {
+    }
+
+    /// <summary>
+    /// Tokenizes with <paramref name="grammar"/> and colors with <paramref name="colors"/>, each line
+    /// for up to <paramref name="lineTimeLimit"/>.
+    /// </summary>
+    /// <param name="grammar">The grammar, from <see cref="GrammarCatalog.FindGrammar"/>.</param>
+    /// <param name="colors">The theme, from <see cref="GrammarCatalog.LoadTheme"/>.</param>
+    /// <param name="lineTimeLimit">
+    /// How long one line may take; <see cref="TimeSpan.MaxValue"/> for no limit, so that what the
+    /// tokenizer gives depends on the text alone, not on how busy the machine is.
+    /// </param>
+    public LineTokenizer(IGrammar grammar, ThemeColors colors, TimeSpan lineTimeLimit) {
         ArgumentNullException.ThrowIfNull(grammar);
         ArgumentNullException.ThrowIfNull(colors);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lineTimeLimit, TimeSpan.Zero);
 
         this.grammar = grammar;
         this.colors = colors;
+        this.lineTimeLimit = lineTimeLimit;
         lines.Add(new TokenizedLine());
     }
 
@@ -320,7 +345,7 @@ internal sealed class LineTokenizer {
     private void Tokenize(int line, IStateStack? startState) {
         var entry = lines[line];
         var length = GetLineEnd(line) - entry.Start;
-        var result = grammar.TokenizeLine(text.AsMemory(entry.Start, length), startState, LineTimeLimit);
+        var result = grammar.TokenizeLine(text.AsMemory(entry.Start, length), startState, lineTimeLimit);
 
         var lineText = text.AsSpan(entry.Start, length);
         runBuffer.Clear();
