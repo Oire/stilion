@@ -120,6 +120,9 @@ public sealed class ViewportTests {
             page.IsWordWrapped = true;
             DisplayLineCount(page.Editor).Should().BeGreaterThan(LineCount + 50, "every third line wraps");
 
+            // The insertion point goes there too: the window may take the focus at any moment, and
+            // RichEdit then scrolls back to the insertion point.
+            page.Editor.InsertionPoint = page.Lines.GetLineStart(150);
             viewport.ScrollToLine(150);
             await Gui.WaitUntil(() => viewport.FirstVisibleLine == 150);
 
@@ -141,6 +144,8 @@ public sealed class ViewportTests {
             page.Lines.LineCount.Should().Be(LineCount);
             DisplayLineCount(page.Editor).Should().Be(LineCount + 120);
 
+            // The insertion point goes there too, as above.
+            page.Editor.InsertionPoint = page.Lines.GetLineStart(150);
             page.Editor.ShowPosition(page.Lines.GetLineStart(150));
             await Gui.WaitUntil(() => viewport.FirstVisibleLine == 150);
 

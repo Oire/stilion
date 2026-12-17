@@ -10,9 +10,9 @@ namespace Oire.Punctum.Coloring;
 /// <summary>
 /// Keeps the lines of an <see cref="EditorPage"/>'s editor that are in view colored, while the user
 /// scrolls and types: it takes each edit from the page (<see cref="EditorPage.Edited"/>),
-/// re-tokenizes from the changed line until the state settles, and colors only the lines in view
-/// (with <see cref="Viewport.Margin"/>) that need it, through WxKit's
-/// <see cref="TextCtrl.SetStyles"/> (<see cref="TextColorizer"/>).
+/// tokenizes again from the changed line through the last line in view, and the rest, until the
+/// state settles, while idle, and colors only the lines in view (with <see cref="Viewport.Margin"/>)
+/// that need it, through WxKit's <see cref="TextCtrl.SetStyles"/> (<see cref="TextColorizer"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -121,29 +121,52 @@ internal sealed class ColoringController: IDisposable {
         Reload(control.Value);
     }
 
-    /// <summary>Colors the lines in view, and the margin, that don't show their colors yet.</summary>
+    /// <summary>
+    /// Colors the lines in view, and the margin, that don't show their colors yet, tokenizing them
+    /// first if they need it: the lines a scroll or a jump brought into view.
+    /// </summary>
     /// <returns>How long it took and where the time went.</returns>
-    public ColoringTimes ColorVisibleLines() => ColorVisibleLines(Stopwatch.GetTimestamp(), default, isEdit: false);
+    public ColoringTimes ColorVisibleLines() =>
+        ColorVisibleLines(Stopwatch.GetTimestamp(), default, isEdit: false, isMarginTokenizedNow: true);
 
     /// <summary>
     /// Colors the lines in view that need it, for work that started at <paramref name="started"/>
     /// and has taken <paramref name="before"/> so far. A load or an edit always becomes
     /// <see cref="LastColoring"/>; a look at the view does when it set colors.
     /// </summary>
-    private ColoringTimes ColorVisibleLines(long started, ColoringTimes before, bool isEdit) {
+    /// <param name="started">When the work started.</param>
+    /// <param name="before">What the work took before coloring.</param>
+    /// <param name="isEdit">Whether the work is a load or an edit.</param>
+    /// <param name="isMarginTokenizedNow">
+    /// Whether the lines of the margin are tokenized now if they need it, as for lines a scroll
+    /// brought into view; otherwise only those tokenized already are colored, and the idle time
+    /// tokenizes and colors the rest in steps, as after an edit. The lines in view are tokenized now
+    /// either way.
+    /// </param>
+    private ColoringTimes ColorVisibleLines(
+        long started,
+        ColoringTimes before,
+        bool isEdit,
+        bool isMarginTokenizedNow
+    ) {
         ObjectDisposedException.ThrowIf(isStopped, this);
-        var lines = viewport.GetLines(tokenizer.LineCount);
+        var visible = viewport.GetVisibleLines(tokenizer.LineCount);
+        var lines = Viewport.WithMargin(visible, tokenizer.LineCount);
+        var tokenizing = before.Tokenizing;
+        var tokenizingStarted = Stopwatch.GetTimestamp();
+        tokenizer.GetLineRuns(isMarginTokenizedNow ? lines.Last : visible.Last);
+        tokenizing += Stopwatch.GetElapsedTime(tokenizingStarted);
+        TakeTokenizedLines();
+
         differences.Clear();
         List<(int Line, IReadOnlyList<ColorRun> Runs)> colored = [];
-        var tokenizing = before.Tokenizing;
         for (var line = lines.First; line <= lines.Last; line++) {
-            if (shown.IsUpToDate(line)) {
+            // A line still to be tokenized again keeps the colors it shows until it is.
+            if (shown.IsUpToDate(line) || !tokenizer.IsTokenized(line)) {
                 continue;
             }
 
-            var tokenizingStarted = Stopwatch.GetTimestamp();
             var runs = tokenizer.GetLineRuns(line);
-            tokenizing += Stopwatch.GetElapsedTime(tokenizingStarted);
             shown.AddDifferences(line, runs, differences);
             colored.Add((line, runs));
         }
@@ -206,15 +229,23 @@ internal sealed class ColoringController: IDisposable {
         var applying = Stopwatch.GetElapsedTime(applyingStarted);
 
         shown.Reset(theme.DefaultForeground);
-        ColorVisibleLines(started, new ColoringTimes { Reading = reading, Applying = applying }, isEdit: true);
+        ColorVisibleLines(
+            started,
+            new ColoringTimes { Reading = reading, Applying = applying },
+            isEdit: true,
+            isMarginTokenizedNow: true
+        );
         if (tokenizer.IsFullyTokenized) {
             LoadTokenizedIn = Stopwatch.GetElapsedTime(started);
         }
     }
 
     /// <summary>
-    /// After an edit the page found (<see cref="EditorPage.Edited"/>): re-tokenizes from the changed
-    /// line, marks the lines whose colors may have changed, and colors those in view. The rest are
+    /// After an edit the page found (<see cref="EditorPage.Edited"/>): tokenizes again from the
+    /// changed line through the last line in view, and colors the lines in view whose colors may have
+    /// changed. The lines after the view whose state the edit changed, the margin included, keep the
+    /// colors they show until the idle time tokenizes them again, in steps, and colors those in the
+    /// margin (<c>docs/spikes/coloring.md</c>, "Typing /* and the option for Phase 1"); the rest are
     /// colored when they come into view.
     /// </summary>
     /// <remarks>
@@ -244,11 +275,11 @@ internal sealed class ColoringController: IDisposable {
         try {
             if (change is not null) {
                 shown.Apply(change);
+                var lastVisible = Math.Max(0, viewport.LastVisibleLine);
                 var tokenizingStarted = Stopwatch.GetTimestamp();
-                var retokenized = tokenizer.Apply(change, value);
+                tokenizer.Apply(change, value, lastVisible);
                 tokenizing = Stopwatch.GetElapsedTime(tokenizingStarted);
-                shown.Invalidate(retokenized);
-                retokenizedCount = retokenized.Count;
+                retokenizedCount = TakeTokenizedLines();
             }
 
             if (e.IsUndoOrRedo) {
@@ -264,21 +295,42 @@ internal sealed class ColoringController: IDisposable {
         ColorVisibleLines(
             started,
             new ColoringTimes { Reading = reading, Tokenizing = tokenizing, RetokenizedLineCount = retokenizedCount },
-            isEdit: true
+            isEdit: true,
+            isMarginTokenizedNow: false
         );
+        // The edit colored what's in view: the idle time after it has nothing to look at unless the
+        // view or the selection moves again, and tokenizes the rest in steps.
+        RememberLook();
+    }
+
+    /// <summary>
+    /// Marks the lines the tokenizer tokenized since it was last asked as no longer showing their
+    /// colors: their runs may differ from the ones they had.
+    /// </summary>
+    /// <returns>How many lines they were.</returns>
+    private int TakeTokenizedLines() {
+        var count = 0;
+        foreach (var lines in tokenizer.TakeTokenizedLines()) {
+            shown.Invalidate(lines);
+            count += lines.Count;
+        }
+
+        return count;
     }
 
     /// <summary>
     /// When the application is idle: colors what has come into view, when the selection or the
     /// first line in view has moved since the last look, then tokenizes more of the lines not
-    /// tokenized yet, and asks for more idle time until all are.
+    /// tokenized yet, or out of date since an edit, colors those in view and in the margin, and asks
+    /// for more idle time until all are tokenized.
     /// </summary>
     /// <remarks>
     /// wxWidgets sends <c>Idle</c> after every message from another process, about 12 for each
     /// arrow press while a UI Automation client listens (<c>docs/spikes/coloring.md</c>), so an idle
     /// time with nothing moved returns at once. Nothing else brings lines into view without moving
     /// either: an edit colors at once (<see cref="OnEdited"/>), and so does a resize
-    /// (<see cref="OnSizeChanged"/>) and word wrap (<see cref="EditorPage.IsWordWrapped"/>).
+    /// (<see cref="OnSizeChanged"/>) and word wrap (<see cref="EditorPage.IsWordWrapped"/>). The
+    /// tokenizing in steps goes on whether anything moved or not.
     /// </remarks>
     private void OnIdle(object? sender, IdleEventArgs e) {
         e.Skip();
@@ -287,9 +339,16 @@ internal sealed class ColoringController: IDisposable {
         }
 
         LookAtViewIfMoved();
-        if (!tokenizer.IsFullyTokenized && !tokenizer.TokenizeFor(IdleTokenizingTime)) {
-            e.IsMoreRequested = true;
-            return;
+        if (!tokenizer.IsFullyTokenized) {
+            var isDone = tokenizer.TokenizeFor(IdleTokenizingTime);
+            if (TakeTokenizedLines() > 0) {
+                ColorVisibleLines(Stopwatch.GetTimestamp(), default, isEdit: false, isMarginTokenizedNow: false);
+            }
+
+            if (!isDone) {
+                e.IsMoreRequested = true;
+                return;
+            }
         }
 
         LoadTokenizedIn ??= Stopwatch.GetElapsedTime(loadStarted);
@@ -312,6 +371,18 @@ internal sealed class ColoringController: IDisposable {
         IdleLookCount++;
         ColorVisibleLines();
         // Remembered once colored: if coloring threw, the next idle time tries again.
+        RememberLook(selectionStart, selectionLength, firstLine);
+    }
+
+    /// <summary>Remembers the selection and the first display line in view, read now, as the last look's.</summary>
+    private void RememberLook() =>
+        RememberLook(control.SelectionStart, control.SelectionLength, viewport.FirstVisibleDisplayLine);
+
+    /// <summary>
+    /// Remembers <paramref name="selectionStart"/>, <paramref name="selectionLength"/> and
+    /// <paramref name="firstLine"/> as the last look's.
+    /// </summary>
+    private void RememberLook(int selectionStart, int selectionLength, int firstLine) {
         lookedAtSelectionStart = selectionStart;
         lookedAtSelectionLength = selectionLength;
         lookedAtFirstLine = firstLine;

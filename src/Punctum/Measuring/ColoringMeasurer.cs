@@ -217,7 +217,7 @@ internal static class ColoringMeasurer {
                 keystrokes = [];
             foreach (var method in options.KeystrokeMethods) {
                 var (commentOpened, commentClosed) =
-                    MeasureComments(window.Page, method, anchorLines[0], options.CommentCount);
+                    await MeasureComments(window.Page, method, anchorLines[0], options.CommentCount);
                 await LetTheWindowSettle();
                 List<TimingSeries> typing = [];
                 foreach (var line in new[] { anchorLines[0], middle, anchorLines[^1] }) {
@@ -235,7 +235,7 @@ internal static class ColoringMeasurer {
             List<KeystrokeMeasurements> measured = [];
             foreach (var (method, opened, closed, typing) in keystrokes) {
                 var (openedToEnd, closedToEnd) =
-                    MeasureComments(window.Page, method, anchorToEnd, options.CommentCount);
+                    await MeasureComments(window.Page, method, anchorToEnd, options.CommentCount);
                 await LetTheWindowSettle();
                 measured.Add(new KeystrokeMeasurements(
                     method,
@@ -333,10 +333,13 @@ internal static class ColoringMeasurer {
     /// <summary>
     /// <paramref name="count"/> times: types <c>/*</c> at the start of <paramref name="line"/> and
     /// <c>*/</c> at its end with <paramref name="method"/>, timing the keystroke that opens the
-    /// comment and the one that closes it, then puts the line back as it was.
+    /// comment and the one that closes it, then puts the line back as it was. After each, it waits
+    /// until the controller has tokenized again, while idle, the lines after the view: the comment
+    /// closed runs as far as it would after a pause in typing, to the end of the file in a sample
+    /// without block comments.
     /// </summary>
     /// <exception cref="InvalidOperationException">The <c>/*</c> opened no comment.</exception>
-    internal static (TimingSeries Opened, TimingSeries Closed) MeasureComments(
+    internal static async Task<(TimingSeries Opened, TimingSeries Closed)> MeasureComments(
         EditorPage page,
         KeystrokeMethod method,
         int line,
@@ -360,12 +363,14 @@ internal static class ColoringMeasurer {
             }
 
             opened.Add(opening);
+            await WaitUntilFullyTokenized(page);
             // The line has grown by the two characters typed at its start.
             editor.SetSelection(end + 2, end + 2);
             TimeKeystroke(page, method, '*');
             closed.Add(TimeKeystroke(page, method, '/'));
             // One edit puts the whole line back, and the state after it is as it was.
             editor.Replace(start, end + 4, original);
+            await WaitUntilFullyTokenized(page);
         }
 
         return (TimingSeries.Of(opened), TimingSeries.Of(closed));
@@ -441,6 +446,23 @@ internal static class ColoringMeasurer {
             }
 
             // The controller tokenizes when the application is idle, which it is while this waits.
+            await Task.Delay(1);
+        }
+    }
+
+    /// <summary>
+    /// Waits until the controller has tokenized every line again, after an edit that left the lines
+    /// after the view to the idle time.
+    /// </summary>
+    private static async Task WaitUntilFullyTokenized(EditorPage page) {
+        var started = Stopwatch.GetTimestamp();
+        while (!page.Coloring.IsFullyTokenized) {
+            if (Stopwatch.GetElapsedTime(started) > TokenizingTimeout) {
+                throw new TimeoutException(
+                    $"The lines weren't all tokenized again within {TokenizingTimeout.TotalSeconds} seconds."
+                );
+            }
+
             await Task.Delay(1);
         }
     }

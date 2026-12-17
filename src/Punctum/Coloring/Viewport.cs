@@ -80,12 +80,30 @@ internal sealed class Viewport(TextCtrl control, LineMap lines) {
     /// within the document.
     /// </summary>
     /// <param name="lineCount">How many lines the document has; at least 1.</param>
-    public LineRange GetLines(int lineCount) {
+    public LineRange GetLines(int lineCount) => WithMargin(GetVisibleLines(lineCount), lineCount);
+
+    /// <summary>
+    /// The lines in view, from <see cref="FirstVisibleLine"/> to <see cref="LastVisibleLine"/>,
+    /// within the document.
+    /// </summary>
+    /// <param name="lineCount">How many lines the document has; at least 1.</param>
+    public LineRange GetVisibleLines(int lineCount) {
         ArgumentOutOfRangeException.ThrowIfLessThan(lineCount, 1);
 
-        var first = Math.Clamp(FirstVisibleLine - Margin, 0, lineCount - 1);
-        var last = Math.Clamp(LastVisibleLine + Margin, first, lineCount - 1);
+        var first = Math.Clamp(FirstVisibleLine, 0, lineCount - 1);
+        var last = Math.Clamp(LastVisibleLine, first, lineCount - 1);
         return new LineRange(first, last);
+    }
+
+    /// <summary>
+    /// <paramref name="lines"/> and <see cref="Margin"/> more on each side, within the document.
+    /// </summary>
+    /// <param name="lines">Lines of the document, such as <see cref="GetVisibleLines"/> gives.</param>
+    /// <param name="lineCount">How many lines the document has; more than <paramref name="lines"/>' last.</param>
+    public static LineRange WithMargin(LineRange lines, int lineCount) {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(lines.Last, lineCount, nameof(lines));
+
+        return new LineRange(Math.Max(0, lines.First - Margin), Math.Min(lineCount - 1, lines.Last + Margin));
     }
 
     /// <summary>

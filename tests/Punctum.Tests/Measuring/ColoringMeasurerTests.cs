@@ -89,10 +89,11 @@ public sealed class ColoringMeasurerTests: IDisposable {
             keystrokes.CommentOpened.Count.Should().Be(ShortRun.CommentCount);
             keystrokes.CommentOpened.LinesRetokenized.P50.Should().BeGreaterThan(1, "the comment runs to the next */");
             keystrokes.CommentOpened.LinesRetokenized.Max.Should().BeLessThan(LineCount / 2);
-            keystrokes.CommentOpenedToEnd.LinesRetokenized.P50
-                .Should().Be(LineCount - anchor, "the comment runs to the end");
+            // The comment runs to the end, and closing it restores every line after it, but only the
+            // lines through the view are tokenized again at once, the rest when idle.
+            keystrokes.CommentOpenedToEnd.LinesRetokenized.P50.Should().BeInRange(2, LineCount - anchor - 1);
             keystrokes.CommentClosedToEnd.LinesRetokenized.P50
-                .Should().Be(LineCount - anchor, "closing it restores every line after it");
+                .Should().Be(keystrokes.CommentOpenedToEnd.LinesRetokenized.P50, "the same lines are in view");
         }
 
         sample.PageDown.Count.Should().Be(ShortRun.PageDownCount);
@@ -235,7 +236,7 @@ public sealed class ColoringMeasurerTests: IDisposable {
     // A /* that opens no comment (here, typed inside a verbatim string) would time a keystroke
     // that changes nothing; the measurer says so rather than record it.
     [Fact]
-    public Task FailsWhenTheCommentOpensNoComment() => Gui.Run(() => {
+    public Task FailsWhenTheCommentOpensNoComment() => Gui.Run(async () => {
         var window = MainWindowBuilder.Build();
         try {
             window.Show();
@@ -243,7 +244,8 @@ public sealed class ColoringMeasurerTests: IDisposable {
 
             var measure = () => ColoringMeasurer.MeasureComments(window.Page, KeystrokeMethod.CharMessage, 2, 1);
 
-            measure.Should().Throw<InvalidOperationException>().WithMessage("*line 3 opened no comment*");
+            (await measure.Should().ThrowAsync<InvalidOperationException>())
+                .WithMessage("*line 3 opened no comment*");
         } finally {
             window.Destroy();
         }

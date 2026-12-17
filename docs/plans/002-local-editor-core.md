@@ -1210,22 +1210,62 @@ misses the 16 ms budget, colored or not, and a 100 MB file takes 700 ms a key.
 #### Files
 - Modify: `src/Punctum/Coloring/ColoringController.cs`, `src/Punctum/Coloring/LineTokenizer.cs`
 - Modify: `tests/Punctum.Tests/Coloring/ColoringControllerTests.cs`, `LineTokenizerTests.cs`
+- Also modified: `TokenizedLine` (the state each line was tokenized from, and whether it was),
+  `Viewport` (`GetVisibleLines` and `WithMargin`), `ColoringTimes` (its doc), `ColoringMeasurer`
+  (waits for the idle tokenizing between opening and closing a comment), their tests,
+  `ShownColorTrackerTests`, and `ViewportTests` (two tests that scrolled without moving the
+  insertion point failed whenever the window took the focus; they put it there now, as the
+  controller's tests do).
 
 #### Steps
-- [ ] After an edit, `LineTokenizer.Apply` tokenizes at once only up to the last line in view; the
+- [x] After an edit, `LineTokenizer.Apply` tokenizes at once only up to the last line in view; the
   lines after it, the 50-line margin included, are tokenized in 8 ms steps while idle, as loading
   already does (`docs/spikes/coloring.md`, "Typing /* and the option for Phase 1"). Lines asked for
   (a scroll, a jump) are tokenized at once, as today.
-- [ ] Lines marked for tokenizing again keep their shown colors until they're done, so nothing
+  (`Apply(change, newText, lastLine)`, the controller giving `Viewport.LastVisibleLine`. Each line
+  keeps the state it was tokenized from beside the one it ends in, and whether it was tokenized from
+  its text as it is now: a line is up to date when it was, in the state the line before it ends in
+  now, so `TokenizedLineCount` skips such lines, which is where tokenizing again stops once the
+  state settles, after one edit or several, and why closing a comment before the idle time got past
+  the view costs only the view. The tokenizer hands the controller the lines it tokenized
+  (`TakeTokenizedLines`) after each call, which marks them out of date in `ShownColorTracker`. After
+  an edit the controller colors the lines in view and only the margin's lines already up to date,
+  and remembers the selection and the view as looked at, so the idle check after typing finds
+  nothing moved; each idle step colors what it tokenized in the margin. A look at a moved view, a
+  resize, word wrap and a load tokenize the margin at once, as before.)
+- [x] Lines marked for tokenizing again keep their shown colors until they're done, so nothing
   flickers to the default color; once tokenized, the ones in view are colored with only the stretches
   that differ, as now.
-- [ ] tests: typing `/*` near the top tokenizes only through the view at once, and the rest follows on
+  (The controller skips a line not up to date (`LineTokenizer.IsTokenized`), so what it shows stays;
+  once tokenized it goes through `ShownColorTracker.AddDifferences` as before.)
+- [x] tests: typing `/*` near the top tokenizes only through the view at once, and the rest follows on
   `Idle`; closing it with `*/` restores the lines after it, including ones scrolled to afterwards; an
   edit followed at once by a scroll to the end colors the end right
-- [ ] Run the measurements (with JAWS running): `/*` and `*/` near the top, and closing a comment that
+  (`ColoringControllerTests`: `TypingABlockCommentTokenizesOnlyThroughTheViewAtOnceAndTheRestWhenIdle`
+  (the lines through the view tokenized again and colored at once, the margin still showing its old
+  colors, then all of it comment once idle), `TellsHowManyLinesAnOpenedCommentTokenizedAgain`,
+  `TypingABlockCommentColorsTheLinesAfterItAsCommentAndClosingItRestoresThem` (the view at once, the
+  margin once idle, and the lines scrolled to afterwards), and
+  `AnEditFollowedAtOnceByAScrollToTheEndColorsTheEndRight`, opening and then closing, before any
+  idle time. `LineTokenizerTests`: through the last line given and no further, stopping where the
+  state settles, `TokenizeFor` going on from there until it settles, a line asked for tokenized at
+  once, closing a comment before the rest is tokenized again settling at once, a second edit while
+  lines are out of date, `TakeTokenizedLines`, `IsTokenized`, and the random edits now with a random
+  last line.)
+- [x] Run the measurements (with JAWS running): `/*` and `*/` near the top, and closing a comment that
   ran to the end of the file, each under 16 ms at the 95th percentile in every language; record the
   numbers in `docs/spikes/coloring.md` beside Phase 0's, or in a new "Phase 1" section
-- [ ] validation commands pass
+  (Recorded in "Tokenizing after an edit only through the view (Phase 1)", one run with JAWS
+  running, beside Task 1a's. Closing a comment that ran to the end fell from 0.4 to 1.5 s to 13 to
+  23 ms, and C++'s `/*` to the next `*/` from 33 to 15 ms. Still over 16 ms at the 95th percentile:
+  C#'s `/*` to the next `*/` 17.2 ms (by 1.2 ms), closing the comment that ran to the end in C++
+  20.2 ms (by 4.2 ms) and JavaScript 16.1 ms (by 0.1 ms), and PHP's `/*` to the end and closing it,
+  17.8 and 23.3 ms, in a run where PHP's ordinary keystrokes were twice their usual time too. What
+  remains is tokenizing the 32 lines in view (6.6 to 13.4 ms), which can't wait without showing
+  wrong colors, the 59 to 171 colors that change, and RichEdit's 3 to 4 ms for the keystroke.)
+- [x] validation commands pass
+  (Build, both test projects, the format check, and `Test-Publish.ps1` through
+  `Measure-Coloring.ps1` (22.4 MB, smoke run passed).)
 
 ### Task 15: Give the editor its own context menu, and take drops as plain text
 

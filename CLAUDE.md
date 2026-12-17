@@ -127,6 +127,13 @@ needs for JAWS. Read it before changing how the editor is colored.
   (`EM_CANREDO`) forgets what every line shows (`ShownColorTracker.Forget`) and recolors the view.
   With no controller (coloring off, or no grammar), the page sets the default color again,
   through `SetStyles`, after such an edit.
+- **An edit tokenizes at once only through the view.** `LineTokenizer.Apply` stops at the last line
+  in view (or where the state settles); the lines after it whose state changed, the margin
+  included, keep the colors they show until the idle time tokenizes them again in 8 ms steps. A
+  scroll, a jump or a resize tokenizes what it brings into view at once. Each line keeps the state
+  it was tokenized from, so tokenizing again stops where the state settles after any number of
+  edits; the tokenizer hands the controller every line it tokenized (`TakeTokenizedLines`), which
+  marks them out of date in `ShownColorTracker`.
 - **Every paste is plain text.** RichEdit pastes the richest format on the clipboard, rich text with
   its colors, background, font and bold, which coloring doesn't set back. Every paste (Ctrl+V,
   Shift+Insert, the context menu) reaches wxWidgets' `wxEVT_TEXT_PASTE` first; `EditorPage`

@@ -106,6 +106,10 @@ public sealed class ColoringControllerTests {
     private static LineRange ColoredLines(EditorPage page) =>
         page.Viewport.GetLines(page.Lines.LineCount);
 
+    /// <summary>The lines in view now, without the margin.</summary>
+    private static LineRange VisibleLines(EditorPage page) =>
+        page.Viewport.GetVisibleLines(page.Lines.LineCount);
+
     /// <summary>
     /// Writes <paramref name="text"/> at <paramref name="position"/> as typing does, raising
     /// <see cref="TextCtrl.TextChanged"/>.
@@ -292,11 +296,84 @@ public sealed class ColoringControllerTests {
         WithPage(WithoutBlockComments, async page => {
             await Gui.WaitUntil(() => page.Coloring.IsFullyTokenized);
             const int CommentLine = 3;
+            var visible = VisibleLines(page);
 
             Type(page.Editor, Expected(page.Editor).GetLineStart(CommentLine), "/*");
 
-            page.Coloring.LastColoring.RetokenizedLineCount
-                .Should().Be(LineCount - CommentLine, "the comment runs to the end");
+            page.Coloring.LastColoring.RetokenizedLineCount.Should().Be(
+                visible.Last - CommentLine + 1,
+                "the comment runs to the end, but only the lines through the view are tokenized again at once"
+            );
+        });
+
+    // The lines after the view, the margin included, are tokenized again in 8 ms steps while idle,
+    // and keep the colors they show until then, rather than flicker to the default color
+    // (docs/spikes/coloring.md, "Typing /* and the option for Phase 1").
+    [Fact]
+    public Task TypingABlockCommentTokenizesOnlyThroughTheViewAtOnceAndTheRestWhenIdle() =>
+        WithPage(WithoutBlockComments, async page => {
+            await Gui.WaitUntil(() => page.Coloring.IsFullyTokenized);
+            var editor = page.Editor;
+            var original = Expected(editor);
+            const int CommentLine = 3;
+            var visible = VisibleLines(page);
+            var margin = ColoredLines(page);
+            margin.Last.Should().BeGreaterThan(visible.Last, "the margin goes on past the view");
+            var afterView = original.GetRuns(visible.Last + 1, margin.Last)
+                .Where(run => run.Color != Comment).ToList();
+            afterView.Should().NotBeEmpty("the margin has code to color as comment");
+
+            Type(editor, original.GetLineStart(CommentLine), "/*");
+
+            var commented = Expected(editor);
+            page.Coloring.IsFullyTokenized.Should().BeFalse("the lines after the view are tokenized again when idle");
+            ShouldShowTheirColors(page, commented, new LineRange(CommentLine, visible.Last));
+            TextColorizer colorizer = new(editor);
+            foreach (var run in afterView) {
+                colorizer.GetColor(run.Start + 2)
+                    .Should().Be(run.Color, $"the run at {run.Start} still shows its color until it's tokenized again");
+            }
+
+            await Gui.WaitUntil(() => page.Coloring.IsFullyTokenized && ShowTheirColors(page, commented, margin));
+        });
+
+    // A scroll asks for the lines it brings into view, which are tokenized at once even while the
+    // idle time hasn't got to them since an edit: the end of the file shows the comment closed just
+    // before, not the colors of the comment it was in.
+    [Fact]
+    public Task AnEditFollowedAtOnceByAScrollToTheEndColorsTheEndRight() =>
+        WithPage(WithoutBlockComments, async page => {
+            await Gui.WaitUntil(() => page.Coloring.IsFullyTokenized);
+            var editor = page.Editor;
+            const int CommentLine = 3;
+            var opener = Expected(editor).GetLineStart(CommentLine);
+            var top = ColoredLines(page);
+            Type(editor, opener, "/*");
+            var commented = Expected(editor);
+
+            // Scrolled to the end before the idle time after the edit, as the idle time's look does.
+            editor.InsertionPoint = editor.LastPosition;
+            editor.ShowPosition(editor.LastPosition);
+            page.Coloring.ColorVisibleLines();
+
+            var bottom = ColoredLines(page);
+            bottom.Last.Should().Be(LineCount - 1);
+            bottom.First.Should().BeGreaterThan(top.Last, "these lines were far from the view at the edit");
+            commented.GetRuns(bottom.First, bottom.Last).Should().OnlyContain(run => run.Color == Comment);
+            ShouldShowTheirColors(page, commented, bottom);
+
+            // Closed again with every line tokenized as comment, then scrolled to the end at once.
+            await Gui.WaitUntil(() => page.Coloring.IsFullyTokenized);
+            await ScrollToAndWait(page, commented, 0);
+            Type(editor, opener + 2, "*/");
+            var restored = Expected(editor);
+            page.Coloring.IsFullyTokenized.Should().BeFalse("the lines after the view are tokenized again later");
+            editor.InsertionPoint = editor.LastPosition;
+            editor.ShowPosition(editor.LastPosition);
+            page.Coloring.ColorVisibleLines();
+
+            restored.GetRuns(bottom.First, bottom.Last).Should().Contain(run => run.Color != Comment);
+            ShouldShowTheirColors(page, restored, ColoredLines(page));
         });
 
     [Fact]
@@ -571,12 +648,13 @@ public sealed class ColoringControllerTests {
             const int CommentLine = 3;
             var opener = original.GetLineStart(CommentLine);
 
-            // Opening the comment colors the lines in view after it at once.
+            // Opening the comment colors the lines in view after it at once, and the margin once idle.
             Type(editor, opener, "/*");
             var commented = Expected(editor);
             var top = ColoredLines(page);
             commented.GetRuns(CommentLine, LineCount - 1).Should().OnlyContain(run => run.Color == Comment);
-            ShouldShowTheirColors(page, commented, top);
+            ShouldShowTheirColors(page, commented, VisibleLines(page));
+            await Gui.WaitUntil(() => ShowTheirColors(page, commented, top));
 
             // The lines scrolled to afterwards are comment too.
             await ScrollToAndWait(page, commented, editor.LastPosition);
@@ -584,7 +662,7 @@ public sealed class ColoringControllerTests {
             bottom.Last.Should().Be(LineCount - 1);
             bottom.First.Should().BeGreaterThan(top.Last, "these lines weren't in view when the comment was opened");
 
-            // Closing it restores the lines in view after it at once.
+            // Closing it restores the lines in view after it at once, and the margin once idle.
             await ScrollToAndWait(page, commented, 0);
             Type(editor, opener + 2, "*/");
             var restored = Expected(editor);
@@ -592,7 +670,8 @@ public sealed class ColoringControllerTests {
                 original.GetRuns(CommentLine + 1, LineCount - 1).Select(run => run with { Start = run.Start + 4 }),
                 "the lines after the closed comment are as they were"
             );
-            ShouldShowTheirColors(page, restored, ColoredLines(page));
+            ShouldShowTheirColors(page, restored, VisibleLines(page));
+            await Gui.WaitUntil(() => ShowTheirColors(page, restored, ColoredLines(page)));
 
             // And the lines scrolled to afterwards.
             restored.GetRuns(bottom.First, bottom.Last).Should().Contain(run => run.Color != Comment);

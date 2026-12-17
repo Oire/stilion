@@ -379,7 +379,8 @@ lines take 8 to 11 ms in C#, 12 to 15 ms in PHP, 22 ms in C++ and 10 to 11 ms in
 edit inside the tokenized lines re-tokenizes until the state settles or the tokenized lines end;
 an edit that reaches past them leaves its lines to be tokenized when asked for. Jumping to the
 end of a file before the idle tokenizing has got there tokenizes the lines up to it at once (up
-to the full `Load` time above).
+to the full `Load` time above). Since Phase 1 an edit, too, tokenizes at once only through the
+last line in view (see "Tokenizing after an edit only through the view (Phase 1)").
 
 ### No color set twice
 
@@ -488,7 +489,9 @@ Task 10, once with each `RangeMode`), and records:
 - `/*` typed at the start of a code line near the top, timing the `*`, and `*/` typed at its end,
   timing the `/`, five times each. The samples close their block comments within about 50 lines,
   so this comment runs only to the next `*/`; the same is measured in the sample with its block
-  comments made line comments, where it runs to the end of the file;
+  comments made line comments, where it runs to the end of the file. Since Phase 1's Task 14 the
+  measurer waits, after each, until the idle time has tokenized every line again, so the comment
+  closed runs as far as it would after a pause in typing;
 - every keystroke three ways, each measured on its own (`KeystrokeMethod`, since Task 11):
   `WM_CHAR` sent to the control's window, as a key typed on the keyboard arrives; WxKit's
   `WriteText`; and `EM_REPLACESEL` sent to the control's window directly. Each raises
@@ -675,11 +678,54 @@ the rest, the 50-line margin included, in 8 ms steps while idle, as loading alre
 then cost what opening one does, and a `/*` would tokenize only the 30 or so lines in view: about
 10 to 15 ms in C++, the slowest grammar.
 
+Phase 1 took this option (Task 14); the numbers are in the next section.
+
 Keystrokes in PHP, C++ and JavaScript miss for the same reason on a smaller scale: the typed line
 grew to 200 characters, and tokenizing it again takes 5.5 to 12 ms at the 95th percentile (2 to
 3 ms median; C#'s grammar takes 0.1 to 0.2 ms). Lines that long are rare in code, and Phase 1
 can start tokenizing a long line from the state at its start only up to the caret's token, but
 it isn't worth it before real files say so.
+
+### Tokenizing after an edit only through the view (Phase 1)
+
+Task 14 took the option above. `LineTokenizer.Apply` tokenizes at once from the changed line only
+through the last line in view, stopping earlier where the state settles; the lines after it whose
+state the edit changed, the margin included, keep the runs and the colors they show until the idle
+time tokenizes them again, 8 ms at a time, and colors those in the margin. Lines asked for, by a
+scroll, a jump or a resize, are tokenized at once, as before. To know where tokenizing again can
+stop, each line keeps the state it was tokenized from as well as the one it ends in: a line is up to
+date when it was tokenized from its text as it is now, in the state the line before it ends in now,
+so tokenizing again after one edit or several stops where the state settles and goes on where the
+next out-of-date line is. Closing a comment before the idle time has got past the view costs no more
+than the view, since the lines after it start in the state they were tokenized in before it was
+opened.
+
+The measurements, on the same machine, on 2026-12-17, the published build, **with JAWS running**
+throughout and NVDA not, one run. 95th percentiles of 5 `WM_CHAR` keystrokes each, with Task 1a's
+two `SetStyles` runs in brackets; the view held 32 lines, so a comment tokenized 32 lines again at
+once (fewer when the state settled sooner):
+
+- **C#:** `/*` to the next `*/` 17.2 ms, missed by 1.2 ms (17.4 and 16.7); closing it 15.5 ms (7.9
+  and 9.3); `/*` to the end 5.5 ms (9.9 and 8.7); closing that one 12.9 ms (529.0 and 519.5).
+- **PHP:** `/*` to the next `*/` 14.0 ms (15.8 and 16.0); closing it 9.7 ms (16.6 and 15.3); `/*` to
+  the end 17.8 ms, missed by 1.8 ms (19.7 and 9.8); closing that one 23.3 ms, missed by 7.3 ms (487.1
+  and 410.8).
+- **C++:** `/*` to the next `*/` 15.0 ms (34.9 and 32.9); closing it 3.7 ms (4.7 and 4.9); `/*` to
+  the end 5.4 ms (25.0 and 9.0); closing that one 20.2 ms, missed by 4.2 ms (1,484.4 and 1,460.6).
+- **JavaScript:** `/*` to the next `*/` 4.4 ms (5.2 and 5.2); closing it 4.9 ms (4.8 and 5.4); `/*`
+  to the end 6.1 ms (8.6 and 8.4); closing that one 16.1 ms, missed by 0.1 ms (1,010.6 and 947.1).
+
+Closing a comment that ran to the end of the file, which took 0.4 to 1.5 s, now takes 13 to 23 ms,
+and C++'s `/*` to the next `*/` halved. What is still over 16 ms is the lines in view themselves:
+tokenizing the 32 lines back to code takes 6.6 ms in C#, 10.1 ms in JavaScript and 13.4 ms in C++ at
+the 95th percentile, TextMateSharp's and Oniguruma's work, and `SetStyles` 1.6 to 4.9 ms for the 59
+to 171 colors that change, with RichEdit's 3 to 4 ms for the keystroke on top. Those lines can't
+wait without showing wrong colors. This run's PHP numbers are high throughout, its ordinary
+keystrokes too (22.1, 21.5 and 27.7 ms against Task 1a's 10 to 12 ms), with reading the text taking
+3.2 ms where it takes 0.3 to 0.5 ms elsewhere: something else had the processor then, and PHP's
+tokenizing for the comment cases was 4.7 ms at most. The other timings were as before: opening 155
+to 181 ms, C++'s 309.8 ms (missed by 9.8 ms, as in some of the spike's runs); ordinary keystrokes 5.6
+to 14.4 ms in C#, C++ and JavaScript; Page Down 60 to 81 ms at the median.
 
 ### UI Automation makes every color expensive
 

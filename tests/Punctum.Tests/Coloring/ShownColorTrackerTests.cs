@@ -41,7 +41,7 @@ public sealed class ShownColorTrackerTests {
     private void Edit(string newText) {
         var change = changes.Update(newText)!.IncludingSlide(newText);
         tracker.Apply(change);
-        lines.Apply(change, newText);
+        lines.Apply(change, newText, 0);
     }
 
     /// <summary>The stretches of <paramref name="line"/> to color for <paramref name="runs"/>.</summary>

@@ -11,8 +11,8 @@ namespace Oire.Punctum.Coloring;
 /// the tokenizer's lines. Nothing for a look at the view.
 /// </param>
 /// <param name="Tokenizing">
-/// <see cref="LineTokenizer.Apply"/> after an edit, and <see cref="LineTokenizer.GetRuns"/> for the
-/// lines colored, which tokenizes lines not tokenized yet.
+/// <see cref="LineTokenizer.Apply"/> after an edit, and tokenizing the lines to color that weren't
+/// tokenized yet, or were out of date.
 /// </param>
 /// <param name="Applying">
 /// The <see cref="WxKit.TextCtrl.SetStyles"/> calls: <see cref="TextColorizer.Apply"/>, and on a
@@ -20,7 +20,8 @@ namespace Oire.Punctum.Coloring;
 /// </param>
 /// <param name="RunCount">How many runs were colored: each one a color set.</param>
 /// <param name="RetokenizedLineCount">
-/// After an edit, how many lines were tokenized again until the state settled; otherwise 0.
+/// After an edit, how many lines were tokenized again at once: from the changed line until the state
+/// settled, but no further than the last line in view. Otherwise 0.
 /// </param>
 internal readonly record struct ColoringTimes(
     TimeSpan Total,
