@@ -198,7 +198,7 @@ these, the task that moves it removes the workaround named here.
 
 - **Default tab stop**, trypsynth/wxkit#40 (merged, in WxKit's next release) (`TextCtrl.SetDefaultTabInterval(millimeters)`): until
   then Task 17's `TabStopSetter` and `ITextDocument`'s tab stop slots, deleted once it lands.
-- **Replacing a range without moving the selection** (found in Task 17, not yet sent upstream):
+- **Replacing a range without moving the selection** (found in Task 17, being sent upstream):
   WxKit's `TextCtrl.Replace` and `Remove`, as wxWidgets' do, select the range and replace the
   selection, which a screen reader may read as a selection change. Until WxKit offers a replace that
   leaves the selection alone, `TomDocument.Replace` goes through TOM (`ITextDocument::Range`,
@@ -262,6 +262,10 @@ these, the task that moves it removes the workaround named here.
   grammar), and Punctum uses it (Task 16a), GregsEx coming through it. Only sebastienros/gregsex#56
   stays open, GregsEx 0.7.2's binary break for builds made against older versions, such as
   TextMateSharp 3.0.1; it doesn't affect Punctum.
+- **Plain text from pastes and drops**, wxWidgets/wxWidgets#27570, carried in WxKit by
+  trypsynth/wxkit#55 (`TextCtrl.AcceptOnlyPlainText`): until a WxKit release has it,
+  `RichEditOleCallback` (Task 15) and the `wxEVT_TEXT_PASTE` handler (Task 8) do it; both go then,
+  except the paste handler's turning VT and `\r` into `\n`, which `AcceptOnlyPlainText` doesn't do.
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
 
@@ -1649,7 +1653,7 @@ open document's unsaved text.
   theme as a radio item, plus Follow Windows.
 - [ ] Every open editor switches theme at once: the default color through `SetStyles` and the
   background through `BackgroundColor`, then recolors, leaving the text, selection, undo history and
-  modified flag alone. The font from settings goes on the whole text through `SetStyles` (`FaceName`,
+  modified flag alone. The tab stop is measured from the font (Task 17), so set it again after the font changes. The font from settings goes on the whole text through `SetStyles` (`FaceName`,
   `FontSize`), never through `SetFont`, falling back to `EditorSettings.FallbackFontFace` when the
   face isn't installed (WxKit's `FontEnumerator`, trypsynth/wxkit#41, if the pinned release has it;
   otherwise a small helper over `EnumFontFamiliesExW` until it does). Text typed into an empty editor
