@@ -4,6 +4,8 @@ using Oire.Punctum.Coloring;
 using Oire.Punctum.Ui;
 using TextMateSharp.Grammars;
 using TextMateSharp.Registry;
+using AnnouncementPriority = WxKit.AnnouncementPriority;
+using BackendId = Refractor.BackendId;
 using ControlText = Oire.Punctum.Engine.Utils.Constants.ControlText;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
 
@@ -12,9 +14,9 @@ namespace Oire.Punctum;
 /// <summary>
 /// The smoke check, run with <c>--smoke</c>: proves that TextMateSharp loads the C# grammar and the
 /// Light+ theme and tokenizes code as expected, then that a real <see cref="SpikeWindow"/> colors
-/// code through WxKit's <c>SetStyles</c>, in whatever build runs it. The published build (Native
-/// AOT, if it's kept) is checked this way, from a folder holding only the executable: it's what
-/// proves WxKit's native shim and its styling work there.
+/// code through WxKit's <c>SetStyles</c>, and that prism (Refractor) starts, in whatever build runs
+/// it. The published build (Native AOT, if it's kept) is checked this way, from a folder holding only
+/// the executable: it's what proves WxKit's native shim and its styling, and prism, work there.
 /// </summary>
 internal static class Smoke {
     /// <summary>
@@ -104,7 +106,15 @@ internal static class Smoke {
             windowFailure = $"The window check threw an exception: {ex}";
         }
 
-        if (failure is null && windowFailure is null) {
+        string? announcerFailure;
+        try {
+            announcerFailure = CheckAnnouncer();
+        } catch (Exception ex) {
+            // prism missing from the link, or failing to start, throws here.
+            announcerFailure = $"The announcer check threw an exception: {ex}";
+        }
+
+        if (failure is null && windowFailure is null && announcerFailure is null) {
             return ExitCode.Success;
         }
 
@@ -112,7 +122,7 @@ internal static class Smoke {
             failureFile,
             String.Join(
                 Environment.NewLine,
-                new[] { failure, windowFailure }.OfType<string>().Select(text => text.TrimEnd())
+                new[] { failure, windowFailure, announcerFailure }.OfType<string>().Select(text => text.TrimEnd())
             )
         );
 
@@ -165,6 +175,29 @@ internal static class Smoke {
         } finally {
             window.Close(force: true);
         }
+    }
+
+    /// <summary>
+    /// Starts prism (Refractor) through a <see cref="PrismAnnouncer"/> with its silent No Speech backend,
+    /// which never reaches a real screen reader, and announces through it: proves prism is linked in and
+    /// starts. Must be called on the GUI thread.
+    /// </summary>
+    /// <returns>What failed, or null when prism started and the announcer stayed silent.</returns>
+    internal static string? CheckAnnouncer() {
+        using PrismAnnouncer announcer = new(
+            static prism => PrismAnnouncer.CreateInitialized(prism, BackendId.NoSpeech),
+            registry: null,
+            logger: null
+        );
+        if (announcer.BackendName is null) {
+            return "Announcer: prism started no backend, not even No Speech.";
+        }
+
+        if (announcer.IsScreenReader || announcer.TryAnnounce(nameof(Smoke), AnnouncementPriority.Low)) {
+            return $"Announcer: {announcer.BackendName} was taken for a screen reader.";
+        }
+
+        return null;
     }
 
     /// <summary>Runs the checks.</summary>

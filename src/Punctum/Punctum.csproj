@@ -79,6 +79,9 @@
     <PackageReference Include="Serilog" Version="4.4.0" />
     <PackageReference Include="Serilog.Formatting.Compact" Version="3.0.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+    <!-- Announcements through the running screen reader (Ui/PrismAnnouncer.cs): .NET bindings to
+         prism, which Native AOT links into punctum.exe, so nothing ships beside it. -->
+    <PackageReference Include="Refractor" Version="0.1.0" />
   </ItemGroup>
 
   <ItemGroup>

@@ -120,4 +120,12 @@ public sealed class SmokeTests: IDisposable {
         exitCode.Should().Be(ExitCode.Error);
         File.ReadAllText(FailureFile).Should().Contain("The window check threw an exception").And.Contain("TOM broke.");
     }
+
+    [Fact]
+    public async Task StartsPrismWithoutSpeaking() {
+        // The announcer check asks for prism's No Speech backend, which a real screen reader never hears.
+        var failure = await Gui.Run(Smoke.CheckAnnouncer);
+
+        failure.Should().BeNull();
+    }
 }

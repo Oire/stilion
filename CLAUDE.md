@@ -28,6 +28,13 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
 - **Never move focus or the selection without saying so.** Work done in the background, such as
   coloring, must stay silent to screen readers.
 - **Messages** announced or shown are short sentences in plain language.
+- **Announcements** go through `IAnnouncer`. The app's is a `CompositeAnnouncer`: prism first
+  (`PrismAnnouncer`, which speaks only through a screen reader, never a speech engine), and the
+  window's `LiveRegion` (`LiveRegionAnnouncer`) only when prism has no screen reader, as with Narrator
+  alone, which prism doesn't reach by itself. Never both: NVDA reads the live region's notification
+  too. Tests check announcements through `CapturingAnnouncer`, and never let prism pick its best
+  backend, JAWS on the maintainer's machine: they ask for `BackendId.NoSpeech` or a
+  `RecordingBackend` by id.
 - **Test with a screen reader** before declaring a UI task done; `AccessibilityInfo.Of(window)`
   (role, name and state from MSAA, shipped in the WxKit package) covers what tests can check.
 
@@ -189,6 +196,8 @@ run `dotnet format Punctum.slnx` before pushing.
   TextMateSharp's. `./scripts/Test-Publish.ps1` publishes and runs `--smoke` from an empty folder.
 - `Serilog` `4.4.0`, `Serilog.Sinks.File` `7.0.0` and `Serilog.Formatting.Compact` `3.0.0` publish
   under Native AOT with no warning.
+- `Refractor` is pinned to `0.1.0`; under Native AOT it links prism into `punctum.exe` (about 1 MB),
+  and the smoke run starts prism with its silent No Speech backend to prove it.
 
 ## Error handling at startup
 

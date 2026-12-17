@@ -369,28 +369,59 @@ Punctum colors through it and drops its own TOM coloring code.
 #### Files
 - Create: `src/Punctum/Ui/IAnnouncer.cs` (using WxKit's `AnnouncementPriority`),
   `src/Punctum/Ui/PrismAnnouncer.cs`, and `src/Punctum/Ui/LiveRegionAnnouncer.cs` if the last step keeps
-  it
-- Modify: `src/Punctum/Punctum.csproj`
-- Create: `tests/Punctum.Tests/Ui/CapturingAnnouncer.cs`, `tests/Punctum.Tests/Ui/PrismAnnouncerTests.cs`
+  it (it does, with `src/Punctum/Ui/CompositeAnnouncer.cs`)
+- Modify: `src/Punctum/Punctum.csproj`, `src/Punctum/Smoke.cs`, `CLAUDE.md`
+- Create: `tests/Punctum.Tests/Ui/CapturingAnnouncer.cs`, `tests/Punctum.Tests/Ui/PrismAnnouncerTests.cs`,
+  `CompositeAnnouncerTests.cs`, `LiveRegionAnnouncerTests.cs`, and `RecordingBackend.cs`,
+  `RecordingBackends.cs` and `RecordedSpeech.cs` (silent prism backends that record what they're asked
+  to say)
 
 #### Steps
-- [ ] Add `Refractor` 0.1.0. `./scripts/Test-Publish.ps1` must still pass, with prism linked into the
+- [x] Add `Refractor` 0.1.0. `./scripts/Test-Publish.ps1` must still pass, with prism linked into the
   one executable and nothing beside it; record the size change in the task.
-- [ ] `IAnnouncer.Announce(string message, AnnouncementPriority priority)`, as Ondine's.
+  (`punctum.exe` went from 20,220,928 to 21,256,704 bytes, 19.3 to 20.3 MB, about 1 MB for prism.
+  Nothing in the app calls prism until Task 9, and Native AOT would trim an unused prism away, so the
+  smoke run starts it, through a `PrismAnnouncer` with the silent No Speech backend: that proves prism
+  is linked in and starts in the published build.)
+- [x] `IAnnouncer.Announce(string message, AnnouncementPriority priority)`, as Ondine's.
   `PrismAnnouncer` creates its `Prism` and backend on the GUI thread, speaks only when the backend is a
   screen reader (`BackendFeatures.IsScreenReader`), interrupts only at high priority, follows
   `AvailabilityChanged` (a screen reader started or stopped: create the best backend again, posted to
   the GUI thread), and never throws for a backend that fails: it logs once and goes quiet.
-- [ ] `CapturingAnnouncer` for tests: records every message and priority. Every later task checks its
+  (A backend that isn't a screen reader is released at once; one that fails is logged and released, and
+  the next availability change picks again. It sends `Output`, speech and braille together, when the
+  screen reader takes it, as the live region's notification reaches braille too, and `Speak`
+  otherwise. `TryAnnounce` says whether a screen reader took the message, for the composite. A test
+  constructor takes the backend factory and a prism `Registry`, so no test lets prism pick its best
+  backend.)
+- [x] `CapturingAnnouncer` for tests: records every message and priority. Every later task checks its
   announcements through it.
-- [ ] tests: with Refractor's `BackendId.NoSpeech` backend (it accepts every call silently) the
+- [x] tests: with Refractor's `BackendId.NoSpeech` backend (it accepts every call silently) the
   announcer speaks nothing when the backend isn't a screen reader; a failing backend is logged once;
   an announcement from another thread is refused (GUI thread only)
-- [ ] Decide the master plan's open question: is `LiveRegion` the fallback when prism finds no screen
+  (Also through `RecordingBackend`s, prism custom backends that record and make no sound: speech to a
+  screen reader, interrupting only at high priority, `Output` when it's offered, nothing to a speech
+  engine, a failing one logged once and then quiet, a backend that doesn't start, a pick again after
+  an availability change reported from another thread, none after `Dispose`.)
+- [x] Decide the master plan's open question: is `LiveRegion` the fallback when prism finds no screen
   reader? Check with Narrator (UI Automation, which prism may reach through its UI Automation backend)
   and record the answer in this task. If `LiveRegion` is needed, add `LiveRegionAnnouncer` and a
   composite that tries prism first; if not, say why.
-- [ ] validation commands pass, including `./scripts/Test-Publish.ps1`
+  **Yes, `LiveRegion` is the fallback.** prism 0.18.4, as Refractor 0.1.0 links it, has no Narrator
+  backend. Its UI Automation backend, the only one that reaches Narrator, is registered with
+  `RequiresExplicitSelection`, so `CreateBest` never picks it; with Narrator alone the best backend is
+  OneCore (priority 98, a speech engine), which `PrismAnnouncer` refuses, so Narrator would hear
+  nothing. (Read from prism's own backend list and features at run time, without initializing any;
+  `PrismAnnouncerTests` keeps a test of it, so a prism that changes this shows.) Picking prism's UI
+  Automation backend by id instead was set aside: it binds to one top-level window when it starts,
+  fails when the process has none, and stops when that window goes, where a live region belongs to
+  each window. WxKit's `LiveRegion` raises a UI Automation notification, what Narrator reads.
+  `CompositeAnnouncer` tries prism first and hands the message to the window's `LiveRegionAnnouncer`
+  only when no screen reader took it, never both, since NVDA reads the notification too. Narrator
+  wasn't run here: on the maintainer's machine it would speak over JAWS. `LiveRegionAnnouncerTests`
+  proves a UI Automation client receives the notification with the message; it skips while a screen
+  reader runs (it would speak), so CI runs it. Task 16's check by ear adds Narrator.
+- [x] validation commands pass, including `./scripts/Test-Publish.ps1`
 
 ### Task 5: Read and write text files with their encodings and line endings
 
@@ -551,7 +582,8 @@ Punctum colors through it and drops its own TOM coloring code.
   as Notepad does), a native status bar with the fields of Technical details, "Status bar" (the
   connection and problem fields stay empty until Phases 3 and 4), and for now one `EditorPage` filling
   the client area. Its size and position come from the session later (Task 27); for now a default
-  from `FromDip`.
+  from `FromDip`. It announces through a `CompositeAnnouncer` (Task 4): the app's one
+  `PrismAnnouncer`, then a `LiveRegionAnnouncer` over a `LiveRegion` of its own.
 - [ ] Move the spike's commands: File, Open (Ctrl+O, through `LocalWorkspace` and `TextFileDecoder`
   for now; Task 11 does it properly), Exit (Alt+F4); Help, About (name, version from GitVersion,
   license), Open Settings Folder (the roaming folder with `settings.json`, `themes` and `grammars`)
@@ -761,7 +793,8 @@ Punctum colors through it and drops its own TOM coloring code.
   same with "Redo"; long text cut to its first 80 characters and "and N more lines"; nothing to undo
   says "Nothing to undo." Short sentences, through `_()` with placeholders, medium priority.
 - [ ] Check by ear that JAWS and NVDA don't also read the change (they didn't in Phase 0's check);
-  never announce typing or Backspace, which they echo themselves.
+  never announce typing or Backspace, which they echo themselves. With Narrator alone, check that the
+  announcement comes through the live region (Task 4's fallback), said once.
 - [ ] tests: each kind of change gives its message through `CapturingAnnouncer`; a long multi-line
   undo is cut; undo after a paste restores colors (the controller's undo path still runs); nothing to
   undo

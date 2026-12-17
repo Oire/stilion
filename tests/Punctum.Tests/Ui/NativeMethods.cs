@@ -3,9 +3,29 @@ using System.Runtime.InteropServices;
 namespace Oire.Punctum.Tests.Ui;
 
 /// <summary>
-/// The Win32 functions the spike window's tests call to read the clipboard.
+/// The Win32 functions the interface tests call: the spike window's to read the clipboard, the
+/// announcers' to tell whether a screen reader is running.
 /// </summary>
 internal static partial class NativeMethods {
+    /// <summary><c>SPI_GETSCREENREADER</c> (<c>WinUser.h</c>): whether a screen reader is running.</summary>
+    private const uint SpiGetScreenReader = 0x0046;
+
+    /// <summary>
+    /// Whether a screen reader says it's running: <c>SPI_GETSCREENREADER</c>, which JAWS, NVDA and
+    /// Narrator set.
+    /// </summary>
+    internal static bool IsScreenReaderRunning() =>
+        SystemParametersInfo(SpiGetScreenReader, 0, out var running, 0) && running != 0;
+
+    /// <summary>
+    /// <c>SystemParametersInfoW</c> (<c>WinUser.h</c>), for a setting that comes back as a
+    /// <c>BOOL</c> in <paramref name="value"/>.
+    /// </summary>
+    [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SystemParametersInfo(uint action, uint parameter, out int value, uint winIni);
+
     /// <summary>
     /// <c>GetOpenClipboardWindow</c> (<c>WinUser.h</c>): the window that has the clipboard open, or
     /// 0 when it's closed or opened with no window.

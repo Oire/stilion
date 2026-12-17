@@ -70,8 +70,9 @@ v1 does five things:
   single-file without it. Windows only for v1; the Engine and the Agent stay portable.
 - Refractor (prism) speaks announcements, and only speaks when a screen reader is running. The app
   talks to an `IAnnouncer` interface, as Ondine does, so tests capture announcements and the
-  backend can change. Ondine announces through WxKit's `LiveRegion` instead; Phase 1 decides
-  whether `LiveRegion` is a fallback when prism finds no screen reader.
+  backend can change. Ondine announces through WxKit's `LiveRegion` instead. Phase 1 made it the
+  fallback when prism finds no screen reader (plan 002, Task 4): prism reaches Narrator only through
+  a backend it never picks by itself, and Narrator hears the live region's UI Automation notification.
 - Ondine's conventions apply: its CLAUDE.md rules, `.editorconfig`, pinned package versions,
   GitVersion, xunit.v3 with AwesomeAssertions, gettext through `_()`, settings in
   `%APPDATA%\Oire\Punctum`, Serilog, Apache 2.0.
