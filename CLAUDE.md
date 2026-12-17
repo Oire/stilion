@@ -139,8 +139,10 @@ needs for JAWS. Read it before changing how the editor is colored.
   Shift+Insert, the context menu) reaches wxWidgets' `wxEVT_TEXT_PASTE` first; `EditorPage`
   handles it by writing the clipboard's text with `WriteText`, so pasted text takes the format
   around it, with its line breaks and VT as `\n`.
-  Text dragged in and dropped still comes in rich: the fix is an `IRichEditOleCallback` of our own
-  whose `QueryAcceptData` asks for plain text, in place of wxWidgets' (Phase 1).
+  Text dragged in and dropped comes in plain too: `RichEditOleCallback`, our own
+  `IRichEditOleCallback` set with `EM_SETOLECALLBACK` in place of wxWidgets', takes only Unicode or
+  ANSI text in `QueryAcceptData` and refuses rich text alone, files and pictures. It picks the
+  format but can't change the text, so a dropped VT stays a VT.
 - **No soft line breaks.** RichEdit ends a line at a VT (U+000B) too, which the text's lines, the
   tokenizer's and the tracker's, don't: `EditorPage` types `\n` for Shift+Enter, as for Enter, and
   pasted VT and `\r` become `\n`.
