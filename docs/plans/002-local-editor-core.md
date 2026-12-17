@@ -492,7 +492,8 @@ Punctum colors through it and drops its own TOM coloring code.
   handling `TextChanged` itself.
 - [ ] Move the spike window's editor behaviors into the page: plain-text paste on `wxEVT_TEXT_PASTE`
   (with VT and `\r` in the clipboard text turned into `\n`, so pasting can't bring soft line breaks),
-  setting the default color again after an undo or a redo with no controller, coloring on and off,
+  setting the default color again after an undo or a redo with no controller and on text added at
+  the end with no controller (Task 1a: `SetStyles` stops at `LastPosition`), coloring on and off,
   `ShowText`, the theme. `SpikeWindow` keeps working by hosting one `EditorPage`.
 - [ ] `AccessibleNamer`: names the editor's window through `IAccPropServices::SetHwndPropStr`
   (`PROPID_ACC_NAME`, `OBJID_CLIENT`, `CHILDID_SELF`), and clears it with `ClearHwndProps` when the
