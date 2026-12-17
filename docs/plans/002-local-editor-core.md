@@ -252,6 +252,9 @@ these, the task that moves it removes the workaround named here.
 - **Seeing a control's window messages first**, trypsynth/wxkit#52 (an issue): until WxKit offers a
   hook, `UiaProviderBlocker`, `AccessibleNamer` and `SidewaysScroller` each subclass the editor's
   window with `SetWindowSubclass`.
+- **Tokenizing speed and GregsEx versions**, danipen/TextMateSharp#151 and #152, sebastienros/gregsex#56:
+  until a TextMateSharp release builds against a fixed GregsEx and caches parsed patterns, Punctum
+  pins GregsEx 0.7.0 itself and warms each grammar up in the background (Task 16a).
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
 
@@ -1386,6 +1389,39 @@ misses the 16 ms budget, colored or not, and a 100 MB file takes 700 ms a key.
   tests run through the page and through the control alone. `CommandCatalogTests` and
   `MenuBuilderTests`: refusals, extra shortcuts and their rules, the frame's accelerators.)
 - [x] validation commands pass
+
+### ➕ Task 16a: Move to TextMateSharp 3 with GregsEx
+
+Task 14 left one budget missed: tokenizing the 32 lines in view after `/*` takes 6.6 to 13.4 ms
+with TextMateSharp 2.0.5 and Oniguruma. TextMateSharp 3.0.1, already released, replaced Oniguruma
+with GregsEx, a managed regex engine; with GregsEx 0.7.0 referenced directly, a line tokenizes 5 to
+36 times faster under Native AOT (C++ 314 to 26 µs, C# 111 to 4.9, JavaScript 98 to 4.1, PHP 147 to
+4.6; the worst 32-line C++ stretch about 30 ms to 1.7 ms), with identical tokens on every sample
+checked. Not GregsEx 0.7.2: TextMateSharp 3.0.1 throws `MissingMethodException` with it
+(sebastienros/gregsex#56). Upstream, danipen/TextMateSharp#151 builds against 0.7.2 and #152 parses
+each regex once per grammar, which brings back 2.0.5's first-line time (3.0.1 alone takes about
+320 ms to load the C++ grammar and tokenize its first line, against 130). This is the orchestrator's
+call under the user's "fix everything you can"; the user may keep 2.0.5.
+
+#### Files
+- Modify: `src/Punctum/Punctum.csproj`, `CLAUDE.md` (Dependencies), `THIRD-PARTY-NOTICES.md`,
+  `docs/spikes/coloring.md`, the coloring code wherever an `Internal` TextMateSharp type changed
+- Modify: the coloring tests as needed
+
+#### Steps
+- [ ] Pin `TextMateSharp` and `TextMateSharp.Grammars` 3.0.1 and add a direct, pinned reference to
+  `GregsEx` 0.7.0; remove `StaticLink.libonigwrap` and anything that was there only for Oniguruma.
+  Credit GregsEx in `THIRD-PARTY-NOTICES.md` with its license, and fix CLAUDE.md's Dependencies.
+- [ ] Every grammar Punctum loads still loads, and tokens are unchanged against 2.0.5 on the sample
+  sources (`SampleSources`) in every language the tests cover; a test pins GregsEx 0.7.x's
+  compatibility by tokenizing a line of each.
+- [ ] Hide 3.0.1's slower first lines until #152 ships: when a file's language is known, warm its
+  grammar up off the GUI thread (TextMateSharp is thread-safe per grammar), so the first coloring
+  doesn't wait on it; the GUI thread never blocks on the warm-up.
+- [ ] Run `./scripts/Measure-Coloring.ps1` with JAWS running and record the numbers in
+  `docs/spikes/coloring.md` beside Task 14's; tick the Done-when line on `/*` and `*/` if every
+  language is under 16 ms at the 95th percentile and the window appears in under 300 ms
+- [ ] validation commands pass, `./scripts/Test-Publish.ps1` included (no warnings under Native AOT)
 
 ### Task 17: Read `.editorconfig` and indent
 
