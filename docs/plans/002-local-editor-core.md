@@ -229,23 +229,28 @@ these, the task that moves it removes the workaround named here.
   has `Append` but no `Remove`, `Delete`, `Destroy` or `Insert`, which wxWidgets' `wxMenu` has.
   Until a WxKit release has them, `WindowMenu` (Task 10) builds the whole Window menu again when the
   number of open documents changes and puts it in place with `MenuBar.Replace`.
-- **Styling a read-only RichEdit control**, WxKit (not reported yet): `TextCtrl.SetStyles` returns
+- **Styling a read-only RichEdit control**, trypsynth/wxkit#50 (a regression from #37): `TextCtrl.SetStyles` returns
   false for a read-only control, since TOM's `ITextRange::SetFont` refuses one, though styling isn't
   editing. Until a WxKit release styles it, `TextColorizer` makes a read-only editor editable while
   it styles (Task 11), and the canary `SetStylesStillRefusesAReadOnlyControl` fails once the fix is in.
-- **A multiline RichEdit control's text limit**, wxWidgets on MSW (not reported yet): wxWidgets
+- **A multiline RichEdit control's text limit**, wxWidgets/wxWidgets#27565, carried in WxKit by
+  trypsynth/wxkit#51: wxWidgets
   leaves RichEdit's 32,767 characters and raises the limit only on `EN_MAXTEXT`, so the key typed
   at the limit is lost. Until a WxKit release raises it up front, `EditorPage` calls
   `SetMaxLength(0)` (Task 11).
-- **Word wrap on a live RichEdit control**, wxWidgets on MSW and WxKit (not reported yet):
+- **Word wrap on a live RichEdit control**, wxWidgets/wxWidgets#27567, carried in WxKit by
+  trypsynth/wxkit#53:
   `wxTE_DONTWRAP` can't change once the control exists (RichEdit ignores the style bits wxWidgets
   would change), and wxWidgets gives a rich multiline control `ES_DISABLENOSCROLL`, so a wrapped
   control keeps a disabled horizontal scroll bar. Until a WxKit release can turn wrapping on and off,
   `EditorPage.IsWordWrapped` sends `EM_SETTARGETDEVICE` and `EM_SHOWSCROLLBAR` itself (Task 12).
-- **Reading a range of a RichEdit control**, wxWidgets on MSW (not reported yet): `wxTextCtrl::GetRange`
+- **Reading a range of a RichEdit control**, wxWidgets on MSW (being reported): `wxTextCtrl::GetRange`
   on a rich control allocates a buffer as long as the whole text (`GetWindowTextLength`) for any
   range, so reading a few characters of a 100 MB text costs 200 MB. Until a WxKit release reads only
   the range, `EditorPage` sends `EM_GETTEXTRANGE` itself (Task 13a).
+- **Seeing a control's window messages first**, trypsynth/wxkit#52 (an issue): until WxKit offers a
+  hook, `UiaProviderBlocker`, `AccessibleNamer` and `SidewaysScroller` each subclass the editor's
+  window with `SetWindowSubclass`.
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
 
