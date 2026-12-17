@@ -244,7 +244,8 @@ these, the task that moves it removes the workaround named here.
   would change), and wxWidgets gives a rich multiline control `ES_DISABLENOSCROLL`, so a wrapped
   control keeps a disabled horizontal scroll bar. Until a WxKit release can turn wrapping on and off,
   `EditorPage.IsWordWrapped` sends `EM_SETTARGETDEVICE` and `EM_SHOWSCROLLBAR` itself (Task 12).
-- **Reading a range of a RichEdit control**, wxWidgets on MSW (being reported): `wxTextCtrl::GetRange`
+- **Reading a range of a RichEdit control**, wxWidgets/wxWidgets#27569, carried in WxKit by
+  trypsynth/wxkit#54: `wxTextCtrl::GetRange`
   on a rich control allocates a buffer as long as the whole text (`GetWindowTextLength`) for any
   range, so reading a few characters of a 100 MB text costs 200 MB. Until a WxKit release reads only
   the range, `EditorPage` sends `EM_GETTEXTRANGE` itself (Task 13a).
