@@ -507,35 +507,58 @@ Punctum colors through it and drops its own TOM coloring code.
 - Create: `src/Punctum.Engine/Workspaces/IWorkspace.cs`, `LocalWorkspace.cs`, `WorkspaceEntry.cs`,
   `WorkspaceEntryKind.cs`, `WorkspaceFileInfo.cs`, `WorkspaceKind.cs`, `WorkspaceException.cs`,
   `WorkspaceError.cs`, `IRecycleBin.cs`, `DeleteMode.cs`
-- Create: `src/Punctum/Services/WindowsRecycleBin.cs` (with its interop in a `NativeMethods` beside it)
+- Create: `src/Punctum/Services/WindowsRecycleBin.cs` (with its interop in a `NativeMethods` beside it;
+  done in `Services/Shell/` with `IFileOperation`, `IFileOperationProgressSink` and
+  `PermanentDeleteBlocker`, as `Coloring/Tom` holds TOM's, and its values in `Utils/Constants`'
+  `FileOperation` and `HResult`)
 - Create: `tests/Punctum.Engine.Tests/Workspaces/LocalWorkspaceTests.cs`,
   `tests/Punctum.Tests/Services/WindowsRecycleBinTests.cs`
 
 #### Steps
-- [ ] `IWorkspace` (see Technical details, "IWorkspace"): `Kind`, `DisplayName`, `Root`, path helpers
+- [x] `IWorkspace` (see Technical details, "IWorkspace"): `Kind`, `DisplayName`, `Root`, path helpers
   (`Combine`, `GetParent`, `GetName`, `GetRelativePath`, `IsUnder`), and async operations with a
   `CancellationToken`: `ReadFileAsync`, `WriteFileAsync`, `GetInfoAsync`, `ListAsync`,
   `CreateFileAsync`, `CreateDirectoryAsync`, `RenameAsync`, `DeleteAsync(path, DeleteMode)`.
   Failures throw `WorkspaceException` with a `WorkspaceError` (`NotFound`, `AccessDenied`,
   `AlreadyExists`, `NotConnected`, `Other`) and the path, so the UI can react the same way locally and
   remotely.
-- [ ] `LocalWorkspace.WriteFileAsync` writes a temporary file in the same folder and renames it over
+  Done: `IsUnder` is strict (a folder isn't under itself) and ignores letter case on Windows;
+  `CreateFileAsync` and `CreateDirectoryAsync` need the folder they go in (`NotFound`) and refuse a
+  name that is taken (`AlreadyExists`); `RenameAsync` allows a change of letter case alone; `ListAsync`
+  lists hidden and system files too (the explorer hides by the user's excludes) and says
+  `AccessDenied` rather than listing an unreadable folder as empty. Exception messages are for the log;
+  the UI builds what the user hears from `Error` and `Path`.
+- [x] `LocalWorkspace.WriteFileAsync` writes a temporary file in the same folder and renames it over
   the original: `File.Replace` when the file exists (Windows keeps its attributes, ACL and creation
   time), `File.Move` when it's new. On Linux (the Agent, Phase 4) it writes through to a symlink's
   final target and keeps the original's Unix file mode. The temporary file is removed on failure.
-- [ ] `DeleteMode.RecycleBin` goes through the `IRecycleBin` given to `LocalWorkspace`;
+  Done: the temporary file is `.punctum-<16 hex digits>.tmp`, flushed to the disk before the rename;
+  links are followed on Windows too; a file that is there is opened for writing first, changing
+  nothing, so a read-only file gives `AccessDenied` on Linux as on Windows (a rename over it would
+  succeed there).
+- [x] `DeleteMode.RecycleBin` goes through the `IRecycleBin` given to `LocalWorkspace`;
   `WindowsRecycleBin` uses `IFileOperation` with `FOFX_RECYCLEONDELETE` (or `SHFileOperationW` with
   `FOF_ALLOWUNDO`, if the COM interface is more than it's worth), silent, no UI of its own.
   `DeleteMode.Permanent` deletes. A workspace with no recycle bin refuses `RecycleBin` with
   `WorkspaceError.Other`.
-- [ ] tests (Engine, on Windows and Linux): read, write, list (names, kinds, sizes), create, rename,
+  Done with `IFileOperation`: with no question allowed, `SHFileOperationW` deletes an item the bin
+  can't take (a drive or share with no bin, an item too large) for good without a word.
+  `PermanentDeleteBlocker`, the operation's progress sink, stops the delete in `PreDeleteItem` when
+  `TSF_DELETE_RECYCLE_IF_POSSIBLE` is missing, so the item stays and the call fails with `Other`
+  (checked by hand on a file in WSL's `\\wsl.localhost`, which has no bin). Each move runs on an STA
+  thread of its own. `DeleteMode.Permanent` deletes a link, never its target.
+- [x] tests (Engine, on Windows and Linux): read, write, list (names, kinds, sizes), create, rename,
   delete; writing over an existing file keeps its content's replacement whole (no partial file if the
   write throws partway: inject a failing stream); a read-only file gives `AccessDenied`; a missing
   file gives `NotFound`; on Linux, a symlink stays a symlink and the mode is kept (skipped on Windows)
-- [ ] tests (app): `WindowsRecycleBin` moves a temporary file to the Recycle Bin and it's gone from its
+  Done, and passed on Ubuntu (WSL) as on Windows.
+- [x] tests (app): `WindowsRecycleBin` moves a temporary file to the Recycle Bin and it's gone from its
   folder (clean it from the bin afterwards if that's possible without UI; otherwise mark the test as
   touching the user's Recycle Bin, in a test category CI may skip)
-- [ ] validation commands pass
+  Done: each test takes its own item back out of the bin, found by the original path its `$I` file
+  keeps (ending in two GUIDs of the test's own), deleting that `$I` file and its `$R` item; anything
+  less certain leaves the bin alone with a test warning, so no category is needed.
+- [x] validation commands pass
 
 ### Task 7: Watch a folder for changes
 
