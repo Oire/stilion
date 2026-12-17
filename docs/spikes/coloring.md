@@ -124,6 +124,12 @@ name from a call's. Checked with the bundled grammars:
   `meta.definition.method.js` (class and object methods), and a call inside
   `meta.function-call.js`. An arrow function assigned to a variable is a declaration too:
   `meta.definition.variable.js` with `entity.name.function.js`.
+- **Kotlin: yes, in the name's own scope** (Phase 1, Task 20, with the grammar of
+  `fwcd/vscode-kotlin` that Punctum carries). A declared function or method name is
+  `entity.name.function.declaration.kotlin`, generic, `suspend` and extension functions
+  (`fun String.ext()`) included; a call is `entity.name.function.call.kotlin`, a member call
+  (`this.qux(2)`, `a.b.qux(3)`) and a constructor call (`A()`) too. An anonymous function
+  (`fun(x: Int) = x`) has no name to find.
 
 ## Coloring through TOM
 

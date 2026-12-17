@@ -430,6 +430,52 @@ public sealed class EditorPageTests {
         ShownColors(page, RunsOf(DarkPlus)).Should().OnlyContain(color => color == DarkPlus.DefaultForeground);
     });
 
+    // View, Change Language: the text, the selection, the undo history and the modified flag stay.
+    [Fact]
+    public Task ChangingTheLanguageRecolorsTheTextAndLeavesTheEditingAlone() => WithPage(page => {
+        page.ShowText(Sample, "notes.txt");
+        var editor = page.Editor;
+        editor.SetSelection(editor.LastPosition, editor.LastPosition);
+        editor.WriteText("\n");
+        editor.SetSelection(2, 9);
+        var text = editor.Value;
+        page.Language.Should().BeNull();
+        ShownColors(page, RunsOf(LightPlus)).Should().OnlyContain(color => color == LightPlus.DefaultForeground);
+
+        page.ChangeLanguage(Catalog.FindLanguageById("csharp"));
+
+        page.Language!.Name.Should().Be("C#");
+        page.LanguageName.Should().Be("C#");
+        page.IsColored.Should().BeTrue();
+        ShownColors(page, RunsOf(LightPlus)).Should().Equal(RunsOf(LightPlus).Select(run => run.Color));
+        editor.Value.Should().Be(text);
+        editor.SelectionStart.Should().Be(2);
+        editor.SelectionLength.Should().Be(7);
+        editor.IsModified.Should().BeTrue();
+        editor.Undo();
+        editor.Value.Should().Be(Sample, "only the typing is undone, never a color");
+
+        page.ChangeLanguage(null);
+
+        page.Language.Should().BeNull();
+        page.LanguageName.Should().Be("Plain Text");
+        page.IsColored.Should().BeFalse();
+        ShownColors(page, RunsOf(LightPlus)).Should().OnlyContain(color => color == LightPlus.DefaultForeground);
+    });
+
+    // A large file is never colored, whatever language is chosen.
+    [Fact]
+    public Task KeepsALargeFilePlainWhateverLanguageIsChosen() => WithPage(page => {
+        page.Document.IsLargeFile = true;
+        page.ShowText(Sample, ".cs");
+
+        page.ChangeLanguage(Catalog.FindLanguageById("csharp"));
+
+        page.Language.Should().BeNull();
+        page.IsColored.Should().BeFalse();
+        page.LanguageName.Should().Be("Plain text, large file");
+    });
+
     [Fact]
     public Task SwitchingTheThemeOrColoringLeavesTheEditingAlone() => WithPage(page => {
         page.ShowText(Sample, ".cs");

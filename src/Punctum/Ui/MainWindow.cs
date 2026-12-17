@@ -92,6 +92,7 @@ internal sealed class MainWindow: Frame {
         };
         // It shows nothing, so it stays out of the sizer.
         Announcer = createAnnouncer(new LiveRegion(this));
+        ChooseLanguage = current => LanguageDialog.Ask(this, catalog, current, Announcer);
         UndoAnnouncer = new UndoAnnouncer(Announcer);
         Documents = new DocumentService(this, Tabs, Announcer, settings) { ShowMessage = ShowMessage };
         Tabs.Save = Documents.SaveAsync;
@@ -199,6 +200,13 @@ internal sealed class MainWindow: Frame {
     /// <summary>Opens a folder in File Explorer, false when Windows couldn't; tests replace it.</summary>
     internal Func<string, bool> OpenFolder { get; set; } = Desktop.Open;
 
+    /// <summary>
+    /// Asks for the language a document is colored as, its own (null for plain text) selected, and
+    /// gives the choice, or null when the user canceled (<see cref="LanguageDialog"/>); tests replace
+    /// it, since the dialog waits for the user.
+    /// </summary>
+    internal Func<CodeLanguage?, LanguageChoice?> ChooseLanguage { get; set; }
+
     /// <summary>Shows the About box; tests replace it, since it waits for the user.</summary>
     internal Action<AboutDialogInfo> ShowAboutBox { get; set; }
 
@@ -231,15 +239,16 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>
     /// Shows <paramref name="text"/> in the current editor as a file just opened, colored with the grammar
-    /// for <paramref name="extension"/> and with the focus in the editor (<see cref="EditorPage.ShowText"/>),
-    /// and puts its language in the status bar.
+    /// of the language of <paramref name="fileName"/> and with the focus in the editor
+    /// (<see cref="EditorPage.ShowText"/>), and puts its language in the status bar.
     /// </summary>
     /// <param name="text">The file's text; its line breaks may be <c>\r\n</c>, <c>\r</c> or <c>\n</c>.</param>
-    /// <param name="extension">
-    /// The file's extension with its dot, as <see cref="Path.GetExtension(String)"/> gives it.
+    /// <param name="fileName">
+    /// The file's name, or an extension with its dot, such as <c>.cs</c>
+    /// (<see cref="GrammarCatalog.FindLanguage"/>).
     /// </param>
-    internal void ShowText(string text, string extension) {
-        Page.ShowText(text, extension);
+    internal void ShowText(string text, string fileName) {
+        Page.ShowText(text, fileName);
         ShowTitle();
         ShowStatus();
     }
@@ -529,16 +538,26 @@ internal sealed class MainWindow: Frame {
 
         Commands.Add(new AppCommand {
             Id = CommandId.WordWrap,
-            // View, Word Wrap, as VS Code has it, once the View menu has another command: no menu
-            // holds a single item.
-            Menu = CommandMenu.Edit,
-            Group = 4,
+            // View, Word Wrap, as VS Code has it.
+            Menu = CommandMenu.View,
+            Group = 0,
             Label = _("&Word Wrap"),
             Shortcut = "Alt+Z",
             Kind = MenuItemKind.Check,
             Run = ToggleWordWrap,
             IsEnabled = () => Tabs.Current is not null,
             IsChecked = () => Tabs.Current?.IsWordWrapped == true,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.ChangeLanguage,
+            Menu = CommandMenu.View,
+            Group = 1,
+            Label = _("Change &Language..."),
+            // VS Code's chord.
+            Shortcut = "Ctrl+K M",
+            Run = ChangeLanguage,
+            // A large file, or a binary one opened anyway, is never colored.
+            IsEnabled = () => Tabs.Current is { Document.IsLargeFile: false, Document.IsBinary: false },
         });
 
         Commands.Add(new AppCommand {
@@ -620,6 +639,24 @@ internal sealed class MainWindow: Frame {
         if (current.Editor.WordWrap != isWrapped) {
             settings.Update(current with { Editor = current.Editor with { WordWrap = isWrapped } });
         }
+    }
+
+    /// <summary>
+    /// View, Change Language: asks for the language the current document is colored as
+    /// (<see cref="LanguageDialog"/>), colors it so, and shows it in the status bar, then gives its
+    /// editor the focus back, whether the user chose or canceled.
+    /// </summary>
+    private void ChangeLanguage() {
+        if (Tabs.Current is not { } page) {
+            return;
+        }
+
+        if (ChooseLanguage(page.Language) is { } choice) {
+            page.ChangeLanguage(choice.Language);
+            ShowStatus();
+        }
+
+        Tabs.FocusCurrent();
     }
 
     /// <summary>

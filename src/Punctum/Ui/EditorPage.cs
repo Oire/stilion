@@ -306,21 +306,22 @@ internal sealed class EditorPage: Panel {
 
     /// <summary>
     /// Shows <paramref name="text"/> in the editor as a file just opened: unmodified, with nothing
-    /// to undo, the insertion point at the start, colored with the grammar for
-    /// <paramref name="extension"/> unless the document is a large or binary file, and the focus in
+    /// to undo, the insertion point at the start, colored with the grammar of the language of
+    /// <paramref name="fileName"/> unless the document is a large or binary file, and the focus in
     /// the editor.
     /// </summary>
     /// <param name="text">The file's text; its line breaks may be <c>\r\n</c>, <c>\r</c> or <c>\n</c>.</param>
-    /// <param name="extension">
-    /// The file's extension with its dot, as <see cref="Path.GetExtension(String)"/> gives it.
+    /// <param name="fileName">
+    /// The file's name, or an extension with its dot, such as <c>.cs</c>
+    /// (<see cref="GrammarCatalog.FindLanguage"/>).
     /// </param>
-    internal void ShowText(string text, string extension) {
+    internal void ShowText(string text, string fileName) {
         ArgumentNullException.ThrowIfNull(text);
-        ArgumentNullException.ThrowIfNull(extension);
+        ArgumentNullException.ThrowIfNull(fileName);
 
         coloring?.Dispose();
         coloring = null;
-        FindLanguage(extension);
+        UseLanguage(catalog.FindLanguage(fileName));
         // The control knows only \n, which keeps its positions and Value's in step.
         SetText(text.ReplaceLineEndings("\n"));
         Editor.EmptyUndoBuffer();
@@ -333,21 +334,37 @@ internal sealed class EditorPage: Panel {
     }
 
     /// <summary>
-    /// Colors the text with the grammar for <paramref name="extension"/>, from the start, or in the
-    /// default color alone when no grammar takes it. The text, the selection, the undo history and
-    /// the modified flag stay as they are.
+    /// Colors the text with the grammar of the language of <paramref name="fileName"/>, from the
+    /// start, or in the default color alone when no language takes it. The text, the selection, the
+    /// undo history and the modified flag stay as they are.
     /// </summary>
-    /// <param name="extension">
-    /// The extension with its dot, as <see cref="Path.GetExtension(String)"/> gives it.
+    /// <param name="fileName">
+    /// The file's name, or an extension with its dot, such as <c>.cs</c>
+    /// (<see cref="GrammarCatalog.FindLanguage"/>).
     /// </param>
-    internal void SetLanguage(string extension) {
-        ArgumentNullException.ThrowIfNull(extension);
+    internal void SetLanguage(string fileName) {
+        ArgumentNullException.ThrowIfNull(fileName);
 
+        ChangeLanguage(catalog.FindLanguage(fileName));
+    }
+
+    /// <summary>
+    /// Colors the text as <paramref name="language"/>, from the start, or in the default color alone
+    /// for plain text (null), as View, Change Language does. The text, the selection, the undo
+    /// history and the modified flag stay as they are.
+    /// </summary>
+    internal void ChangeLanguage(CodeLanguage? language) {
         coloring?.Dispose();
         coloring = null;
-        FindLanguage(extension);
+        UseLanguage(language);
         Restart();
     }
+
+    /// <summary>
+    /// The language the text is colored as, or null for plain text, which a large file, or a binary
+    /// one opened anyway, always is.
+    /// </summary>
+    internal CodeLanguage? Language { get; private set; }
 
     /// <summary>
     /// Gives the document its file, <paramref name="path"/> in <paramref name="workspace"/>, and names
@@ -359,18 +376,20 @@ internal sealed class EditorPage: Panel {
     }
 
     /// <summary>
-    /// Finds the grammar and the language name for <paramref name="extension"/>. A large file, or a
-    /// binary one opened anyway, has neither: it's shown without coloring.
+    /// Takes <paramref name="language"/>'s grammar and name, or none for plain text (null). A large
+    /// file, or a binary one opened anyway, has neither: it's shown without coloring.
     /// </summary>
-    private void FindLanguage(string extension) {
+    private void UseLanguage(CodeLanguage? language) {
         if (Document.IsLargeFile || Document.IsBinary) {
+            Language = null;
             grammar = null;
             Document.LanguageName = Document.IsLargeFile ? _("Plain text, large file") : _("Plain Text");
             return;
         }
 
-        grammar = catalog.FindGrammar(extension);
-        Document.LanguageName = catalog.FindLanguageName(extension) ?? _("Plain Text");
+        grammar = language is null ? null : catalog.LoadGrammar(language);
+        Language = grammar is null ? null : language;
+        Document.LanguageName = Language?.Name ?? _("Plain Text");
     }
 
     /// <summary>

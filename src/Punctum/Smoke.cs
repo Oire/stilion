@@ -21,11 +21,12 @@ namespace Oire.Punctum;
 /// The smoke check, run with <c>--smoke</c>: proves that TextMateSharp loads the C# grammar and the
 /// Light+ theme and tokenizes code as expected, then that the settings file is read, that a real
 /// <see cref="MainWindow"/> builds its menus, colors code through WxKit's <c>SetStyles</c> and
-/// switches tabs in the order the settings chose, that prism (Refractor) starts, and that a
-/// Windows-1251 file is guessed and read, in whatever build runs it. The published build (Native
-/// AOT, if it's kept) is checked this way, from a folder holding only the executable: it's what
-/// proves WxKit's native shim and its styling, the settings' generated serializer, prism, and the
-/// legacy code pages and UTF.Unknown work there.
+/// switches tabs in the order the settings chose, that prism (Refractor) starts, that a
+/// Windows-1251 file is guessed and read, and that the grammars Punctum carries load and color
+/// Kotlin, in whatever build runs it. The published build (Native AOT, if it's kept) is checked this
+/// way, from a folder holding only the executable: it's what proves WxKit's native shim and its
+/// styling, the settings' generated serializer, prism, the legacy code pages and UTF.Unknown, and
+/// the grammars embedded in the executable work there.
 /// </summary>
 internal static class Smoke {
     /// <summary>
@@ -77,6 +78,12 @@ internal static class Smoke {
 
     /// <summary>The color Light+ gives a comment.</summary>
     private const string LightPlusCommentColor = "#008000";
+
+    /// <summary>
+    /// The Kotlin line the grammar check tokenizes, with a grammar embedded in the executable rather
+    /// than one of <c>TextMateSharp.Grammars</c>'s.
+    /// </summary>
+    internal const string KotlinLine = "fun main() = println(\"hello\")";
 
     /// <summary>How long one line may take to tokenize; far more than any of these lines need.</summary>
     private static readonly TimeSpan LineTimeLimit = TimeSpan.FromSeconds(10);
@@ -151,7 +158,16 @@ internal static class Smoke {
             textFileFailure = $"The text file check threw an exception: {ex}";
         }
 
-        if (failure is null && windowFailure is null && announcerFailure is null && textFileFailure is null) {
+        string? grammarFailure;
+        try {
+            grammarFailure = CheckCarriedGrammars();
+        } catch (Exception ex) {
+            // A grammar left out of the executable, or one its JSON reader can't read there, throws here.
+            grammarFailure = $"The grammar check threw an exception: {ex}";
+        }
+
+        string?[] failures = [failure, windowFailure, announcerFailure, textFileFailure, grammarFailure];
+        if (failures.All(text => text is null)) {
             return ExitCode.Success;
         }
 
@@ -159,7 +175,7 @@ internal static class Smoke {
             failureFile,
             String.Join(
                 Environment.NewLine,
-                new[] { failure, windowFailure, announcerFailure, textFileFailure }.OfType<string>().Select(text => text.TrimEnd())
+                failures.OfType<string>().Select(text => text.TrimEnd())
             )
         );
 
@@ -295,6 +311,38 @@ internal static class Smoke {
         }
 
         return decoded.Text == Windows1251Text ? null : "Text files: a Windows-1251 file came back changed.";
+    }
+
+    /// <summary>
+    /// Loads every grammar Punctum carries (<see cref="ExtraGrammars"/>) through a
+    /// <see cref="GrammarCatalog"/>, and tokenizes <see cref="KotlinLine"/> as a <c>.kt</c> file's:
+    /// proves the grammars embedded in the executable load in the build that runs it.
+    /// </summary>
+    /// <returns>What failed, or null when every grammar loaded and Kotlin's <c>fun</c> is a keyword.</returns>
+    internal static string? CheckCarriedGrammars() {
+        GrammarCatalog catalog = new();
+        StringBuilder failures = new();
+        foreach (var language in ExtraGrammars.Languages) {
+            if (catalog.FindLanguageById(language.Id) is not { } found || catalog.LoadGrammar(found) is null) {
+                failures.AppendLine(CultureInfo.InvariantCulture, $"Grammars: the {language.Name} grammar didn't load.");
+            }
+        }
+
+        if (catalog.FindGrammar("Sample.kt") is not { } kotlin) {
+            failures.AppendLine("Grammars: no grammar takes a .kt file.");
+            return failures.ToString();
+        }
+
+        var keyword = kotlin.TokenizeLine(KotlinLine, null, LineTimeLimit).Tokens
+            .FirstOrDefault(token => token.StartIndex == 0);
+        if (keyword is null || !keyword.Scopes.Any(scope => ThemeColors.ScopeMatches(scope, "keyword"))) {
+            failures.AppendLine(
+                CultureInfo.InvariantCulture,
+                $"Grammars: Kotlin's \"fun\" has the scopes {String.Join(" ", keyword?.Scopes ?? [])}, no keyword."
+            );
+        }
+
+        return failures.Length == 0 ? null : failures.ToString();
     }
 
     /// <summary>Runs the checks.</summary>

@@ -91,6 +91,14 @@ public sealed class SmokeTests: IDisposable {
         File.ReadAllText(FailureFile).Should().Contain("Line 1").And.Contain("doesn't contain");
     }
 
+    // The published build proves the grammars embedded in punctum.exe load; here, the check itself.
+    [Fact]
+    public void CarriedGrammarCheckPassesWithKotlinsKeyword() {
+        Smoke.KotlinLine.Should().StartWith("fun ");
+
+        Smoke.CheckCarriedGrammars().Should().BeNull();
+    }
+
     [Fact]
     public Task WindowCheckPassesAndClosesItsWindow() => Gui.Run(async () => {
         // Windows other tests destroyed go when wxWidgets next goes idle.

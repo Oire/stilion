@@ -114,11 +114,13 @@ internal sealed class ThemeColors {
                     continue;
                 }
 
+                // A rule with no color of its own leaves it to the less specific ones after it, as a
+                // theme's rules inherit their parents' in VS Code: TextMateSharp gives Light+'s bare
+                // keyword and keyword.other an empty rule first, then keyword's blue.
                 if (rule.foreground > 0 && TryParseColor(theme.GetColor(rule.foreground), out var ruleColor)) {
                     color = ruleColor;
+                    break;
                 }
-
-                break;
             }
         }
 

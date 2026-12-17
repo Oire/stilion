@@ -6,6 +6,7 @@ using Oire.Punctum.Services;
 using Oire.Punctum.Tests.Accessibility;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Ui.Commands;
+using Oire.Punctum.Ui.Dialogs;
 using Oire.Punctum.Utils;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
@@ -156,13 +157,22 @@ public sealed class MainWindowTests: IDisposable {
         Gui.TakeAssertions().Should().BeEmpty();
     });
 
-    // View comes with the task that gives it two commands or more.
     [Fact]
-    public Task HasTheFileEditWindowAndHelpMenus() => WithWindow(window => {
+    public Task HasTheFileEditViewWindowAndHelpMenus() => WithWindow(window => {
         var bar = window.MenuBar!;
 
         Enumerable.Range(0, bar.MenuCount).Select(bar.GetMenuLabel)
-            .Should().Equal("&File", "&Edit", "&Window", "&Help");
+            .Should().Equal("&File", "&Edit", "&View", "&Window", "&Help");
+    });
+
+    // Word Wrap waited on the Edit menu until Change Language gave View a second command.
+    [Fact]
+    public Task PutsWordWrapAndChangeLanguageOnTheViewMenu() => WithWindow(window => {
+        var view = window.MenuBar!.GetMenu(2)!;
+
+        view.Items.Where(item => !item.IsSeparator).Select(item => item.Id)
+            .Should().Equal((int)CommandId.WordWrap, (int)CommandId.ChangeLanguage);
+        window.MenuBar!.GetMenu(1)!.Items.Select(item => item.Id).Should().NotContain((int)CommandId.WordWrap);
     });
 
     [Fact]
@@ -245,6 +255,7 @@ public sealed class MainWindowTests: IDisposable {
             [CommandId.Paste] = "Ctrl+V",
             [CommandId.SelectAll] = "Ctrl+A",
             [CommandId.WordWrap] = "Alt+Z",
+            [CommandId.ChangeLanguage] = "Ctrl+K M",
             [CommandId.GoToLine] = "Ctrl+G",
             [CommandId.Find] = "Ctrl+F",
             [CommandId.FindNext] = "F3",
@@ -427,6 +438,59 @@ public sealed class MainWindowTests: IDisposable {
     });
 
     [Fact]
+    public Task ChangeLanguageColorsTheDocumentAsTheLanguageChosenAndShowsIt() => WithWindow(window => {
+        List<CodeLanguage?> asked = [];
+        LanguageChoice? answer = null;
+        window.ChooseLanguage = current => {
+            asked.Add(current);
+            return answer;
+        };
+        window.ShowText("fun main() {}\n", "notes.txt");
+        window.Page.IsColored.Should().BeFalse();
+
+        answer = new LanguageChoice(new GrammarCatalog().FindLanguageById("kotlin"));
+        window.Commands.Run(CommandId.ChangeLanguage).Should().BeTrue();
+
+        asked.Should().Equal([null], "plain text was selected at first");
+        window.Page.Language!.Name.Should().Be("Kotlin");
+        window.Page.IsColored.Should().BeTrue();
+        window.GetStatusText(StatusBarField.Language).Should().Be("Kotlin");
+        window.Editor.Value.Should().Be("fun main() {}\n");
+        window.Editor.IsModified.Should().BeFalse("choosing a language changes no text");
+        window.Editor.CanUndo.Should().BeFalse();
+
+        // Canceled: the language stays.
+        answer = null;
+        window.Commands.Run(CommandId.ChangeLanguage).Should().BeTrue();
+
+        asked[^1]!.Name.Should().Be("Kotlin");
+        window.GetStatusText(StatusBarField.Language).Should().Be("Kotlin");
+
+        answer = new LanguageChoice(null);
+        window.Commands.Run(CommandId.ChangeLanguage).Should().BeTrue();
+
+        window.Page.Language.Should().BeNull();
+        window.Page.IsColored.Should().BeFalse();
+        window.GetStatusText(StatusBarField.Language).Should().Be("Plain Text");
+    });
+
+    // A large file, or a binary one opened anyway, is never colored.
+    [Fact]
+    public Task ChangeLanguageIsOffForALargeFile() => WithWindow(window => {
+        var asked = false;
+        window.ChooseLanguage = _ => {
+            asked = true;
+            return null;
+        };
+        window.Commands.Find(CommandId.ChangeLanguage)!.CanRun.Should().BeTrue();
+
+        window.Page.Document.IsLargeFile = true;
+
+        window.Commands.Run(CommandId.ChangeLanguage).Should().BeFalse();
+        asked.Should().BeFalse();
+    });
+
+    [Fact]
     public Task UpdatesTheLineAndColumnWhenTheInsertionPointMoves() => WithWindow(async window => {
         // Far more lines than the view holds, which RichEdit lays out lazily.
         window.ShowText(SampleSources.Build(SampleLanguage.CSharp, 300), ".cs");
@@ -489,7 +553,7 @@ public sealed class MainWindowTests: IDisposable {
             window.ShowWithEditorFocused();
             var first = window.Page;
             first.IsWordWrapped.Should().BeFalse("the setting is off by default");
-            const int Edit = 1;
+            const int View = 2;
 
             window.ProcessCommand((int)CommandId.WordWrap).Should().BeTrue();
 
@@ -497,7 +561,7 @@ public sealed class MainWindowTests: IDisposable {
             announcer.Messages.Should().Equal("Word wrap on.");
             settings.Current.Editor.WordWrap.Should().BeTrue("the choice is the default for new tabs");
             new SettingsService(folders).Load().Editor.WordWrap.Should().BeTrue("the choice is saved");
-            WithMenuOpen(window, Edit, _ => ItemOf(window, CommandId.WordWrap).IsChecked.Should().BeTrue());
+            WithMenuOpen(window, View, _ => ItemOf(window, CommandId.WordWrap).IsChecked.Should().BeTrue());
 
             var second = window.Tabs.AddUntitled();
             second.IsWordWrapped.Should().BeTrue("a new tab takes the setting");
@@ -509,10 +573,10 @@ public sealed class MainWindowTests: IDisposable {
             first.IsWordWrapped.Should().BeTrue("the other tabs stay as they are");
             announcer.Messages.Should().Equal("Word wrap off.");
             settings.Current.Editor.WordWrap.Should().BeFalse();
-            WithMenuOpen(window, Edit, _ => ItemOf(window, CommandId.WordWrap).IsChecked.Should().BeFalse());
+            WithMenuOpen(window, View, _ => ItemOf(window, CommandId.WordWrap).IsChecked.Should().BeFalse());
 
             window.Tabs.Select(first);
-            WithMenuOpen(window, Edit, _ => ItemOf(window, CommandId.WordWrap).IsChecked.Should().BeTrue());
+            WithMenuOpen(window, View, _ => ItemOf(window, CommandId.WordWrap).IsChecked.Should().BeTrue());
         } finally {
             window.Destroy();
         }

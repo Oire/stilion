@@ -1690,33 +1690,54 @@ open document's unsaved text.
 - Create or modify: `tests/Punctum.Tests/Coloring/GrammarCatalogTests.cs`, `tests/Punctum.Tests/Ui/Dialogs/LanguageDialogTests.cs`
 
 #### Steps
-- [ ] `GrammarCatalog` finds a grammar for every extension the bundled languages claim (through the
+- [x] `GrammarCatalog` finds a grammar for every extension the bundled languages claim (through the
   language, not `GetScopeByExtension`, as Phase 0 found), and for files known by name (`Makefile`,
   `Dockerfile`), so TypeScript, JSON, Markdown, HTML, CSS, XML, Python, shell and the rest color too.
   `TextMateSharp.Grammars` 2.0.5 bundles 51 languages (3.0.2 since Task 16a), Go, Rust, C++, Swift, Dart, Lua, Julia,
   PowerShell and SQL among them; check that `.c` and `.h` get the C grammar (VS Code's `cpp`
   extension, which TextMateSharp takes, carries C beside C++).
-- [ ] Kotlin: find a Kotlin TextMate grammar under a license that allows bundling (MIT or Apache 2.0,
+  Done: `GrammarCatalog.FindLanguage(fileName)` takes a file's name (an extension with its dot
+  still works, as a name), by its whole name first (VS Code's `filenames`, which TextMateSharp
+  doesn't read, kept in the catalog, and `Dockerfile.*`, `Containerfile.*`, `Jenkinsfile.*`), then
+  by the longest extension a language takes (`page.html.eex`, `types.d.ts`). 3.0.2 bundles 63
+  languages. `.c` is C; `.h` stays C++, as VS Code takes it (the C++ grammar colors C headers).
+- [x] Kotlin: find a Kotlin TextMate grammar under a license that allows bundling (MIT or Apache 2.0,
   for example the one in `fwcd/vscode-kotlin`, or JetBrains' own if published), embed it, load it
   through TextMateSharp's registry for `.kt` and `.kts`, and credit it in `THIRD-PARTY-NOTICES.md`
   with its license. Check its declaration scopes as Phase 0 did for the others and add the result to
   `docs/spikes/coloring.md`, "Function and method declaration scopes".
-- [ ] ➕ The extra languages (the user's decision: bundle more, and let users import the rest, Task
+  Done with `fwcd/vscode-kotlin`'s grammar (MIT): declarations and calls have scopes of their own.
+- [x] ➕ The extra languages (the user's decision: bundle more, and let users import the rest, Task
   21a): at least D, Elixir, Erlang, Haskell, Nim, OCaml, Scala, TOML and Zig, and any other language
   the user names while this task runs. Bundle each the way Kotlin is, only from a grammar under MIT,
   Apache 2.0 or BSD (usually the language's own VS Code extension), credited in
   `THIRD-PARTY-NOTICES.md`; a language with no such grammar is listed in this task with what was
   found, and left to import. Check each grammar's `include`s resolve (an embedded language it
   references must be bundled too, or the include is dropped and noted).
-- [ ] The status bar's language field names the language ("C#", "Kotlin", "Plain text"). View, Change
+  Done, each from its VS Code extension, pinned to a commit, in `Coloring/Grammars` and
+  `ExtraGrammars`: D (`Pure-D/code-d`, MIT), Elixir with EEx and HTML (EEx) (`elixir-lsp/vscode-elixir-ls`,
+  MIT), Erlang (`erlang-ls/grammar`, Apache 2.0, converted from its plist to JSON), Haskell
+  (`JustusAdam/language-haskell`, BSD 3-Clause, converted from its YAML to JSON), Nim
+  (`nim-lang/vscode-nim`, MIT), OCaml and OCaml Interface with OCamldoc (`ocamllabs/vscode-ocaml-platform`,
+  ISC, the BSD family's short form), Scala (`scala/vscode-scala-syntax`, MIT), TOML (`tamasfe/taplo`, MIT)
+  and Zig (`ziglang/vscode-zig`, MIT). Every include resolves, to a carried grammar or a bundled one,
+  except Nim's embedded assembler (`source.asm`) and GLSL (`source.glsl`), which no grammar has: the
+  registry leaves them out, and the rest of Nim colors. No language was left to import.
+- [x] The status bar's language field names the language ("C#", "Kotlin", "Plain text"). View, Change
   Language (Ctrl+K M): a dialog with a filter box and a list of languages, labeled; choosing one
   recolors the document. Word Wrap moves from the Edit menu to View with it (Task 12 left it on Edit,
   since no menu holds a single item).
-- [ ] tests: each listed extension resolves, Kotlin and every extra language included and colored (a
+  Done: `LanguageDialog` (filter by name or id, Plain Text first, the document's language selected,
+  OK with nothing listed says so and stays open); a large or binary file can't change language.
+- [x] tests: each listed extension resolves, Kotlin and every extra language included and colored (a
   keyword gets the theme's keyword color); `.c` is C; an unknown extension is plain text; changing the
   language recolors; the dialog's MSAA names
-- [ ] validation commands pass, including `./scripts/Test-Publish.ps1` (the embedded grammars load
+- [x] validation commands pass, including `./scripts/Test-Publish.ps1` (the embedded grammars load
   under Native AOT: add a Kotlin line to the smoke run); record the executable's size change
+  Done: the smoke run loads every carried grammar and colors a Kotlin line. `punctum.exe` went from
+  24,144,384 to 24,669,184 bytes, 512.5 KiB more (the grammars are 456 KiB of JSON). A fix came with
+  it: `ThemeColors` took a theme's first matching rule even with no color, so TextMateSharp's empty
+  rule for a bare `keyword` or `keyword.other` (Nim's `proc`) hid Light+'s keyword blue.
 
 ### Task 21: Follow Windows' theme, choose any theme, import VS Code themes
 

@@ -69,10 +69,7 @@ internal enum CommandId {
     /// <summary>File, Line Endings, CR.</summary>
     LineEndingCr,
 
-    /// <summary>
-    /// Word Wrap: wraps the current editor's lines to its window, or stops; on the Edit menu until the
-    /// View menu has another command.
-    /// </summary>
+    /// <summary>View, Word Wrap: wraps the current editor's lines to its window, or stops.</summary>
     WordWrap,
 
     /// <summary>Edit, Undo: the editor's last edit.</summary>
@@ -101,4 +98,7 @@ internal enum CommandId {
 
     /// <summary>Edit, Replace: the Find dialog in Replace mode.</summary>
     Replace,
+
+    /// <summary>View, Change Language: the language the current document is colored as.</summary>
+    ChangeLanguage,
 }
