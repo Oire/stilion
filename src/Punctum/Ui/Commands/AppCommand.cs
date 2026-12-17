@@ -1,0 +1,44 @@
+namespace Oire.Punctum.Ui.Commands;
+
+/// <summary>
+/// One command of the <see cref="CommandCatalog"/>: what its menu item says and where it goes, its
+/// shortcut, what it does, and whether it can be done now. Menus are built from these
+/// (<see cref="MenuBuilder"/>), and Phase 2's command palette lists them.
+/// </summary>
+internal sealed record AppCommand {
+    /// <summary>The command's id, which its menu item sends.</summary>
+    public required CommandId Id { get; init; }
+
+    /// <summary>The menu its item is on.</summary>
+    public required CommandMenu Menu { get; init; }
+
+    /// <summary>
+    /// The group of items it belongs to on its menu: the items go in the order of their groups,
+    /// then in the order they were added, with a separator between one group and the next.
+    /// </summary>
+    public required int Group { get; init; }
+
+    /// <summary>
+    /// The item's text, translated, with an ampersand before its mnemonic, such as "&amp;Open...";
+    /// without its shortcut.
+    /// </summary>
+    public required string Label { get; init; }
+
+    /// <summary>
+    /// The shortcut as a menu item shows it after its tab, in English, such as "Ctrl+O" or
+    /// "Alt+F4", which wxWidgets reads to make the item's accelerator; null for none.
+    /// </summary>
+    public string? Shortcut { get; init; }
+
+    /// <summary>What the command does. Called on the GUI thread, only while <see cref="CanRun"/>.</summary>
+    public required Action Run { get; init; }
+
+    /// <summary>Whether the command can be done now; null when it always can.</summary>
+    public Func<bool>? IsEnabled { get; init; }
+
+    /// <summary>Whether the command can be done now.</summary>
+    public bool CanRun => IsEnabled?.Invoke() ?? true;
+
+    /// <summary>The menu item's text: the label, then a tab and the shortcut when it has one.</summary>
+    public string MenuLabel => Shortcut is null ? Label : $"{Label}\t{Shortcut}";
+}

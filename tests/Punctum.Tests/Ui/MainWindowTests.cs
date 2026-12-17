@@ -1,0 +1,499 @@
+using System.Text;
+using AwesomeAssertions;
+using Oire.Punctum.Coloring;
+using Oire.Punctum.Tests.Accessibility;
+using Oire.Punctum.Ui;
+using Oire.Punctum.Ui.Commands;
+using Oire.Punctum.Utils;
+using Oire.Punctum.Utils.Constants;
+using WxKit;
+using App = Oire.Punctum.Utils.Constants.App;
+using BackendId = Refractor.BackendId;
+using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+
+namespace Oire.Punctum.Tests.Ui;
+
+/// <summary>
+/// The main window, shown at a fixed size: its title, its menus and their commands, its status bar,
+/// and opening a file.
+/// </summary>
+public sealed class MainWindowTests: IDisposable {
+    /// <summary>
+    /// How long to wait for the system to make the test's window active before skipping: well under
+    /// <see cref="Gui.Timeout"/>.
+    /// </summary>
+    private static readonly TimeSpan ActivationTimeout = TimeSpan.FromSeconds(3);
+
+    /// <summary>The size the window is shown at, in device-independent pixels.</summary>
+    private static readonly Size WindowSize = new(800, 600);
+
+    /// <summary><c>WM_INITMENUPOPUP</c> (<c>WinUser.h</c>): a menu is about to open.</summary>
+    private const int WmInitMenuPopup = 0x0117;
+
+    /// <summary><c>WM_UNINITMENUPOPUP</c> (<c>WinUser.h</c>): a menu has closed.</summary>
+    private const int WmUninitMenuPopup = 0x0125;
+
+    /// <summary>
+    /// A keyword, an operator in the default color, a comment and a string, on lines that all fit
+    /// in view.
+    /// </summary>
+    private const string Sample = "class Sample {\n    int sum = a + b; // a comment\n    string text = \"hello\";\n}";
+
+    /// <summary>A folder of this test class's own, for files to open and folders to show.</summary>
+    private readonly string folder = Path.Combine(
+        AppContext.BaseDirectory,
+        "MainWindowTests",
+        Guid.NewGuid().ToString("N")
+    );
+
+    public MainWindowTests() => Directory.CreateDirectory(folder);
+
+    public void Dispose() => Directory.Delete(folder, recursive: true);
+
+    /// <summary>Shows a main window at a fixed size, runs <paramref name="body"/>, and destroys the window.</summary>
+    private static Task WithWindow(Func<MainWindow, Task> body, AppFolders? folders = null) => Gui.Run(async () => {
+        var window = MainWindowBuilder.Build(folders: folders);
+        try {
+            window.Size = window.FromDip(WindowSize);
+            window.ShowWithEditorFocused();
+            await body(window);
+        } finally {
+            window.Destroy();
+        }
+    });
+
+    private static Task WithWindow(Action<MainWindow> body, AppFolders? folders = null) => WithWindow(window => {
+        body(window);
+        return Task.CompletedTask;
+    }, folders);
+
+    /// <summary>Writes <paramref name="bytes"/> to <paramref name="name"/> in the test's folder; returns its path.</summary>
+    private string WriteFile(string name, byte[] bytes) {
+        var path = Path.Combine(folder, name);
+        File.WriteAllBytes(path, bytes);
+        return path;
+    }
+
+    /// <summary>Where the line <paramref name="line"/>, from 0, starts in <paramref name="text"/>.</summary>
+    private static int LineStart(string text, int line) {
+        var start = 0;
+        for (var i = 0; i < line; i++) {
+            start = text.IndexOf('\n', start) + 1;
+        }
+
+        return start;
+    }
+
+    /// <summary>Counts the idle events the window's editor gets, handled in the same pass as the window's.</summary>
+    private static Func<int> CountIdleEvents(MainWindow window) {
+        var count = 0;
+        window.Editor.Idle += (_, e) => {
+            e.Skip();
+            count++;
+        };
+        return () => count;
+    }
+
+    /// <summary>What every field of the status bar shows, in order.</summary>
+    private static string[] StatusFields(MainWindow window) =>
+        [.. Enum.GetValues<StatusBarField>().Select(window.GetStatusText)];
+
+    /// <summary>
+    /// Tells the window the menu at <paramref name="position"/> of its menu bar opens, as Windows
+    /// does, runs <paramref name="whileOpen"/>, then tells it the menu closed.
+    /// </summary>
+    private static void WithMenuOpen(MainWindow window, int position, Action<Menu> whileOpen) {
+        var bar = NativeMethods.GetMenu(window.NativeHandle);
+        bar.Should().NotBe(0, "the window has a native menu bar");
+        var menu = NativeMethods.GetSubMenu(bar, position);
+        menu.Should().NotBe(0);
+
+        TomNativeMethods.SendMessage(window.NativeHandle, WmInitMenuPopup, menu, position);
+        try {
+            whileOpen(window.MenuBar!.GetMenu(position)!);
+        } finally {
+            TomNativeMethods.SendMessage(window.NativeHandle, WmUninitMenuPopup, menu, 0);
+        }
+    }
+
+    private static MenuItem ItemOf(MainWindow window, CommandId id) => window.MenuBar!.FindItem((int)id)!;
+
+    [Fact]
+    public Task IsNamedAfterItsTitle() => WithWindow(window => {
+        window.Title.Should().Be($"Untitled - {App.Name}");
+        AccessibilityInfo.Of(window).Name.Should().Be(window.Title);
+    });
+
+    [Fact]
+    public Task PutsAnAsteriskBeforeAModifiedDocumentsName() => WithWindow(window => {
+        window.Editor.IsModified.Should().BeFalse();
+
+        window.Editor.WriteText("x");
+
+        window.Title.Should().Be($"*Untitled - {App.Name}");
+        AccessibilityInfo.Of(window).Name.Should().Be(window.Title);
+    });
+
+    [Fact]
+    public Task NamesTheFolderInTheTitleWhenOneIsOpen() => Gui.Run(() => {
+        MainWindow.FormatTitle("notes.cs", false, null).Should().Be($"notes.cs - {App.Name}");
+        MainWindow.FormatTitle("notes.cs", true, "project").Should().Be($"*notes.cs - project - {App.Name}");
+        ((Action)(() => MainWindow.FormatTitle("", false, null))).Should().Throw<ArgumentException>();
+    });
+
+    [Fact]
+    public Task GoesAwayWithoutAnUnhandledException() => Gui.Run(async () => {
+        var window = MainWindowBuilder.Build();
+        window.ShowWithEditorFocused();
+
+        window.Destroy();
+        // wxWidgets destroys a top-level window when it next goes idle.
+        await Gui.WaitUntil(() => window.IsDisposed);
+
+        Gui.TakeUnhandled().Should().BeEmpty();
+        Gui.TakeAssertions().Should().BeEmpty();
+    });
+
+    // View and Window come with the tasks that give them two commands or more.
+    [Fact]
+    public Task HasTheFileEditAndHelpMenus() => WithWindow(window => {
+        var bar = window.MenuBar!;
+
+        Enumerable.Range(0, bar.MenuCount).Select(bar.GetMenuLabel).Should().Equal("&File", "&Edit", "&Help");
+    });
+
+    [Fact]
+    public Task GivesEveryMenuAndItemAMnemonicOfItsOwnAndShowsEveryShortcut() => WithWindow(window => {
+        var bar = window.MenuBar!;
+        List<char> menuMnemonics = [];
+        for (var position = 0; position < bar.MenuCount; position++) {
+            var title = bar.GetMenuLabel(position);
+            CommandCatalog.HasMnemonic(title).Should().BeTrue($"the menu {title} is opened with Alt and its letter");
+            menuMnemonics.Add(MnemonicOf(title));
+
+            var items = bar.GetMenu(position)!.Items.Where(item => !item.IsSeparator).ToList();
+            items.Should().HaveCountGreaterThan(1, $"no menu holds a single item, and {title} holds {items.Count}");
+            List<char> itemMnemonics = [];
+            foreach (var item in items) {
+                var command = window.Commands.Find(item.Id);
+                command.Should().NotBeNull($"the item {item.Label} runs a command of the catalog");
+                item.Label.Should().MatchRegex("^[^\t]*&[^&\t]", "an item is chosen with its letter");
+                itemMnemonics.Add(MnemonicOf(item.Label));
+                if (command!.Shortcut is { } shortcut) {
+                    item.Label.Should().EndWith("\t" + shortcut, "an item shows its shortcut");
+                } else {
+                    item.Label.Should().NotContain("\t");
+                }
+            }
+
+            itemMnemonics.Should().OnlyHaveUniqueItems($"each item of {title} has a letter of its own");
+        }
+
+        menuMnemonics.Should().OnlyHaveUniqueItems();
+        window.Commands.Commands.Select(command => command.Id)
+            .Should().OnlyContain(id => bar.FindItem((int)id) != null, "every command has its menu item");
+    });
+
+    /// <summary>The letter after the ampersand of <paramref name="label"/>, in capitals.</summary>
+    private static char MnemonicOf(string label) {
+        var at = label.IndexOf('&', StringComparison.Ordinal);
+        return Char.ToUpperInvariant(label[at + 1]);
+    }
+
+    [Fact]
+    public Task GivesTheCommandsTheirShortcuts() => WithWindow(window => {
+        Dictionary<CommandId, string> expected = new() {
+            [CommandId.Open] = "Ctrl+O",
+            [CommandId.Exit] = "Alt+F4",
+            [CommandId.Cut] = "Ctrl+X",
+            [CommandId.Copy] = "Ctrl+C",
+            [CommandId.Paste] = "Ctrl+V",
+            [CommandId.SelectAll] = "Ctrl+A",
+        };
+
+        foreach (var (id, shortcut) in expected) {
+            window.Commands.Find(id)!.Shortcut.Should().Be(shortcut);
+        }
+
+        window.Commands.Find(CommandId.OpenSettingsFolder)!.Shortcut.Should().BeNull();
+        window.Commands.Find(CommandId.OpenLogFolder)!.Shortcut.Should().BeNull();
+        window.Commands.Find(CommandId.About)!.Shortcut.Should().BeNull();
+    });
+
+    [Fact]
+    public Task EnablesAndDisablesItemsAsTheirMenuOpensAndEnablesThemAllAgainWhenItCloses() => WithWindow(window => {
+        window.ShowText(Sample, ".cs");
+        window.Editor.SetSelection(0, 0);
+        const int Edit = 1;
+
+        WithMenuOpen(window, Edit, _ => {
+            ItemOf(window, CommandId.Cut).IsEnabled.Should().BeFalse("nothing is selected");
+            ItemOf(window, CommandId.Copy).IsEnabled.Should().BeFalse("nothing is selected");
+            ItemOf(window, CommandId.SelectAll).IsEnabled.Should().BeTrue("there is text to select");
+        });
+
+        ItemOf(window, CommandId.Cut).IsEnabled
+            .Should().BeTrue("a disabled item's shortcut would do nothing once it could");
+        ItemOf(window, CommandId.Copy).IsEnabled.Should().BeTrue();
+
+        window.Editor.SetSelection(0, 5);
+        WithMenuOpen(window, Edit, _ => {
+            ItemOf(window, CommandId.Cut).IsEnabled.Should().BeTrue("text is selected");
+            ItemOf(window, CommandId.Copy).IsEnabled.Should().BeTrue("text is selected");
+        });
+
+        window.ShowText("", ".cs");
+        WithMenuOpen(
+            window,
+            Edit,
+            _ => ItemOf(window, CommandId.SelectAll).IsEnabled.Should().BeFalse("there is no text")
+        );
+        ItemOf(window, CommandId.SelectAll).IsEnabled.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task RunsACommandFromItsMenuItemOnlyWhenItCanBeDone() => WithWindow(window => {
+        window.ShowText(Sample, ".cs");
+        window.Editor.SetSelection(0, 0);
+
+        window.ProcessCommand((int)CommandId.Cut).Should().BeTrue();
+        window.Editor.Value.Should().Be(Sample, "with nothing selected, Cut does nothing");
+
+        window.ProcessCommand((int)CommandId.SelectAll).Should().BeTrue();
+        window.Editor.SelectionStart.Should().Be(0);
+        window.Editor.SelectionLength.Should().Be(Sample.Length);
+    });
+
+    [Fact]
+    public Task FocusesTheEditorWhenShown() => WithWindow(async window => {
+        window.Raise();
+        await WaitForFocusOrSkip(window);
+    });
+
+    [Fact]
+    public Task OpensAFileWithItsNameLanguageEncodingAndLineEndings() => WithWindow(async window => {
+        var path = WriteFile("sample.php", Encoding.UTF8.GetBytes("<?php\r\n// a comment\r\n$x = 1;\r\n"));
+
+        await window.OpenAsync(path);
+
+        window.Editor.Value.Should().Be("<?php\n// a comment\n$x = 1;\n");
+        window.Editor.IsModified.Should().BeFalse();
+        window.Editor.CanUndo.Should().BeFalse();
+        window.Title.Should().Be($"sample.php - {App.Name}");
+        AccessibilityInfo.Of(window).Name.Should().Be(window.Title);
+        window.Page.DocumentName.Should().Be("sample.php");
+        MsaaReader.Read(window.Editor.NativeHandle, ObjectId.Client)
+            .Name.Should().Be("sample.php", "the editor is named after the file");
+        StatusFields(window).Should().Equal("", "Line 1, column 1", "UTF-8", "CRLF", "PHP", "", "");
+        var comment = window.Editor.Value.IndexOf("//", StringComparison.Ordinal);
+        new TextColorizer(window.Editor).GetColor(comment).Should().Be(0x008000, "Light+ colors a PHP comment green");
+    });
+
+    public static TheoryData<string, byte[], string> Encodings() => new() {
+        { "UTF-8 with BOM", [0xEF, 0xBB, 0xBF, .. "x = 1\n"u8], "LF" },
+        { "UTF-16 LE", [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes("x = 1\r\n")], "CRLF" },
+        {
+            "UTF-16 BE",
+            [.. Encoding.BigEndianUnicode.Preamble, .. Encoding.BigEndianUnicode.GetBytes("x = 1\r")],
+            "CR"
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(Encodings))]
+    public Task ShowsTheFilesEncodingAndLineEndings(string encoding, byte[] bytes, string lineEnding) =>
+        WithWindow(async window => {
+            var path = WriteFile("sample.txt", bytes);
+
+            await window.OpenAsync(path);
+
+            window.Editor.Value.Should().Be("x = 1\n");
+            window.GetStatusText(StatusBarField.Encoding).Should().Be(encoding);
+            window.GetStatusText(StatusBarField.LineEnding).Should().Be(lineEnding);
+            window.GetStatusText(StatusBarField.Language).Should().Be("Plain Text");
+        });
+
+    [Fact]
+    public Task SaysWhyAFileDoesNotOpen() => WithWindow(async window => {
+        List<string> errors = [];
+        window.ShowError = errors.Add;
+        window.ShowText(Sample, ".cs");
+
+        await window.OpenAsync(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "gone.cs"));
+
+        errors.Should().ContainSingle().Which.Should().Be("Punctum couldn't open gone.cs: the file isn't there.");
+        window.Editor.Value.Should().Be(Sample, "the document shown stays");
+        window.Title.Should().Be($"Untitled - {App.Name}");
+    });
+
+    [Fact]
+    public Task ShowsTheStatusOfAnUntitledDocument() => WithWindow(window => {
+        StatusFields(window).Should().Equal("", "Line 1, column 1", "UTF-8", "LF", "Plain Text", "", "");
+        window.Format.Should().Be(MainWindow.UntitledFormat);
+    });
+
+    [Fact]
+    public Task ShowsTheLanguageOfTheTextShown() => WithWindow(window => {
+        window.ShowText(Sample, ".cs");
+        window.GetStatusText(StatusBarField.Language).Should().Be("C#");
+
+        window.ShowText(Sample, ".unknown");
+        window.GetStatusText(StatusBarField.Language).Should().Be("Plain Text");
+        var coloring = () => window.Coloring;
+        coloring.Should().Throw<InvalidOperationException>("no grammar takes the file");
+    });
+
+    [Fact]
+    public Task UpdatesTheLineAndColumnWhenTheInsertionPointMoves() => WithWindow(async window => {
+        // Far more lines than the view holds, which RichEdit lays out lazily.
+        window.ShowText(SampleSources.Build(SampleLanguage.CSharp, 300), ".cs");
+        window.GetStatusText(StatusBarField.Position).Should().Be("Line 1, column 1");
+
+        window.Editor.InsertionPoint = LineStart(window.Editor.Value, 10);
+        await Gui.WaitUntil(() => window.GetStatusText(StatusBarField.Position) == "Line 11, column 1");
+
+        window.Editor.WriteText("ab");
+        await Gui.WaitUntil(() => window.GetStatusText(StatusBarField.Position) == "Line 11, column 3");
+
+        window.Editor.WriteText("\n");
+        await Gui.WaitUntil(() => window.GetStatusText(StatusBarField.Position) == "Line 12, column 1");
+
+        window.Editor.InsertionPoint = window.Editor.LastPosition;
+        await Gui.WaitUntil(
+            () => window.GetStatusText(StatusBarField.Position).StartsWith("Line 301,", StringComparison.Ordinal)
+        );
+    });
+
+    // Coloring the lines that come into view changes nothing the status bar shows, and a screen
+    // reader may announce a change of it.
+    [Fact]
+    public Task LeavesTheStatusBarAloneWhileScrolling() => WithWindow(async window => {
+        window.ShowText(SampleSources.Build(SampleLanguage.CSharp, 300), ".cs");
+        var shown = StatusFields(window);
+        var applied = window.Coloring.AppliedRunCount;
+
+        window.Editor.ShowPosition(window.Editor.LastPosition);
+        await Gui.WaitUntil(() => window.Coloring.AppliedRunCount > applied);
+        var idles = CountIdleEvents(window);
+        await Gui.WaitUntil(() => idles() >= 2);
+
+        window.Editor.InsertionPoint.Should().Be(0, "scrolling leaves the insertion point where it was");
+        StatusFields(window).Should().Equal(shown);
+    });
+
+    [Fact]
+    public Task ShowsTheStatusBarToScreenReaders() => WithWindow(window => {
+        window.ShowText(Sample, ".cs");
+        var statusBar = window.StatusBar!;
+
+        var info = AccessibilityInfo.Of(statusBar);
+        info.Role.Should().Be(AccessibleRole.StatusBar, info.ToString());
+        statusBar.FieldCount.Should().Be(Enum.GetValues<StatusBarField>().Length);
+        MsaaReader.Read(statusBar.NativeHandle, ObjectId.Client).Role.Should().Be(MsaaReader.RoleStatusBar);
+        MsaaReader.ReadChildren(statusBar.NativeHandle, ObjectId.Client)
+            .Select(field => field.Name ?? "")
+            .Should().Equal("", "Line 1, column 1", "UTF-8", "LF", "C#", "", "");
+    });
+
+    [Fact]
+    public Task OpensTheSettingsAndLogFoldersInFileExplorer() {
+        AppFolders folders = new(Path.Combine(folder, "Roaming"), Path.Combine(folder, "Local"));
+        return WithWindow(window => {
+            List<string> opened = [];
+            window.OpenFolder = path => {
+                opened.Add(path);
+                return true;
+            };
+
+            window.ProcessCommand((int)CommandId.OpenSettingsFolder).Should().BeTrue();
+            window.ProcessCommand((int)CommandId.OpenLogFolder).Should().BeTrue();
+
+            opened.Should().Equal(
+                Path.Combine(folder, "Roaming", App.ManufacturerNameShort, App.Name),
+                Path.Combine(folder, "Local", App.ManufacturerNameShort, App.Name, "logs")
+            );
+            opened.Should().OnlyContain(path => Directory.Exists(path), "a folder is created before it's shown");
+        }, folders);
+    }
+
+    [Fact]
+    public Task SaysWhenWindowsCouldNotOpenAFolder() {
+        AppFolders folders = new(Path.Combine(folder, "Roaming"), Path.Combine(folder, "Local"));
+        return WithWindow(window => {
+            List<string> errors = [];
+            window.ShowError = errors.Add;
+            window.OpenFolder = static _ => false;
+
+            window.ProcessCommand((int)CommandId.OpenLogFolder).Should().BeTrue();
+
+            errors.Should().ContainSingle().Which.Should().StartWith("Windows couldn't open the folder ");
+        }, folders);
+    }
+
+    [Fact]
+    public Task ShowsTheNameVersionAndLicenseInTheAboutBox() => WithWindow(window => {
+        List<AboutDialogInfo> shown = [];
+        window.ShowAboutBox = shown.Add;
+
+        window.ProcessCommand((int)CommandId.About).Should().BeTrue();
+
+        var info = shown.Should().ContainSingle().Subject;
+        info.Name.Should().Be(App.Name);
+        info.Version.Should().Be(MainWindow.VersionOf(typeof(MainWindow).Assembly)).And.NotBeNullOrEmpty();
+        info.Version.Should().NotContain("+", "the build metadata is left out");
+        info.Description.Should().Contain("Apache License, Version 2.0");
+        info.Copyright.Should().Contain("Oire Software");
+        window.Commands.Find(CommandId.About)!.Label.Should().Be($"&About {App.Name}");
+    });
+
+    [Fact]
+    public Task ExitClosesTheWindow() => Gui.Run(async () => {
+        var window = MainWindowBuilder.Build();
+        window.Show();
+
+        window.ProcessCommand((int)CommandId.Exit).Should().BeTrue();
+
+        await Gui.WaitUntil(() => window.IsDisposed);
+    });
+
+    // The app's one PrismAnnouncer first, then the window's live region; here prism's silent No
+    // Speech backend, which isn't a screen reader, so the live region would announce.
+    [Fact]
+    public Task AnnouncesThroughPrismThenItsOwnLiveRegion() => Gui.Run(() => {
+        using PrismAnnouncer prism = new(
+            static prism => PrismAnnouncer.CreateInitialized(prism, BackendId.NoSpeech),
+            registry: null,
+            logger: null
+        );
+        MainWindow window = new(AppFolders.ForCheckRun(), prism);
+        try {
+            window.Announcer.Should().BeOfType<CompositeAnnouncer>();
+            ((Action)(() => window.Announcer.Announce("Test.", AnnouncementPriority.Low))).Should().NotThrow();
+        } finally {
+            window.Destroy();
+        }
+    });
+
+    [Fact]
+    public Task RejectsMissingArguments() => WithWindow(async window => {
+        ((Action)(() => window.ShowText(null!, ".cs"))).Should().Throw<ArgumentNullException>();
+        await ((Func<Task>)(() => window.OpenAsync(""))).Should().ThrowAsync<ArgumentException>();
+    });
+
+    /// <summary>
+    /// Waits until the editor has the focus, or skips the test when the system won't make the
+    /// window active, as it lets only the foreground application take the focus.
+    /// </summary>
+    private static async Task WaitForFocusOrSkip(MainWindow window) {
+        try {
+            // Well within the test's own time, so the test skips rather than timing out.
+            await Gui.WaitUntil(() => window.IsActive, ActivationTimeout);
+        } catch (TimeoutException) {
+            Assert.Skip("The system did not make the test's window active.");
+        }
+
+        // The window's own focus, which it keeps when another application is in front; MSAA's
+        // focused state follows the system's, which a test run can't count on.
+        await Gui.WaitUntil(() => Window.FindFocus() == window.Editor);
+    }
+}

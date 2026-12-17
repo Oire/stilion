@@ -15,6 +15,9 @@ internal static class MsaaReader {
     /// <summary><c>ROLE_SYSTEM_CARET</c> (<c>oleacc.h</c>).</summary>
     public const int RoleCaret = 0x07;
 
+    /// <summary><c>ROLE_SYSTEM_STATUSBAR</c> (<c>oleacc.h</c>).</summary>
+    public const int RoleStatusBar = 0x17;
+
     /// <summary><c>ROLE_SYSTEM_TEXT</c> (<c>oleacc.h</c>): editable text.</summary>
     public const int RoleText = 0x2A;
 
@@ -26,7 +29,38 @@ internal static class MsaaReader {
 
     /// <summary>Reads the object <paramref name="objectId"/> of <paramref name="window"/>.</summary>
     /// <exception cref="InvalidOperationException">MSAA had no such object.</exception>
-    public static MsaaObject Read(nint window, int objectId) {
+    public static MsaaObject Read(nint window, int objectId) =>
+        WithObject(window, objectId, accessible => new MsaaObject(
+            (int)accessible.accRole[ChildIdSelf],
+            accessible.accName[ChildIdSelf],
+            accessible.accValue[ChildIdSelf]
+        ));
+
+    /// <summary>
+    /// Reads the children of the object <paramref name="objectId"/> of <paramref name="window"/>
+    /// that are simple elements, as a native status bar's parts are, by child ID from 1.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">MSAA had no such object.</exception>
+    public static IReadOnlyList<MsaaObject> ReadChildren(nint window, int objectId) =>
+        WithObject(window, objectId, accessible => {
+            var count = (int)accessible.accChildCount;
+            List<MsaaObject> children = [];
+            for (var child = 1; child <= count; child++) {
+                children.Add(new MsaaObject(
+                    (int)accessible.accRole[child],
+                    accessible.accName[child],
+                    accessible.accValue[child]
+                ));
+            }
+
+            return (IReadOnlyList<MsaaObject>)children;
+        });
+
+    /// <summary>
+    /// Gets the object <paramref name="objectId"/> of <paramref name="window"/>, and reads it with
+    /// <paramref name="read"/>.
+    /// </summary>
+    private static T WithObject<T>(nint window, int objectId, Func<dynamic, T> read) {
         var result = NativeMethods.AccessibleObjectFromWindow(window, objectId, in IidAccessible, out var pointer);
         if (result < 0 || pointer == 0) {
             throw new InvalidOperationException(
@@ -35,12 +69,7 @@ internal static class MsaaReader {
         }
 
         try {
-            dynamic accessible = Marshal.GetObjectForIUnknown(pointer);
-            return new MsaaObject(
-                (int)accessible.accRole[ChildIdSelf],
-                accessible.accName[ChildIdSelf],
-                accessible.accValue[ChildIdSelf]
-            );
+            return read(Marshal.GetObjectForIUnknown(pointer));
         } finally {
             Marshal.Release(pointer);
         }

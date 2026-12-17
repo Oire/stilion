@@ -2,6 +2,7 @@ using System.Text.Json;
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Measuring;
+using Oire.Punctum.Tests.Ui;
 using Oire.Punctum.Ui;
 using WxKit;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
@@ -235,12 +236,12 @@ public sealed class ColoringMeasurerTests: IDisposable {
     // that changes nothing; the measurer says so rather than record it.
     [Fact]
     public Task FailsWhenTheCommentOpensNoComment() => Gui.Run(() => {
-        SpikeWindow window = new();
+        var window = MainWindowBuilder.Build();
         try {
             window.Show();
             window.ShowText("class Sample {\n    string text = @\"\nnamespace inside\n\";\n}", ".cs");
 
-            var measure = () => ColoringMeasurer.MeasureComments(window, KeystrokeMethod.CharMessage, 2, 1);
+            var measure = () => ColoringMeasurer.MeasureComments(window.Page, KeystrokeMethod.CharMessage, 2, 1);
 
             measure.Should().Throw<InvalidOperationException>().WithMessage("*line 3 opened no comment*");
         } finally {
@@ -251,13 +252,13 @@ public sealed class ColoringMeasurerTests: IDisposable {
     // A keystroke the controller doesn't color before it returns can't be timed to its color.
     [Fact]
     public Task FailsWhenAKeystrokeIsNotColoredBeforeItReturns() => Gui.Run(() => {
-        SpikeWindow window = new();
+        var window = MainWindowBuilder.Build();
         try {
             window.Show();
             window.ShowText("class Sample {}", ".cs");
             window.Coloring.Dispose();
 
-            var time = () => ColoringMeasurer.TimeKeystroke(window, KeystrokeMethod.WriteText, 'x');
+            var time = () => ColoringMeasurer.TimeKeystroke(window.Page, KeystrokeMethod.WriteText, 'x');
 
             time.Should().Throw<InvalidOperationException>().WithMessage("*WriteText wasn't colored*");
         } finally {

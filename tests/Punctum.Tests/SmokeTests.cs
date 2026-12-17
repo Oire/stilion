@@ -34,6 +34,14 @@ public sealed class SmokeTests: IDisposable {
         File.Exists(FailureFile).Should().BeFalse();
     }
 
+    // The main window, with its menus, colors the sample as the theme says.
+    [Fact]
+    public async Task TheWindowCheckPasses() {
+        var failure = await Gui.Run(Smoke.CheckWindow);
+
+        failure.Should().BeNull();
+    }
+
     [Fact]
     public void ChecksTheLineInsideTheBlockComment() {
         // The line after the one that opens the comment is a comment only if the tokenizer state

@@ -101,7 +101,7 @@ internal static class Program {
                     return;
                 }
 
-                new SpikeWindow().ShowWithEditorFocused();
+                OpenMainWindow(folders);
             });
 
             var exitCode = options.GetExitCode(loopResult, runResult);
@@ -114,6 +114,22 @@ internal static class Program {
             return ExitCode.Error;
         } finally {
             LoggingService.Stop();
+        }
+    }
+
+    /// <summary>
+    /// Opens the main window with the focus in its editor, announcing through the app's one
+    /// <see cref="PrismAnnouncer"/>, which goes with the window. Must be called on the GUI thread.
+    /// </summary>
+    private static void OpenMainWindow(AppFolders folders) {
+        PrismAnnouncer prism = new();
+        try {
+            MainWindow window = new(folders, prism);
+            window.Disposed += (_, _) => prism.Dispose();
+            window.ShowWithEditorFocused();
+        } catch {
+            prism.Dispose();
+            throw;
         }
     }
 }

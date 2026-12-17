@@ -1,0 +1,180 @@
+namespace Oire.Punctum.Ui.Commands;
+
+/// <summary>
+/// Every command of a window, each an <see cref="AppCommand"/>: the menus are built from it
+/// (<see cref="MenuBuilder"/>), and Phase 2's command palette lists it. A command is added only
+/// once it works.
+/// </summary>
+/// <remarks>
+/// It refuses what the house rules forbid, so a command that breaks one fails every test that
+/// builds the window: a label without a mnemonic, an id or a shortcut taken twice, Ctrl+Alt with a
+/// letter (on layouts with AltGr, Ctrl+Alt is AltGr, and the shortcut would swallow a letter the
+/// user types, as AltGr+O is ó in Polish), and F1, which is kept for Help, User Manual (Phase 6).
+/// </remarks>
+internal sealed class CommandCatalog {
+    private const string ControlName = "Ctrl";
+    private const string AltName = "Alt";
+    private const string ShiftName = "Shift";
+
+    /// <summary>The key kept for Help, User Manual.</summary>
+    private const string HelpKey = "F1";
+
+    private readonly List<AppCommand> commands = [];
+    private readonly Dictionary<CommandId, AppCommand> byId = [];
+    private readonly Dictionary<string, AppCommand> byShortcut = new(StringComparer.Ordinal);
+
+    /// <summary>The commands, in the order they were added.</summary>
+    public IReadOnlyList<AppCommand> Commands => commands;
+
+    /// <summary>Adds <paramref name="command"/>.</summary>
+    /// <exception cref="ArgumentException">
+    /// The command breaks a rule: its label has no mnemonic, its id or its shortcut is taken, or its
+    /// shortcut is Ctrl+Alt with a letter, or F1.
+    /// </exception>
+    public void Add(AppCommand command) {
+        ArgumentNullException.ThrowIfNull(command);
+
+        if (!HasMnemonic(command.Label)) {
+            throw new ArgumentException(
+                $"The label of {command.Id}, \"{command.Label}\", has no mnemonic: an ampersand before a letter.",
+                nameof(command)
+            );
+        }
+
+        if (byId.ContainsKey(command.Id)) {
+            throw new ArgumentException($"The command {command.Id} is in the catalog already.", nameof(command));
+        }
+
+        string? shortcut = null;
+        if (command.Shortcut is not null) {
+            shortcut = Normalize(command.Shortcut);
+            CheckShortcut(command.Id, shortcut);
+            if (byShortcut.TryGetValue(shortcut, out var other)) {
+                throw new ArgumentException(
+                    $"The shortcut {command.Shortcut} of {command.Id} is {other.Id}'s already.",
+                    nameof(command)
+                );
+            }
+        }
+
+        commands.Add(command);
+        byId.Add(command.Id, command);
+        if (shortcut is not null) {
+            byShortcut.Add(shortcut, command);
+        }
+    }
+
+    /// <summary>The command with <paramref name="id"/>, or null when the catalog has none.</summary>
+    public AppCommand? Find(CommandId id) => byId.GetValueOrDefault(id);
+
+    /// <summary>The command with <paramref name="id"/>, or null when the catalog has none.</summary>
+    /// <param name="id">A menu item's id, which may be no command's.</param>
+    public AppCommand? Find(int id) => Enum.IsDefined((CommandId)id) ? Find((CommandId)id) : null;
+
+    /// <summary>
+    /// Runs the command with <paramref name="id"/> if it can be done now, and says whether it ran.
+    /// Must be called on the GUI thread.
+    /// </summary>
+    public bool Run(CommandId id) {
+        if (Find(id) is not { CanRun: true } command) {
+            return false;
+        }
+
+        command.Run();
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="label"/> has a mnemonic: an ampersand before a character other than
+    /// another ampersand, which stands for itself.
+    /// </summary>
+    internal static bool HasMnemonic(string? label) {
+        if (String.IsNullOrEmpty(label)) {
+            return false;
+        }
+
+        for (var i = 0; i < label.Length - 1; i++) {
+            if (label[i] != '&') {
+                continue;
+            }
+
+            if (label[i + 1] != '&') {
+                return !Char.IsWhiteSpace(label[i + 1]);
+            }
+
+            // "&&" is an ampersand shown as such.
+            i++;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// <paramref name="shortcut"/> written one way, so two ways of writing the same keys compare
+    /// equal: each keystroke's modifiers in the order Ctrl, Alt, Shift, then its key in capitals,
+    /// keystrokes (of a chord, such as "Ctrl+K S") apart by a space.
+    /// </summary>
+    /// <exception cref="ArgumentException">A keystroke has no key.</exception>
+    internal static string Normalize(string shortcut) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(shortcut);
+
+        return String.Join(' ', shortcut.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(NormalizeKeystroke));
+    }
+
+    private static string NormalizeKeystroke(string keystroke) {
+        // "Ctrl++" is Ctrl and the plus key.
+        var isPlusKey = keystroke.EndsWith("++", StringComparison.Ordinal) || keystroke == "+";
+        var parts = (isPlusKey ? keystroke[..^1] : keystroke)
+            .Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+        if (isPlusKey) {
+            parts.Add("+");
+        }
+
+        if (parts.Count == 0) {
+            throw new ArgumentException($"The keystroke \"{keystroke}\" has no key.", nameof(keystroke));
+        }
+
+        var key = parts[^1].ToUpperInvariant();
+        var modifiers = parts.Take(parts.Count - 1)
+            .Select(modifier => modifier.ToUpperInvariant())
+            .ToHashSet(StringComparer.Ordinal);
+        List<string> written = [];
+        if (modifiers.Contains("CTRL") || modifiers.Contains("CONTROL")) {
+            written.Add(ControlName);
+        }
+
+        if (modifiers.Contains("ALT")) {
+            written.Add(AltName);
+        }
+
+        if (modifiers.Contains("SHIFT")) {
+            written.Add(ShiftName);
+        }
+
+        written.Add(key);
+        return String.Join('+', written);
+    }
+
+    /// <summary>Refuses Ctrl+Alt with a letter, and F1, in a normalized shortcut.</summary>
+    private static void CheckShortcut(CommandId id, string shortcut) {
+        foreach (var keystroke in shortcut.Split(' ')) {
+            var parts = keystroke.Split('+');
+            var key = parts[^1];
+            var isCtrlAlt = parts.Contains(ControlName) && parts.Contains(AltName);
+            if (isCtrlAlt && key is [var letter] && Char.IsLetter(letter)) {
+                throw new ArgumentException(
+                    $"The shortcut {shortcut} of {id} is Ctrl+Alt with a letter, which AltGr types on some layouts.",
+                    nameof(shortcut)
+                );
+            }
+
+            if (keystroke == HelpKey) {
+                throw new ArgumentException(
+                    $"The shortcut {shortcut} of {id} is F1, which is kept for Help, User Manual.",
+                    nameof(shortcut)
+                );
+            }
+        }
+    }
+}

@@ -40,9 +40,28 @@ public sealed class GrammarCatalogTests {
     [Fact]
     public void RejectsANullExtension() {
         var act = () => Catalog.FindScope(null!);
+        var name = () => Catalog.FindLanguageName(null!);
 
         act.Should().Throw<ArgumentNullException>();
+        name.Should().Throw<ArgumentNullException>();
     }
+
+    [Theory]
+    [InlineData(".cs", "C#")]
+    [InlineData(".CS", "C#")]
+    [InlineData(".php", "PHP")]
+    [InlineData(".cpp", "C++")]
+    [InlineData(".js", "JavaScript")]
+    public void NamesTheLanguageAsVsCodeDoes(string extension, string name) =>
+        Catalog.FindLanguageName(extension).Should().Be(name);
+
+    [Theory]
+    [InlineData(".xyz")]
+    [InlineData("")]
+    [InlineData(".")]
+    [InlineData("cs")]
+    public void NamesNoLanguageForAnUnknownExtension(string extension) =>
+        Catalog.FindLanguageName(extension).Should().BeNull();
 
     [Fact]
     public void PhpFilesStartInHtml() {

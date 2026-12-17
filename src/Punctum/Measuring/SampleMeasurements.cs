@@ -8,7 +8,7 @@ namespace Oire.Punctum.Measuring;
 /// </summary>
 /// <param name="Language">The sample's language.</param>
 /// <param name="OpenToVisibleColoredMs">
-/// From showing the file in the window (<c>SpikeWindow.ShowText</c>) until the lines in view and
+/// From showing the file in the window (<c>MainWindow.ShowText</c>) until the lines in view and
 /// their margin are colored.
 /// </param>
 /// <param name="OpenControllerMs">

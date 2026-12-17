@@ -2,6 +2,7 @@ using System.Windows.Automation;
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Tests.Accessibility;
+using Oire.Punctum.Tests.Ui;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
@@ -10,7 +11,7 @@ using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
 namespace Oire.Punctum.Tests.Coloring;
 
 /// <summary>
-/// The spike window refuses its editor's own UI Automation provider, and UI Automation clients and
+/// The main window refuses its editor's own UI Automation provider, and UI Automation clients and
 /// screen readers still find the editor: UI Automation through its own RichEdit proxy
 /// (UIAutomationCore), MSAA as before. That coloring is then silent is in
 /// <see cref="ColoringSilenceTests"/>.
@@ -27,12 +28,12 @@ public sealed class UiaProviderBlockerTests {
         TomNativeMethods.SendMessage(handle, WindowMessage.WmGetObject, 0, ObjectId.UiaRoot);
 
     [Fact]
-    public Task TheSpikeWindowRefusesItsEditorsOwnProvider() => Gui.Run(() => {
-        SpikeWindow window = new();
+    public Task TheMainWindowRefusesItsEditorsOwnProvider() => Gui.Run(() => {
+        var window = MainWindowBuilder.Build();
         try {
             var handle = window.Editor.NativeHandle;
 
-            window.UiaProviderBlocker.IsBlocking.Should().BeTrue();
+            window.Page.UiaProviderBlocker.IsBlocking.Should().BeTrue();
             UiaProviderBlocker.IsSubclassed(handle).Should().BeTrue();
             AskForTheProvider(handle).Should().Be(0);
         } finally {
@@ -46,11 +47,11 @@ public sealed class UiaProviderBlockerTests {
     [InlineData(true)]
     [InlineData(false)]
     public async Task UiaClientsStillReadTheEditor(bool isRefused) {
-        SpikeWindow? window = null;
+        MainWindow? window = null;
         var handle = await Gui.Run(() => {
-            window = new SpikeWindow();
+            window = MainWindowBuilder.Build();
             if (!isRefused) {
-                window.UiaProviderBlocker.Dispose();
+                window.Page.UiaProviderBlocker.Dispose();
             }
 
             window.Show();
@@ -75,7 +76,7 @@ public sealed class UiaProviderBlockerTests {
     // leaves alone: WM_GETOBJECT for OBJID_CLIENT still reaches the control.
     [Fact]
     public Task MsaaReadsTheEditorsRoleNameValueAndCaret() => Gui.Run(() => {
-        SpikeWindow window = new();
+        var window = MainWindowBuilder.Build();
         try {
             window.ShowWithEditorFocused();
             window.ShowText(Text, ".cs");
@@ -98,7 +99,7 @@ public sealed class UiaProviderBlockerTests {
 
     [Fact]
     public Task TypingStillMovesTheCaretAndTheSelectionForMsaa() => Gui.Run(async () => {
-        SpikeWindow window = new();
+        var window = MainWindowBuilder.Build();
         try {
             window.ShowWithEditorFocused();
             window.ShowText(Text, ".cs");
@@ -123,9 +124,9 @@ public sealed class UiaProviderBlockerTests {
     // which the blocker refuses too, can't be told apart here.)
     [Fact]
     public Task DisposeHandsTheProviderBack() => Gui.Run(() => {
-        SpikeWindow window = new();
+        var window = MainWindowBuilder.Build();
         try {
-            var blocker = window.UiaProviderBlocker;
+            var blocker = window.Page.UiaProviderBlocker;
 
             blocker.Dispose();
             blocker.Dispose();

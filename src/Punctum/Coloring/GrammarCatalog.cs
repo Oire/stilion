@@ -54,6 +54,29 @@ internal sealed class GrammarCatalog {
             : options.GetScopeByLanguageId(language.Id);
     }
 
+    /// <summary>
+    /// The name of the language of files with <paramref name="extension"/>, as VS Code shows it in
+    /// its status bar: the language's first alias, such as <c>C#</c>, or its id when it has none.
+    /// </summary>
+    /// <param name="extension">
+    /// The extension with its dot, as <see cref="Path.GetExtension(String)"/> gives it; any case.
+    /// </param>
+    /// <returns>The name, or null when no bundled language takes the extension.</returns>
+    public string? FindLanguageName(string extension) {
+        ArgumentNullException.ThrowIfNull(extension);
+
+        if (extension.Length < 2 || extension[0] != '.') {
+            return null;
+        }
+
+        var language = options.GetLanguageByExtension(extension);
+        if (language is null) {
+            return null;
+        }
+
+        return language.Aliases is [var alias, ..] && !String.IsNullOrEmpty(alias) ? alias : language.Id;
+    }
+
     /// <summary>Loads the grammar for files with <paramref name="extension"/>.</summary>
     /// <param name="extension">The extension with its dot; any case.</param>
     /// <returns>The grammar, or null when no bundled grammar takes the extension.</returns>

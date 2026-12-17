@@ -26,6 +26,12 @@ internal static class RichEdit {
     public const int EmGetLineCount = 0x00BA;
 
     /// <summary>
+    /// <c>EM_LINEINDEX</c> (<c>WinUser.h</c>): the character index of the start of the line in
+    /// <c>wParam</c>; -1 for a line the control doesn't have, or, in RichEdit, hasn't laid out yet.
+    /// </summary>
+    public const int EmLineIndex = 0x00BB;
+
+    /// <summary>
     /// <c>EM_REPLACESEL</c> (<c>WinUser.h</c>): replaces the selection with the text at the pointer
     /// in <c>lParam</c>, undoably when <c>wParam</c> is TRUE.
     /// </summary>

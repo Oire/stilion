@@ -25,6 +25,11 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   (`AccessibleNamer`), which keeps the role editable text, until a WxKit release's
   `SetAccessibleName` does that itself (wxWidgets/wxWidgets#27501).
 - **Keyboard alternatives:** every mouse interaction has a keyboard equivalent. No exceptions.
+- **Commands and menus:** every command is an `AppCommand` in the window's `CommandCatalog`, added
+  once it works, and the menus are built from it (`MenuBuilder`). Every menu and item has a
+  mnemonic and shows its shortcut. No menu holds a single item, no shortcut is Ctrl+Alt with a
+  letter (AltGr on Polish and other layouts), and F1 is kept for Help, User Manual: the catalog and
+  the builder refuse them.
 - **Confirmations close with Escape, meaning No.**
 - **Never move focus or the selection without saying so.** Work done in the background, such as
   coloring, must stay silent to screen readers.
@@ -171,7 +176,7 @@ run `dotnet format Punctum.slnx` before pushing.
 - **Naming:** classes that do work end in `-er`/`-or` (`TextChangeTracker`, `TextColorizer`) or in
   `Service`; records and enums are plain nouns, and so are classes that hold or read something
   rather than work on it (`GrammarCatalog`, `ThemeColors`, `Viewport`) and the `Smoke` check.
-  Windows and dialogs are named after what they are (`SpikeWindow`). No type is named like its
+  Windows and dialogs are named after what they are (`MainWindow`). No type is named like its
   namespace, which C# can't resolve.
 - **Constants** live in `Utils/Constants`: `App`, `ExitCode`, and the Win32 messages and values
   (PascalCase, each doc comment giving the Win32 name and the header it comes from), each in the
@@ -278,8 +283,7 @@ For both:
   (`UiaProviderBlocker.Dispose`), so a deaf recorder can't make silence pass. With the provider
   refused, the managed client hears nothing from UI Automation's proxy, typing included, so only
   the WinEvent recorder has a control there (`docs/spikes/coloring.md`).
-- **One colorer at a time.** An `EditorPage` with a language (the spike window's has C# from the
-  start) runs its own `ColoringController`. A test that colors through a `TextColorizer` of its
+- **One colorer at a time.** An `EditorPage` with a language runs its own `ColoringController`. A test that colors through a `TextColorizer` of its
   own, or listens to typing, turns the page's coloring off first (`IsColoringOn = false`) or uses a
   bare `Frame` with a `TextCtrl`. Text goes into a page through `ShowText` or `SetText`: text put in
   with the control's `ChangeValue` goes behind the page's tracker, and its next edit then takes

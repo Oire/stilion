@@ -1,6 +1,6 @@
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
-using Oire.Punctum.Ui;
+using Oire.Punctum.Tests.Ui;
 using WxKit;
 
 namespace Oire.Punctum.Tests.Coloring;
@@ -9,13 +9,14 @@ public sealed class ViewportTests {
     private const int LineCount = 300;
 
     /// <summary>
-    /// Shows a spike window holding <paramref name="text"/>, runs <paramref name="body"/>, and
+    /// Shows a main window holding <paramref name="text"/> as C#, runs <paramref name="body"/>, and
     /// cleans up.
     /// </summary>
     private static Task WithViewport(string text, Func<TextCtrl, Viewport, Task> body) => Gui.Run(async () => {
-        SpikeWindow window = new();
+        var window = MainWindowBuilder.Build();
         try {
             window.Show();
+            window.Page.SetLanguage(".cs");
             window.Coloring.Load(text);
             await body(window.Editor, new Viewport(window.Editor));
         } finally {

@@ -53,7 +53,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   unsaved text; tabs are backed up every 30 seconds
 - [ ] `punctum <folder>` and `punctum <file>[:line[:column]]` open in the running instance, as the
   master plan's command line describes
-- [ ] logs go to `%LOCALAPPDATA%\Oire\Punctum\logs`, and Help, Open Log Folder opens it; Help, Open
+- [x] logs go to `%LOCALAPPDATA%\Oire\Punctum\logs`, and Help, Open Log Folder opens it; Help, Open
   Settings Folder opens `%APPDATA%\Oire\Punctum`, with the settings, themes and grammars (the user's
   decision: those roam, logs and the session stay on the machine, and both are a command away)
 - [ ] typing `/*` or `*/` near the top of a 5,000-line file colors within the 16 ms keystroke budget
@@ -210,6 +210,10 @@ these, the task that moves it removes the workaround named here.
   `Post`'s `InvalidOperationException`.
 - **Narrator in prism's best selection**, ethindp/prism#208 (a discussion): nothing to remove; the
   `LiveRegion` fallback (Task 4) reaches Narrator meanwhile.
+- **A new multiline RichEdit control marked modified**, wxWidgets on MSW (not reported yet): a
+  `wxTextCtrl` with `wxTE_MULTILINE` and `wxTE_RICH` or `wxTE_RICH2` says `IsModified()` before
+  anything was typed (single-line and plain multiline ones don't). Until a WxKit release fixes it,
+  `EditorPage` calls `DiscardEdits` once it has created its editor (Task 9).
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
 
@@ -657,30 +661,88 @@ Punctum colors through it and drops its own TOM coloring code.
 - Modify: `src/Punctum/Program.cs`, `src/Punctum/Smoke.cs`, `src/Punctum/Measuring/ColoringMeasurer.cs`
 - Delete: `src/Punctum/Ui/SpikeWindow.cs`, `tests/Punctum.Tests/Ui/SpikeWindowTests.cs` (their tests move)
 - Create: `tests/Punctum.Tests/Ui/MainWindowTests.cs`, `tests/Punctum.Tests/Ui/Commands/CommandCatalogTests.cs`
+- Also created: `src/Punctum/Ui/Commands/CommandMenu.cs` (the menu a command is on),
+  `src/Punctum/Ui/FormatNames.cs` (the status bar's names for encodings and line endings),
+  `tests/Punctum.Tests/Ui/Commands/MenuBuilderTests.cs`, `tests/Punctum.Tests/Ui/FormatNamesTests.cs`,
+  `tests/Punctum.Tests/Ui/MainWindowBuilder.cs` (a main window announcing into a
+  `CapturingAnnouncer`, with a check run's folders); `MsaaReader.ReadChildren` reads the status bar's
+  parts. Modified also: `GrammarCatalog` (`FindLanguageName`, the language's first alias, as VS Code
+  shows it), `EditorPage` (`LanguageName`), `RichEdit` (`EmLineIndex`), `CLAUDE.md`, and the tests
+  that drove the spike window (`UiaProviderBlockerTests`, `ViewportTests`, `ColoringMeasurerTests`).
 
 #### Steps
-- [ ] `CommandCatalog` and `AppCommand` (id, label with mnemonic, shortcut, handler, `IsEnabled`
+- [x] `CommandCatalog` and `AppCommand` (id, label with mnemonic, shortcut, handler, `IsEnabled`
   check); `MenuBuilder` builds the File, Edit, View, Window and Help menus from it, every item
   showing its shortcut, menus enabled and disabled on open. Commands whose task comes later are in
   the catalog from the start only when they work; each later task adds its own.
-- [ ] `MainWindow`: a `Frame` titled `<file> - <folder> - Punctum` (`*` before a modified file's name,
+  (An `AppCommand` also names its menu (`CommandMenu`) and its group there: items go by group, then
+  in the order added, with a separator between groups. The catalog refuses a label without a
+  mnemonic, an id or a shortcut taken twice (compared written one way, so `Shift+Ctrl+S` is
+  `Ctrl+Shift+S`), Ctrl+Alt with a letter, and F1; `MenuBuilder` leaves out a menu with no command
+  and refuses one with a single item, so for now the bar is File (Open, Exit), Edit (Cut, Copy,
+  Paste, Select All, which work already; Undo and Redo come with Task 16) and Help (Open Settings
+  Folder, Open Log Folder, About), and View and Window come with the tasks that give them two
+  commands. Items are disabled only while their menu is open (`MenuOpened`, then every item enabled
+  again on `MenuClosed`): Windows sends no command for a disabled item's shortcut and wxWidgets
+  runs none, so an item left disabled would keep Ctrl+X from working once text was selected; the
+  catalog runs a command only when it can be done. Select All selects the text alone,
+  `SetSelection(0, LastPosition)`: `SelectAll` takes RichEdit's final paragraph mark too. The chord
+  handler waits for the first command with a chord, Task 11's Save All (Ctrl+K S).)
+- [x] `MainWindow`: a `Frame` titled `<file> - <folder> - Punctum` (`*` before a modified file's name,
   as Notepad does), a native status bar with the fields of Technical details, "Status bar" (the
   connection and problem fields stay empty until Phases 3 and 4), and for now one `EditorPage` filling
   the client area. Its size and position come from the session later (Task 27); for now a default
   from `FromDip`. It announces through a `CompositeAnnouncer` (Task 4): the app's one
   `PrismAnnouncer`, then a `LiveRegionAnnouncer` over a `LiveRegion` of its own.
-- [ ] Move the spike's commands: File, Open (Ctrl+O, through `LocalWorkspace` and `TextFileDecoder`
+  (The default size is 900 by 650 device-independent pixels, the theme Light+ until Task 21. The
+  title is `<file> - Punctum` until Task 22 opens folders (`FormatTitle` takes the folder already),
+  updated after each edit. The status bar fields are `StatusBarField`'s, each set only when its text
+  changes: the line and column at idle time when the insertion point moved, read for now through
+  `EM_EXLINEFROMCHAR` and `EM_LINEINDEX` (the editor doesn't wrap and holds no soft break, so its
+  lines are the text's; Task 12 counts them with `LineMap`, and wxWidgets' `InsertionPoint` is the
+  selection's start, not its active end); the encoding and line endings of the file opened, and an
+  untitled document's as UTF-8 and LF until Task 11 settles what a new file is saved as; the
+  language as VS Code names it, "Plain Text" with no grammar. wxWidgets leaves a new multiline
+  RichEdit control marked modified, so the title said `*Untitled`: `EditorPage` calls
+  `DiscardEdits` once its editor is made (see "Waiting upstream").)
+- [x] Move the spike's commands: File, Open (Ctrl+O, through `LocalWorkspace` and `TextFileDecoder`
   for now; Task 11 does it properly), Exit (Alt+F4); Help, About (name, version from GitVersion,
   license), Open Settings Folder (the roaming folder with `settings.json`, `themes` and `grammars`)
   and Open Log Folder (the local folder's `logs`, beside `session`), each in File Explorer. Dark Theme
   and Coloring go (Task 21 brings themes back properly;
   turning coloring off is not a v1 setting).
-- [ ] `Program` opens `MainWindow`. `--smoke` and `--measure-coloring` drive `MainWindow` and its
+  (Open asks with the native file dialog, "All files" alone until Task 11, reads through a
+  `LocalWorkspace` on the file's folder and says why a file doesn't open: not there, not readable,
+  or see the log. The folders open with `Desktop.Open`, the shell's default for a folder, File
+  Explorer; a folder is created first if it's missing. About is Windows' message box, through
+  `AboutBox`: name, the informational version without build metadata, the description with the
+  license line (a license of its own would turn it into wxWidgets' dialog with the license behind a
+  button), and the assembly's copyright. Tests replace the folder opener, the About box and the
+  error message, which wait for the user.)
+- [x] `Program` opens `MainWindow`. `--smoke` and `--measure-coloring` drive `MainWindow` and its
   `EditorPage`; the smoke run's checks stay the same. Move every `SpikeWindowTests` test that still
   applies to `EditorPageTests` or `MainWindowTests`, then delete `SpikeWindow`.
-- [ ] tests: the window's MSAA name is its title; every menu item has a label, a mnemonic, and its
+  (`Program` creates the app's one `PrismAnnouncer` and disposes it with the window. The smoke run
+  shows a `MainWindow` announcing through prism's silent No Speech backend, colors the sample as C#
+  as before, and checks the window has its menus; the measurer's window announces through its live
+  region alone, so prism's polling doesn't run beside the measurements. The spike window's tests of
+  the coloring time in the status bar and of the Dark Theme and Coloring commands went with them;
+  `EditorPageTests` already covered the theme and coloring switches.)
+- [x] tests: the window's MSAA name is its title; every menu item has a label, a mnemonic, and its
   shortcut shown; the status bar fields read as described; the smoke run's window check returns 0
-- [ ] validation commands pass, including `./scripts/Test-Publish.ps1`
+  (Also: the title's `*`, each item's mnemonic unique on its menu, items enabled and disabled as
+  their menu opens and all enabled again as it closes (`WM_INITMENUPOPUP` and `WM_UNINITMENUPOPUP`
+  sent to the frame), a command run only when it can be done, the encodings and line endings shown
+  for UTF-8 with a BOM and UTF-16 LE and BE, a file that isn't there, the status bar's role and
+  parts through MSAA, the Help folders and the About box, Exit, the composite announcer, a new page
+  unmodified; `CommandCatalogTests` and `MenuBuilderTests` for the rules above, `FormatNamesTests`.
+  On the developer's machine they ran with JAWS running.)
+- [x] validation commands pass, including `./scripts/Test-Publish.ps1`
+  (`punctum.exe` is 21.6 MB. `./scripts/Measure-Coloring.ps1`, with JAWS running, drives the main
+  window now; coloring itself didn't change, and the numbers stay near Task 1a's: lines in view
+  colored on opening in 70 ms for C#, 132 for PHP, 158 for JavaScript and 301 for C++, 277 of them
+  tokenizing, against 251 to 254 in the runs before; keystrokes typed as `WM_CHAR` at 6 to 18 ms at
+  the 95th percentile; closing a comment opened above the end, Task 14's case, still 0.45 to 1.7 s.)
 
 ### Task 10: Put documents in tabs
 

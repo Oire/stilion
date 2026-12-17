@@ -3,6 +3,7 @@ using System.Text;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Ui;
+using Oire.Punctum.Utils;
 using TextMateSharp.Grammars;
 using TextMateSharp.Registry;
 using AnnouncementPriority = WxKit.AnnouncementPriority;
@@ -15,8 +16,8 @@ namespace Oire.Punctum;
 
 /// <summary>
 /// The smoke check, run with <c>--smoke</c>: proves that TextMateSharp loads the C# grammar and the
-/// Light+ theme and tokenizes code as expected, then that a real <see cref="SpikeWindow"/> colors
-/// code through WxKit's <c>SetStyles</c>, that prism (Refractor) starts, and that a Windows-1251
+/// Light+ theme and tokenizes code as expected, then that a real <see cref="MainWindow"/> builds its
+/// menus and colors code through WxKit's <c>SetStyles</c>, that prism (Refractor) starts, and that a Windows-1251
 /// file is guessed and read, in whatever build runs it. The published build (Native AOT, if it's
 /// kept) is checked this way, from a folder holding only the executable: it's what proves WxKit's
 /// native shim and its styling, prism, and the legacy code pages and UTF.Unknown work there.
@@ -150,23 +151,31 @@ internal static class Smoke {
     }
 
     /// <summary>
-    /// Shows a <see cref="SpikeWindow"/> holding <see cref="Lines"/>, lets its controller color
-    /// them in Light+, reads colors back (<see cref="TextColorizer.GetColor"/>), checks them against
-    /// what the theme gives the tokens there, and closes the window. Must be called on the GUI thread.
+    /// Shows a <see cref="MainWindow"/>, announcing through prism's silent No Speech backend, with
+    /// <see cref="Lines"/> as C#, lets its controller color them in Light+, reads colors back
+    /// (<see cref="TextColorizer.GetColor"/>), checks them against what the theme gives the tokens
+    /// there, checks the window has its menus, and closes the window. Must be called on the GUI
+    /// thread.
     /// </summary>
-    /// <returns>What failed, or null when every color is the theme's.</returns>
+    /// <returns>What failed, or null when every color is the theme's and the menus are there.</returns>
     internal static string? CheckWindow() {
         var text = String.Join(ControlText.LineBreak, Lines);
-        SpikeWindow window = new();
+        using PrismAnnouncer prism = new(
+            static prism => PrismAnnouncer.CreateInitialized(prism, BackendId.NoSpeech),
+            registry: null,
+            logger: null
+        );
+        MainWindow window = new(AppFolders.ForCheckRun(), prism);
         try {
             window.ShowWithEditorFocused();
+            window.Page.SetLanguage(".cs");
             window.Coloring.Load(text);
             TextColorizer colorizer = new(window.Editor);
 
             LineTokenizer expected = new(
                 new GrammarCatalog().FindGrammar(".cs")
                     ?? throw new InvalidOperationException("The C# grammar didn't load."),
-                window.Theme
+                window.Page.Theme
             );
             expected.Load(text);
 
@@ -178,7 +187,7 @@ internal static class Smoke {
                     .First(run => run.Start <= position && position < run.Start + run.Length)
                     .Color;
                 var shown = colorizer.GetColor(position);
-                if (color == window.Theme.DefaultForeground) {
+                if (color == window.Page.Theme.DefaultForeground) {
                     failures.AppendLine(
                         CultureInfo.InvariantCulture,
                         $"Window, line {line}, \"{part}\": the theme gives it the default color, which proves nothing."
@@ -189,6 +198,10 @@ internal static class Smoke {
                         $"Window, line {line}, \"{part}\": the editor shows 0x{shown:X6}, the theme gives 0x{color:X6}."
                     );
                 }
+            }
+
+            if (window.MenuBar is not { MenuCount: > 0 }) {
+                failures.AppendLine("Window: the main window has no menus.");
             }
 
             return failures.Length == 0 ? null : failures.ToString();

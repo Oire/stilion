@@ -128,6 +128,13 @@ public sealed class EditorPageTests {
         editor.Name.Should().Be("Untitled", editor.ToString());
     });
 
+    // wxWidgets leaves a multiline RichEdit control marked modified once it's created.
+    [Fact]
+    public Task StartsUnmodified() => WithPage(page => {
+        page.Editor.IsModified.Should().BeFalse();
+        page.Editor.Value.Should().BeEmpty();
+    });
+
     [Fact]
     public Task NamesItsEditorAfterItsDocument() => WithPage(page => {
         page.DocumentName = "notes.cs";

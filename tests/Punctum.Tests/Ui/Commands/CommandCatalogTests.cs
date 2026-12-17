@@ -1,0 +1,167 @@
+using AwesomeAssertions;
+using Oire.Punctum.Ui.Commands;
+
+namespace Oire.Punctum.Tests.Ui.Commands;
+
+public sealed class CommandCatalogTests {
+    private static AppCommand Command(
+        CommandId id,
+        string label = "&Open...",
+        string? shortcut = null,
+        Action? run = null,
+        Func<bool>? isEnabled = null
+    ) => new() {
+        Id = id,
+        Menu = CommandMenu.File,
+        Group = 0,
+        Label = label,
+        Shortcut = shortcut,
+        Run = run ?? (() => { }),
+        IsEnabled = isEnabled,
+    };
+
+    [Fact]
+    public void KeepsTheCommandsInTheOrderTheyWereAdded() {
+        CommandCatalog catalog = new();
+        var open = Command(CommandId.Open, shortcut: "Ctrl+O");
+        var exit = Command(CommandId.Exit, "E&xit", "Alt+F4");
+
+        catalog.Add(open);
+        catalog.Add(exit);
+
+        catalog.Commands.Should().Equal(open, exit);
+        catalog.Find(CommandId.Exit).Should().BeSameAs(exit);
+        catalog.Find((int)CommandId.Open).Should().BeSameAs(open);
+    }
+
+    [Fact]
+    public void FindsNothingForAnIdItDoesNotHave() {
+        CommandCatalog catalog = new();
+        catalog.Add(Command(CommandId.Open));
+
+        catalog.Find(CommandId.About).Should().BeNull();
+        catalog.Find(5100).Should().BeNull("a menu item's id may be no command's");
+    }
+
+    [Fact]
+    public void RunsACommandOnlyWhenItCanBeDone() {
+        CommandCatalog catalog = new();
+        var runs = 0;
+        var isEnabled = false;
+        catalog.Add(Command(CommandId.Cut, "Cu&t", run: () => runs++, isEnabled: () => isEnabled));
+
+        catalog.Run(CommandId.Cut).Should().BeFalse();
+        runs.Should().Be(0);
+
+        isEnabled = true;
+        catalog.Run(CommandId.Cut).Should().BeTrue();
+        runs.Should().Be(1);
+        catalog.Run(CommandId.About).Should().BeFalse("the catalog has no such command");
+    }
+
+    [Fact]
+    public void ShowsTheShortcutAfterATabInTheMenuLabel() {
+        Command(CommandId.Open, shortcut: "Ctrl+O").MenuLabel.Should().Be("&Open...\tCtrl+O");
+        Command(CommandId.About, "&About").MenuLabel.Should().Be("&About");
+    }
+
+    [Fact]
+    public void RefusesAnIdTakenAlready() {
+        CommandCatalog catalog = new();
+        catalog.Add(Command(CommandId.Open));
+
+        var add = () => catalog.Add(Command(CommandId.Open, "&Open again"));
+
+        add.Should().Throw<ArgumentException>().WithMessage("*Open*already*");
+        catalog.Commands.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("Ctrl+O", "Ctrl+O")]
+    [InlineData("Ctrl+O", "ctrl+o")]
+    [InlineData("Ctrl+Shift+S", "Shift+Ctrl+S")]
+    [InlineData("Ctrl+K Ctrl+O", "ctrl+k ctrl+o")]
+    public void RefusesAShortcutTakenAlready(string taken, string again) {
+        CommandCatalog catalog = new();
+        catalog.Add(Command(CommandId.Open, shortcut: taken));
+
+        var add = () => catalog.Add(Command(CommandId.Exit, "E&xit", again));
+
+        add.Should().Throw<ArgumentException>().WithMessage("*Open's already*");
+        catalog.Find(CommandId.Exit).Should().BeNull();
+    }
+
+    // On layouts with AltGr, Ctrl+Alt is AltGr: AltGr+O is ó in Polish.
+    [Theory]
+    [InlineData("Ctrl+Alt+O")]
+    [InlineData("Alt+Ctrl+o")]
+    [InlineData("Ctrl+Alt+Shift+S")]
+    [InlineData("Ctrl+K Ctrl+Alt+S")]
+    public void RefusesCtrlAltWithALetter(string shortcut) {
+        var add = () => new CommandCatalog().Add(Command(CommandId.Open, shortcut: shortcut));
+
+        add.Should().Throw<ArgumentException>().WithMessage("*Ctrl+Alt with a letter*");
+    }
+
+    [Theory]
+    [InlineData("Ctrl+Alt+Right")]
+    [InlineData("Ctrl+Alt+5")]
+    [InlineData("Alt+O")]
+    [InlineData("Ctrl+Shift+O")]
+    [InlineData("Ctrl+,")]
+    [InlineData("Ctrl++")]
+    [InlineData("Shift+F1")]
+    public void TakesOtherShortcuts(string shortcut) {
+        CommandCatalog catalog = new();
+
+        catalog.Add(Command(CommandId.Open, shortcut: shortcut));
+
+        catalog.Find(CommandId.Open)!.Shortcut.Should().Be(shortcut);
+    }
+
+    [Theory]
+    [InlineData("F1")]
+    [InlineData("f1")]
+    public void KeepsF1ForTheUserManual(string shortcut) {
+        var add = () => new CommandCatalog().Add(Command(CommandId.About, "&About", shortcut));
+
+        add.Should().Throw<ArgumentException>().WithMessage("*F1*User Manual*");
+    }
+
+    [Theory]
+    [InlineData("Open")]
+    [InlineData("Open &")]
+    [InlineData("Fish && Chips")]
+    [InlineData("")]
+    public void RefusesALabelWithoutAMnemonic(string label) {
+        var add = () => new CommandCatalog().Add(Command(CommandId.Open, label));
+
+        add.Should().Throw<ArgumentException>().WithMessage("*mnemonic*");
+    }
+
+    [Theory]
+    [InlineData("&Open", true)]
+    [InlineData("E&xit", true)]
+    [InlineData("Fish && &Chips", true)]
+    [InlineData("&&Open", false)]
+    [InlineData("Open", false)]
+    [InlineData(null, false)]
+    public void TellsWhetherALabelHasAMnemonic(string? label, bool hasMnemonic) =>
+        CommandCatalog.HasMnemonic(label).Should().Be(hasMnemonic);
+
+    [Theory]
+    [InlineData("ctrl+o", "Ctrl+O")]
+    [InlineData("Shift+Alt+Ctrl+F4", "Ctrl+Alt+Shift+F4")]
+    [InlineData("Control+K  s", "Ctrl+K S")]
+    [InlineData("Ctrl++", "Ctrl++")]
+    [InlineData("Ctrl+,", "Ctrl+,")]
+    public void WritesAShortcutOneWay(string shortcut, string normalized) =>
+        CommandCatalog.Normalize(shortcut).Should().Be(normalized);
+
+    [Fact]
+    public void RejectsAMissingCommand() {
+        var add = () => new CommandCatalog().Add(null!);
+
+        add.Should().Throw<ArgumentNullException>();
+    }
+}

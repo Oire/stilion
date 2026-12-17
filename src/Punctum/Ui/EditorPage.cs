@@ -39,6 +39,7 @@ internal sealed class EditorPage: Panel {
     private int selectionLength;
     private bool canRedo;
     private string documentName = _("Untitled");
+    private string languageName = _("Plain Text");
 
     /// <summary>
     /// Creates the page in <paramref name="parent"/>, empty and untitled, in
@@ -83,6 +84,9 @@ internal sealed class EditorPage: Panel {
         Editor.Bind(EventType.ControlTextPaste, OnPaste);
 
         Restart();
+        // wxWidgets leaves a multiline RichEdit control marked modified once it's created, with no
+        // text in it; nothing has been edited yet.
+        Editor.DiscardEdits();
     }
 
     /// <summary>Raised after each edit of the text, typed, pasted, undone or redone, with what changed.</summary>
@@ -128,6 +132,12 @@ internal sealed class EditorPage: Panel {
     /// <summary>Whether the text's language has a grammar to color it with.</summary>
     internal bool HasGrammar => grammar is not null;
 
+    /// <summary>
+    /// The name of the text's language, as VS Code shows it, such as "C#": "Plain Text" until a
+    /// language is chosen, and for an extension no bundled language takes.
+    /// </summary>
+    internal string LanguageName => languageName;
+
     /// <summary>The theme the editor is colored with. Setting it colors the text again.</summary>
     internal ThemeColors Theme {
         get => theme;
@@ -165,7 +175,7 @@ internal sealed class EditorPage: Panel {
 
         coloring?.Dispose();
         coloring = null;
-        grammar = catalog.FindGrammar(extension);
+        FindLanguage(extension);
         // The control knows only \n, which keeps its positions and Value's in step.
         SetText(text.ReplaceLineEndings("\n"));
         Editor.EmptyUndoBuffer();
@@ -190,8 +200,14 @@ internal sealed class EditorPage: Panel {
 
         coloring?.Dispose();
         coloring = null;
-        grammar = catalog.FindGrammar(extension);
+        FindLanguage(extension);
         Restart();
+    }
+
+    /// <summary>Finds the grammar and the language name for <paramref name="extension"/>.</summary>
+    private void FindLanguage(string extension) {
+        grammar = catalog.FindGrammar(extension);
+        languageName = catalog.FindLanguageName(extension) ?? _("Plain Text");
     }
 
     /// <summary>
