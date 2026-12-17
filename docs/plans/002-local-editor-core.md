@@ -210,7 +210,7 @@ these, the task that moves it removes the workaround named here.
   `Post`'s `InvalidOperationException`.
 - **Narrator in prism's best selection**, ethindp/prism#208 (a discussion): nothing to remove; the
   `LiveRegion` fallback (Task 4) reaches Narrator meanwhile.
-- **UTF-16 without a byte order mark** in UTF.Unknown: `TextFileDecoder`'s own check (Task 5) until it
+- **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
 
 ## Development approach
