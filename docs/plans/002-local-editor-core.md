@@ -237,6 +237,11 @@ these, the task that moves it removes the workaround named here.
   leaves RichEdit's 32,767 characters and raises the limit only on `EN_MAXTEXT`, so the key typed
   at the limit is lost. Until a WxKit release raises it up front, `EditorPage` calls
   `SetMaxLength(0)` (Task 11).
+- **Word wrap on a live RichEdit control**, wxWidgets on MSW and WxKit (not reported yet):
+  `wxTE_DONTWRAP` can't change once the control exists (RichEdit ignores the style bits wxWidgets
+  would change), and wxWidgets gives a rich multiline control `ES_DISABLENOSCROLL`, so a wrapped
+  control keeps a disabled horizontal scroll bar. Until a WxKit release can turn wrapping on and off,
+  `EditorPage.IsWordWrapped` sends `EM_SETTARGETDEVICE` and `EM_SHOWSCROLLBAR` itself (Task 12).
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
 
@@ -993,33 +998,67 @@ Punctum colors through it and drops its own TOM coloring code.
 ### Task 12: Count lines as the file does: word wrap, soft breaks, line and column
 
 #### Files
-- Create: `src/Punctum/Editing/LineMap.cs`
-- Modify: `src/Punctum/Coloring/Viewport.cs`, `src/Punctum/Ui/EditorPage.cs`, `src/Punctum/Ui/MainWindow.cs`,
-  `CommandCatalog.cs`
-- Create: `tests/Punctum.Tests/Editing/LineMapTests.cs`
-- Modify: `tests/Punctum.Tests/Coloring/ViewportTests.cs`
+- Create: `src/Punctum.Engine/Text/LineMap.cs` (in the Engine rather than the app: language-server
+  sync and the Agent count lines the same way, and it's tested on Linux too)
+- Modify: `src/Punctum/Coloring/Viewport.cs`, `src/Punctum/Coloring/ColoringController.cs`,
+  `src/Punctum/Ui/EditorPage.cs`, `src/Punctum/Ui/MainWindow.cs`, `src/Punctum/Ui/Commands/CommandId.cs`,
+  `src/Punctum/Utils/Constants/RichEdit.cs`
+- Create: `tests/Punctum.Engine.Tests/Text/LineMapTests.cs`, `tests/Punctum.Tests/Ui/WordWrapTests.cs`
+- Modify: `tests/Punctum.Tests/Coloring/ViewportTests.cs`, `tests/Punctum.Tests/Coloring/ColoringControllerTests.cs`,
+  `tests/Punctum.Tests/Ui/MainWindowTests.cs`, `tests/Punctum.Tests/Ui/NativeMethods.cs`
 
 #### Steps
-- [ ] `LineMap`: the text's line starts (split at `\n` alone), updated from each `TextChange` without
+- [x] `LineMap`: the text's line starts (split at `\n` alone), updated from each `TextChange` without
   rescanning the whole text; `GetLine(position)`, `GetLineStart(line)`, `LineCount`, and the column
   (characters from the line start, plus one). Pure .NET; it may move to the Engine later if Phase 3
   needs it there.
-- [ ] `Viewport` maps the first and last visible display lines to character positions
+  (It went to the Engine at once, `Oire.Punctum.Engine.Text.LineMap`, tested on Linux too. An edit
+  costs what it inserted and removed and the lines it added or took away: the lines after an edit
+  all move by one amount, kept as one pending shift that moves to the next edit, as Scintilla's
+  partitions do, so typing along a line touches no line after it; `GetLine` is a binary search. It
+  finds the edit's line itself rather than trusting `TextChange.FirstLine`, which the tracker counts
+  through the whole old text (➕ Task 13a may take it from `LineMap`). `EditorPage.Lines` owns it,
+  reset with the text and moved along before `Edited` is raised; `GetColumn` counts from 1, lines
+  from 0.)
+- [x] `Viewport` maps the first and last visible display lines to character positions
   (`EM_GETFIRSTVISIBLELINE`, then `EM_LINEINDEX`; the bottom through `EM_CHARFROMPOS`), then to text
   lines through `LineMap`, so coloring stays right with word wrap on and with soft breaks in the file.
   Mind the lazy layout (CLAUDE.md): `EM_LINEINDEX` may return -1 right after an edit; fall back as
   `Viewport` does today.
-- [ ] View, Word Wrap (Alt+Z, as VS Code): wraps the editor to its window and back with
+  (The fallback is the character nearest the top left corner, `EM_CHARFROMPOS`, which is on the same
+  display line. `EditorPage.Viewport` is the page's one viewport, which the controller uses; it also
+  scrolls a text line to the top, `ScrollToLine`, through `EM_EXLINEFROMCHAR` and `EM_LINESCROLL`.)
+- [x] View, Word Wrap (Alt+Z, as VS Code): wraps the editor to its window and back with
   `EM_SETTARGETDEVICE` (wxWidgets can't change `DontWrap` after creation), keeping the caret and the
   first visible text line; the setting is the default for new tabs.
-- [ ] The status bar's line and column field reads "Line 12, column 5" from `LineMap`, updated when the
+  (On the Edit menu for now, a check item in a group of its own: the View menu would hold it alone,
+  and no menu holds a single item; it moves to View with Task 20's Change Language. It wraps the
+  current tab, says "Word wrap on." or "Word wrap off." through the announcer, since the shortcut
+  shows no check, and saves the choice as the setting, so new tabs, and the first tab at the next
+  start, follow it; other open tabs keep theirs. `EditorPage.IsWordWrapped` keeps the first text line
+  at the top, and hides the horizontal scroll bar while wrapped (`EM_SHOWSCROLLBAR`: wxWidgets gives a
+  rich control `ES_DISABLENOSCROLL`, which would leave it showing, disabled). RichEdit keeps the text,
+  the selection with its direction, the undo history and the modified flag as they were, raises no
+  `EN_CHANGE`, and the control isn't recreated, so the blocker, the namer, the text limit and the
+  tracker are untouched. Its WinEvents are the caret's (hidden, shown, moved, as the lines flow
+  again) and the scroll bars' value changes, nothing for the text or its selection.)
+- [x] The status bar's line and column field reads "Line 12, column 5" from `LineMap`, updated when the
   caret's line or column changes, on `Idle`, never on a timer. Check by ear that JAWS and NVDA don't
   announce the status bar's changes; record it.
-- [ ] tests: `LineMap` after inserts, deletes and replacements across lines; with wrapping on, a wrapped
+  (The field reads `LineMap`; the check by ear is skipped: not automatable. It's left for the
+  user's manual check with JAWS and NVDA under Post-completion.)
+- [x] tests: `LineMap` after inserts, deletes and replacements across lines; with wrapping on, a wrapped
   line counts once in the status bar, and the lines in view are colored (`ViewportTests`); a file
   holding VT soft breaks gets its lines in view colored and the right line numbers; word wrap on and
   off keeps the caret
-- [ ] validation commands pass
+  (`LineMapTests` in the Engine's tests, with 2,000 random edits checked against the text;
+  `WordWrapTests` for the page: the first text line, the selection forward and backward with the
+  caret at its active end, the text, the undo history, the modified flag, no `Edited`, and silence
+  on MSAA with its control test; `MainWindowTests` for the status bar with a wrapped line and a VT,
+  and the command, its announcement, the setting and new tabs.)
+- [x] validation commands pass
+  (Build, both test projects, the format check and `Test-Publish.ps1`. `Measure-Coloring.ps1` wasn't
+  run: the viewport's added cost is one `EM_LINEINDEX` and a binary search per look at the view.)
 
 ### Task 13: Keep each keystroke cheap: sideways scrolling and the idle check
 
@@ -1274,7 +1313,8 @@ open document's unsaved text.
   references must be bundled too, or the include is dropped and noted).
 - [ ] The status bar's language field names the language ("C#", "Kotlin", "Plain text"). View, Change
   Language (Ctrl+K M): a dialog with a filter box and a list of languages, labeled; choosing one
-  recolors the document.
+  recolors the document. Word Wrap moves from the Edit menu to View with it (Task 12 left it on Edit,
+  since no menu holds a single item).
 - [ ] tests: each listed extension resolves, Kotlin and every extra language included and colored (a
   keyword gets the theme's keyword color); `.c` is C; an unknown extension is plain text; changing the
   language recolors; the dialog's MSAA names

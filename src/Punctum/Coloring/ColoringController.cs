@@ -63,7 +63,7 @@ internal sealed class ColoringController: IDisposable {
         this.theme = theme;
         tokenizer = new LineTokenizer(grammar, theme);
         shown = new ShownColorTracker(tokenizer);
-        viewport = new Viewport(control);
+        viewport = page.Viewport;
         colorizer = new TextColorizer(control);
 
         page.Edited += OnEdited;

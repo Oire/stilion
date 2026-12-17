@@ -12,7 +12,6 @@ using TextMateSharp.Grammars;
 using WxKit;
 using static WxKit.Gettext;
 using App = Oire.Punctum.Utils.Constants.App;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
 
 namespace Oire.Punctum.Ui;
 
@@ -31,7 +30,9 @@ namespace Oire.Punctum.Ui;
 /// <para>
 /// The status bar changes a field only when its text changes, and the line and column only when
 /// the insertion point moves to another one, at idle time: a screen reader may announce each
-/// change. Every member must be called on the GUI thread.
+/// change. The line and column are the file's (<see cref="EditorPage.Lines"/>), never RichEdit's
+/// display lines, which count wrapped lines and soft line breaks too. Every member must be called
+/// on the GUI thread.
 /// </para>
 /// </remarks>
 internal sealed class MainWindow: Frame {
@@ -79,6 +80,8 @@ internal sealed class MainWindow: Frame {
         Size = FromDip(InitialSize);
 
         Tabs = new EditorTabs(this, catalog, catalog.LoadTheme(ThemeName.LightPlus));
+        // The setting is the default for each new tab, the first one included.
+        Tabs.PageAdded += (_, page) => page.IsWordWrapped = this.settings.Current.Editor.WordWrap;
         // It shows nothing, so it stays out of the sizer.
         Announcer = createAnnouncer(new LiveRegion(this));
         Documents = new DocumentService(this, Tabs, Announcer, settings) { ShowMessage = ShowMessage };
@@ -428,6 +431,20 @@ internal sealed class MainWindow: Frame {
         });
 
         Commands.Add(new AppCommand {
+            Id = CommandId.WordWrap,
+            // View, Word Wrap, as VS Code has it, once the View menu has another command: no menu
+            // holds a single item.
+            Menu = CommandMenu.Edit,
+            Group = 3,
+            Label = _("&Word Wrap"),
+            Shortcut = "Alt+Z",
+            Kind = MenuItemKind.Check,
+            Run = ToggleWordWrap,
+            IsEnabled = () => Tabs.Current is not null,
+            IsChecked = () => Tabs.Current?.IsWordWrapped == true,
+        });
+
+        Commands.Add(new AppCommand {
             Id = CommandId.NextTab,
             Menu = CommandMenu.Window,
             Group = 0,
@@ -489,6 +506,24 @@ internal sealed class MainWindow: Frame {
             IsEnabled = () => Tabs.Current?.Document.CanSave == true,
             IsChecked = () => Tabs.Current?.Document.Format.LineEnding == lineEnding,
         });
+
+    /// <summary>
+    /// Word Wrap: wraps the current editor's lines, or stops, says which, and keeps the choice in the
+    /// settings as the default for new tabs. The other tabs stay as they are.
+    /// </summary>
+    private void ToggleWordWrap() {
+        if (Tabs.Current is not { } page) {
+            return;
+        }
+
+        var isWrapped = !page.IsWordWrapped;
+        page.IsWordWrapped = isWrapped;
+        Announcer.Announce(isWrapped ? _("Word wrap on.") : _("Word wrap off."), AnnouncementPriority.Medium);
+        var current = settings.Current;
+        if (current.Editor.WordWrap != isWrapped) {
+            settings.Update(current with { Editor = current.Editor with { WordWrap = isWrapped } });
+        }
+    }
 
     /// <summary>Puts <paramref name="message"/> in the status bar's messages field; an empty one clears it.</summary>
     internal void ShowMessage(string message) {
@@ -561,7 +596,7 @@ internal sealed class MainWindow: Frame {
         }
 
         var format = page.Document.Format;
-        shownPosition = ReadPosition(page.Editor);
+        shownPosition = ReadPosition(page);
         SetField(StatusBarField.Position, PositionText(shownPosition));
         SetField(StatusBarField.Encoding, FormatNames.OfEncoding(format));
         SetField(StatusBarField.LineEnding, FormatNames.OfLineEnding(format.LineEnding));
@@ -579,7 +614,7 @@ internal sealed class MainWindow: Frame {
             return;
         }
 
-        var position = ReadPosition(page.Editor);
+        var position = ReadPosition(page);
         if (position == shownPosition) {
             return;
         }
@@ -588,27 +623,19 @@ internal sealed class MainWindow: Frame {
         SetField(StatusBarField.Position, PositionText(position));
     }
 
-    /// <summary>"Line 12, column 5", for a line and column counted from 0.</summary>
+    /// <summary>"Line 12, column 5", for a line and column counted from 1.</summary>
     private static string PositionText((int Line, int Column) position) =>
-        _("Line {0}, column {1}", position.Line + 1, position.Column + 1);
+        _("Line {0}, column {1}", position.Line, position.Column);
 
     /// <summary>
-    /// The insertion point's line and column, from 0, read from RichEdit: the line through
-    /// <c>EM_EXLINEFROMCHAR</c>, which goes from characters to lines even where it hasn't laid them
-    /// out yet, and its start through <c>EM_LINEINDEX</c>, or from the text when RichEdit hasn't
-    /// laid the line out. The editor doesn't wrap and holds no soft line break, so its lines are the
-    /// text's; Task 12 counts them from the text itself (<c>LineMap</c>).
+    /// The insertion point's line and column, both counted from 1, as the file counts them
+    /// (<see cref="EditorPage.Lines"/>): a wrapped line is one line, and a soft line break (VT) is a
+    /// character of its line.
     /// </summary>
-    private static (int Line, int Column) ReadPosition(TextCtrl editor) {
-        var handle = editor.NativeHandle;
-        var position = editor.InsertionPoint;
-        var line = (int)TomNativeMethods.SendMessage(handle, RichEdit.EmExLineFromChar, 0, position);
-        var lineStart = (int)TomNativeMethods.SendMessage(handle, RichEdit.EmLineIndex, line, 0);
-        if (lineStart < 0 || lineStart > position) {
-            lineStart = position == 0 ? 0 : editor.Value.LastIndexOf('\n', position - 1) + 1;
-        }
-
-        return (line, position - lineStart);
+    private static (int Line, int Column) ReadPosition(EditorPage page) {
+        var lines = page.Lines;
+        var position = Math.Clamp(page.Editor.InsertionPoint, 0, lines.Length);
+        return (lines.GetLine(position) + 1, lines.GetColumn(position));
     }
 
     /// <summary>Puts <paramref name="text"/> in <paramref name="field"/>, unless it shows that already.</summary>

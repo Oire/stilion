@@ -68,4 +68,10 @@ internal enum CommandId {
 
     /// <summary>File, Line Endings, CR.</summary>
     LineEndingCr,
+
+    /// <summary>
+    /// Word Wrap: wraps the current editor's lines to its window, or stops; on the Edit menu until the
+    /// View menu has another command.
+    /// </summary>
+    WordWrap,
 }

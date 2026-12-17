@@ -4,7 +4,8 @@ namespace Oire.Punctum.Tests.Ui;
 
 /// <summary>
 /// The Win32 functions the interface tests call: the editor's to read the clipboard and press keys,
-/// the announcers' to tell whether a screen reader is running, the main window's to find its menus.
+/// the announcers' to tell whether a screen reader is running, the main window's to find its menus,
+/// word wrap's to find the caret and the scroll bars.
 /// </summary>
 internal static partial class NativeMethods {
     /// <summary><c>SPI_GETSCREENREADER</c> (<c>WinUser.h</c>): whether a screen reader is running.</summary>
@@ -118,4 +119,24 @@ internal static partial class NativeMethods {
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool PostMessage(nint window, int message, nint wParam, nint lParam);
+
+    /// <summary><c>GWL_STYLE</c> (<c>WinUser.h</c>): the window's style, for <see cref="GetWindowLongPtr"/>.</summary>
+    internal const int GwlStyle = -16;
+
+    /// <summary><c>WS_HSCROLL</c> (<c>WinUser.h</c>): the window shows a horizontal scroll bar.</summary>
+    internal const long WsHScroll = 0x00100000;
+
+    /// <summary>
+    /// <c>GetCaretPos</c> (<c>WinUser.h</c>): where this thread's caret is, in its window's client
+    /// coordinates, as a <c>POINT</c>: x in the low 32 bits of <paramref name="point"/>, y in the high.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetCaretPos(out long point);
+
+    /// <summary><c>GetWindowLongPtrW</c> (<c>WinUser.h</c>): one of the window's values, such as <see cref="GwlStyle"/>.</summary>
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint GetWindowLongPtr(nint window, int index);
 }

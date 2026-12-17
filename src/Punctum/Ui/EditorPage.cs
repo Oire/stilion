@@ -4,9 +4,11 @@ using Oire.Punctum.Documents;
 using Oire.Punctum.Editing;
 using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Engine.Workspaces;
+using Oire.Punctum.Utils.Constants;
 using TextMateSharp.Grammars;
 using WxKit;
 using static WxKit.Gettext;
+using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
 
 namespace Oire.Punctum.Ui;
 
@@ -14,7 +16,8 @@ namespace Oire.Punctum.Ui;
 /// One document's editor: a panel holding the RichEdit text control the code is shown and edited
 /// in, named for screen readers after its document, with the one <see cref="TextChangeTracker"/>
 /// that turns each edit into a <see cref="TextChange"/> for coloring, undo announcements and
-/// language servers alike (<see cref="Edited"/>), and its coloring.
+/// language servers alike (<see cref="Edited"/>), the text's lines as the file counts them
+/// (<see cref="Lines"/>), and its coloring.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -23,9 +26,11 @@ namespace Oire.Punctum.Ui;
 /// edit would then be taken for everything that differs from the text the tracker last saw.
 /// </para>
 /// <para>
-/// Every paste is plain text, and the editor holds no soft line break (VT), which RichEdit counts
-/// as a line of its own while the text, the tokenizer and the tracker don't: Shift+Enter types a
-/// line break as Enter does, and a pasted VT or <c>\r</c> becomes <c>\n</c>.
+/// Every paste is plain text, and nothing typed or pasted is a soft line break (VT), which RichEdit
+/// counts as a line of its own while the text, the tokenizer and the tracker don't: Shift+Enter
+/// types a line break as Enter does, and a pasted VT or <c>\r</c> becomes <c>\n</c>. A file may
+/// still hold one; every line the user sees comes from <see cref="Lines"/>, which counts it as an
+/// ordinary character, never from RichEdit's display lines.
 /// </para>
 /// <para>Every member must be called on the GUI thread.</para>
 /// </remarks>
@@ -40,6 +45,7 @@ internal sealed class EditorPage: Panel {
     private int selectionStart;
     private int selectionLength;
     private bool canRedo;
+    private bool isWordWrapped;
 
     /// <summary>
     /// Creates the page in <paramref name="parent"/>, empty and untitled, in
@@ -58,7 +64,8 @@ internal sealed class EditorPage: Panel {
 
         // Rich2 is the Windows RichEdit control, which WxKit's SetStyles colors through TOM. On
         // Windows it counts a line break as one character, as Value does, so positions in one are
-        // positions in the other. Tab types a tab, as in any editor; code lines don't wrap.
+        // positions in the other. Tab types a tab, as in any editor. DontWrap gives the horizontal
+        // scroll bar, which RichEdit shows only with it; lines wrap through IsWordWrapped.
         Editor = new TextCtrl(
             this,
             style: TextCtrlStyle.MultiLine | TextCtrlStyle.Rich2 | TextCtrlStyle.ProcessTab | TextCtrlStyle.DontWrap
@@ -72,6 +79,7 @@ internal sealed class EditorPage: Panel {
         Document = new Document(Editor, _("Untitled"));
         Namer.SetName(Document.Name);
         colorizer = new TextColorizer(Editor);
+        Viewport = new Viewport(Editor, Lines);
 
         BoxSizer sizer = new(Orientation.Vertical);
         sizer.Add(Editor, new SizerFlags(1).Expand());
@@ -116,6 +124,40 @@ internal sealed class EditorPage: Panel {
 
     /// <summary>The document the editor holds: its file, its format, its language, and whether it's modified.</summary>
     internal Document Document { get; }
+
+    /// <summary>
+    /// The text's lines as the file has them, split at <c>\n</c> alone, kept up to date with each
+    /// edit before <see cref="Edited"/> is raised: every line and column the user sees comes from here.
+    /// </summary>
+    internal LineMap Lines { get; } = new(String.Empty);
+
+    /// <summary>The text lines in view, counted as <see cref="Lines"/> counts them.</summary>
+    internal Viewport Viewport { get; }
+
+    /// <summary>
+    /// Whether the editor wraps long lines to its window, through <c>EM_SETTARGETDEVICE</c>:
+    /// wxWidgets can't change <see cref="TextCtrlStyle.DontWrap"/> once the control exists, and
+    /// RichEdit takes no notice of the styles it gives. Off when the page is created; the window
+    /// sets it from the settings. Changing it keeps the text line at the top of the view at the top,
+    /// and leaves the text, the selection, the undo history and the modified flag as they are,
+    /// raising no <see cref="Edited"/>. Wrapped, the horizontal scroll bar, with nothing to scroll,
+    /// is hidden.
+    /// </summary>
+    internal bool IsWordWrapped {
+        get => isWordWrapped;
+        set {
+            if (value == isWordWrapped) {
+                return;
+            }
+
+            var firstLine = Viewport.FirstVisibleLine;
+            isWordWrapped = value;
+            var handle = Editor.NativeHandle;
+            TomNativeMethods.SendMessage(handle, RichEdit.EmSetTargetDevice, 0, value ? 0 : 1);
+            TomNativeMethods.SendMessage(handle, RichEdit.EmShowScrollBar, RichEdit.SbHorz, value ? 0 : 1);
+            Viewport.ScrollToLine(firstLine);
+        }
+    }
 
     /// <summary>
     /// The name of the document the editor holds, which screen readers say as the editor's name:
@@ -254,7 +296,9 @@ internal sealed class EditorPage: Panel {
         ArgumentNullException.ThrowIfNull(text);
 
         Editor.ChangeValue(text);
-        changes = new TextChangeTracker(Editor.Value);
+        var value = Editor.Value;
+        changes = new TextChangeTracker(value);
+        Lines.Reset(value);
         RememberSelection();
         canRedo = Editor.CanRedo;
     }
@@ -279,8 +323,8 @@ internal sealed class EditorPage: Panel {
     }
 
     /// <summary>
-    /// After an edit: finds what changed, with its slide and the selection it replaced, and raises
-    /// <see cref="Edited"/>. An edit with anything to redo before or after it (<c>EM_CANREDO</c>) is
+    /// After an edit: finds what changed, with its slide and the selection it replaced, moves
+    /// <see cref="Lines"/> along, and raises <see cref="Edited"/>. An edit with anything to redo before or after it (<c>EM_CANREDO</c>) is
     /// taken for an undo or a redo, which brings text back in the formats it had when it went, even
     /// when the text is the same.
     /// </summary>
@@ -298,6 +342,10 @@ internal sealed class EditorPage: Panel {
         if (change is null && !isUndoOrRedo) {
             // Nothing changed: RichEdit sent a change for formats alone.
             return;
+        }
+
+        if (change is not null) {
+            Lines.Apply(change);
         }
 
         Edited?.Invoke(this, new EditedEventArgs(change, isUndoOrRedo, value, started));

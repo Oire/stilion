@@ -104,7 +104,7 @@ public sealed class ColoringControllerTests {
 
     /// <summary>The lines the controller keeps colored now.</summary>
     private static LineRange ColoredLines(EditorPage page) =>
-        new Viewport(page.Editor).GetLines(page.Editor.LineCount);
+        page.Viewport.GetLines(page.Lines.LineCount);
 
     /// <summary>
     /// Writes <paramref name="text"/> at <paramref name="position"/> as typing does, raising

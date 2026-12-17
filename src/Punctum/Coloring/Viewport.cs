@@ -1,19 +1,27 @@
 using Oire.Punctum.Coloring.Tom;
+using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
 
 namespace Oire.Punctum.Coloring;
 
 /// <summary>
-/// The lines of a RichEdit text control that are in view, read from the control itself: wxWidgets
-/// has no first-visible-line API for a text control.
+/// The text lines of a RichEdit text control that are in view, read from the control itself, since
+/// wxWidgets has no first-visible-line API for a text control, and counted as the file counts them.
 /// </summary>
 /// <remarks>
-/// Every member must be called on the GUI thread. Lines are the control's: with
-/// <c>DontWrap</c>, one per line of the text.
+/// <para>
+/// RichEdit's line messages count display lines: a wrapped line is two or more of them, and so is
+/// a line holding a soft line break (VT). So the first and last display lines in view are taken to
+/// character positions, and those to the text's lines through <paramref name="lines"/>, which
+/// splits at <c>\n</c> alone, as the tokenizer does (<c>docs/spikes/coloring.md</c>, "Soft line
+/// breaks").
+/// </para>
+/// <para>Every member must be called on the GUI thread.</para>
 /// </remarks>
 /// <param name="control">A <c>MultiLine</c> <c>Rich2</c> text control.</param>
-internal sealed class Viewport(TextCtrl control) {
+/// <param name="lines">The lines of the text the control holds, kept up to date with each edit.</param>
+internal sealed class Viewport(TextCtrl control, LineMap lines) {
     /// <summary>
     /// How many lines past each edge of the view are colored too, so a short scroll shows colored
     /// lines at once.
@@ -21,22 +29,41 @@ internal sealed class Viewport(TextCtrl control) {
     public const int Margin = 50;
 
     private readonly TextCtrl control = control ?? throw new ArgumentNullException(nameof(control));
+    private readonly LineMap lines = lines ?? throw new ArgumentNullException(nameof(lines));
 
-    /// <summary>The first line in view, counted from 0 (<c>EM_GETFIRSTVISIBLELINE</c>).</summary>
-    public int FirstVisibleLine =>
-        (int)NativeMethods.SendMessage(control.NativeHandle, RichEdit.EmGetFirstVisibleLine, 0, 0);
+    /// <summary>The first text line in view, counted from 0, even when only part of it shows.</summary>
+    public int FirstVisibleLine => GetLine(FirstVisibleCharacter);
 
     /// <summary>
-    /// The last line in view, counted from 0: the line of the character nearest the bottom left
-    /// corner of the client area (<c>EM_CHARFROMPOS</c>, then <c>EM_EXLINEFROMCHAR</c>, which
-    /// takes positions past 64K). When the text ends above the bottom, that's the last line.
+    /// The last text line in view, counted from 0: the line of the character nearest the bottom left
+    /// corner of the client area (<c>EM_CHARFROMPOS</c>). When the text ends above the bottom,
+    /// that's the last line.
     /// </summary>
     public int LastVisibleLine {
         get {
-            var handle = control.NativeHandle;
             PointL bottomLeft = new(0, Math.Max(0, control.ClientSize.Height - 1));
-            var character = NativeMethods.SendMessage(handle, RichEdit.EmCharFromPos, 0, in bottomLeft);
-            return (int)NativeMethods.SendMessage(handle, RichEdit.EmExLineFromChar, 0, character);
+            var character = NativeMethods.SendMessage(control.NativeHandle, RichEdit.EmCharFromPos, 0, in bottomLeft);
+            return GetLine((int)character);
+        }
+    }
+
+    /// <summary>
+    /// The first character of the first display line in view: <c>EM_GETFIRSTVISIBLELINE</c>, then
+    /// <c>EM_LINEINDEX</c>. Right after an edit, RichEdit may not have laid that line out yet, and
+    /// <c>EM_LINEINDEX</c> gives -1 (CLAUDE.md); then it's the character nearest the top left corner
+    /// of the client area (<c>EM_CHARFROMPOS</c>), which is on the same line.
+    /// </summary>
+    private int FirstVisibleCharacter {
+        get {
+            var handle = control.NativeHandle;
+            var displayLine = NativeMethods.SendMessage(handle, RichEdit.EmGetFirstVisibleLine, 0, 0);
+            var character = NativeMethods.SendMessage(handle, RichEdit.EmLineIndex, displayLine, 0);
+            if (character >= 0) {
+                return (int)character;
+            }
+
+            PointL topLeft = new(0, 0);
+            return (int)NativeMethods.SendMessage(handle, RichEdit.EmCharFromPos, 0, in topLeft);
         }
     }
 
@@ -52,4 +79,26 @@ internal sealed class Viewport(TextCtrl control) {
         var last = Math.Clamp(LastVisibleLine + Margin, first, lineCount - 1);
         return new LineRange(first, last);
     }
+
+    /// <summary>
+    /// Scrolls the view so that text line <paramref name="line"/> starts at its top, or as near the
+    /// top as the end of the text lets it (<c>EM_LINESCROLL</c>). The selection stays as it is.
+    /// </summary>
+    /// <param name="line">The text line, counted from 0.</param>
+    public void ScrollToLine(int line) {
+        var handle = control.NativeHandle;
+        var start = lines.GetLineStart(Math.Clamp(line, 0, lines.LineCount - 1));
+        // EM_EXLINEFROMCHAR goes from characters to display lines even where they aren't laid out yet.
+        var target = NativeMethods.SendMessage(handle, RichEdit.EmExLineFromChar, 0, start);
+        var first = NativeMethods.SendMessage(handle, RichEdit.EmGetFirstVisibleLine, 0, 0);
+        if (target != first) {
+            NativeMethods.SendMessage(handle, RichEdit.EmLineScroll, 0, target - first);
+        }
+    }
+
+    /// <summary>
+    /// The text line of <paramref name="character"/>, a position the control gave, kept inside the
+    /// text: for a moment the control may hold text the lines don't know of yet.
+    /// </summary>
+    private int GetLine(int character) => lines.GetLine(Math.Clamp(character, 0, lines.Length));
 }

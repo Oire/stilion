@@ -1,7 +1,7 @@
 namespace Oire.Punctum.Utils.Constants;
 
 /// <summary>
-/// The Win32 edit and RichEdit messages the coloring code sends to the text control.
+/// The Win32 edit and RichEdit messages Punctum sends to the editor's text control.
 /// </summary>
 internal static class RichEdit {
     /// <summary><c>WM_USER</c> (<c>WinUser.h</c>): the first message number a window class may define.</summary>
@@ -12,6 +12,12 @@ internal static class RichEdit {
     /// <c>SB_*</c> action in <c>wParam</c>, such as <see cref="SbPageDown"/>.
     /// </summary>
     public const int EmScroll = 0x00B5;
+
+    /// <summary>
+    /// <c>EM_LINESCROLL</c> (<c>WinUser.h</c>): scrolls by the characters in <c>wParam</c> sideways
+    /// and the lines in <c>lParam</c> down (up when negative).
+    /// </summary>
+    public const int EmLineScroll = 0x00B6;
 
     /// <summary><c>EM_GETMODIFY</c> (<c>WinUser.h</c>): nonzero when the text is marked modified.</summary>
     public const int EmGetModify = 0x00B8;
@@ -71,6 +77,19 @@ internal static class RichEdit {
     public const int EmSetEventMask = WmUser + 69;
 
     /// <summary>
+    /// <c>EM_SETTARGETDEVICE</c> (<c>richedit.h</c>, <c>WM_USER + 72</c>): with no device in
+    /// <c>wParam</c>, wraps lines to the window when <c>lParam</c> is 0, and doesn't wrap them when
+    /// it is 1.
+    /// </summary>
+    public const int EmSetTargetDevice = WmUser + 72;
+
+    /// <summary>
+    /// <c>EM_SHOWSCROLLBAR</c> (<c>richedit.h</c>, <c>WM_USER + 96</c>): shows (<c>lParam</c> TRUE)
+    /// or hides the scroll bar in <c>wParam</c>, such as <see cref="SbHorz"/>.
+    /// </summary>
+    public const int EmShowScrollBar = WmUser + 96;
+
+    /// <summary>
     /// <c>ENM_CHANGE</c> (<c>richedit.h</c>): the event mask flag for <c>EN_CHANGE</c>, which
     /// wxWidgets turns into <c>TextChanged</c>.
     /// </summary>
@@ -81,4 +100,7 @@ internal static class RichEdit {
     /// by a screen.
     /// </summary>
     public const int SbPageDown = 3;
+
+    /// <summary><c>SB_HORZ</c> (<c>WinUser.h</c>): the horizontal scroll bar, for <see cref="EmShowScrollBar"/>.</summary>
+    public const int SbHorz = 0;
 }

@@ -242,6 +242,7 @@ public sealed class MainWindowTests: IDisposable {
             [CommandId.Copy] = "Ctrl+C",
             [CommandId.Paste] = "Ctrl+V",
             [CommandId.SelectAll] = "Ctrl+A",
+            [CommandId.WordWrap] = "Alt+Z",
         };
 
         foreach (var (id, shortcut) in expected) {
@@ -396,6 +397,77 @@ public sealed class MainWindowTests: IDisposable {
         await Gui.WaitUntil(
             () => window.GetStatusText(StatusBarField.Position).StartsWith("Line 301,", StringComparison.Ordinal)
         );
+    });
+
+    // RichEdit counts each wrapped piece of a line as a line; the status bar counts the file's lines.
+    [Fact]
+    public Task CountsAWrappedLineOnceInTheStatusBar() => WithWindow(async window => {
+        var longLine = "// " + String.Join(" ", Enumerable.Range(0, 60).Select(word => $"word{word}"));
+        window.ShowText(longLine + "\nint x = 1;\n", ".cs");
+        window.Page.IsWordWrapped = true;
+        TomNativeMethods.SendMessage(window.Editor.NativeHandle, RichEdit.EmGetLineCount, 0, 0)
+            .Should().BeGreaterThan(3, "the first line wraps");
+
+        window.Editor.InsertionPoint = 300;
+        await Gui.WaitUntil(() => window.GetStatusText(StatusBarField.Position) == "Line 1, column 301");
+
+        window.Editor.InsertionPoint = longLine.Length + 5;
+        await Gui.WaitUntil(() => window.GetStatusText(StatusBarField.Position) == "Line 2, column 5");
+
+        window.Editor.InsertionPoint = window.Editor.LastPosition;
+        await Gui.WaitUntil(() => window.GetStatusText(StatusBarField.Position) == "Line 3, column 1");
+    });
+
+    // A soft line break (VT) ends a line in RichEdit, not in the file: it's a character of its line.
+    [Fact]
+    public Task CountsASoftLineBreakAsACharacterOfItsLine() => WithWindow(async window => {
+        window.ShowText("one\vtwo\nthree", ".cs");
+
+        window.Editor.InsertionPoint = 5;
+        await Gui.WaitUntil(() => window.GetStatusText(StatusBarField.Position) == "Line 1, column 6");
+
+        window.Editor.InsertionPoint = 10;
+        await Gui.WaitUntil(() => window.GetStatusText(StatusBarField.Position) == "Line 2, column 3");
+    });
+
+    [Fact]
+    public Task WordWrapWrapsTheCurrentTabSaysSoAndIsTheDefaultForNewTabs() => Gui.Run(() => {
+        CapturingAnnouncer announcer = new();
+        AppFolders folders = new(folder, folder);
+        SettingsService settings = new(folders);
+        var window = MainWindowBuilder.Build(announcer, folders, settings);
+        try {
+            window.Size = window.FromDip(WindowSize);
+            window.ShowWithEditorFocused();
+            var first = window.Page;
+            first.IsWordWrapped.Should().BeFalse("the setting is off by default");
+            const int Edit = 1;
+
+            window.ProcessCommand((int)CommandId.WordWrap).Should().BeTrue();
+
+            first.IsWordWrapped.Should().BeTrue();
+            announcer.Messages.Should().Equal("Word wrap on.");
+            settings.Current.Editor.WordWrap.Should().BeTrue("the choice is the default for new tabs");
+            new SettingsService(folders).Load().Editor.WordWrap.Should().BeTrue("the choice is saved");
+            WithMenuOpen(window, Edit, _ => ItemOf(window, CommandId.WordWrap).IsChecked.Should().BeTrue());
+
+            var second = window.Tabs.AddUntitled();
+            second.IsWordWrapped.Should().BeTrue("a new tab takes the setting");
+
+            announcer.Clear();
+            window.ProcessCommand((int)CommandId.WordWrap).Should().BeTrue();
+
+            second.IsWordWrapped.Should().BeFalse();
+            first.IsWordWrapped.Should().BeTrue("the other tabs stay as they are");
+            announcer.Messages.Should().Equal("Word wrap off.");
+            settings.Current.Editor.WordWrap.Should().BeFalse();
+            WithMenuOpen(window, Edit, _ => ItemOf(window, CommandId.WordWrap).IsChecked.Should().BeFalse());
+
+            window.Tabs.Select(first);
+            WithMenuOpen(window, Edit, _ => ItemOf(window, CommandId.WordWrap).IsChecked.Should().BeTrue());
+        } finally {
+            window.Destroy();
+        }
     });
 
     // Coloring the lines that come into view changes nothing the status bar shows, and a screen
