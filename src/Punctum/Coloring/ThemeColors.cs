@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using TextMateSharp.Grammars;
 using TextMateSharp.Themes;
 
 namespace Oire.Punctum.Coloring;
@@ -13,6 +14,9 @@ namespace Oire.Punctum.Coloring;
 /// each scope takes the first theme rule that matches it and its parents, and a rule with a
 /// foreground replaces the color found so far. Text no rule colors gets the theme's
 /// <see cref="DefaultForeground"/>. Results are cached by scope list, so each list is matched once.
+/// In high contrast (<see cref="ThemeColors(Theme, Int32, Int32, Double)"/>), the text and the
+/// background are the system's, and a token color with too little contrast against the background
+/// gives way to the text color.
 /// </remarks>
 internal sealed class ThemeColors {
     /// <summary>The theme's <c>colors</c> key for the editor's text color.</summary>
@@ -28,10 +32,11 @@ internal sealed class ThemeColors {
     private const int FallbackBackground = 0xFFFFFF;
 
     private readonly Theme theme;
+    private readonly double minimumContrast;
     private readonly Dictionary<string, int> cache = new(StringComparer.Ordinal);
 
     /// <summary>Wraps <paramref name="theme"/>.</summary>
-    /// <param name="theme">A theme loaded through <see cref="GrammarCatalog.LoadTheme"/>.</param>
+    /// <param name="theme">A theme loaded through <see cref="GrammarCatalog.ReadTheme(ThemeName)"/>.</param>
     public ThemeColors(Theme theme) {
         ArgumentNullException.ThrowIfNull(theme);
 
@@ -39,6 +44,26 @@ internal sealed class ThemeColors {
         var guiColors = theme.GetGuiColorDictionary();
         DefaultForeground = ParseGuiColor(guiColors, EditorForegroundKey, FallbackForeground);
         DefaultBackground = ParseGuiColor(guiColors, EditorBackgroundKey, FallbackBackground);
+    }
+
+    /// <summary>
+    /// Wraps <paramref name="theme"/>'s token colors on <paramref name="background"/>, with
+    /// <paramref name="foreground"/> for text no rule colors, as high contrast shows the editor in
+    /// the system's window text and window colors: a token color whose contrast ratio against the
+    /// background is under <paramref name="minimumContrast"/> becomes <paramref name="foreground"/>.
+    /// </summary>
+    /// <param name="theme">The theme whose token colors are used, a high contrast one.</param>
+    /// <param name="foreground">The text color, a <c>COLORREF</c>.</param>
+    /// <param name="background">The background color, a <c>COLORREF</c>.</param>
+    /// <param name="minimumContrast">The lowest contrast ratio a token color keeps, such as WCAG's 4.5.</param>
+    public ThemeColors(Theme theme, int foreground, int background, double minimumContrast) {
+        ArgumentNullException.ThrowIfNull(theme);
+        ArgumentOutOfRangeException.ThrowIfLessThan(minimumContrast, 1);
+
+        this.theme = theme;
+        this.minimumContrast = minimumContrast;
+        DefaultForeground = foreground & 0xFFFFFF;
+        DefaultBackground = background & 0xFFFFFF;
     }
 
     /// <summary>The theme's text color, for text no scope colors.</summary>
@@ -103,8 +128,47 @@ internal sealed class ThemeColors {
         return true;
     }
 
-    /// <summary>Finds the color of <paramref name="scopes"/> through the theme's rules.</summary>
+    /// <summary>
+    /// The contrast ratio of two colors as WCAG 2.2 defines it, from 1 (the same) to 21 (black and
+    /// white): the lighter's relative luminance plus 0.05, over the darker's plus 0.05.
+    /// </summary>
+    /// <param name="first">A color as a <c>COLORREF</c>.</param>
+    /// <param name="second">The other, as a <c>COLORREF</c>.</param>
+    public static double ContrastRatio(int first, int second) {
+        var a = RelativeLuminance(first);
+        var b = RelativeLuminance(second);
+        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+    }
+
+    /// <summary>
+    /// A color's relative luminance as WCAG 2.2 defines it, from 0 (black) to 1 (white): each sRGB
+    /// channel made linear, weighted 0.2126 for red, 0.7152 for green and 0.0722 for blue.
+    /// </summary>
+    /// <param name="colorRef">The color as a <c>COLORREF</c> (<c>0x00BBGGRR</c>).</param>
+    public static double RelativeLuminance(int colorRef) =>
+        (0.2126 * Linear(colorRef & 0xFF))
+        + (0.7152 * Linear((colorRef >> 8) & 0xFF))
+        + (0.0722 * Linear((colorRef >> 16) & 0xFF));
+
+    /// <summary>An 8-bit sRGB channel made linear, as WCAG 2.2's relative luminance takes it.</summary>
+    private static double Linear(int channel) {
+        var value = channel / 255.0;
+        return value <= 0.04045 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
+    }
+
+    /// <summary>
+    /// Finds the color of <paramref name="scopes"/> through the theme's rules, and in high contrast
+    /// gives the text color in place of one with too little contrast.
+    /// </summary>
     private int Match(IReadOnlyList<string> scopes) {
+        var color = MatchRules(scopes);
+        return minimumContrast > 0 && ContrastRatio(color, DefaultBackground) < minimumContrast
+            ? DefaultForeground
+            : color;
+    }
+
+    /// <summary>Finds the color of <paramref name="scopes"/> through the theme's rules.</summary>
+    private int MatchRules(IReadOnlyList<string> scopes) {
         var color = DefaultForeground;
         var single = new string[1];
         for (var depth = 0; depth < scopes.Count; depth++) {

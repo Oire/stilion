@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Engine.Text;
@@ -22,11 +23,12 @@ namespace Oire.Punctum;
 /// Light+ theme and tokenizes code as expected, then that the settings file is read, that a real
 /// <see cref="MainWindow"/> builds its menus, colors code through WxKit's <c>SetStyles</c> and
 /// switches tabs in the order the settings chose, that prism (Refractor) starts, that a
-/// Windows-1251 file is guessed and read, and that the grammars Punctum carries load and color
-/// Kotlin, in whatever build runs it. The published build (Native AOT, if it's kept) is checked this
-/// way, from a folder holding only the executable: it's what proves WxKit's native shim and its
-/// styling, the settings' generated serializer, prism, the legacy code pages and UTF.Unknown, and
-/// the grammars embedded in the executable work there.
+/// Windows-1251 file is guessed and read, that the grammars Punctum carries load and color Kotlin,
+/// and that VS Code themes import, in whatever build runs it. The published build (Native AOT, if
+/// it's kept) is checked this way, from a folder holding only the executable: it's what proves
+/// WxKit's native shim and its styling, the settings' generated serializer, prism, the legacy code
+/// pages and UTF.Unknown, the grammars embedded in the executable, and the theme and zip readers
+/// work there.
 /// </summary>
 internal static class Smoke {
     /// <summary>
@@ -75,6 +77,30 @@ internal static class Smoke {
 
     /// <summary>The scopes of a C# block comment, which the theme check colors.</summary>
     private static readonly List<string> CommentScopes = ["source.cs", "comment.block.cs"];
+
+    /// <summary>The theme the theme check imports, as VS Code writes one: a comment and a trailing comma.</summary>
+    private const string ThemeJson = """
+        // The smoke check's theme.
+        {
+          "name": "Smoke Packaged",
+          "colors": { "editor.background": "#123456", },
+          "tokenColors": [ { "scope": "comment", "settings": { "foreground": "#654321" } } ],
+        }
+        """;
+
+    /// <summary>A theme that takes all its colors from <see cref="ThemeJson"/>, through <c>include</c>.</summary>
+    private const string IncludingThemeJson = """{ "name": "Smoke Included", "include": "./base.json" }""";
+
+    /// <summary>The manifest of the package the theme check imports, holding <see cref="ThemeJson"/>.</summary>
+    private const string PackageJson = """
+        { "contributes": { "themes": [ { "label": "Smoke Packaged", "path": "./themes/smoke.json" } ] } }
+        """;
+
+    /// <summary><see cref="ThemeJson"/>'s background, as a <c>COLORREF</c>.</summary>
+    private const int SmokeThemeBackground = 0x563412;
+
+    /// <summary><see cref="ThemeJson"/>'s comment color, as a <c>COLORREF</c>.</summary>
+    private const int SmokeThemeCommentColor = 0x214365;
 
     /// <summary>The color Light+ gives a comment.</summary>
     private const string LightPlusCommentColor = "#008000";
@@ -166,7 +192,15 @@ internal static class Smoke {
             grammarFailure = $"The grammar check threw an exception: {ex}";
         }
 
-        string?[] failures = [failure, windowFailure, announcerFailure, textFileFailure, grammarFailure];
+        string? themeFailure;
+        try {
+            themeFailure = CheckImportedThemes();
+        } catch (Exception ex) {
+            // The JSON reader, the zip reader or TextMateSharp's theme reader failing there throws here.
+            themeFailure = $"The theme check threw an exception: {ex}";
+        }
+
+        string?[] failures = [failure, windowFailure, announcerFailure, textFileFailure, grammarFailure, themeFailure];
         if (failures.All(text => text is null)) {
             return ExitCode.Success;
         }
@@ -180,6 +214,63 @@ internal static class Smoke {
         );
 
         return ExitCode.Error;
+    }
+
+    /// <summary>
+    /// Imports a VS Code theme file, with a comment and an include, and a <c>.vsix</c> package holding
+    /// a theme, into a themes folder of its own, and checks the editor would show each in its colors:
+    /// what proves System.Text.Json's reader, the zip reader and TextMateSharp's theme reader work in
+    /// the published build.
+    /// </summary>
+    /// <returns>What failed, or null when both themes were imported with their colors.</returns>
+    internal static string? CheckImportedThemes() {
+        var root = Path.Combine(Path.GetTempPath(), $"punctum-smoke-{Guid.NewGuid():N}");
+        try {
+            var themesFolder = Path.Combine(root, "themes");
+            Directory.CreateDirectory(themesFolder);
+            File.WriteAllText(Path.Combine(root, "base.json"), ThemeJson);
+            var file = Path.Combine(root, "smoke.json");
+            File.WriteAllText(file, IncludingThemeJson);
+            var package = Path.Combine(root, "smoke.vsix");
+            using (var archive = ZipFile.Open(package, ZipArchiveMode.Create)) {
+                using (StreamWriter writer = new(archive.CreateEntry("extension/package.json").Open())) {
+                    writer.Write(PackageJson);
+                }
+
+                using (StreamWriter writer = new(archive.CreateEntry("extension/themes/smoke.json").Open())) {
+                    writer.Write(ThemeJson);
+                }
+            }
+
+            ThemeCatalog themes = new(new GrammarCatalog(), themesFolder);
+            StringBuilder failures = new();
+            foreach (var (path, name) in new[] { (file, "Smoke Included"), (package, "Smoke Packaged") }) {
+                var imported = themes.Import(path);
+                if (imported is not [var importedName] || importedName != name) {
+                    failures.AppendLine(
+                        CultureInfo.InvariantCulture,
+                        $"Themes: {path} imported {String.Join(", ", imported)}, not {name}."
+                    );
+                    continue;
+                }
+
+                var colors = themes.Choose(
+                    new AppearanceSettings { ThemeMode = ThemeMode.Fixed, FixedTheme = name },
+                    new SystemTheme(SystemThemeKind.Light, 0x000000, 0xFFFFFF)
+                );
+                var comment = colors.GetColor(CommentScopes);
+                if (colors.DefaultBackground != SmokeThemeBackground || comment != SmokeThemeCommentColor) {
+                    failures.AppendLine(
+                        CultureInfo.InvariantCulture,
+                        $"Themes: {name} shows a background of 0x{colors.DefaultBackground:X6} and comments in 0x{comment:X6}."
+                    );
+                }
+            }
+
+            return failures.Length == 0 ? null : failures.ToString();
+        } finally {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     /// <summary>

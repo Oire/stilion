@@ -1,4 +1,5 @@
 using TextMateSharp.Grammars;
+using TextMateSharp.Internal.Themes.Reader;
 using TextMateSharp.Registry;
 using TextMateSharp.Themes;
 
@@ -214,11 +215,31 @@ internal sealed class GrammarCatalog {
     /// <param name="name">The theme.</param>
     /// <returns>The theme's colors.</returns>
     /// <exception cref="InvalidOperationException">The theme isn't bundled.</exception>
-    public ThemeColors LoadTheme(ThemeName name) {
+    public ThemeColors LoadTheme(ThemeName name) => new(ReadTheme(name));
+
+    /// <summary>Reads one of the bundled themes, with the theme it includes.</summary>
+    /// <param name="name">The theme.</param>
+    /// <exception cref="InvalidOperationException">The theme isn't bundled.</exception>
+    public Theme ReadTheme(ThemeName name) {
         var rawTheme = options.LoadTheme(name)
             ?? throw new InvalidOperationException($"The theme {name} isn't bundled with TextMateSharp.Grammars.");
 
-        return new ThemeColors(Theme.CreateFromRawTheme(rawTheme, options));
+        return Theme.CreateFromRawTheme(rawTheme, options);
+    }
+
+    /// <summary>
+    /// Reads a VS Code color theme from <paramref name="json"/>, strict JSON with nothing it
+    /// includes, as <see cref="ThemeImporter"/> writes an imported one.
+    /// </summary>
+    /// <param name="json">The theme's JSON, in UTF-8.</param>
+    /// <exception cref="Exception">TextMateSharp couldn't read it, with whatever exception its reader threw.</exception>
+    public Theme ReadTheme(Stream json) {
+        ArgumentNullException.ThrowIfNull(json);
+
+        using StreamReader reader = new(json, leaveOpen: true);
+        var rawTheme = ThemeReader.ReadThemeSync(reader)
+            ?? throw new InvalidDataException("The theme's JSON holds nothing.");
+        return Theme.CreateFromRawTheme(rawTheme, options);
     }
 
     /// <summary>

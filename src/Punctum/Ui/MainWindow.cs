@@ -5,12 +5,12 @@ using Oire.Punctum.Editing;
 using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Engine.Workspaces;
 using Oire.Punctum.Services;
+using Oire.Punctum.Services.Configuration;
 using Oire.Punctum.Ui.Commands;
 using Oire.Punctum.Ui.Dialogs;
 using Oire.Punctum.Utils;
 using Oire.Punctum.Utils.Constants;
 using Serilog;
-using TextMateSharp.Grammars;
 using WxKit;
 using static WxKit.Gettext;
 using App = Oire.Punctum.Utils.Constants.App;
@@ -52,6 +52,7 @@ internal sealed class MainWindow: Frame {
     private readonly AppFolders folders;
     private readonly SettingsService settings;
     private readonly GrammarCatalog catalog = new();
+    private readonly ThemeCatalog themes;
     private readonly ILogger logger = Log.ForContext<MainWindow>();
     private readonly string[] shownFields = new string[FieldWidths.Length];
     private (int Line, int Column) shownPosition = (-1, -1);
@@ -79,11 +80,15 @@ internal sealed class MainWindow: Frame {
         this.folders = folders;
         this.settings = settings;
         ShowAboutBox = info => AboutBox.Show(info, this);
+        ChooseThemeFile = AskForThemeFile;
         Size = FromDip(InitialSize);
 
         // Filled once the tabs and the switcher its commands run are there (AddCommands).
         Commands = new CommandCatalog();
-        Tabs = new EditorTabs(this, catalog, catalog.LoadTheme(ThemeName.LightPlus));
+        themes = new ThemeCatalog(catalog, ThemesFolder(folders));
+        Tabs = new EditorTabs(this, catalog, themes.Choose(settings.Current.Appearance, ReadSystemTheme())) {
+            TextFont = EditorFont.From(settings.Current.Editor),
+        };
         // The setting is the default for each new tab, the first one included.
         Tabs.PageAdded += (_, page) => {
             page.IsWordWrapped = this.settings.Current.Editor.WordWrap;
@@ -105,6 +110,7 @@ internal sealed class MainWindow: Frame {
         AddCommands();
         MenuBuilder.Attach(this, Commands);
         WindowMenu = new WindowMenu(this, Commands, Tabs);
+        ThemeMenu = new ThemeMenu(this, Commands, themes, () => this.settings.Current.Appearance, ChooseTheme);
         Chords = new ChordHandler(Commands, ShowMessage, Announcer);
         // Every key, before the focused control has it: a chord's keys go no further.
         CharHook += (_, e) => {
@@ -119,6 +125,15 @@ internal sealed class MainWindow: Frame {
         SetStatusWidths(FieldWidths.Select(width => width < 0 ? width : FromDip(width)));
 
         Idle += OnIdle;
+        // Windows went light, dark or high contrast, or its colors changed: wxWidgets raises it for
+        // WM_SYSCOLORCHANGE, and for WM_SETTINGCHANGE with ImmersiveColorSet, the light or dark setting.
+        SystemColorsChanged += (_, e) => {
+            e.Skip();
+            ApplyTheme();
+        };
+        settings.Changed += OnSettingsChanged;
+        // The settings outlive the window.
+        Disposed += (_, _) => this.settings.Changed -= OnSettingsChanged;
         Tabs.CurrentChanged += (_, _) => {
             // A message, or a chord waiting, was about the document before.
             Chords.Cancel();
@@ -169,6 +184,12 @@ internal sealed class MainWindow: Frame {
     /// <summary>Find and Replace in the current document, and the Find dialog.</summary>
     internal FindReplaceController FindReplace { get; }
 
+    /// <summary>View, Theme: Follow Windows, every theme, and Import Theme.</summary>
+    internal ThemeMenu ThemeMenu { get; }
+
+    /// <summary>The themes the editors can be shown in, bundled and imported.</summary>
+    internal ThemeCatalog Themes => themes;
+
     /// <summary>Waits for the second key of a chord, such as Save All's Ctrl+K S.</summary>
     internal ChordHandler Chords { get; }
 
@@ -206,6 +227,19 @@ internal sealed class MainWindow: Frame {
     /// it, since the dialog waits for the user.
     /// </summary>
     internal Func<CodeLanguage?, LanguageChoice?> ChooseLanguage { get; set; }
+
+    /// <summary>
+    /// Reads what Windows shows, light, dark or high contrast, and its window colors
+    /// (<see cref="SystemTheme.Read"/>); tests replace it, so they never change the machine's theme.
+    /// The window reads it again when Windows' colors change, and the theme follows.
+    /// </summary>
+    internal Func<SystemTheme> ReadSystemTheme { get; set; } = SystemTheme.Read;
+
+    /// <summary>
+    /// Asks for a VS Code theme file or extension package to import, and gives its path, or null when
+    /// the user canceled; tests replace it, since the dialog waits for the user.
+    /// </summary>
+    internal Func<string?> ChooseThemeFile { get; set; }
 
     /// <summary>Shows the About box; tests replace it, since it waits for the user.</summary>
     internal Action<AboutDialogInfo> ShowAboutBox { get; set; }
@@ -561,6 +595,27 @@ internal sealed class MainWindow: Frame {
         });
 
         Commands.Add(new AppCommand {
+            Id = CommandId.FollowWindowsTheme,
+            Menu = CommandMenu.View,
+            Group = 2,
+            Label = _("&Follow Windows"),
+            Kind = MenuItemKind.Radio,
+            // On View, Theme, among the themes (ThemeMenu).
+            HasMenuItem = false,
+            Run = FollowWindowsTheme,
+            IsChecked = () => settings.Current.Appearance.ThemeMode == ThemeMode.FollowWindows,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.ImportTheme,
+            Menu = CommandMenu.View,
+            Group = 2,
+            Label = _("&Import Theme..."),
+            HasMenuItem = false,
+            Run = ImportTheme,
+            IsEnabled = () => themes.CanImport,
+        });
+
+        Commands.Add(new AppCommand {
             Id = CommandId.NextTab,
             Menu = CommandMenu.Window,
             Group = 0,
@@ -638,6 +693,90 @@ internal sealed class MainWindow: Frame {
         var current = settings.Current;
         if (current.Editor.WordWrap != isWrapped) {
             settings.Update(current with { Editor = current.Editor with { WordWrap = isWrapped } });
+        }
+    }
+
+    /// <summary>
+    /// Shows every editor in the theme the settings and Windows call for now
+    /// (<see cref="ThemeCatalog.Choose"/>), if it isn't shown already, and checks its item on View,
+    /// Theme. Each editor keeps its text, selection, undo history and modified flag.
+    /// </summary>
+    internal void ApplyTheme() {
+        Tabs.Theme = themes.Choose(settings.Current.Appearance, ReadSystemTheme());
+        ThemeMenu.ShowChecks();
+    }
+
+    /// <summary>When the settings change: the theme, or the font, takes the new values.</summary>
+    private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e) {
+        switch (e.Section) {
+            case SettingsSection.Appearance:
+                ApplyTheme();
+                break;
+            case SettingsSection.Editor:
+                Tabs.TextFont = EditorFont.From(settings.Current.Editor);
+                break;
+        }
+    }
+
+    /// <summary>A theme's item on View, Theme: fixes the theme named <paramref name="name"/>.</summary>
+    private void ChooseTheme(string name) {
+        var current = settings.Current;
+        settings.Update(current with {
+            Appearance = current.Appearance with { ThemeMode = ThemeMode.Fixed, FixedTheme = name },
+        });
+        // Chosen again, it changes no setting, and its item stays checked.
+        ThemeMenu.ShowChecks();
+    }
+
+    /// <summary>View, Theme, Follow Windows: the theme follows Windows' light, dark and high contrast.</summary>
+    private void FollowWindowsTheme() {
+        var current = settings.Current;
+        settings.Update(current with { Appearance = current.Appearance with { ThemeMode = ThemeMode.FollowWindows } });
+        ThemeMenu.ShowChecks();
+    }
+
+    /// <summary>
+    /// View, Theme, Import Theme: asks for a VS Code theme file or extension package, imports its
+    /// themes into the themes folder, lists them on View, Theme, and says which were imported, or
+    /// why none was. The focus goes back to the editor.
+    /// </summary>
+    private void ImportTheme() {
+        var path = ChooseThemeFile();
+        if (path is not null) {
+            try {
+                var names = themes.Import(path);
+                ThemeMenu.Rebuild();
+                Announcer.Announce(_("Imported {0}.", String.Join(", ", names)), AnnouncementPriority.Medium);
+            } catch (InvalidDataException error) {
+                logger.Warning(error, "Unable to import the theme {Path}", path);
+                ShowError(error.Message);
+            } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+                logger.Warning(error, "Unable to import the theme {Path}", path);
+                ShowError(_("Punctum couldn't import the theme. {0}", error.Message));
+            }
+        }
+
+        Tabs.FocusCurrent();
+    }
+
+    /// <summary>Asks for a VS Code theme file or extension package to import.</summary>
+    private string? AskForThemeFile() {
+        using FileDialog dialog = new(
+            this,
+            _("Import Theme"),
+            wildcard: _("VS Code themes (*.json, *.vsix)|*.json;*.vsix|All files (*.*)|*.*"),
+            style: FileDialogStyle.Open | FileDialogStyle.FileMustExist
+        );
+        return dialog.ShowModal() == StandardId.Ok ? dialog.Path : null;
+    }
+
+    /// <summary>The themes folder, or null when it couldn't be made, which is logged: then nothing can be imported.</summary>
+    private string? ThemesFolder(AppFolders appFolders) {
+        try {
+            return appFolders.Themes;
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            logger.Warning(error, "Unable to create the themes folder");
+            return null;
         }
     }
 

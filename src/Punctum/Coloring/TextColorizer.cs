@@ -30,6 +30,9 @@ internal sealed class TextColorizer(TextCtrl control) {
 
     private readonly List<TextStyleRange> ranges = [];
 
+    /// <summary>The style <see cref="SetFont"/> set last, kept for the next.</summary>
+    private TextStyle? fontStyle;
+
     /// <summary>
     /// Sets each run's color, all in one <see cref="TextCtrl.SetStyles"/> call. When a run is outside
     /// the text, or the runs throw, no color is set.
@@ -68,6 +71,30 @@ internal sealed class TextColorizer(TextCtrl control) {
     /// <param name="color">The color as a <c>COLORREF</c> (<c>0x00BBGGRR</c>).</param>
     /// <exception cref="InvalidOperationException">The control isn't a multi-line Rich2 control.</exception>
     public void SetDefaultColor(int color) => Style([new TextStyleRange(0, control.LastPosition, StyleOf(color))]);
+
+    /// <summary>
+    /// Shows the text from <paramref name="start"/> to <paramref name="end"/> in a font, through
+    /// <see cref="TextCtrl.SetStyles"/>, as a color is set: its colors stay as they are. Never through
+    /// the control's own font, which wxWidgets sets with <c>WM_SETFONT</c> and <c>EM_SETCHARFORMAT</c>,
+    /// marking the control modified (wxWidgets/wxWidgets#27564).
+    /// </summary>
+    /// <param name="start">Where the text starts, from 0.</param>
+    /// <param name="end">Where it ends, up to <see cref="TextCtrl.LastPosition"/>.</param>
+    /// <param name="faceName">The font's face, such as <c>Cascadia Mono</c>.</param>
+    /// <param name="pointSize">The font's size in points; above zero.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The range isn't within the text.</exception>
+    /// <exception cref="InvalidOperationException">The control isn't a multi-line Rich2 control.</exception>
+    public void SetFont(int start, int end, string faceName, int pointSize) {
+        ArgumentException.ThrowIfNullOrEmpty(faceName);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pointSize, 1);
+
+        if (fontStyle is not { } style || style.FaceName != faceName || style.FontSize != pointSize) {
+            style = new TextStyle { FaceName = faceName, FontSize = pointSize };
+            fontStyle = style;
+        }
+
+        Style([new TextStyleRange(start, end, style)]);
+    }
 
     /// <summary>Reads back the color of the character at <paramref name="position"/>.</summary>
     /// <param name="position">A position in the control, from 0 to <see cref="TextCtrl.LastPosition"/>.</param>

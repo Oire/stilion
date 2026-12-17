@@ -88,7 +88,9 @@ user's decision after the JAWS and NVDA manual check), the fallbacks in order, a
 needs for JAWS. Read it before changing how the editor is colored.
 
 - **Colors through `SetStyles` only.** Colors go on through WxKit's `TextCtrl.SetStyles`
-  (`TextColorizer`), the theme's default color included (`TextColorizer.SetDefaultColor`). Never
+  (`TextColorizer`), the theme's default color included (`TextColorizer.SetDefaultColor`), and so
+  does the editor's font (`TextColorizer.SetFont`, `EditorPage.TextFont`); the background goes
+  through `BackgroundColor`, which leaves the modified flag alone. Never
   through `TextCtrl.SetStyle`, which is undoable and marks the control modified, nor wxWidgets'
   `SetFont` or `SetDefaultStyle`, which go through the selection and `EM_SETCHARFORMAT`: moving the
   selection makes screen readers announce it. On Windows, WxKit's native shim colors through
@@ -105,8 +107,10 @@ needs for JAWS. Read it before changing how the editor is colored.
   `TextChanged` for colors.
 - **The final paragraph mark.** `SetStyles` styles the text up to `LastPosition`, not RichEdit's
   final paragraph mark after it, and text written after a final line break, or into an empty
-  editor, takes that mark's format: the control's own color. The controller colors all written
-  text anyway; with no controller, `EditorPage` colors text an edit adds at the end.
+  editor, takes that mark's format: the control's own color and font. The controller colors all
+  written text anyway; with no controller, `EditorPage` colors text an edit adds at the end, and
+  it puts the font on such text either way. The tab stop is measured in the editor's font, so it's
+  set again when the font changes.
 - **COM objects released at once.** WxKit releases the TOM objects its shim takes; coloring holds
   none of its own. A COM object Punctum does take (TOM's `ITextDocument`, for the default tab stop)
   gets a wrapper of its own (`UniqueComInterfaceMarshaller`, or `CreateObjectFlags.UniqueInstance`)

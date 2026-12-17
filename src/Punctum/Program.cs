@@ -105,6 +105,9 @@ internal static class Program {
                     return;
                 }
 
+                // Menus, dialogs and the frame follow Windows' light or dark setting, as the editor's
+                // theme does; Windows applications don't unless they ask.
+                Application.SetAppearance(Appearance.System);
                 OpenMainWindow(folders, settings);
             });
 

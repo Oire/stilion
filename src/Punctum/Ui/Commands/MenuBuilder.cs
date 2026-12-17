@@ -91,7 +91,7 @@ internal static class MenuBuilder {
 
         // OrderBy is stable: within a group, the items come in the order they were added.
         var commands = catalog.Commands
-            .Where(command => command.Menu == kind)
+            .Where(command => command.Menu == kind && command.HasMenuItem)
             .OrderBy(command => command.Group)
             .ToList();
         if (commands.Count == 0) {
@@ -147,6 +147,24 @@ internal static class MenuBuilder {
     private static void AppendCommand(Menu menu, AppCommand command, CommandCatalog catalog) {
         var id = command.Id;
         menu.Append((int)id, command.MenuLabel, kind: command.Kind).Click += (_, _) => catalog.Run(id);
+    }
+
+    /// <summary>Where the menu <paramref name="kind"/> is on <paramref name="frame"/>'s menu bar, or null when it has none.</summary>
+    internal static int? PositionOf(Frame frame, CommandMenu kind) {
+        ArgumentNullException.ThrowIfNull(frame);
+
+        if (frame.MenuBar is not { } bar) {
+            return null;
+        }
+
+        var title = TitleOf(kind);
+        for (var position = 0; position < bar.MenuCount; position++) {
+            if (String.Equals(bar.GetMenuLabel(position), title, StringComparison.Ordinal)) {
+                return position;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The title of the menu <paramref name="kind"/>, with its mnemonic.</summary>

@@ -45,7 +45,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - [ ] files can save themselves (off by default): after a delay, or when the focus leaves the editor
 - [ ] every language TextMateSharp bundles colors, plus Kotlin and a list of extra grammars, and a
   VS Code extension's grammars can be imported
-- [ ] the theme follows Windows (light, dark, high contrast with system colors), any bundled theme can
+- [x] the theme follows Windows (light, dark, high contrast with system colors), any bundled theme can
   be chosen, and a VS Code theme file can be imported
 - [x] Undo and Redo say what they changed through the announcer, which speaks only when a screen
   reader is running
@@ -205,7 +205,7 @@ these, the task that moves it removes the workaround named here.
   `ITextRange::SetText`), for the save's tidying and Tab and Shift+Tab over lines.
 - **Installed font faces**, trypsynth/wxkit#41 (merged, in WxKit's next release) (`FontEnumerator.IsValidFaceName`, `GetFaceNames` with
   fixed width only, for Task 26's font picker): until then a Windows helper over
-  `EnumFontFamiliesExW` (Task 21).
+  `EnumFontFamiliesExW` (Task 21's `FontFaces`).
 - **Text typed at the end or into an empty editor**, trypsynth/wxkit#42 (an issue, its recommended
   fix `SetDefaultStyle` through TOM): until then the end-of-text recoloring with no controller (Task
   1a, carried into `EditorPage` by Task 8), and `SetDefaultStyle` is never called on a focused editor:
@@ -1750,19 +1750,35 @@ open document's unsaved text.
 - Create: `tests/Punctum.Tests/Coloring/ThemeCatalogTests.cs`, `ThemeImporterTests.cs`, `SystemThemeTests.cs`
 
 #### Steps
-- [ ] `SystemTheme`: whether Windows is light, dark or high contrast (`SPI_GETHIGHCONTRAST`; the
+- [x] `SystemTheme`: whether Windows is light, dark or high contrast (`SPI_GETHIGHCONTRAST`; the
   apps' light or dark setting), and its change, from `SystemColorsChanged` or `WM_SETTINGCHANGE`.
   `Application.SetAppearance(Appearance.System)` at startup so menus and dialogs follow it too.
-- [ ] `ThemeCatalog`: the bundled themes (`TextMateSharp.Grammars`: Light+, Dark+, the high contrast
+  Done: `SystemTheme.Read` (WxKit's `SystemSettings.Appearance.AreAppsDark`, and `GetSysColor` for
+  the window text and window colors); the window reads it through `MainWindow.ReadSystemTheme`,
+  which tests replace, and again on `SystemColorsChanged`, which wxWidgets raises for
+  `WM_SYSCOLORCHANGE` and posts for `WM_SETTINGCHANGE` with `ImmersiveColorSet`.
+- [x] `ThemeCatalog`: the bundled themes (`TextMateSharp.Grammars`: Light+, Dark+, the high contrast
   pair and the rest) and the imported ones; picks the theme for the mode in settings: follow Windows
   (light and dark theme names, defaults Light+ and Dark+) or a fixed theme. In high contrast the editor
   takes the system's window text and window colors, and token colors from the matching high contrast
   theme; a token color under 4.5:1 against the system background falls back to the window text color.
-- [ ] `ThemeImporter`: View, Theme, Import (a `.json` VS Code theme, comments and trailing commas
+  Done: 21 bundled themes under VS Code's names ("Light High Contrast" and "Dark High Contrast" for
+  the pair), sorted by the name shown; the high contrast theme matching the window color, light or
+  dark by WCAG's contrast ratio against white and black; WCAG 2.2's relative luminance and contrast
+  ratio in `ThemeColors.ContrastRatio`. A name no theme has (an imported theme deleted) gives the
+  default, logged. High contrast applies while the theme follows Windows; a fixed theme stays fixed.
+- [x] `ThemeImporter`: View, Theme, Import (a `.json` VS Code theme, comments and trailing commas
   allowed, `include` followed; or a `.vsix`, reading its `package.json` `contributes.themes`), copied
   into the `themes` folder; a file that isn't a theme says so in one sentence. View, Theme lists every
   theme as a radio item, plus Follow Windows.
-- [ ] Every open editor switches theme at once: the default color through `SetStyles` and the
+  Done: each imported theme is written as one strict JSON file with its `include` chain folded in
+  (TextMateSharp follows one `include` alone, and its reader takes strict JSON), proved through
+  TextMateSharp before it's written; a cycle, a missing include, a package with no themes, and a name
+  a bundled theme has each say so in one sentence. `VsixPackage` reads a package's manifest and files
+  for Task 21a. View, Theme (`ThemeMenu`) is Follow Windows and the themes in one radio group, then
+  Import Theme; the View menu is built again after an import, as the Window menu is. Importing says
+  "Imported Night Owl." and leaves the theme to be chosen.
+- [x] Every open editor switches theme at once: the default color through `SetStyles` and the
   background through `BackgroundColor`, then recolors, leaving the text, selection, undo history and
   modified flag alone. The tab stop is measured from the font (Task 17), so set it again after the font changes. The font from settings goes on the whole text through `SetStyles` (`FaceName`,
   `FontSize`), never through `SetFont`, falling back to `EditorSettings.FallbackFontFace` when the
@@ -1772,11 +1788,20 @@ open document's unsaved text.
   "Waiting upstream": it scrolls and flips a backward selection), so extend the end-of-text handling
   Task 1a and Task 8 keep for the default color to the font, or call `SetDefaultStyle` only while
   the editor doesn't have the focus, whichever the tests show keeps it clean.
-- [ ] tests: following Windows picks light, dark and high contrast themes; high contrast's fallback
+  Done: `EditorPage.TextFont` (`TextColorizer.SetFont`), the end-of-text handling extended to the
+  font (and an undo or a redo puts it on all the text once the font changed with history to undo),
+  WxKit 0.2.0-preview.5 having no `FontEnumerator`, `FontFaces` over `EnumFontFamiliesExW`.
+  `TabStopSetter` measures in the editor's font (a `ClientDC` at the control's DPI), no longer the
+  control's own. The settings' font reaches every tab when the settings change.
+- [x] tests: following Windows picks light, dark and high contrast themes; high contrast's fallback
   for low-contrast tokens; importing a JSON theme with comments and an `include`, a `.vsix`, and a
   file that isn't a theme; switching themes keeps the editor clean (the checks Task 1a moved from
   `TomColorizerTests`)
-- [ ] validation commands pass
+  Done: `ThemeCatalogTests`, `ThemeImporterTests`, `SystemThemeTests`, `EditorFontTests`,
+  `ThemeMenuTests` (a system theme of the test's own, never the machine's; `WM_SYSCOLORCHANGE` sent
+  to the test's window). The smoke run imports a theme file with an include and a `.vsix`.
+- [x] validation commands pass
+  Done: `punctum.exe` went from 24,669,184 to 25,167,360 bytes.
 
 ### ➕ Task 21a: Import languages from VS Code extensions
 

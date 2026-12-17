@@ -23,7 +23,8 @@ namespace Oire.Punctum.Ui;
 /// </remarks>
 internal sealed class EditorTabs: Panel {
     private readonly GrammarCatalog catalog;
-    private readonly ThemeColors theme;
+    private ThemeColors theme;
+    private EditorFont textFont = EditorFont.Default;
     private readonly List<EditorPage> pages = [];
     private readonly List<EditorPage> recentlyUsed = [];
     private readonly Dictionary<EditorPage, string> labels = [];
@@ -81,6 +82,40 @@ internal sealed class EditorTabs: Panel {
     /// <summary>Raised after each edit of any page's text; the sender is the page.</summary>
     public event EventHandler<EditedEventArgs>? PageEdited;
 
+    /// <summary>
+    /// The theme every page is colored with. Setting it colors every page again in it, leaving the
+    /// text, the selection, the undo history and the modified flag of each alone.
+    /// </summary>
+    internal ThemeColors Theme {
+        get => theme;
+        set {
+            ArgumentNullException.ThrowIfNull(value);
+            if (ReferenceEquals(value, theme)) {
+                return;
+            }
+
+            theme = value;
+            foreach (var page in pages) {
+                page.Theme = value;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The font every page's text is shown in (<see cref="EditorPage.TextFont"/>). Setting it puts it
+    /// on every page, leaving the text, the selection, the undo history and the modified flag alone.
+    /// </summary>
+    internal EditorFont TextFont {
+        get => textFont;
+        set {
+            ArgumentNullException.ThrowIfNull(value);
+            textFont = value;
+            foreach (var page in pages) {
+                page.TextFont = value;
+            }
+        }
+    }
+
     /// <summary>The notebook the pages are the tabs of.</summary>
     internal Notebook Book { get; }
 
@@ -131,7 +166,7 @@ internal sealed class EditorTabs: Panel {
     /// </summary>
     internal EditorPage Add() {
         var untitledName = NextUntitledName();
-        EditorPage page = new(Book, catalog, theme) { UntitledName = untitledName };
+        EditorPage page = new(Book, catalog, theme) { UntitledName = untitledName, TextFont = textFont };
         page.Edited += OnPageEdited;
         pages.Add(page);
         labels[page] = LabelOf(page);

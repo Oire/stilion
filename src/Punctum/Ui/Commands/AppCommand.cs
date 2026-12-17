@@ -27,6 +27,13 @@ internal sealed record AppCommand {
     /// </summary>
     public string? Submenu { get; init; }
 
+    /// <summary>
+    /// Whether <see cref="MenuBuilder"/> gives the command its item on <see cref="Menu"/>; false for
+    /// one whose item a class of its own puts in place among items that aren't commands, as
+    /// <see cref="ThemeMenu"/> puts View, Theme's among the themes.
+    /// </summary>
+    public bool HasMenuItem { get; init; } = true;
+
     /// <summary>What kind of item it is: a plain one, or a radio item checked as <see cref="IsChecked"/> says.</summary>
     public MenuItemKind Kind { get; init; } = MenuItemKind.Normal;
 

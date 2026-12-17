@@ -59,22 +59,7 @@ internal sealed class WindowMenu {
     internal IReadOnlyList<MenuItem> FileItems => fileItems;
 
     /// <summary>Where the Window menu is on the menu bar, or null when the bar has none.</summary>
-    private int? Position {
-        get {
-            if (frame.MenuBar is not { } bar) {
-                return null;
-            }
-
-            var title = MenuBuilder.TitleOf(CommandMenu.Window);
-            for (var position = 0; position < bar.MenuCount; position++) {
-                if (String.Equals(bar.GetMenuLabel(position), title, StringComparison.Ordinal)) {
-                    return position;
-                }
-            }
-
-            return null;
-        }
-    }
+    private int? Position => MenuBuilder.PositionOf(frame, CommandMenu.Window);
 
     /// <summary>
     /// The item's text for the document at <paramref name="index"/>, from 0, shown as

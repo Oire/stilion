@@ -75,7 +75,9 @@ public sealed class SidewaysScrollerTests {
         Frame frame = new(null, nameof(SidewaysScrollerTests));
         try {
             frame.Size = frame.FromDip(FrameSize);
-            EditorPage page = new(frame, Catalog, LightPlus);
+            // A face every Windows has, at a size that makes the line about two and a half views
+            // wide, whatever the default face installed.
+            EditorPage page = new(frame, Catalog, LightPlus) { TextFont = new EditorFont("Consolas", 8) };
             frame.Show();
             page.ShowText(Text, ".txt");
             await body(frame, page);

@@ -57,6 +57,13 @@ internal sealed class EditorPage: Panel {
     private bool canRedo;
     private bool isWordWrapped;
     private Indentation indentation = Indentation.Default;
+    private EditorFont textFont = EditorFont.Default;
+
+    /// <summary>
+    /// Whether the font changed since the page was made, so text an undo or a redo brings back may
+    /// be in a font it had before.
+    /// </summary>
+    private bool hasFontChanged;
 
     /// <summary>
     /// What the edits raised now are: an undo or a redo while <see cref="Undo"/> or <see cref="Redo"/>
@@ -130,7 +137,8 @@ internal sealed class EditorPage: Panel {
         // when text put in or typed reaches it, and a key typed at the limit is lost; 0 raises it
         // to the most RichEdit takes (EM_EXLIMITTEXT), before any text goes in.
         Editor.SetMaxLength(0);
-        TabStopSetter.Set(Editor, indentation.TabWidth);
+        ApplyFont(0, Editor.LastPosition);
+        SetTabStop();
 
         Restart();
         // wxWidgets leaves a multiline RichEdit control marked modified once it's created, with no
@@ -192,7 +200,7 @@ internal sealed class EditorPage: Panel {
         set {
             ArgumentNullException.ThrowIfNull(value);
             indentation = value;
-            TabStopSetter.Set(Editor, value.TabWidth);
+            SetTabStop();
         }
     }
 
@@ -293,6 +301,32 @@ internal sealed class EditorPage: Panel {
     }
 
     /// <summary>
+    /// The font the text is shown in: the default settings' (<see cref="EditorFont.Default"/>) until
+    /// the window sets the one its settings name. Setting it puts it on all of the text through
+    /// <see cref="TextCtrl.SetStyles"/>, never through the control's own font, which would mark it
+    /// modified, and sets the tab stop again, since a tab is as wide as so many spaces in it. The
+    /// text, the selection, the undo history and the modified flag stay as they are, and the lines
+    /// that came into view are colored at once.
+    /// </summary>
+    internal EditorFont TextFont {
+        get => textFont;
+        set {
+            ArgumentNullException.ThrowIfNull(value);
+            if (value == textFont) {
+                return;
+            }
+
+            textFont = value;
+            // Text the undo history holds may come back in the font before.
+            hasFontChanged |= Editor.CanUndo || Editor.CanRedo;
+            ApplyFont(0, Editor.LastPosition);
+            SetTabStop();
+            // Neither the first line nor the selection moved, so the idle check would find nothing.
+            coloring?.ColorVisibleLines();
+        }
+    }
+
+    /// <summary>
     /// Whether the editor is colored. Turned off, the text is all in the theme's default color, on
     /// the theme's background.
     /// </summary>
@@ -325,6 +359,8 @@ internal sealed class EditorPage: Panel {
         // The control knows only \n, which keeps its positions and Value's in step.
         SetText(text.ReplaceLineEndings("\n"));
         Editor.EmptyUndoBuffer();
+        // Nothing can come back in a font from before.
+        hasFontChanged = false;
         Editor.DiscardEdits();
         Editor.InsertionPoint = 0;
         RememberSelection();
@@ -406,9 +442,11 @@ internal sealed class EditorPage: Panel {
         changes.Reset(Editor.Value);
         RememberSelection();
         canRedo = Editor.CanRedo;
+        // New text comes in the control's own font, which isn't the editor's.
+        ApplyFont(0, Editor.LastPosition);
         // New text takes the document's default tab stop, but whether RichEdit keeps it through
         // WM_SETTEXT isn't documented.
-        TabStopSetter.Set(Editor, indentation.TabWidth);
+        SetTabStop();
     }
 
     /// <summary>
@@ -590,6 +628,8 @@ internal sealed class EditorPage: Panel {
         if (coloring is null) {
             ColorWithoutController(change, isUndoOrRedo, changes.Length);
         }
+
+        FontWrittenText(change, isUndoOrRedo, changes.Length);
     }
 
     /// <summary>
@@ -699,6 +739,36 @@ internal sealed class EditorPage: Panel {
             colorizer.Apply([new ColorRun(change.Start, change.InsertedText.Length, theme.DefaultForeground)]);
         }
     }
+
+    /// <summary>
+    /// Puts the font on text an edit wrote that may not have it: text written up to the end, after a
+    /// final line break or into an empty editor, which takes the format of RichEdit's final paragraph
+    /// mark, which <see cref="TextCtrl.SetStyles"/> can't reach, and so the control's own font; and,
+    /// once the font has changed, all the text after an undo or a redo, which brings text back in
+    /// the font it had when it went.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="TextCtrl.SetDefaultStyle"/> would give the final mark the font, but on Windows it
+    /// selects the end of the text to do it, which scrolls a focused editor there and flips a
+    /// backward selection (trypsynth/wxkit#42).
+    /// </remarks>
+    private void FontWrittenText(TextChange? change, bool isUndoOrRedo, int length) {
+        if (isUndoOrRedo && hasFontChanged) {
+            ApplyFont(0, length);
+        } else if (change is { InsertedText.Length: > 0 } && change.Start + change.InsertedText.Length == length) {
+            ApplyFont(change.Start, length);
+        }
+    }
+
+    /// <summary>
+    /// Shows the text from <paramref name="start"/> to <paramref name="end"/> in <see cref="TextFont"/>,
+    /// through <see cref="TextCtrl.SetStyles"/>: out of the undo history, the modified flag kept, and
+    /// raising no <see cref="TextCtrl.TextChanged"/>.
+    /// </summary>
+    private void ApplyFont(int start, int end) => colorizer.SetFont(start, end, textFont.FaceName, textFont.Size);
+
+    /// <summary>Makes a tab <see cref="Indentation"/>'s tab width wide, in <see cref="TextFont"/>.</summary>
+    private void SetTabStop() => TabStopSetter.Set(Editor, indentation.TabWidth, textFont.FaceName, textFont.Size);
 
     /// <summary>
     /// Before the control handles a key, which may paste or type over the selection: remembers the

@@ -101,4 +101,13 @@ internal enum CommandId {
 
     /// <summary>View, Change Language: the language the current document is colored as.</summary>
     ChangeLanguage,
+
+    /// <summary>
+    /// View, Theme, Follow Windows: the light or the dark theme as Windows is light or dark, and the
+    /// system's colors in high contrast.
+    /// </summary>
+    FollowWindowsTheme,
+
+    /// <summary>View, Theme, Import Theme: a VS Code theme file or extension package, into the themes folder.</summary>
+    ImportTheme,
 }

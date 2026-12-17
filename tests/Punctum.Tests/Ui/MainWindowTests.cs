@@ -170,8 +170,10 @@ public sealed class MainWindowTests: IDisposable {
     public Task PutsWordWrapAndChangeLanguageOnTheViewMenu() => WithWindow(window => {
         var view = window.MenuBar!.GetMenu(2)!;
 
-        view.Items.Where(item => !item.IsSeparator).Select(item => item.Id)
-            .Should().Equal((int)CommandId.WordWrap, (int)CommandId.ChangeLanguage);
+        var items = view.Items.Where(item => !item.IsSeparator).ToList();
+        items.Take(2).Select(item => item.Id).Should().Equal((int)CommandId.WordWrap, (int)CommandId.ChangeLanguage);
+        items.Should().HaveCount(3);
+        items[2].SubMenu.Should().BeSameAs(window.ThemeMenu.Submenu, "View, Theme comes last");
         window.MenuBar!.GetMenu(1)!.Items.Select(item => item.Id).Should().NotContain((int)CommandId.WordWrap);
     });
 
@@ -206,6 +208,12 @@ public sealed class MainWindowTests: IDisposable {
                 item.Label.Should().NotContain("\t");
                 itemMnemonics.Add(MnemonicOf(item.Label));
                 CheckItems(window, submenu, item.Label);
+                continue;
+            }
+
+            if (item.Id >= ThemeMenu.FirstThemeId) {
+                // A theme's item: its name, with no shortcut, and too many for a letter each.
+                item.Label.Should().NotContain("\t");
                 continue;
             }
 
