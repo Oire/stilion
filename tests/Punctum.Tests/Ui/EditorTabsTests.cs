@@ -31,7 +31,11 @@ public sealed class EditorTabsTests: IDisposable {
         Guid.NewGuid().ToString("N")
     );
 
-    public EditorTabsTests() => Directory.CreateDirectory(folder);
+    public EditorTabsTests() {
+        Directory.CreateDirectory(folder);
+        // The search for .editorconfig files stops here, rather than finding the repository's.
+        File.WriteAllText(Path.Combine(folder, ".editorconfig"), "root = true\n");
+    }
 
     public void Dispose() => Directory.Delete(folder, recursive: true);
 

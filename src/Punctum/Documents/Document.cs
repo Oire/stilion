@@ -1,3 +1,4 @@
+using Oire.Punctum.Engine.EditorConfig;
 using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Engine.Workspaces;
 using WxKit;
@@ -18,7 +19,7 @@ namespace Oire.Punctum.Documents;
 internal sealed class Document {
     /// <summary>
     /// The format of an untitled document, which the status bar shows until it's saved: UTF-8 with no
-    /// byte order mark, LF, which a new file is saved as; Task 17's <c>.editorconfig</c> may say otherwise.
+    /// byte order mark, LF, which a new file is saved as unless its <c>.editorconfig</c> says otherwise.
     /// </summary>
     public static readonly TextFileFormat UntitledFormat = new(CodePage.Utf8, false, LineEnding.Lf);
 
@@ -103,6 +104,18 @@ internal sealed class Document {
     /// shown without coloring.
     /// </summary>
     public bool IsLargeFile { get; set; }
+
+    /// <summary>
+    /// What the <c>.editorconfig</c> files say about the document's file, read when it opened and
+    /// again each time it's saved; nothing while it's untitled.
+    /// </summary>
+    public EditorConfigProperties EditorConfig {
+        get;
+        set {
+            ArgumentNullException.ThrowIfNull(value);
+            field = value;
+        }
+    } = EditorConfigProperties.None;
 
     /// <summary>Whether the document may be saved: anything but a binary file opened anyway.</summary>
     public bool CanSave => !IsBinary;

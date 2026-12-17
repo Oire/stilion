@@ -1,3 +1,4 @@
+using Oire.Punctum.Engine.EditorConfig;
 using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Engine.Workspaces;
 using Oire.Punctum.Services;
@@ -20,13 +21,18 @@ namespace Oire.Punctum.Documents;
 /// Opening reads and decodes off the GUI thread. A binary file asks first, then opens read-only and
 /// is never saved; a file over the large-file limit opens without coloring; a file over
 /// <see cref="MaximumFileMegabytes"/> doesn't open and says why; a guessed encoding, and mixed line
-/// endings, are said once.
+/// endings, are said once. The file's <c>.editorconfig</c> files are read with it: they set its
+/// indentation, and an empty file's line ending and encoding.
 /// </para>
 /// <para>
 /// Saving clears the modified flag only once the write succeeded, and only if the text didn't
 /// change meanwhile. Access denied offers Save As; any other failure is told in one sentence, and
 /// the text stays. Text read with bytes its encoding couldn't hold, or holding characters the
-/// encoding can't write, asks before it's saved.
+/// encoding can't write, asks before it's saved. The text is written tidied as its
+/// <c>.editorconfig</c> files, read again, say (<c>trim_trailing_whitespace</c>,
+/// <c>insert_final_newline</c>), and once it's written the editor takes the same change, in one edit
+/// Undo takes back; a failed save leaves the text as it was. An untitled document's first save takes
+/// their line ending and encoding.
 /// </para>
 /// <para>
 /// The questions, the messages and the file dialogs go through delegates tests replace, since the
@@ -137,6 +143,7 @@ internal sealed class DocumentService {
         }
 
         var (file, size) = read;
+        var editorConfig = await ReadEditorConfigAsync(workspace, path);
 
         var isBinary = file.Has(TextFileProblem.Binary);
         if (isBinary && !Ask(new Question(
@@ -157,7 +164,8 @@ internal sealed class DocumentService {
 
         var page = tabs.Current is { } current && IsUntouched(current) ? current : tabs.Add();
         var document = page.Document;
-        document.Format = file.Format;
+        // An empty file is as good as new: it takes the line ending and encoding its .editorconfig gives.
+        document.Format = size == 0 ? editorConfig.ApplyToNewFile(file.Format) : file.Format;
         document.IsBinary = isBinary;
         document.IsLossy = file.Has(TextFileProblem.Lossy);
         document.IsLargeFile = size > LargeFileLimitBytes;
@@ -167,6 +175,7 @@ internal sealed class DocumentService {
         tabs.ShowLabel(page);
         tabs.Select(page);
         page.ShowText(isBinary ? ShowNulCharacters(file.Text) : file.Text, Path.GetExtension(name));
+        page.ApplyEditorConfig(editorConfig);
         // Once its color is set: RichEdit's TOM styles no text of a read-only control.
         document.IsReadOnly = isBinary;
         ShowMessage(String.Empty);
@@ -240,7 +249,12 @@ internal sealed class DocumentService {
         var path = Path.GetFullPath(chosen);
         // A local workspace holds nothing to dispose; Task 22 gives files under the open folder its workspace.
         LocalWorkspace workspace = new(Path.GetDirectoryName(path) ?? path);
-        return await WriteAsync(page, workspace, path, format ?? document.Format);
+        var editorConfig = await ReadEditorConfigAsync(workspace, path);
+        // A new file takes the line ending and encoding its .editorconfig gives, unless the user chose
+        // others: an encoding to save with, or line endings from the File menu.
+        var isNewFormat = format is null && document.IsUntitled && document.Format == Document.UntitledFormat;
+        var chosenFormat = isNewFormat ? editorConfig.ApplyToNewFile(document.Format) : format ?? document.Format;
+        return await WriteAsync(page, workspace, path, chosenFormat, editorConfig);
     }
 
     /// <summary>
@@ -453,15 +467,22 @@ internal sealed class DocumentService {
 
     /// <summary>
     /// Writes <paramref name="page"/>'s text to <paramref name="path"/> of <paramref name="workspace"/>
-    /// in <paramref name="format"/>, asking first when the save would change characters; then the
-    /// document holds that file in that format, unmodified unless the text changed meanwhile.
+    /// in <paramref name="format"/>, asking first when the save would change characters, after tidying
+    /// it as the file's <c>.editorconfig</c> files say (read again unless
+    /// <paramref name="editorConfig"/> gives them); then the document holds that file in that format,
+    /// unmodified unless the text changed meanwhile, indented as the files say.
     /// </summary>
-    private async Task<bool> WriteAsync(EditorPage page, IWorkspace workspace, string path, TextFileFormat format) {
+    private async Task<bool> WriteAsync(
+        EditorPage page,
+        IWorkspace workspace,
+        string path,
+        TextFileFormat format,
+        EditorConfigProperties? editorConfig = null
+    ) {
         var document = page.Document;
         var name = workspace.GetName(path);
         var encodingName = FormatNames.OfEncoding(format);
         var isOtherFile = !document.IsFile(workspace.Kind, path);
-        var text = page.Editor.Value;
         var token = parent.DisposedToken;
 
         if (document.IsLossy && !Ask(new Question(
@@ -472,6 +493,16 @@ internal sealed class DocumentService {
         ))) {
             return false;
         }
+
+        var original = page.Editor.Value;
+        editorConfig ??= await ReadEditorConfigAsync(workspace, path);
+        if (page.IsDisposed) {
+            return false;
+        }
+
+        // The file gets the text tidied; the editor, once it's written, as one edit Undo takes back.
+        var tidied = SaveTidier.Tidy(original, editorConfig);
+        var text = tidied?.ApplyTo(original) ?? original;
 
         try {
             var bytes = await Task.Run(() => TextFileEncoder.TryEncodeExactly(text, format), token);
@@ -517,8 +548,14 @@ internal sealed class DocumentService {
             page.SetLanguage(Path.GetExtension(name));
         }
 
+        // Unless the text changed while it was written, as it may meanwhile.
+        if (tidied is not null && String.Equals(page.Editor.Value, original, StringComparison.Ordinal)) {
+            page.ApplyTidied(tidied);
+        }
+
         document.Format = format;
         document.IsLossy = false;
+        page.ApplyEditorConfig(editorConfig);
         if (String.Equals(page.Editor.Value, text, StringComparison.Ordinal)) {
             page.Editor.DiscardEdits();
         }
@@ -527,6 +564,22 @@ internal sealed class DocumentService {
         DocumentChanged?.Invoke(this, page);
         logger.Information("Saved {Path}: code page {CodePage}, {LineEnding}", path, format.CodePage, format.LineEnding);
         return true;
+    }
+
+    /// <summary>
+    /// What the <c>.editorconfig</c> files say about <paramref name="path"/> of
+    /// <paramref name="workspace"/>; nothing when they can't be read, or the window went away.
+    /// </summary>
+    private async Task<EditorConfigProperties> ReadEditorConfigAsync(IWorkspace workspace, string path) {
+        try {
+            return await EditorConfigReader.ReadAsync(workspace, path, parent.DisposedToken);
+        } catch (OperationCanceledException) {
+            return EditorConfigProperties.None;
+        } catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException) {
+            // The reader treats a file it can't read as none; anything else is a path it can't search.
+            logger.Warning(error, "Unable to read the .editorconfig files of {Path}", path);
+            return EditorConfigProperties.None;
+        }
     }
 
     /// <summary>Says <paramref name="message"/> through the announcer, and shows it in the status bar.</summary>

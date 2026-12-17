@@ -1,5 +1,6 @@
 using System.Text;
 using AwesomeAssertions;
+using Oire.Punctum.Engine.EditorConfig;
 using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Engine.Workspaces;
 using Oire.Punctum.Services;
@@ -44,7 +45,11 @@ public sealed class DocumentServiceTests: IDisposable {
         Guid.NewGuid().ToString("N")
     );
 
-    public DocumentServiceTests() => Directory.CreateDirectory(folder);
+    public DocumentServiceTests() {
+        Directory.CreateDirectory(folder);
+        // The search for .editorconfig files stops here, rather than finding the repository's.
+        File.WriteAllText(Path.Combine(folder, ".editorconfig"), "root = true\n");
+    }
 
     public void Dispose() {
         foreach (var file in Directory.EnumerateFiles(folder)) {
@@ -617,6 +622,115 @@ public sealed class DocumentServiceTests: IDisposable {
 
         limit.Should().Be(0x7FFFFFFF, "RichEdit holds 32,767 characters unless told otherwise");
         return Task.CompletedTask;
+    });
+
+    /// <summary>Writes the test folder's <c>.editorconfig</c>, a root, with <paramref name="sections"/> after its preamble.</summary>
+    private void WriteEditorConfig(string sections) =>
+        File.WriteAllText(Path.Combine(folder, ".editorconfig"), "root = true\n" + sections);
+
+    [Fact]
+    public Task OpensAFileIndentedAsItsEditorConfigSays() => WithWindow(async window => {
+        WriteEditorConfig("[*.cs]\nindent_style = tab\ntab_width = 8\n");
+        var path = WriteFile("Main.cs", "class A {}\n"u8.ToArray());
+
+        await window.OpenAsync(path);
+
+        window.Page.Indentation.Should().Be(new Engine.EditorConfig.Indentation(IndentStyle.Tab, 8, 8));
+        window.Page.Document.EditorConfig.TabWidth.Should().Be(8);
+        window.Page.Document.IsModified.Should().BeFalse();
+    });
+
+    [Fact]
+    public Task OpensAFileTheEditorConfigSaysNothingAboutWithFourSpaces() => WithWindow(async window => {
+        WriteEditorConfig("[*.cs]\nindent_style = tab\n");
+
+        await window.OpenAsync(WriteFile("notes.txt", "notes\n"u8.ToArray()));
+
+        window.Page.Indentation.Should().Be(Engine.EditorConfig.Indentation.Default);
+    });
+
+    [Fact]
+    public Task SavingTrimsTrailingWhitespaceAndAddsAFinalLineBreakInOneUndoableEdit() => WithWindow(async window => {
+        WriteEditorConfig("[*]\ntrim_trailing_whitespace = true\ninsert_final_newline = true\n");
+        var path = WriteFile("notes.txt", "first  \nsecond\t\nlast"u8.ToArray());
+        await window.OpenAsync(path);
+        window.Editor.SetSelection(6, 6);
+
+        (await window.Documents.SaveAsync(window.Page)).Should().BeTrue();
+
+        File.ReadAllBytes(path).Should().Equal("first\nsecond\nlast\n"u8.ToArray());
+        window.Editor.Value.Should().Be("first\nsecond\nlast\n");
+        window.Page.Document.IsModified.Should().BeFalse();
+        window.Editor.InsertionPoint.Should().Be(5, "the insertion point stays at the end of first");
+
+        window.Commands.Run(CommandId.Undo).Should().BeTrue();
+        window.Editor.Value.Should().Be("first  \nsecond\t\nlast", "one undo takes back all of the tidying");
+        window.Page.Document.IsModified.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task ASaveThatFailsLeavesTheTextUntidied() => WithWindow(async window => {
+        WriteEditorConfig("[*]\ntrim_trailing_whitespace = true\ninsert_final_newline = true\n");
+        var errors = CollectErrors(window);
+        var path = WriteFile("notes.txt", "on disk  "u8.ToArray());
+        await using GatedWorkspace workspace = new(folder) { WriteError = WorkspaceError.Other };
+        workspace.Release();
+        await window.Documents.OpenAsync(workspace, path);
+
+        (await window.Documents.SaveAsync(window.Page)).Should().BeFalse();
+
+        errors.Should().ContainSingle();
+        window.Editor.Value.Should().Be("on disk  ");
+        window.Editor.CanUndo.Should().BeFalse();
+    });
+
+    [Fact]
+    public Task SavingLeavesTheTextAloneWhenTheEditorConfigSaysFalse() => WithWindow(async window => {
+        WriteEditorConfig("[*]\ntrim_trailing_whitespace = false\ninsert_final_newline = false\n");
+        var path = WriteFile("notes.txt", "first  \nlast\n\n"u8.ToArray());
+        await window.OpenAsync(path);
+
+        (await window.Documents.SaveAsync(window.Page)).Should().BeTrue();
+
+        File.ReadAllBytes(path).Should().Equal("first  \nlast\n\n"u8.ToArray());
+        window.Editor.CanUndo.Should().BeFalse();
+    });
+
+    [Fact]
+    public Task AnUntitledDocumentsFirstSaveTakesTheEditorConfigsLineEndingAndCharset() => WithWindow(async window => {
+        WriteEditorConfig("[*.txt]\nend_of_line = crlf\ncharset = utf-8-bom\ninsert_final_newline = true\n");
+        window.Editor.WriteText("x\ny");
+        var path = Path.Combine(folder, "new.txt");
+        window.ChooseSavePath = (_, _) => path;
+
+        (await window.Documents.SaveAsync(window.Page)).Should().BeTrue();
+
+        File.ReadAllBytes(path).Should().Equal([0xEF, 0xBB, 0xBF, .. "x\r\ny\r\n"u8]);
+        window.GetStatusText(StatusBarField.Encoding).Should().Be("UTF-8 with BOM");
+        window.GetStatusText(StatusBarField.LineEnding).Should().Be("CRLF");
+    });
+
+    [Fact]
+    public Task AnEmptyFileTakesTheEditorConfigsLineEndingAndCharset() => WithWindow(async window => {
+        WriteEditorConfig("[*]\nend_of_line = crlf\ncharset = utf-16le\n");
+        var path = WriteFile("empty.txt", []);
+
+        await window.OpenAsync(path);
+        window.Editor.WriteText("a\nb");
+        (await window.Documents.SaveAsync(window.Page)).Should().BeTrue();
+
+        File.ReadAllBytes(path).Should().Equal([.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes("a\r\nb")]);
+    });
+
+    [Fact]
+    public Task AFileWithTextKeepsItsOwnFormatWhateverTheEditorConfigSays() => WithWindow(async window => {
+        WriteEditorConfig("[*]\nend_of_line = crlf\ncharset = utf-16le\n");
+        var path = WriteFile("old.txt", "a\nb\n"u8.ToArray());
+
+        await window.OpenAsync(path);
+        (await window.Documents.SaveAsync(window.Page)).Should().BeTrue();
+
+        File.ReadAllBytes(path).Should().Equal("a\nb\n"u8.ToArray());
     });
 
     private static MenuItem ItemOf(MainWindow window, CommandId id) => window.MenuBar!.FindItem((int)id)!;

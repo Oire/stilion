@@ -19,6 +19,9 @@ internal static class KeyPresser {
     /// <summary><c>VK_RETURN</c> (<c>WinUser.h</c>): Enter.</summary>
     public const int Return = 0x0D;
 
+    /// <summary><c>VK_TAB</c> (<c>WinUser.h</c>).</summary>
+    public const int Tab = 0x09;
+
     /// <summary><c>VK_ESCAPE</c> (<c>WinUser.h</c>).</summary>
     public const int Escape = 0x1B;
 
@@ -195,6 +198,35 @@ internal static class KeyPresser {
         pressed[LeftControl] |= Down;
         pressed[Shift] |= Down;
         pressed[LeftShift] |= Down;
+        if (!NativeMethods.SetKeyboardState(pressed)) {
+            throw new InvalidOperationException("SetKeyboardState failed.");
+        }
+
+        try {
+            NativeMethods.PostMessage(window, KeyDown, key, Press);
+            NativeMethods.PostMessage(window, KeyUp, key, Release);
+            await Gui.WaitUntil(condition);
+        } finally {
+            NativeMethods.SetKeyboardState(saved);
+        }
+    }
+
+    /// <summary>
+    /// Presses <paramref name="key"/> with Ctrl held, in <paramref name="window"/>, through the GUI
+    /// thread's message loop, as <see cref="PostWithControlAndShift"/> does with Shift too, then waits
+    /// until <paramref name="condition"/> holds.
+    /// </summary>
+    public static async Task PostWithControl(nint window, int key, Func<bool> condition) {
+        ArgumentNullException.ThrowIfNull(condition);
+
+        var saved = new byte[256];
+        if (!NativeMethods.GetKeyboardState(saved)) {
+            throw new InvalidOperationException("GetKeyboardState failed.");
+        }
+
+        var pressed = (byte[])saved.Clone();
+        pressed[Control] |= Down;
+        pressed[LeftControl] |= Down;
         if (!NativeMethods.SetKeyboardState(pressed)) {
             throw new InvalidOperationException("SetKeyboardState failed.");
         }

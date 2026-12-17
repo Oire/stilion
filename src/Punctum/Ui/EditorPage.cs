@@ -3,10 +3,12 @@ using Oire.Punctum.Coloring;
 using Oire.Punctum.Coloring.Tom;
 using Oire.Punctum.Documents;
 using Oire.Punctum.Editing;
+using Oire.Punctum.Engine.EditorConfig;
 using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Engine.Workspaces;
 using Oire.Punctum.Utils.Constants;
 using TextMateSharp.Grammars;
+using Indentation = Oire.Punctum.Engine.EditorConfig.Indentation;
 using WxKit;
 using static WxKit.Gettext;
 using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
@@ -54,6 +56,7 @@ internal sealed class EditorPage: Panel {
     private int selectionLength;
     private bool canRedo;
     private bool isWordWrapped;
+    private Indentation indentation = Indentation.Default;
 
     /// <summary>
     /// What the edits raised now are: an undo or a redo while <see cref="Undo"/> or <see cref="Redo"/>
@@ -103,6 +106,7 @@ internal sealed class EditorPage: Panel {
         OleCallback = RichEditOleCallback.Attach(Editor);
         Document = new Document(Editor, _("Untitled"));
         Namer.SetName(Document.Name);
+        Indenter = new AutoIndenter(this);
         colorizer = new TextColorizer(Editor);
         Viewport = new Viewport(Editor, Lines);
 
@@ -123,6 +127,7 @@ internal sealed class EditorPage: Panel {
         // when text put in or typed reaches it, and a key typed at the limit is lost; 0 raises it
         // to the most RichEdit takes (EM_EXLIMITTEXT), before any text goes in.
         Editor.SetMaxLength(0);
+        TabStopSetter.Set(Editor, indentation.TabWidth);
 
         Restart();
         // wxWidgets leaves a multiline RichEdit control marked modified once it's created, with no
@@ -169,6 +174,24 @@ internal sealed class EditorPage: Panel {
 
     /// <summary>The document the editor holds: its file, its format, its language, and whether it's modified.</summary>
     internal Document Document { get; }
+
+    /// <summary>What Enter, Tab and Shift+Tab do in the editor.</summary>
+    internal AutoIndenter Indenter { get; }
+
+    /// <summary>
+    /// How the text is indented: what Tab puts in and Shift+Tab takes away, and how wide a tab shows,
+    /// which the editor's default tab stop follows (<see cref="TabStopSetter"/>). 4 spaces, and a tab
+    /// 4 columns wide, until the document's <c>.editorconfig</c> says otherwise
+    /// (<see cref="ApplyEditorConfig"/>).
+    /// </summary>
+    internal Indentation Indentation {
+        get => indentation;
+        set {
+            ArgumentNullException.ThrowIfNull(value);
+            indentation = value;
+            TabStopSetter.Set(Editor, value.TabWidth);
+        }
+    }
 
     /// <summary>
     /// The text's lines as the file has them, split at <c>\n</c> alone, kept up to date with each
@@ -355,6 +378,67 @@ internal sealed class EditorPage: Panel {
         changes.Reset(Editor.Value);
         RememberSelection();
         canRedo = Editor.CanRedo;
+        // New text takes the document's default tab stop, but whether RichEdit keeps it through
+        // WM_SETTEXT isn't documented.
+        TabStopSetter.Set(Editor, indentation.TabWidth);
+    }
+
+    /// <summary>
+    /// Takes what the document's <c>.editorconfig</c> files say: the document keeps it for saving
+    /// (<see cref="Documents.Document.EditorConfig"/>), and the indentation follows it, what it
+    /// doesn't say from <see cref="Indentation.Default"/>.
+    /// </summary>
+    internal void ApplyEditorConfig(EditorConfigProperties properties) {
+        ArgumentNullException.ThrowIfNull(properties);
+
+        Document.EditorConfig = properties;
+        Indentation = properties.GetIndentation(Indentation.Default);
+    }
+
+    /// <summary>
+    /// The <paramref name="length"/> characters of the text at <paramref name="start"/>, as the editor
+    /// holds them.
+    /// </summary>
+    internal string GetText(int start, int length) => changes.GetText(start, length);
+
+    /// <summary>
+    /// Replaces the text from <paramref name="start"/> to <paramref name="end"/> with
+    /// <paramref name="text"/>, as one undoable edit, without moving the selection to it
+    /// (<see cref="TomDocument.Replace"/>); a selection after it moves along with the text. Raises
+    /// <see cref="Edited"/>, as any edit does.
+    /// </summary>
+    /// <param name="start">Where the replaced text starts.</param>
+    /// <param name="end">Where it ends.</param>
+    /// <param name="text">What goes in its place, its line breaks <c>\n</c>.</param>
+    internal void ReplaceRange(int start, int end, string text) {
+        ArgumentNullException.ThrowIfNull(text);
+
+        // Found by comparing the whole text: the edit needn't be near the selection.
+        RememberSelection();
+        isEditExpected = false;
+        using var tom = TomDocument.Attach(Editor);
+        tom.Replace(start, end, text);
+    }
+
+    /// <summary>
+    /// Makes in the text what saving did to it (<c>trim_trailing_whitespace</c> and
+    /// <c>insert_final_newline</c>, <see cref="SaveTidier"/>), as one undoable edit, the selection
+    /// kept on the same text. The text must be the one <paramref name="tidied"/> was made from.
+    /// </summary>
+    internal void ApplyTidied(TidiedText tidied) {
+        ArgumentNullException.ThrowIfNull(tidied);
+
+        var start = Editor.SelectionStart;
+        var end = start + Editor.SelectionLength;
+        var replacement = tidied.Replacement;
+        ReplaceRange(replacement.Start, replacement.End, replacement.Text);
+        var newStart = tidied.MapPosition(start);
+        var newEnd = tidied.MapPosition(end);
+        if (Editor.SelectionStart != newStart || Editor.SelectionStart + Editor.SelectionLength != newEnd) {
+            Editor.SetSelection(newStart, newEnd);
+        }
+
+        RememberSelection();
     }
 
     /// <summary>
@@ -591,21 +675,39 @@ internal sealed class EditorPage: Panel {
     /// <summary>
     /// Before the control handles a key, which may paste or type over the selection: remembers the
     /// selection, in case it changed since the last idle time (keys pressed faster than the
-    /// application goes idle). Shift+Enter types a line break, as Enter does: left to RichEdit, it
-    /// would type a soft line break (VT).
+    /// application goes idle). Enter, Tab and Shift+Tab go to <see cref="Indenter"/>; Shift+Enter
+    /// breaks the line as Enter does: left to RichEdit, it would type a soft line break (VT).
     /// </summary>
     private void OnKeyDown(object? sender, KeyEventArgs e) {
         RememberSelection();
         isEditExpected = true;
-        if (e.Modifiers == KeyModifiers.Shift
-            && e.KeyCode is KeyCode.Return or KeyCode.NumpadEnter
-            && Editor.IsEditable) {
-            // Not skipped, so neither the key nor the character it makes reaches RichEdit.
-            Editor.WriteText("\n");
+        // Not skipped, so neither the key nor the character it makes reaches RichEdit.
+        if (Editor.IsEditable && HandleIndentationKey(e.KeyCode, e.Modifiers)) {
             return;
         }
 
         e.Skip();
+    }
+
+    /// <summary>
+    /// Enter or Shift+Enter, Tab, and Shift+Tab, through <see cref="Indenter"/>; anything else, Ctrl+Tab
+    /// among them, is left alone.
+    /// </summary>
+    /// <returns>Whether the key was one of them.</returns>
+    private bool HandleIndentationKey(KeyCode key, KeyModifiers modifiers) {
+        switch (key) {
+            case KeyCode.Return or KeyCode.NumpadEnter when modifiers is KeyModifiers.None or KeyModifiers.Shift:
+                Indenter.BreakLine();
+                return true;
+            case KeyCode.Tab when modifiers == KeyModifiers.None:
+                Indenter.Indent();
+                return true;
+            case KeyCode.Tab when modifiers == KeyModifiers.Shift:
+                Indenter.Outdent();
+                return true;
+            default:
+                return false;
+        }
     }
 
     /// <summary>

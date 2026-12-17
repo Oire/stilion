@@ -197,8 +197,12 @@ until a pinned release carries each fix, then removes it. When WxKit moves to a 
 these, the task that moves it removes the workaround named here.
 
 - **Default tab stop**, trypsynth/wxkit#40 (merged, in WxKit's next release) (`TextCtrl.SetDefaultTabInterval(millimeters)`): until
-  then Task 17's `TabStopSetter` and `ITextDocument` (the last TOM interop Punctum keeps), both
-  deleted once it lands.
+  then Task 17's `TabStopSetter` and `ITextDocument`'s tab stop slots, deleted once it lands.
+- **Replacing a range without moving the selection** (found in Task 17, not yet sent upstream):
+  WxKit's `TextCtrl.Replace` and `Remove`, as wxWidgets' do, select the range and replace the
+  selection, which a screen reader may read as a selection change. Until WxKit offers a replace that
+  leaves the selection alone, `TomDocument.Replace` goes through TOM (`ITextDocument::Range`,
+  `ITextRange::SetText`), for the save's tidying and Tab and Shift+Tab over lines.
 - **Installed font faces**, trypsynth/wxkit#41 (merged, in WxKit's next release) (`FontEnumerator.IsValidFaceName`, `GetFaceNames` with
   fixed width only, for Task 26's font picker): until then a Windows helper over
   `EnumFontFamiliesExW` (Task 21).
@@ -1446,28 +1450,78 @@ it. This is the orchestrator's call under the user's "fix everything you can"; t
 - Create: `src/Punctum/Coloring/Tom/TabStopSetter.cs`
 - Create: `tests/Punctum.Engine.Tests/EditorConfig/EditorConfigReaderTests.cs`, `EditorConfigGlobTests.cs`,
   `tests/Punctum.Tests/Editing/AutoIndenterTests.cs`
+- Also created: in the Engine, `EditorConfig/EditorConfigFile.cs` (a parsed file), `Indentation.cs`
+  (style, size, tab width, and the default), `SaveTidier.cs` and `TidiedText.cs` (what saving does
+  to the text, as one replacement, and where positions go), `Text/TextReplacement.cs`; in the app,
+  `Coloring/Tom/TomDocument.cs` (attaching TOM, the quiet wrapper, and `Replace`) and
+  `Coloring/Tom/ITextRange.cs` (every slot of `tom.h`, `SetText` typed); in the tests,
+  `EditorConfig/MemoryWorkspace.cs`, `SaveTidierTests.cs`, and `KeyPresser.PostWithControl`. Also
+  modified: `Document.cs` (`EditorConfig`), `TextObjectModel.cs` (`IidTextRange`),
+  `DocumentServiceTests` (a root `.editorconfig` in the test folder, so the repository's doesn't
+  count, and the `.editorconfig` tests), `EditorPageTests` (Shift+Enter now keeps the indentation).
 
 #### Steps
-- [ ] `EditorConfigReader.ReadAsync(workspace, filePath)`: reads `.editorconfig` files from the file's
+- [x] `EditorConfigReader.ReadAsync(workspace, filePath)`: reads `.editorconfig` files from the file's
   folder up to the workspace root or a `root = true`, and resolves `indent_style`, `indent_size`
   (`tab` included), `tab_width`, `end_of_line`, `charset`, `trim_trailing_whitespace` and
   `insert_final_newline` for the file, following the EditorConfig specification (later sections and
   closer files win; globs with `*`, `**`, `?`, `[...]`, `{a,b}` and `{1..3}`). Unknown properties and
   bad lines are ignored, never fatal.
-- [ ] The document applies it: tab stops from `tab_width` through TOM (`TabStopSetter` calls
+  (The search goes past the workspace's root, up to the file system's root or a `root = true`, as the
+  specification says and every other editor does: a file opened on its own has its own folder for a
+  workspace, and a project's `.editorconfig` is usually higher up. Globs follow the specification and
+  the reference cores' behavior on the core tests' cases: `{s1}` is literal, unpaired braces and a `[`
+  with a `/` before its `]` are literal, `/**/` matches `/` too, `{n1..n2}` refuses leading zeros, a
+  backslash escapes any character, and a glob that makes no pattern matches nothing. A file that isn't
+  there or can't be read counts as empty; `unset` takes a pair away; `indent_style = tab` with no
+  `indent_size` makes a level one tab wide, and a numeric `indent_size` is the tab width unless
+  `tab_width` says otherwise, as the cores do. `charset = utf-16le` and `utf-16be` write a byte order
+  mark.)
+- [x] The document applies it: tab stops from `tab_width` through TOM (`TabStopSetter` calls
   `ITextDocument::SetDefaultTabStop`, in points, from the font's character width, with the freeze,
   undo suspension, saved modified flag and `ENM_CHANGE` off that `TomColorizer` used, each undone in a
   `finally`, and every COM object released at once; check its slot against `tom.h`); a new file's line
   ending and charset; on save, `trim_trailing_whitespace` and `insert_final_newline` through one
   undoable edit before encoding. With no `.editorconfig`: 4 spaces, the tab width 4.
-- [ ] `AutoIndenter`: Enter inserts `\n` and the previous line's leading whitespace, as one undoable
+  (Slots 13, 14 and 24 checked against the Windows SDK's `tom.h`. The stop is the width of
+  `tab_width` spaces in the editor's font, measured whole, in points from the window's DPI; Task 21,
+  which sets the font, sets the stop again. The `.editorconfig` files are read when a file opens and
+  again at each save, whose indentation the page then takes. "A new file" is an untitled document's
+  first save, unless the user chose an encoding or line endings, and an empty file opened; a file with
+  text keeps its own format. The save's edit goes through TOM's `ITextRange::SetText` over the span
+  from the first change to the last, so it is one undoable edit that doesn't move the selection, and
+  the selection is put back on the same text. `false` leaves the text alone, as VS Code and JetBrains
+  do: a final line break is never taken away. WxKit has no way to replace a range without moving the
+  selection (`Replace` and `Remove` select it first), so `TomDocument.Replace` and `ITextRange` stay
+  after WxKit's `SetDefaultTabInterval` arrives.)
+- [x] `AutoIndenter`: Enter inserts `\n` and the previous line's leading whitespace, as one undoable
   edit; Tab inserts one indent unit (spaces or a tab, from `.editorconfig`); with a selection over
   several lines, Tab and Shift+Tab indent and outdent those lines; Shift+Tab with no selection removes
   one unit before the caret if it's whitespace.
-- [ ] tests: the specification's glob cases and section precedence; `root = true` stops the search;
+  (Enter, and Shift+Enter, keep the line's whitespace up to the insertion point. Tab puts in a tab, or
+  spaces up to the next level's column, over a selection within one line; Shift+Tab takes back to the
+  previous level; a selection over several lines, or Shift+Tab over one within a line, indents or
+  outdents each line, empty lines left without indentation and a line the selection ends at the start
+  of left out, and the selection covers the same text after. Typing goes through `WriteText`, line
+  changes through TOM. Ctrl+Tab is left to the window: a test posts it through the message loop.)
+- [x] tests: the specification's glob cases and section precedence; `root = true` stops the search;
   a broken file is ignored; Enter keeps indentation with spaces and with tabs; Tab and Shift+Tab with
   and without a selection, each undone in one step; tab stops follow `tab_width`
-- [ ] validation commands pass
+  (`EditorConfigGlobTests`: every case of the core tests' `glob/` suite, path globs, number ranges,
+  escapes, patterns that make no regular expression. `EditorConfigReaderTests`: whitespace, comments,
+  case, bad lines, the preamble, precedence within and across files, `root = true`, `unset`,
+  unreadable and broken files, a local workspace, indentation, charset and line endings, flags.
+  `SaveTidierTests`. `AutoIndenterTests`: Enter, Tab and Shift+Tab as above, each undone in one step,
+  a read-only editor, tab stops from the default and `.editorconfig` measured in pixels and leaving
+  the modified flag, the undo history and `Edited` alone, Ctrl+Tab. `DocumentServiceTests`: opening
+  indented as `.editorconfig` says, saving tidied in one undoable edit, `false`, an untitled
+  document's and an empty file's format, a file with text keeping its own, a failed save leaving the
+  text untidied.)
+- [x] validation commands pass
+  (Build, app tests (780: 779 passed, 1 skipped, JAWS running), Engine tests (456, on Windows and on
+  Ubuntu in WSL with a throwaway SDK, deleted), `dotnet format --verify-no-changes`,
+  `./scripts/Test-Publish.ps1` (AOT, smoke passed, 23 MB). Saving writes the tidied text and gives
+  the editor the same change once the write succeeded, so a failed save leaves the text alone.)
 
 ### Task 18: Go to Line
 

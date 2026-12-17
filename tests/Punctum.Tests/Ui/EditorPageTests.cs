@@ -356,10 +356,12 @@ public sealed class EditorPageTests {
 
         KeyPresser.PressWithShift(page.Editor.NativeHandle, KeyPresser.Return, '\r');
 
-        page.Editor.Value.Should().Be(Sample.Insert(position, "\n"));
+        // As Enter does, it keeps the line's indentation (AutoIndenter).
+        page.Editor.Value.Should().Be(Sample.Insert(position, "\n    "));
         page.Editor.Value.Should().NotContain("\v");
-        page.Editor.InsertionPoint.Should().Be(position + 1);
-        edits.Should().ContainSingle().Which.Change!.InsertedText.Should().Be("\n");
+        page.Editor.InsertionPoint.Should().Be(position + 5);
+        // The change slides back over the line break and indentation before it, which are the same.
+        edits.Should().ContainSingle().Which.Change!.InsertedText.Should().EndWith("\n    ");
         page.Editor.CanUndo.Should().BeTrue();
         page.Editor.Undo();
         page.Editor.Value.Should().Be(Sample);
