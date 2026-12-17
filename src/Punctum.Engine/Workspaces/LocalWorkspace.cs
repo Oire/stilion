@@ -338,7 +338,34 @@ public sealed class LocalWorkspace: IWorkspace {
         };
     }
 
-    /// <summary>Nothing to release: a local workspace holds nothing open between operations.</summary>
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Batches close 100 ms after the last change heard, or a second after the first while changes
+    /// keep coming. On Linux, inotify's per-user limit on watches can stop the watch from starting
+    /// (<see cref="WorkspaceError.Other"/>), or from covering a folder made later, which then reports
+    /// a rescan.
+    /// </remarks>
+    public IWorkspaceWatch Watch(string folder) {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+
+        try {
+            var fullFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+            if (!Directory.Exists(fullFolder)) {
+                throw File.Exists(fullFolder)
+                    ? new WorkspaceException(WorkspaceError.Other, folder, $"Watching {folder}: it is a file.")
+                    : new WorkspaceException(WorkspaceError.NotFound, folder, $"Watching {folder}: it isn't there.");
+            }
+
+            return new LocalWorkspaceWatch(fullFolder);
+        } catch (Exception exception) when (IsFileSystemFailure(exception)) {
+            throw Translate(folder, exception);
+        }
+    }
+
+    /// <summary>
+    /// Nothing to release: a local workspace holds nothing open between operations, and each watch
+    /// is disposed by whoever started it.
+    /// </summary>
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private static FileStream OpenTemporaryFile(string path) =>

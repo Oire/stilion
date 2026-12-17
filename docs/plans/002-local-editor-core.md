@@ -564,20 +564,42 @@ Punctum colors through it and drops its own TOM coloring code.
 
 #### Files
 - Create: `src/Punctum.Engine/Workspaces/IWorkspaceWatch.cs`, `WorkspaceChange.cs`, `WorkspaceChangeKind.cs`
+  (done with `WorkspaceChangesEventArgs.cs`, `LocalWorkspaceWatch.cs`, and `WorkspaceChangeBatch.cs`
+  with `PathHistory.cs`, which turn the events into changes)
 - Modify: `IWorkspace.cs`, `LocalWorkspace.cs`
-- Create: `tests/Punctum.Engine.Tests/Workspaces/LocalWorkspaceWatchTests.cs`
+- Create: `tests/Punctum.Engine.Tests/Workspaces/LocalWorkspaceWatchTests.cs` (done with
+  `WorkspaceChangeBatchTests.cs` and the `WatchRecorder` helper)
 
 #### Steps
-- [ ] `IWorkspace.Watch(path)` returns an `IWorkspaceWatch` (disposable) that raises batches of
+- [x] `IWorkspace.Watch(path)` returns an `IWorkspaceWatch` (disposable) that raises batches of
   `WorkspaceChange` (created, deleted, changed, renamed with the old path), recursive.
-- [ ] `LocalWorkspace` builds it on `FileSystemWatcher`, gathers events for 100 ms into one batch,
+  Done: `IWorkspaceWatch.Changed` is an event with `WorkspaceChangesEventArgs.Changes`; `Folder` is the
+  watched folder as a full path. A missing folder gives `NotFound`, a file `Other`. `Changed` means
+  "something is at the path, maybe not what was there": a consumer that keeps items adds one it
+  doesn't know. `Renamed` replaces whatever was at the new path.
+- [x] `LocalWorkspace` builds it on `FileSystemWatcher`, gathers events for 100 ms into one batch,
   drops repeats, and reports a buffer overflow as one `Rescan` change for the root, so the explorer
   reloads only what it shows. Events arrive on a thread pool thread; consumers post to the GUI thread.
-- [ ] Our own saves (a temporary file renamed over the original) arrive as changes too; the watch
+  Done: a batch closes 100 ms after the last event heard, or a second after its first while events
+  keep coming; batches are raised one at a time, in order, and none after `Dispose` returns. The
+  buffer is 64 KB. Any watcher error (an overflow, the folder gone, inotify's limit reached for a new
+  folder on Linux) makes the batch one `Rescan`. `WorkspaceChangeBatch` reduces a batch to what it comes
+  to per path, from where the item at each path was when the batch began: created then changed is
+  created, created then deleted or renamed away shows nothing, deleted then created is changed, a
+  chain of renames is one rename, and a stale change after a delete is ignored.
+- [x] Our own saves (a temporary file renamed over the original) arrive as changes too; the watch
   doesn't filter them: Task 24 tells its own saves apart by comparing the file with what it wrote.
-- [ ] tests: create, change, rename and delete a file each arrive once, in one batch when done
+  Done: a save over a file arrives as one `Changed` for it on Windows (`ReplaceFile` renames the
+  original to a backup of its own, renames the temporary file in, deletes the backup) and on Linux (a
+  rename over it); the temporary files don't show. A new file saved the same way is `Changed` too, as
+  the events can't tell whether a file was there.
+- [x] tests: create, change, rename and delete a file each arrive once, in one batch when done
   together; a change in a subfolder arrives; disposing stops events; on Linux too
-- [ ] validation commands pass
+  Done, with a folder made after the watch began, a renamed folder, saves, the thread pool, an error
+  as a rescan, and the batch reduction fed the event sequences each watcher raised; waits are bounded
+  (10 s), and "only once" waits until nothing more arrives for 500 ms. Passed on Ubuntu (WSL) as on
+  Windows, six runs in a row on each.
+- [x] validation commands pass
 
 ### Task 8: Make the editor a panel of its own
 

@@ -85,4 +85,10 @@ public interface IWorkspace: IAsyncDisposable {
 
     /// <summary>Deletes a file or folder, as <paramref name="mode"/> says.</summary>
     Task DeleteAsync(string path, DeleteMode mode, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Watches <paramref name="folder"/> and everything under it for changes, until the watch is
+    /// disposed. The folder must be there (<see cref="WorkspaceError.NotFound"/>) and be a folder.
+    /// </summary>
+    IWorkspaceWatch Watch(string folder);
 }
