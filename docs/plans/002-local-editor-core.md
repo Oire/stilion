@@ -276,6 +276,9 @@ these, the task that moves it removes the workaround named here.
   file names itself (Task 20).
 - **Showing and hiding a sizer item**, trypsynth/wxkit#56: until then `FindDialog` hides the Replace
   row's windows and lays out again (Task 19).
+- **Knowing a line ran out of time**, TextMateSharp (being sent upstream): `ITokenizeLineResult` hides
+  `StoppedEarly`, so a line that ran out of its time limit (a cold grammar on a busy machine) keeps
+  partial colors and a wrong end state. Once it's public, `LineTokenizer` tokenizes such a line again.
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
 
@@ -1873,6 +1876,27 @@ Follow-up, after Task 21a's three full runs, where two tests failed once each:
   process holding the file just written while `File.Replace` swapped it in (not confirmed: the
   tests keep no log). Task 21 saw a `DocumentServiceTests` case fail once too; it passed in 6 runs of
   its class since and is left for its own look. Run 2 2 min 25 s, 1,100 passed, 1 skipped.
+
+### ➕ Task 21c: Save even when another process holds the file for a moment
+
+A full test run after Task 21b failed `DocumentServiceTests.AsksBeforeSavingCharactersTheEncodingCannotHold`
+with "Punctum couldn't save latin.txt": `LocalWorkspace.WriteFileAsync` returned `WorkspaceError.Other`
+while `File.Replace` swapped the temporary file in. The likeliest cause is another process (an
+antivirus scanner, the search indexer, a backup or sync tool) opening the just-written temporary
+file or the original for a moment, which makes `ReplaceFile` fail with a sharing violation. Users hit
+the same: editors such as VS Code retry such a rename briefly.
+
+#### Steps
+- [ ] Reproduce it in an Engine test (Windows only): hold the temporary file or the target open with
+  a share mode that blocks the replace, for a short time, and check the save still succeeds once it's
+  released; and that a file held for longer than the retry window still fails with a clear error.
+- [ ] `LocalWorkspace.WriteFileAsync` retries the replace (and the plain rename, where it falls back
+  to one) on a sharing violation or access denied caused by a transient open, a few times over about
+  a second in total, with short growing delays, never on other errors; the temporary file is always
+  cleaned up; the final error names the real cause, logged with its HRESULT.
+- [ ] Log every failed write's HRESULT and the step that failed, so the next such failure in a test
+  run says why.
+- [ ] validation commands pass, the app suite twice in full with JAWS running
 
 ### ➕ Task 21a: Import languages from VS Code extensions
 
