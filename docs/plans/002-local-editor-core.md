@@ -196,17 +196,17 @@ Gaps this phase found go upstream at once (the user's decision); Punctum keeps a
 until a pinned release carries each fix, then removes it. When WxKit moves to a release with one of
 these, the task that moves it removes the workaround named here.
 
-- **Default tab stop**, trypsynth/wxkit#40 (`TextCtrl.SetDefaultTabInterval(millimeters)`): until
+- **Default tab stop**, trypsynth/wxkit#40 (merged, in WxKit's next release) (`TextCtrl.SetDefaultTabInterval(millimeters)`): until
   then Task 17's `TabStopSetter` and `ITextDocument` (the last TOM interop Punctum keeps), both
   deleted once it lands.
-- **Installed font faces**, trypsynth/wxkit#41 (`FontEnumerator.IsValidFaceName`, `GetFaceNames` with
+- **Installed font faces**, trypsynth/wxkit#41 (merged, in WxKit's next release) (`FontEnumerator.IsValidFaceName`, `GetFaceNames` with
   fixed width only, for Task 26's font picker): until then a Windows helper over
   `EnumFontFamiliesExW` (Task 21).
 - **Text typed at the end or into an empty editor**, trypsynth/wxkit#42 (an issue, its recommended
   fix `SetDefaultStyle` through TOM): until then the end-of-text recoloring with no controller (Task
   1a, carried into `EditorPage` by Task 8), and `SetDefaultStyle` is never called on a focused editor:
   on Windows it selects the end of the text, which scrolls there and flips a backward selection.
-- **Posting to the GUI thread after exit**, trypsynth/wxkit#43 (public `Application.TryPost` and
+- **Posting to the GUI thread after exit**, trypsynth/wxkit#43 (merged, in WxKit's next release) (public `Application.TryPost` and
   `VerifyAccess`): until then `PrismAnnouncer` checks `Application.IsGuiThread` itself and catches
   `Post`'s `InvalidOperationException`.
 - **Narrator in prism's best selection**, ethindp/prism#208 (a discussion): nothing to remove; the
@@ -220,7 +220,7 @@ these, the task that moves it removes the workaround named here.
   `AccessibleNamer` subclasses the editor's window to clear its name on `WM_NCDESTROY`; moot once
   `AccessibleNamer` itself goes.
 - **A new RichEdit control marked modified**, wxWidgets/wxWidgets#27564, carried in WxKit by
-  trypsynth/wxkit#47: on MSW a rich `wxTextCtrl` says `IsModified()` before anything was typed, and
+  trypsynth/wxkit#47 (merged, in WxKit's next release): on MSW a rich `wxTextCtrl` says `IsModified()` before anything was typed, and
   again after every `SetFont` and `SetForegroundColour` (RichEdit sets the flag on `WM_SETFONT` and
   `EM_SETCHARFORMAT`); on GTK `SetFont` does too. Until a WxKit release has it, `EditorPage` calls
   `DiscardEdits` once it has created its editor (Task 9), and nothing calls `SetFont` or
@@ -1874,6 +1874,10 @@ open document's unsaved text.
 - [ ] Tick Phase 1 in `docs/plans/000-master-plan.md`, and change later phases if this one changed
   them: Phase 2 creates the Go menu and moves Go to Line into it; its search pane's Regular
   expression uses ripgrep's syntax, beside the Find dialog's .NET syntax.
+- [ ] ➕ `THIRD-PARTY-NOTICES.md` credits every third-party component compiled into `punctum.exe`,
+  each with its license text: WxKit and wxWidgets, TextMateSharp and its grammars and themes,
+  GregsEx (and the Oniguruma Unicode tables in it), Serilog, Refractor and prism, UTF.Unknown, and
+  anything else the published build carries (check the publish's package list).
 - [ ] validation commands pass
 
 ## Technical details
