@@ -71,7 +71,7 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   Windows-only; the app gives it what is Windows' alone (the Recycle Bin) through an interface.
   Its constants live in its own `Utils/Constants`, `ControlText` among them.
 - The tokenizer stays in the app, plain .NET with no WxKit reference: coloring happens where the
-  text is shown, and the Agent must not carry TextMateSharp and Oniguruma. Only the code that
+  text is shown, and the Agent must not carry TextMateSharp and GregsEx. Only the code that
   drives the text control touches WxKit.
 
 ## Coloring
@@ -211,9 +211,13 @@ run `dotnet format Punctum.slnx` before pushing.
   because a self-contained app can't be referenced by the framework-dependent test executable
   (NETSDK1151). `PublishSelfContained` is true, because the SDK refuses a Native AOT publish that
   isn't self-contained (NETSDK1102); it applies only to `dotnet publish`.
-- `TextMateSharp` and `TextMateSharp.Grammars` are pinned to `2.0.5`, with `StaticLink.libonigwrap`
-  `1.0.11.3`, which links Oniguruma into the AOT executable; its `Onigwrap` dependency must match
-  TextMateSharp's. `./scripts/Test-Publish.ps1` publishes and runs `--smoke` from an empty folder.
+- `TextMateSharp` and `TextMateSharp.Grammars` are pinned to `3.0.2`. Their regex engine, GregsEx
+  (managed, Oniguruma's syntax), comes through TextMateSharp at the version 3.0.2 depends on and was
+  tested against, 0.7.2, with no reference of its own: a TextMateSharp built against one GregsEx can
+  break with another (sebastienros/gregsex#56). `TokenizerCompatibilityTests` load every bundled
+  grammar and hold the sample sources to TextMateSharp 2.0.5's tokens. GregsEx (MIT) is credited in
+  `THIRD-PARTY-NOTICES.md`, since it ships in `punctum.exe`. `./scripts/Test-Publish.ps1` publishes
+  and runs `--smoke` from an empty folder.
 - `Serilog` `4.4.0`, `Serilog.Sinks.File` `7.0.0` and `Serilog.Formatting.Compact` `3.0.0` publish
   under Native AOT with no warning.
 - `Refractor` is pinned to `0.1.0`; under Native AOT it links prism into `punctum.exe` (about 1 MB),

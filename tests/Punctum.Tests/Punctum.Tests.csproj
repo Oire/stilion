@@ -50,6 +50,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The tokens TextMateSharp 2.0.5 gave the sample sources (Coloring/TokenizerCompatibilityTests.cs). -->
+    <EmbeddedResource Include="Coloring\Tokens\*.txt" LogicalName="Tokens.%(Filename).txt" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
     <!-- UseWPF drops System.IO from the implicit usings, as its Path clashes with WPF's
          System.Windows.Shapes.Path; no test imports that, so it comes back. -->

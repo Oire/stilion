@@ -41,9 +41,9 @@ internal sealed class GrammarCatalog {
             return null;
         }
 
-        // Through the language rather than RegistryOptions.GetScopeByExtension: in TextMateSharp
-        // 2.0.5 that returns the first grammar of the package the language is in, not the
-        // language's own, so .cpp gets source.c and .js gets source.js.jsx.
+        // Through the language rather than RegistryOptions.GetScopeByExtension, which knows nothing
+        // of FileScopeByLanguage; before TextMateSharp 3.0.2 it also returned the first grammar of
+        // the package the language is in, not the language's own (.cpp got source.c).
         var language = options.GetLanguageByExtension(extension);
         if (language is null) {
             return null;

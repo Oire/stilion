@@ -18,13 +18,17 @@ Machine for the numbers below: 12th Gen Intel Core i7-1270P, Windows 11 build 26
   `NativeLibrary` items it adds itself), so no `libonigwrap.dll` ships beside it.
 - WxKit 0.2.0-preview.3, which links its wxWidgets libraries statically under Native AOT.
 - TextMateSharp 3.0.0-preview.1 wasn't needed, so it wasn't tried. It replaces Onigwrap with
-  `GregsEx`, so `StaticLink.libonigwrap` wouldn't apply to it. TextMateSharp 3.0.1 is on nuget.org
-  now too; moving to it is a deliberate change for a later phase, not part of this gate. Why not
-  3.0.1 now: 3.x replaces Oniguruma with its own regex engine, and loading a grammar and
-  tokenizing its first line is several times slower than in 2.0.5
-  (<https://github.com/danipen/TextMateSharp/issues/147>, open). Opening a file is the tightest
-  budget here (C++ already misses it), so 3.x is worth taking once that's fixed; it will also
-  bring the `GetScopeByExtension` fix (below), which is merged for 3.x but not yet released.
+  `GregsEx`, so `StaticLink.libonigwrap` wouldn't apply to it. TextMateSharp 3.0.1 was on nuget.org
+  by then, and the spike kept 2.0.5: loading a grammar and tokenizing its first line was several
+  times slower in 3.0.1 (<https://github.com/danipen/TextMateSharp/issues/147>), and opening a file
+  is the tightest budget here.
+- **Since Phase 1's Task 16a: TextMateSharp 3.0.2.** It matches with GregsEx 0.7.2, a managed regex
+  engine for Oniguruma's syntax, which it depends on and which Native AOT compiles into the
+  executable like any managed code, so `StaticLink.libonigwrap` is gone. 3.0.2 parses each regex
+  once per grammar (danipen/TextMateSharp#152), which brings the first line back to 2.0.5's time,
+  and is built against GregsEx 0.7.2 (#151); 3.0.1 throws `MissingMethodException` with 0.7.2
+  (sebastienros/gregsex#56), so GregsEx comes through TextMateSharp, never on a version of its own.
+  The numbers are in "Moving to TextMateSharp 3.0.2 (Phase 1)" below.
 
 ### Warnings and how each was handled
 
@@ -73,7 +77,7 @@ Machine for the numbers below: 12th Gen Intel Core i7-1270P, Windows 11 build 26
 ## Grammars and themes
 
 `GrammarCatalog` finds a file's grammar among the 51 grammar packages bundled in
-`TextMateSharp.Grammars` 2.0.5 (VS Code's own), and loads its themes.
+`TextMateSharp.Grammars` 2.0.5 (VS Code's own; 3.0.2's since Task 16a), and loads its themes.
 
 - The extensions the spike needs resolve to: `.cs` to `source.cs`; `.php` to `text.html.php`;
   `.cpp`, `.h` and `.hpp` to `source.cpp`; `.js` to `source.js`.
@@ -82,7 +86,8 @@ Machine for the numbers below: 12th Gen Intel Core i7-1270P, Windows 11 build 26
   package the language is in, not the language's own, so `.cpp` gets `source.c` and `.js` gets
   `source.js.jsx` (reported as danipen/TextMateSharp#148, fixed by
   <https://github.com/danipen/TextMateSharp/pull/150>, merged on December 11, 2026, for the next
-  3.x release; 2.0.5 keeps the bug, so the workaround stays until Punctum moves to 3.x).
+  3.x release, and shipped in 3.0.2). Punctum keeps going through the language even so, since PHP
+  files start in another grammar than the language's own (below).
 - PHP files use `text.html.php`, as VS Code does: a PHP file is HTML until `<?php`, and
   `text.html.php` embeds `source.php` inside `<?php ... ?>`. The PHP language's first grammar,
   `source.php`, doesn't know `<?php` at all.
@@ -726,6 +731,50 @@ keystrokes too (22.1, 21.5 and 27.7 ms against Task 1a's 10 to 12 ms), with read
 tokenizing for the comment cases was 4.7 ms at most. The other timings were as before: opening 155
 to 181 ms, C++'s 309.8 ms (missed by 9.8 ms, as in some of the spike's runs); ordinary keystrokes 5.6
 to 14.4 ms in C#, C++ and JavaScript; Page Down 60 to 81 ms at the median.
+
+### Moving to TextMateSharp 3.0.2 (Phase 1)
+
+Task 16a moved from TextMateSharp 2.0.5 with Oniguruma to TextMateSharp 3.0.2 with GregsEx 0.7.2
+(see "Versions" above). The tokens are the same: `TokenizerCompatibilityTests` hold the four sample
+blocks to the tokens 2.0.5 gave them, line by line, scopes and all, and a benchmark of 400-line
+files in the four languages, tokenized line by line as `LineTokenizer` does, gave the same tokens
+with both. Every bundled grammar loads and tokenizes a line in the tests.
+
+A benchmark published with Native AOT, on the same machine, on 2026-12-17, JAWS running, outside
+Punctum (TextMateSharp alone, each line a slice of the text with the state of the line before):
+
+- **A line tokenized,** the median over 20 runs of each file: C# 169.5 µs with 2.0.5 against 5.5 µs
+  with 3.0.2, C++ 858.5 against 28.3, JavaScript 207.8 against 4.7, PHP 336.4 against 5.4. The worst
+  32-line stretch of each file: C# 7.9 ms against 0.2, C++ 73.1 against 1.7, JavaScript 11.5
+  against 0.2, PHP 14.4 against 0.2. A whole file's first pass, the grammar just loaded: C++ 477 ms
+  against 123, PHP 391 against 82.
+- **Loading the C++ grammar and tokenizing its first line,** in a new registry, 8 runs each,
+  alternating: 148 to 317 ms with 2.0.5, 152 to 303 ms with 3.0.2, about 190 ms at the median for
+  both. 3.0.1 took about 320 ms against 130 here, since it parsed each regex again for every rule
+  that used it; 3.0.2's cache (danipen/TextMateSharp#152) makes the first coloring as fast as
+  2.0.5's, so the plan's background warm-up of each grammar wasn't built.
+
+`./scripts/Measure-Coloring.ps1` on the published build (22.7 MB, 22.2 MB before), the same day,
+**with JAWS running** and NVDA not, one run. The machine was busy: a Zoom call started as it ran, and
+the parts TextMateSharp has nothing to do with were two to five times slower than in Task 14's run
+(reading the text 1 to 6 ms where it took 0.3 to 0.5, ordinary keystrokes 13 to 26 ms at the median
+where they took 5.6 to 14.4, Page Down 103 to 355 ms where it took 60 to 81), so only the tokenizing
+compares. Its 95th percentiles, typed as `WM_CHAR`, with Task 14's in brackets where the run gave
+them:
+
+- **Tokenizing for `/*` to the next `*/`** (32 lines tokenized again): C# 1.2 ms, PHP 0.6 ms, C++ 6.0
+  ms, JavaScript 0.1 ms; Task 14 gave the 32 lines back to code 6.6 ms in C#, 10.1 ms in JavaScript
+  and 13.4 ms in C++. Closing the comment that ran to the end of the file: C# 1.1 ms, PHP 0.8 ms,
+  C++ 6.8 ms, JavaScript 0.9 ms. Every keystroke's tokenizing is now under 7 ms, C++ included, and
+  under 1.5 ms in the other three.
+- **The keystrokes as a whole** missed the 16 ms budget in this run, 19.0 to 28.9 ms for the comment
+  cases (JavaScript's `/*` to the end met it, 12.6 ms) and 23.2 to 83.3 ms for ordinary typing,
+  the time going to RichEdit, `SetStyles` (2.9 to 13 ms) and reading the text, not to tokenizing.
+  They say nothing against 3.0.2, and the Done-when line on `/*` and `*/` stays open until a run
+  on a quiet machine.
+- **Opening** to the lines in view colored: C# 153.7 ms, PHP 362.9 ms (missed by 62.9 ms), C++ 278.5
+  ms (Task 14: 309.8 ms), JavaScript 99.2 ms. Tokenizing every line at once: C# 210.7 ms, PHP 146.1
+  ms, C++ 533.3 ms, JavaScript 89.1 ms.
 
 ### UI Automation makes every color expensive
 

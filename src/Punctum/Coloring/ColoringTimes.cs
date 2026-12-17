@@ -2,7 +2,7 @@ namespace Oire.Punctum.Coloring;
 
 /// <summary>
 /// How long one coloring by <see cref="ColoringController"/> took, and where the time went: what
-/// .NET spends of its own, against what the tokenizer (Oniguruma underneath) and RichEdit spend.
+/// .NET spends of its own, against what the tokenizer (GregsEx underneath) and RichEdit spend.
 /// </summary>
 /// <param name="Total">From the start of the work (a load, an edit, a look at the view) to the last color set.</param>
 /// <param name="Reading">

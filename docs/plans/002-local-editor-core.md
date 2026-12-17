@@ -132,7 +132,8 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 ### Packages (pinned exact)
 
 - Existing: `WxKit` 0.2.0-preview.3 (0.2.0-preview.5 from Task 1), `TextMateSharp` and
-  `TextMateSharp.Grammars` 2.0.5, `StaticLink.libonigwrap` 1.0.11.3, `GitVersion.MsBuild` 7.0.1,
+  `TextMateSharp.Grammars` 2.0.5 with `StaticLink.libonigwrap` 1.0.11.3 (3.0.2, with GregsEx 0.7.2
+  through it, from Task 16a), `GitVersion.MsBuild` 7.0.1,
   `Microsoft.CodeAnalysis.NetAnalyzers` 11.0.100; tests: `xunit.v3` 4.0.3, `AwesomeAssertions` 9.6.0.
   `coverlet.collector` 10.1.1 goes in Task 1: CI collects no coverage, and it is a VSTest data
   collector, which Microsoft.Testing.Platform doesn't load.
@@ -152,7 +153,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   Engine and the Agent must be proved on Linux (Phases 4 and 5), and the app's test project, Windows
   with WPF, can't run there. App tests stay in `tests/Punctum.Tests`.
 - **The tokenizer stays in the app.** Coloring happens where the text is shown, and the Agent must
-  not carry TextMateSharp and Oniguruma. `TextChange` and `TextChangeTracker` move to the Engine,
+  not carry TextMateSharp and its regex engine (Oniguruma, GregsEx since Task 16a). `TextChange` and `TextChangeTracker` move to the Engine,
   because language-server sync (Phase 3) and the Engine's tests need them.
 - **Everything the UI does to a folder or a file goes through `IWorkspace`**, even locally, so Phase
   4's `RemoteWorkspace` slots in. Paths are strings in the workspace's own form (Windows paths for
@@ -252,9 +253,11 @@ these, the task that moves it removes the workaround named here.
 - **Seeing a control's window messages first**, trypsynth/wxkit#52 (an issue): until WxKit offers a
   hook, `UiaProviderBlocker`, `AccessibleNamer` and `SidewaysScroller` each subclass the editor's
   window with `SetWindowSubclass`.
-- **Tokenizing speed and GregsEx versions**, danipen/TextMateSharp#151 and #152, sebastienros/gregsex#56:
-  until a TextMateSharp release builds against a fixed GregsEx and caches parsed patterns, Punctum
-  pins GregsEx 0.7.0 itself and warms each grammar up in the background (Task 16a).
+- **Tokenizing speed and GregsEx versions**: TextMateSharp 3.0.2 carries both fixes,
+  danipen/TextMateSharp#151 (built against GregsEx 0.7.2) and #152 (each regex parsed once per
+  grammar), and Punctum uses it (Task 16a), GregsEx coming through it. Only sebastienros/gregsex#56
+  stays open, GregsEx 0.7.2's binary break for builds made against older versions, such as
+  TextMateSharp 3.0.1; it doesn't affect Punctum.
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
 
@@ -1393,35 +1396,44 @@ misses the 16 ms budget, colored or not, and a 100 MB file takes 700 ms a key.
 ### ➕ Task 16a: Move to TextMateSharp 3 with GregsEx
 
 Task 14 left one budget missed: tokenizing the 32 lines in view after `/*` takes 6.6 to 13.4 ms
-with TextMateSharp 2.0.5 and Oniguruma. TextMateSharp 3.0.1, already released, replaced Oniguruma
-with GregsEx, a managed regex engine; with GregsEx 0.7.0 referenced directly, a line tokenizes 5 to
-36 times faster under Native AOT (C++ 314 to 26 µs, C# 111 to 4.9, JavaScript 98 to 4.1, PHP 147 to
-4.6; the worst 32-line C++ stretch about 30 ms to 1.7 ms), with identical tokens on every sample
-checked. Not GregsEx 0.7.2: TextMateSharp 3.0.1 throws `MissingMethodException` with it
-(sebastienros/gregsex#56). Upstream, danipen/TextMateSharp#151 builds against 0.7.2 and #152 parses
-each regex once per grammar, which brings back 2.0.5's first-line time (3.0.1 alone takes about
-320 ms to load the C++ grammar and tokenize its first line, against 130). This is the orchestrator's
-call under the user's "fix everything you can"; the user may keep 2.0.5.
+with TextMateSharp 2.0.5 and Oniguruma. TextMateSharp 3 replaced Oniguruma with GregsEx, a managed
+regex engine. 3.0.1 tokenized a line 5 to 36 times faster under Native AOT, with identical tokens,
+but only with GregsEx 0.7.0 referenced directly (it throws `MissingMethodException` with 0.7.2,
+sebastienros/gregsex#56), and it took about 320 ms to load the C++ grammar and tokenize its first
+line, against 130. TextMateSharp 3.0.2, released on 2026-12-17, carries danipen/TextMateSharp#151
+(built against GregsEx 0.7.2, which it depends on) and #152 (each regex parsed once per grammar,
+which brings back 2.0.5's first-line time), so Punctum moves to 3.0.2 with GregsEx coming through
+it. This is the orchestrator's call under the user's "fix everything you can"; the user may keep
+2.0.5.
 
 #### Files
 - Modify: `src/Punctum/Punctum.csproj`, `CLAUDE.md` (Dependencies), `THIRD-PARTY-NOTICES.md`,
-  `docs/spikes/coloring.md`, the coloring code wherever an `Internal` TextMateSharp type changed
-- Modify: the coloring tests as needed
+  `docs/spikes/coloring.md`, `scripts/Test-Publish.ps1` (comments), the coloring code's comments
+- Create: `tests/Punctum.Tests/Coloring/TokenizerCompatibilityTests.cs`,
+  `tests/Punctum.Tests/Coloring/Tokens/*.txt` (TextMateSharp 2.0.5's tokens of the sample sources)
+- Modify: `tests/Punctum.Tests/Punctum.Tests.csproj`
 
 #### Steps
-- [ ] Pin `TextMateSharp` and `TextMateSharp.Grammars` 3.0.1 and add a direct, pinned reference to
-  `GregsEx` 0.7.0; remove `StaticLink.libonigwrap` and anything that was there only for Oniguruma.
-  Credit GregsEx in `THIRD-PARTY-NOTICES.md` with its license, and fix CLAUDE.md's Dependencies.
-- [ ] Every grammar Punctum loads still loads, and tokens are unchanged against 2.0.5 on the sample
-  sources (`SampleSources`) in every language the tests cover; a test pins GregsEx 0.7.x's
-  compatibility by tokenizing a line of each.
-- [ ] Hide 3.0.1's slower first lines until #152 ships: when a file's language is known, warm its
-  grammar up off the GUI thread (TextMateSharp is thread-safe per grammar), so the first coloring
-  doesn't wait on it; the GUI thread never blocks on the warm-up.
-- [ ] Run `./scripts/Measure-Coloring.ps1` with JAWS running and record the numbers in
+- [x] Pin `TextMateSharp` and `TextMateSharp.Grammars` 3.0.2; GregsEx comes through it at 0.7.2, the
+  version 3.0.2 was built and tested against, with no reference of its own; remove
+  `StaticLink.libonigwrap` and anything that was there only for Oniguruma. Credit GregsEx in
+  `THIRD-PARTY-NOTICES.md` with its license, and fix CLAUDE.md's Dependencies.
+- [x] Every grammar Punctum loads still loads, and tokens are unchanged against 2.0.5 on the sample
+  sources (`SampleSources`) in every language the tests cover; a test pins GregsEx's compatibility
+  by tokenizing a line with every bundled grammar.
+- [x] Measure the first coloring of a C++ file (loading the grammar and tokenizing its first line)
+  with 3.0.2 against 2.0.5, and warm each grammar up in the background only if 3.0.2 is still
+  clearly slower. (Not needed with 3.0.2: 152 to 303 ms against 2.0.5's 148 to 317, about 190 ms
+  at the median for both, Native AOT, 8 runs each; 3.0.1 took about 320 ms against 130.)
+- [x] Run `./scripts/Measure-Coloring.ps1` with JAWS running and record the numbers in
   `docs/spikes/coloring.md` beside Task 14's; tick the Done-when line on `/*` and `*/` if every
   language is under 16 ms at the 95th percentile and the window appears in under 300 ms
-- [ ] validation commands pass, `./scripts/Test-Publish.ps1` included (no warnings under Native AOT)
+  (recorded in "Moving to TextMateSharp 3.0.2 (Phase 1)". Tokenizing for a comment fell to 0.1 to
+  6.8 ms at the 95th percentile, from 6.6 to 13.4; the run was on a busy machine, a Zoom call
+  started during it, and RichEdit and `SetStyles` were two to five times slower than in Task 14,
+  so the keystrokes missed 16 ms and PHP's opening 300 ms; the Done-when line stays open until a
+  run on a quiet machine.)
+- [x] validation commands pass, `./scripts/Test-Publish.ps1` included (no warnings under Native AOT)
 
 ### Task 17: Read `.editorconfig` and indent
 
@@ -1533,7 +1545,7 @@ open document's unsaved text.
 - [ ] `GrammarCatalog` finds a grammar for every extension the bundled languages claim (through the
   language, not `GetScopeByExtension`, as Phase 0 found), and for files known by name (`Makefile`,
   `Dockerfile`), so TypeScript, JSON, Markdown, HTML, CSS, XML, Python, shell and the rest color too.
-  `TextMateSharp.Grammars` 2.0.5 bundles 51 languages, Go, Rust, C++, Swift, Dart, Lua, Julia,
+  `TextMateSharp.Grammars` 2.0.5 bundles 51 languages (3.0.2 since Task 16a), Go, Rust, C++, Swift, Dart, Lua, Julia,
   PowerShell and SQL among them; check that `.c` and `.h` get the C grammar (VS Code's `cpp`
   extension, which TextMateSharp takes, carries C beside C++).
 - [ ] Kotlin: find a Kotlin TextMate grammar under a license that allows bundling (MIT or Apache 2.0,

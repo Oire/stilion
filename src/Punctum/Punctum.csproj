@@ -68,13 +68,12 @@
     <PackageReference Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="11.0.100" PrivateAssets="all" />
     <!-- Pinned exact: moving it is a deliberate change. 0.2 is where WxKit is heading. -->
     <PackageReference Include="WxKit" Version="0.2.0-preview.5" />
-    <!-- TextMate grammars and themes, as VS Code uses them, for syntax coloring. -->
-    <PackageReference Include="TextMateSharp" Version="2.0.5" />
-    <PackageReference Include="TextMateSharp.Grammars" Version="2.0.5" />
-    <!-- Static Oniguruma (the regex engine TextMate grammars need) for Native AOT, so it links
-         into punctum.exe instead of shipping libonigwrap.dll beside it. Its Onigwrap dependency,
-         1.0.11, is the one TextMateSharp 2.0.5 depends on. -->
-    <PackageReference Include="StaticLink.libonigwrap" Version="1.0.11.3" />
+    <!-- TextMate grammars and themes, as VS Code uses them, for syntax coloring. TextMateSharp 3
+         matches with GregsEx, a managed regex engine for Oniguruma's syntax, which Native AOT
+         compiles into punctum.exe; 3.0.2 depends on GregsEx 0.7.2, the version it was built and
+         tested against, so GregsEx comes through it rather than a reference of its own. -->
+    <PackageReference Include="TextMateSharp" Version="3.0.2" />
+    <PackageReference Include="TextMateSharp.Grammars" Version="3.0.2" />
     <!-- Logging to daily files in compact JSON, configured in code (Services/LoggingService.cs). -->
     <PackageReference Include="Serilog" Version="4.4.0" />
     <PackageReference Include="Serilog.Formatting.Compact" Version="3.0.0" />

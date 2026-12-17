@@ -4,7 +4,7 @@ namespace Oire.Punctum.Tests.Coloring;
 
 /// <summary>
 /// A grammar that tokenizes as <paramref name="grammar"/> does, but throws instead for the next
-/// <see cref="FailuresLeft"/> lines, as a TextMateSharp or Oniguruma failure would.
+/// <see cref="FailuresLeft"/> lines, as a TextMateSharp or GregsEx failure would.
 /// </summary>
 /// <param name="grammar">The grammar that does the work.</param>
 internal sealed class FailingGrammar(IGrammar grammar): IGrammar {
