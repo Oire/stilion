@@ -9,10 +9,11 @@ using App = Oire.Punctum.Utils.Constants.App;
 namespace Oire.Punctum.Ui;
 
 /// <summary>
-/// The coloring spike's window: one rich text control filling a frame, where the coloring
+/// The coloring spike's window: one <see cref="EditorPage"/> filling a frame, where the coloring
 /// pipeline is built and measured, with a menu to open a file, switch between Light+ and Dark+,
 /// and turn coloring off and on, and a status bar that shows the line of the insertion point, how
-/// many lines the text has, and how long coloring the text took when it was loaded.
+/// many lines the text has, and how long coloring the text took when it was loaded. Task 9 of plan
+/// 002 replaces it with the main window.
 /// </summary>
 /// <remarks>
 /// Every menu item has a mnemonic and its shortcut shown. The editor has the focus when the window
@@ -35,13 +36,7 @@ internal sealed class SpikeWindow: Frame {
     private readonly ThemeColors darkPlus;
     private readonly MenuItem darkThemeItem;
     private readonly MenuItem coloringItem;
-    private readonly TextColorizer colorizer;
-    private IGrammar? grammar;
-    private ColoringController? coloring;
     private bool isDarkTheme;
-    private bool isColoringOn = true;
-    private bool canRedo;
-    private int textEnd;
     private string coloringStatus = String.Empty;
     private int shownLine;
     private int shownLineCount;
@@ -50,25 +45,9 @@ internal sealed class SpikeWindow: Frame {
         Size = FromDip(InitialSize);
         lightPlus = catalog.LoadTheme(ThemeName.LightPlus);
         darkPlus = catalog.LoadTheme(ThemeName.DarkPlus);
-        grammar = catalog.FindGrammar(InitialExtension);
 
-        // Rich2 is the Windows RichEdit control, which WxKit's SetStyles colors through TOM. On
-        // Windows it counts a line break as one character, as Value does, so positions in one are
-        // positions in the other. Tab types a tab, as in any editor; code lines don't wrap.
-        Editor = new TextCtrl(
-            this,
-            style: TextCtrlStyle.MultiLine | TextCtrlStyle.Rich2 | TextCtrlStyle.ProcessTab | TextCtrlStyle.DontWrap
-        );
-        // Before anything can ask for it: RichEdit's own UI Automation provider makes every color
-        // noisy and slow once a client has it (docs/spikes/coloring.md).
-        UiaProviderBlocker = UiaProviderBlocker.Attach(Editor);
-        colorizer = new TextColorizer(Editor);
-        // Every paste is plain text, in the format of the text around it.
-        Editor.Bind(EventType.ControlTextPaste, OnPaste);
-        // The editor has no name: it fills the frame, with no label before it, and wxWidgets'
-        // SetAccessibleName replaces RichEdit's MSAA object, whose role then reads as a client
-        // area rather than text. Phase 1 names it through MSAA's Dynamic Annotation
-        // (docs/spikes/coloring.md).
+        Page = new EditorPage(this, catalog, lightPlus);
+        Page.SetLanguage(InitialExtension);
 
         Menu file = new();
         file.Append(StandardId.Open, _("&Open...\tCtrl+O")).Click += (_, _) => ChooseAndOpen();
@@ -88,25 +67,27 @@ internal sealed class SpikeWindow: Frame {
         // The native status bar, which screen readers read on request. Menu items have no help
         // text to show in it.
         CreateStatusBar();
-        // Beside the coloring controller's: each skips the event, so both run.
+        // Beside the page's and the coloring controller's: each skips the event, so all run.
         Editor.Idle += OnEditorIdle;
 
-        Restart();
+        ShowColoringState();
     }
 
+    /// <summary>The editor page filling the window.</summary>
+    internal EditorPage Page { get; }
+
     /// <summary>The text control the code is shown and edited in.</summary>
-    internal TextCtrl Editor { get; }
+    internal TextCtrl Editor => Page.Editor;
 
     /// <summary>
     /// Refuses the editor's own UI Automation provider, so UI Automation clients read it through UI
     /// Automation's own RichEdit proxy.
     /// </summary>
-    internal UiaProviderBlocker UiaProviderBlocker { get; }
+    internal UiaProviderBlocker UiaProviderBlocker => Page.UiaProviderBlocker;
 
     /// <summary>Keeps the editor's lines in view colored.</summary>
     /// <exception cref="InvalidOperationException">Coloring is off, or the file's language has no grammar.</exception>
-    internal ColoringController Coloring =>
-        coloring ?? throw new InvalidOperationException("Coloring is off, or the file's language has no grammar.");
+    internal ColoringController Coloring => Page.Coloring;
 
     /// <summary>The theme the editor is colored with: Light+, or Dark+ when <see cref="IsDarkTheme"/> is set.</summary>
     internal ThemeColors Theme => isDarkTheme ? darkPlus : lightPlus;
@@ -117,7 +98,8 @@ internal sealed class SpikeWindow: Frame {
         set {
             isDarkTheme = value;
             darkThemeItem.IsChecked = value;
-            Restart();
+            Page.Theme = Theme;
+            ShowColoringState();
         }
     }
 
@@ -126,11 +108,11 @@ internal sealed class SpikeWindow: Frame {
     /// the theme's background.
     /// </summary>
     internal bool IsColoringOn {
-        get => isColoringOn;
+        get => Page.IsColoringOn;
         set {
-            isColoringOn = value;
             coloringItem.IsChecked = value;
-            Restart();
+            Page.IsColoringOn = value;
+            ShowColoringState();
         }
     }
 
@@ -153,19 +135,8 @@ internal sealed class SpikeWindow: Frame {
     /// The file's extension with its dot, as <see cref="Path.GetExtension(String)"/> gives it.
     /// </param>
     internal void ShowText(string text, string extension) {
-        ArgumentNullException.ThrowIfNull(text);
-        ArgumentNullException.ThrowIfNull(extension);
-
-        coloring?.Dispose();
-        coloring = null;
-        grammar = catalog.FindGrammar(extension);
-        // The control knows only \n, which keeps its positions and Value's in step.
-        Editor.ChangeValue(text.ReplaceLineEndings("\n"));
-        Editor.EmptyUndoBuffer();
-        Editor.DiscardEdits();
-        Editor.InsertionPoint = 0;
-        Restart();
-        Editor.SetFocus();
+        Page.ShowText(text, extension);
+        ShowColoringState();
     }
 
     /// <summary>Opens the file at <paramref name="path"/>, or says why it can't.</summary>
@@ -188,7 +159,9 @@ internal sealed class SpikeWindow: Frame {
 
         // Before the text is shown and colored: the screen reader reads the title when the window
         // comes back to the front, which may be before then.
-        Title = _("{0} - {1}", Path.GetFileName(path), App.Name);
+        var name = Path.GetFileName(path);
+        Title = _("{0} - {1}", name, App.Name);
+        Page.DocumentName = name;
         ShowText(text, Path.GetExtension(path));
     }
 
@@ -210,81 +183,16 @@ internal sealed class SpikeWindow: Frame {
     }
 
     /// <summary>
-    /// Colors the editor from the start for the theme and whether coloring is on: the background,
-    /// then either a new controller, which sets the default color and colors the lines in view, or
-    /// the default color alone, set again after each undo or redo and on text written at the end.
-    /// The text, the selection, the undo history and the modified flag stay as they are.
+    /// After the page colored the text from the start (a file shown, the theme or coloring
+    /// switched): puts what coloring did in the status bar.
     /// </summary>
-    private void Restart() {
-        coloring?.Dispose();
-        coloring = null;
-        Editor.TextChanged -= OnTextChangedWithoutColoring;
-
-        var theme = Theme;
-        Editor.BackgroundColor = TextColorizer.ToColor(theme.DefaultBackground);
-        if (isColoringOn && grammar is not null) {
-            coloring = new ColoringController(Editor, grammar, theme);
-            ShowColoringTime(coloring);
-            return;
-        }
-
-        SetDefaultColor();
-        canRedo = Editor.CanRedo;
-        textEnd = Editor.LastPosition;
-        Editor.TextChanged += OnTextChangedWithoutColoring;
-
-        ShowColoringStatus(isColoringOn ? _("This kind of file has no coloring.") : _("Coloring is off."));
-    }
-
-    /// <summary>
-    /// With no controller: after an undo or a redo, which bring text back in the formats it had
-    /// when it went (another theme's colors, or the syntax colors from before coloring was turned
-    /// off), sets the theme's default color again. As the controller does, an edit with anything to
-    /// redo before or after it (<c>EM_CANREDO</c>) is taken for an undo or a redo; anything else
-    /// is typed or pasted as plain text (<see cref="OnPaste"/>), which takes the format of the text
-    /// around it, the default color, except at the end.
-    /// </summary>
-    /// <remarks>
-    /// Text written at the end of the text, after a line break or into an empty editor, takes the
-    /// format of RichEdit's final paragraph mark, which <see cref="TextCtrl.SetStyles"/> can't reach
-    /// (it styles up to <see cref="TextCtrl.LastPosition"/>), so it would show in the control's own
-    /// color. An edit that adds text and leaves the insertion point at the end added it there: that
-    /// text gets the default color.
-    /// </remarks>
-    private void OnTextChangedWithoutColoring(object? sender, CommandEventArgs e) {
-        e.Skip();
-        var isUndoOrRedo = canRedo;
-        canRedo = Editor.CanRedo;
-        var previousEnd = textEnd;
-        textEnd = Editor.LastPosition;
-        if (isUndoOrRedo || canRedo) {
-            SetDefaultColor();
-        } else if (textEnd > previousEnd && Editor.InsertionPoint == textEnd) {
-            colorizer.Apply([new ColorRun(previousEnd, textEnd - previousEnd, Theme.DefaultForeground)]);
+    private void ShowColoringState() {
+        if (Page.IsColored) {
+            ShowColoringTime(Page.Coloring);
+        } else {
+            ShowColoringStatus(Page.IsColoringOn ? _("This kind of file has no coloring.") : _("Coloring is off."));
         }
     }
-
-    /// <summary>
-    /// Pastes the clipboard's text alone (<c>EM_PASTESPECIAL</c> with <c>CF_UNICODETEXT</c>), so it
-    /// takes the format of the text around it, as typing does. Left to itself, RichEdit pastes the
-    /// richest format on the clipboard, the rich text Visual Studio, WordPad and Word put there,
-    /// with its colors, background, font, size, bold and italic, which coloring doesn't set back
-    /// and a screen reader may announce.
-    /// </summary>
-    /// <remarks>
-    /// Ctrl+V, Shift+Insert and the context menu's Paste all go through wxWidgets' Paste, which
-    /// sends the control <c>WM_PASTE</c>; wxWidgets raises it as this event first, and handling it
-    /// keeps <c>WM_PASTE</c> from RichEdit. Text dragged in and dropped doesn't come here.
-    /// </remarks>
-    private void OnPaste(object? sender, CommandEventArgs e) =>
-        NativeMethods.SendMessage(Editor.NativeHandle, RichEdit.EmPasteSpecial, ClipboardFormat.UnicodeText, 0);
-
-    /// <summary>
-    /// Sets the theme's default color on all of the text, through <see cref="TextCtrl.SetStyles"/>,
-    /// as the controller does: out of the undo history, the modified flag kept, and raising no
-    /// <see cref="TextCtrl.TextChanged"/>.
-    /// </summary>
-    private void SetDefaultColor() => colorizer.SetDefaultColor(Theme.DefaultForeground);
 
     /// <summary>
     /// Puts the theme and the time the controller took to color the text in the status bar: the

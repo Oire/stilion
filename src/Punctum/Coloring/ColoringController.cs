@@ -1,20 +1,23 @@
 using System.Diagnostics;
+using Oire.Punctum.Editing;
 using Oire.Punctum.Engine.Text;
+using Oire.Punctum.Ui;
 using TextMateSharp.Grammars;
 using WxKit;
 
 namespace Oire.Punctum.Coloring;
 
 /// <summary>
-/// Keeps the lines of a RichEdit text control that are in view colored, while the user scrolls and
-/// types: it tracks each edit, re-tokenizes from the changed line until the state settles, and
-/// colors only the lines in view (with <see cref="Viewport.Margin"/>) that need it, through WxKit's
+/// Keeps the lines of an <see cref="EditorPage"/>'s editor that are in view colored, while the user
+/// scrolls and types: it takes each edit from the page (<see cref="EditorPage.Edited"/>),
+/// re-tokenizes from the changed line until the state settles, and colors only the lines in view
+/// (with <see cref="Viewport.Margin"/>) that need it, through WxKit's
 /// <see cref="TextCtrl.SetStyles"/> (<see cref="TextColorizer"/>).
 /// </summary>
 /// <remarks>
 /// <para>
 /// Every color RichEdit sets is work, and raised UI Automation events while RichEdit's own UI
-/// Automation provider was in use (the spike window now refuses it, see
+/// Automation provider was in use (the page refuses it, see
 /// <see cref="UiaProviderBlocker"/> and <c>docs/spikes/coloring.md</c>), so the controller never
 /// sets a color the text already shows: <see cref="TextCtrl.SetStyles"/> doesn't skip one, so
 /// <see cref="ShownColorTracker"/> keeps what each line shows, and only the stretches that differ
@@ -32,6 +35,7 @@ internal sealed class ColoringController: IDisposable {
     /// </summary>
     internal static readonly TimeSpan IdleTokenizingTime = TimeSpan.FromMilliseconds(8);
 
+    private readonly EditorPage page;
     private readonly TextCtrl control;
     private readonly ThemeColors theme;
     private readonly LineTokenizer tokenizer;
@@ -39,34 +43,30 @@ internal sealed class ColoringController: IDisposable {
     private readonly Viewport viewport;
     private readonly List<ColorRun> differences = [];
     private readonly TextColorizer colorizer;
-    private TextChangeTracker changes = new(String.Empty);
     private bool isStopped;
     private long loadStarted;
-    private int selectionStart;
-    private int selectionLength;
-    private bool canRedo;
 
     /// <summary>
-    /// Starts coloring <paramref name="control"/> with <paramref name="grammar"/> and
+    /// Starts coloring <paramref name="page"/>'s editor with <paramref name="grammar"/> and
     /// <paramref name="theme"/>, beginning with the text it holds now.
     /// </summary>
-    /// <param name="control">A shown or hidden <c>MultiLine</c> <c>Rich2</c> text control.</param>
+    /// <param name="page">A shown or hidden editor page, whose text went in through the page.</param>
     /// <param name="grammar">The grammar, from <see cref="GrammarCatalog.FindGrammar"/>.</param>
     /// <param name="theme">The theme, from <see cref="GrammarCatalog.LoadTheme"/>.</param>
-    public ColoringController(TextCtrl control, IGrammar grammar, ThemeColors theme) {
-        ArgumentNullException.ThrowIfNull(control);
+    public ColoringController(EditorPage page, IGrammar grammar, ThemeColors theme) {
+        ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(grammar);
         ArgumentNullException.ThrowIfNull(theme);
 
-        this.control = control;
+        this.page = page;
+        control = page.Editor;
         this.theme = theme;
         tokenizer = new LineTokenizer(grammar, theme);
         shown = new ShownColorTracker(tokenizer);
         viewport = new Viewport(control);
         colorizer = new TextColorizer(control);
 
-        control.TextChanged += OnTextChanged;
-        control.KeyDown += OnKeyDown;
+        page.Edited += OnEdited;
         control.Idle += OnIdle;
         control.SizeChanged += OnSizeChanged;
 
@@ -99,16 +99,16 @@ internal sealed class ColoringController: IDisposable {
     public TimeSpan? LoadTokenizedIn { get; private set; }
 
     /// <summary>
-    /// Puts <paramref name="text"/> into the control, with no <see cref="TextCtrl.TextChanged"/>,
-    /// colors it all in the theme's default color, then tokenizes and colors the lines in view.
-    /// The rest is tokenized in steps when the application is idle.
+    /// Puts <paramref name="text"/> into the page (<see cref="EditorPage.SetText"/>), with no
+    /// <see cref="EditorPage.Edited"/>, colors it all in the theme's default color, then tokenizes
+    /// and colors the lines in view. The rest is tokenized in steps when the application is idle.
     /// </summary>
-    /// <param name="text">The document.</param>
+    /// <param name="text">The document, its line breaks <c>\n</c> alone.</param>
     public void Load(string text) {
         ArgumentNullException.ThrowIfNull(text);
         ObjectDisposedException.ThrowIf(isStopped, this);
 
-        control.ChangeValue(text);
+        page.SetText(text);
         Reload(control.Value);
     }
 
@@ -173,9 +173,8 @@ internal sealed class ColoringController: IDisposable {
         }
 
         isStopped = true;
+        page.Edited -= OnEdited;
         if (!control.IsDisposed) {
-            control.TextChanged -= OnTextChanged;
-            control.KeyDown -= OnKeyDown;
             control.Idle -= OnIdle;
             control.SizeChanged -= OnSizeChanged;
         }
@@ -190,9 +189,6 @@ internal sealed class ColoringController: IDisposable {
         var started = Stopwatch.GetTimestamp();
         loadStarted = started;
         LoadTokenizedIn = null;
-        changes = new TextChangeTracker(value);
-        RememberSelection();
-        canRedo = control.CanRedo;
         tokenizer.LoadLines(value);
         var reading = Stopwatch.GetElapsedTime(started);
 
@@ -208,43 +204,31 @@ internal sealed class ColoringController: IDisposable {
     }
 
     /// <summary>
-    /// After an edit: re-tokenizes from the changed line, marks the lines whose colors may have
-    /// changed, and colors those in view. The rest are colored when they come into view.
+    /// After an edit the page found (<see cref="EditorPage.Edited"/>): re-tokenizes from the changed
+    /// line, marks the lines whose colors may have changed, and colors those in view. The rest are
+    /// colored when they come into view.
     /// </summary>
     /// <remarks>
-    /// The change is taken with its slide (<see cref="TextChange.SlideLength"/>): the control gives
-    /// a typed character the format of the one before it, which may not be where comparing the
-    /// texts put it. It's also taken with the selection it replaced, as remembered before it
-    /// (<see cref="RememberSelection"/>): the control gives text written over a selection one
-    /// format, all of it, so every character of it may show another color, even where the texts
-    /// agree, and even when the text is the same. An undo or a redo brings back text in the formats
-    /// it had, over a span wider than the change (all the text a paste replaced), whatever coloring
-    /// has set since, a theme switch included, even when the text is the same: what every line
-    /// shows is forgotten, and the lines in view are colored all over again, which costs about
-    /// 5 µs a color (<c>docs/spikes/coloring.md</c>). Coloring raises no
+    /// The page gives the change with its slide (<see cref="TextChange.SlideLength"/>): the control
+    /// gives a typed character the format of the one before it, which may not be where comparing
+    /// the texts put it. It also gives it with the selection it replaced: the control gives text
+    /// written over a selection one format, all of it, so every character of it may show another
+    /// color, even where the texts agree, and even when the text is the same. An undo or a redo
+    /// brings back text in the formats it had, over a span wider than the change (all the text a
+    /// paste replaced), whatever coloring has set since, a theme switch included, even when the text
+    /// is the same: what every line shows is forgotten, and the lines in view are colored all over
+    /// again, which costs about 5 µs a color (<c>docs/spikes/coloring.md</c>). Coloring raises no
     /// <see cref="TextCtrl.TextChanged"/>, since <see cref="TextCtrl.SetStyles"/> turns
-    /// <c>ENM_CHANGE</c> off, and should RichEdit send one anyway, with nothing selected and no undo
-    /// or redo, the text hasn't changed and there's nothing to do.
+    /// <c>ENM_CHANGE</c> off, so no edit comes of it.
     /// </remarks>
-    private void OnTextChanged(object? sender, CommandEventArgs e) {
-        e.Skip();
+    private void OnEdited(object? sender, EditedEventArgs e) {
         if (isStopped) {
             return;
         }
 
-        var started = Stopwatch.GetTimestamp();
-        var value = control.Value;
-        var change = changes.Update(value, selectionStart, selectionLength)?.IncludingSlide(value);
-        RememberSelection();
-        // An undo leaves something to redo, and a redo starts with something to redo. So does the
-        // first edit after an undo, which then colors more than it needs to.
-        var isUndoOrRedo = canRedo;
-        canRedo = control.CanRedo;
-        isUndoOrRedo |= canRedo;
-        if (change is null && !isUndoOrRedo) {
-            return;
-        }
-
+        var started = e.Started;
+        var value = e.Text;
+        var change = e.Change;
         var reading = Stopwatch.GetElapsedTime(started);
         var retokenizedCount = 0;
         var tokenizing = TimeSpan.Zero;
@@ -258,11 +242,11 @@ internal sealed class ColoringController: IDisposable {
                 retokenizedCount = retokenized.Count;
             }
 
-            if (isUndoOrRedo) {
+            if (e.IsUndoOrRedo) {
                 shown.Forget();
             }
         } catch {
-            // The shadow copy has the new text already, and the lines may not: start all three
+            // The page's shadow copy has the new text already, and the lines may not: start both
             // over from the text, so the next edit is compared with what they hold.
             Reload(value);
             throw;
@@ -285,7 +269,6 @@ internal sealed class ColoringController: IDisposable {
             return;
         }
 
-        RememberSelection();
         ColorVisibleLines();
         if (!tokenizer.IsFullyTokenized && !tokenizer.TokenizeFor(IdleTokenizingTime)) {
             e.IsMoreRequested = true;
@@ -293,31 +276,6 @@ internal sealed class ColoringController: IDisposable {
         }
 
         LoadTokenizedIn ??= Stopwatch.GetElapsedTime(loadStarted);
-    }
-
-    /// <summary>
-    /// Before the control handles a key, which may paste or type over the selection: remembers the
-    /// selection, in case it changed since the last idle time (keys pressed faster than the
-    /// application goes idle).
-    /// </summary>
-    private void OnKeyDown(object? sender, KeyEventArgs e) {
-        e.Skip();
-        if (!isStopped) {
-            RememberSelection();
-        }
-    }
-
-    /// <summary>
-    /// Remembers the selection, which the next edit may replace: after loading, after each edit, at
-    /// each idle time (which follows a selection made with the mouse or the keyboard, before a menu
-    /// or a context menu can paste over it) and before each key. Only a selection made by code and
-    /// replaced before the next idle time goes unseen; one that is no longer there only makes the
-    /// change wider (<see cref="TextChangeTracker.Update(String, Int32, Int32)"/>), which colors more,
-    /// not less.
-    /// </summary>
-    private void RememberSelection() {
-        selectionStart = control.SelectionStart;
-        selectionLength = control.SelectionLength;
     }
 
     /// <summary>

@@ -610,20 +610,25 @@ Punctum colors through it and drops its own TOM coloring code.
   `EditorPage` until Task 9), `src/Punctum/Utils/Constants/` (new values in their classes)
 - Create: `tests/Punctum.Tests/Ui/EditorPageTests.cs`, `tests/Punctum.Tests/Editing/AccessibleNamerTests.cs`
 - Modify: `tests/Punctum.Tests/Ui/SpikeWindowTests.cs`, `tests/Punctum.Tests/Coloring/ColoringControllerTests.cs`
+- Also created: `src/Punctum/Editing/EditedEventArgs.cs` (what `Edited` carries: the change, whether
+  it may be an undo or a redo, the text, and when the page began handling it, so coloring still
+  times the whole keystroke), `src/Punctum/Utils/Constants/ActiveAccessibility.cs` (the annotation's
+  IDs), `tests/Punctum.Tests/Ui/KeyPresser.cs` (Shift+Enter sent as `WM_KEYDOWN`, `WM_CHAR` and
+  `WM_KEYUP` with the thread's keyboard state saying Shift is down, so it needs no focus)
 
 #### Steps
-- [ ] `EditorPage`: a `Panel` holding the editor `TextCtrl` (`MultiLine | Rich2 | ProcessTab |
+- [x] `EditorPage`: a `Panel` holding the editor `TextCtrl` (`MultiLine | Rich2 | ProcessTab |
   DontWrap`), with `UiaProviderBlocker` attached right after the control is created. It owns one
   `TextChangeTracker` and raises `Edited` with each `TextChange` (slide and selection included, as the
   controller computes them today), so coloring, undo announcements (Task 16) and language-server sync
   (Phase 3) share one tracker. `ColoringController` takes its changes from the page instead of
   handling `TextChanged` itself.
-- [ ] Move the spike window's editor behaviors into the page: plain-text paste on `wxEVT_TEXT_PASTE`
+- [x] Move the spike window's editor behaviors into the page: plain-text paste on `wxEVT_TEXT_PASTE`
   (with VT and `\r` in the clipboard text turned into `\n`, so pasting can't bring soft line breaks),
   setting the default color again after an undo or a redo with no controller and on text added at
   the end with no controller (Task 1a: `SetStyles` stops at `LastPosition`), coloring on and off,
   `ShowText`, the theme. `SpikeWindow` keeps working by hosting one `EditorPage`.
-- [ ] `AccessibleNamer`: names the editor's window through `IAccPropServices::SetHwndPropStr`
+- [x] `AccessibleNamer`: names the editor's window through `IAccPropServices::SetHwndPropStr`
   (`PROPID_ACC_NAME`, `OBJID_CLIENT`, `CHILDID_SELF`), and clears it with `ClearHwndProps` when the
   control is destroyed. Declare `IAccPropServices` with `[GeneratedComInterface]` in `oleacc.h`'s exact
   slot order, as `ITextDocument` is (CLAUDE.md's vtable rule). The page names its editor
@@ -636,12 +641,12 @@ Punctum colors through it and drops its own TOM coloring code.
   conventions, as Phase 0's scroll events did. Punctum doesn't wait for them: when a WxKit release
   has the fix, the page calls `SetAccessibleName` and `AccessibleNamer` is deleted (Task 30, or
   Post-completion if it comes later), and CLAUDE.md's Labels rule loses its RichEdit exception.
-- [ ] Shift+Enter inserts `\n` like Enter (RichEdit would insert a VT soft line break).
-- [ ] tests: MSAA reports the editor with role editable text and the name set through the namer
+- [x] Shift+Enter inserts `\n` like Enter (RichEdit would insert a VT soft line break).
+- [x] tests: MSAA reports the editor with role editable text and the name set through the namer
   (`MsaaReader`), and the role stays editable text (not client); typing raises `Edited` once per
   change; a paste of rich text from the clipboard comes in plain, and a pasted VT becomes `\n`;
   Shift+Enter inserts `\n`; the silence tests and the controller tests pass against an `EditorPage`
-- [ ] validation commands pass, including `./scripts/Test-Publish.ps1`
+- [x] validation commands pass, including `./scripts/Test-Publish.ps1`
 
 ### Task 9: Build the main window and its commands; retire the spike window
 

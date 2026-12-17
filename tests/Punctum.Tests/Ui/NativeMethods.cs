@@ -3,8 +3,8 @@ using System.Runtime.InteropServices;
 namespace Oire.Punctum.Tests.Ui;
 
 /// <summary>
-/// The Win32 functions the interface tests call: the spike window's to read the clipboard, the
-/// announcers' to tell whether a screen reader is running.
+/// The Win32 functions the interface tests call: the editor's to read the clipboard and press keys,
+/// the announcers' to tell whether a screen reader is running.
 /// </summary>
 internal static partial class NativeMethods {
     /// <summary><c>SPI_GETSCREENREADER</c> (<c>WinUser.h</c>): whether a screen reader is running.</summary>
@@ -62,4 +62,22 @@ internal static partial class NativeMethods {
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool CloseClipboard();
+
+    /// <summary>
+    /// <c>GetKeyboardState</c> (<c>WinUser.h</c>): the calling thread's state of every virtual key,
+    /// as <c>GetKeyState</c> reads it.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetKeyboardState([Out] byte[] keyState);
+
+    /// <summary>
+    /// <c>SetKeyboardState</c> (<c>WinUser.h</c>): sets the calling thread's state of every virtual
+    /// key, which <c>GetKeyState</c> reads from then on.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool SetKeyboardState(byte[] keyState);
 }

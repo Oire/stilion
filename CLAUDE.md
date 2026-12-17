@@ -21,8 +21,9 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   it; WxKit takes a control's accessible name from the `StaticText` created just before it. Lists
   also get `Window.SetAccessibleName`, with the label's words. Not a RichEdit editor: wxWidgets'
   `SetAccessibleName` replaces its MSAA object, and its role then reads as a client area rather than
-  text. The spike window's editor, which fills its frame, has no name yet (a spike shortcut); Phase
-  1's is named through MSAA's Dynamic Annotation (`docs/spikes/coloring.md`).
+  text. `EditorPage` names its editor after its document through MSAA's Dynamic Annotation
+  (`AccessibleNamer`), which keeps the role editable text, until a WxKit release's
+  `SetAccessibleName` does that itself (wxWidgets/wxWidgets#27501).
 - **Keyboard alternatives:** every mouse interaction has a keyboard equivalent. No exceptions.
 - **Confirmations close with Escape, meaning No.**
 - **Never move focus or the selection without saying so.** Work done in the background, such as
@@ -94,7 +95,7 @@ needs for JAWS. Read it before changing how the editor is colored.
 - **The final paragraph mark.** `SetStyles` styles the text up to `LastPosition`, not RichEdit's
   final paragraph mark after it, and text written after a final line break, or into an empty
   editor, takes that mark's format: the control's own color. The controller colors all written
-  text anyway; with no controller, the spike window colors text an edit adds at the end.
+  text anyway; with no controller, `EditorPage` colors text an edit adds at the end.
 - **COM objects released at once.** WxKit releases the TOM objects its shim takes; coloring holds
   none of its own. A COM object Punctum does take (TOM's `ITextDocument`, for the default tab stop)
   gets a wrapper of its own (`UniqueComInterfaceMarshaller`, or `CreateObjectFlags.UniqueInstance`)
@@ -111,24 +112,29 @@ needs for JAWS. Read it before changing how the editor is colored.
   `ShownColorTracker` keeps what each of the tokenizer's lines shows (the line starts are the
   tokenizer's alone), and the controller colors only the stretches that differ. RichEdit gives a
   typed character the format of the one before it, which may not be where comparing the texts put
-  the edit (typing `=` after `x ` in `x = 1`), so the controller takes each change with its slide
-  (`TextChange.IncludingSlide`) and colors every character it could have slid over. Text pasted or
-  typed over a selection takes one format, all of it, so the controller remembers the selection (at
-  idle time, before each key, after each edit) and an edit that touches it recolors all of it, even
-  where the texts agree. An undo or a redo brings text back in its old formats, wider than the
+  the edit (typing `=` after `x ` in `x = 1`), so `EditorPage`, which owns the one
+  `TextChangeTracker` and raises `Edited`, gives each change with its slide
+  (`TextChange.IncludingSlide`), and the controller colors every character it could have slid over.
+  Text pasted or typed over a selection takes one format, all of it, so the page remembers the
+  selection (at idle time, before each key, after each edit) and an edit that touches it counts all
+  of it as replaced, recolored even where the texts agree. An undo or a redo brings text back in its old formats, wider than the
   change and even with the text unchanged, so an edit with anything to redo before or after it
   (`EM_CANREDO`) forgets what every line shows (`ShownColorTracker.Forget`) and recolors the view.
-  With no controller (coloring off, or no grammar), the spike window sets the default color again,
+  With no controller (coloring off, or no grammar), the page sets the default color again,
   through `SetStyles`, after such an edit.
 - **Every paste is plain text.** RichEdit pastes the richest format on the clipboard, rich text with
   its colors, background, font and bold, which coloring doesn't set back. Every paste (Ctrl+V,
-  Shift+Insert, the context menu) reaches wxWidgets' `wxEVT_TEXT_PASTE` first; the spike window
-  handles it with `EM_PASTESPECIAL` and `CF_UNICODETEXT`, so pasted text takes the format around it.
+  Shift+Insert, the context menu) reaches wxWidgets' `wxEVT_TEXT_PASTE` first; `EditorPage`
+  handles it by writing the clipboard's text with `WriteText`, so pasted text takes the format
+  around it, with its line breaks and VT as `\n`.
   Text dragged in and dropped still comes in rich: the fix is an `IRichEditOleCallback` of our own
   whose `QueryAcceptData` asks for plain text, in place of wxWidgets' (Phase 1).
+- **No soft line breaks.** RichEdit ends a line at a VT (U+000B) too, which the text's lines, the
+  tokenizer's and the tracker's, don't: `EditorPage` types `\n` for Shift+Enter, as for Enter, and
+  pasted VT and `\r` become `\n`.
 - **RichEdit's own UI Automation provider is refused.** `UiaProviderBlocker` subclasses the
   editor's window and answers `WM_GETOBJECT` for `UiaRootObjectId` with 0, so UI Automation
-  clients read the editor through UI Automation's own RichEdit proxy. `SpikeWindow` attaches it
+  clients read the editor through UI Automation's own RichEdit proxy. `EditorPage` attaches it
   right after creating the editor, before anything can ask for the provider: one already handed out
   stays in use by the client that has it. Why: with RichEdit's own provider, every color set raises
   one or two UI Automation text changes and as many value changes, passed on as WinEvents too, and
@@ -272,11 +278,12 @@ For both:
   (`UiaProviderBlocker.Dispose`), so a deaf recorder can't make silence pass. With the provider
   refused, the managed client hears nothing from UI Automation's proxy, typing included, so only
   the WinEvent recorder has a control there (`docs/spikes/coloring.md`).
-- **One colorer at a time.** The spike window starts its own `ColoringController` in its
-  constructor. A test that colors through a `TextColorizer` of its own, or listens to typing, turns
-  the window's coloring off first (`IsColoringOn = false`) or uses a bare `Frame` with a
-  `TextCtrl`; text put in with `ChangeValue` goes behind the controller's back, and its first
-  `TextChanged` then takes the whole text for inserted and colors the view.
+- **One colorer at a time.** An `EditorPage` with a language (the spike window's has C# from the
+  start) runs its own `ColoringController`. A test that colors through a `TextColorizer` of its
+  own, or listens to typing, turns the page's coloring off first (`IsColoringOn = false`) or uses a
+  bare `Frame` with a `TextCtrl`. Text goes into a page through `ShowText` or `SetText`: text put in
+  with the control's `ChangeValue` goes behind the page's tracker, and its next edit then takes
+  everything that differs for changed.
 
 ## Validation
 

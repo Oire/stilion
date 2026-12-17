@@ -85,7 +85,7 @@ public sealed class UiaProviderBlockerTests {
             var caret = MsaaReader.Read(handle, ObjectId.Caret);
 
             client.Role.Should().Be(MsaaReader.RoleText);
-            client.Name.Should().BeNullOrEmpty("the spike window's editor has no name yet (docs/spikes/coloring.md)");
+            client.Name.Should().Be("Untitled", "the editor page names its editor after its document");
             client.Value.Should().NotBeNull();
             // RichEdit's own line break is \r.
             client.Value!.ReplaceLineEndings("\n").TrimEnd('\n').Should().Be(Text);

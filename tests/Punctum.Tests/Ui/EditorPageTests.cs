@@ -1,0 +1,686 @@
+using System.Text;
+using AwesomeAssertions;
+using Oire.Punctum.Coloring;
+using Oire.Punctum.Editing;
+using Oire.Punctum.Tests.Accessibility;
+using Oire.Punctum.Ui;
+using Oire.Punctum.Utils.Constants;
+using TextMateSharp.Grammars;
+using WxKit;
+
+namespace Oire.Punctum.Tests.Ui;
+
+/// <summary>
+/// An editor page filling a frame shown at a fixed size: its editor's name and role for screen
+/// readers, the edits it raises, plain-text paste, Shift+Enter, and its coloring with and without a
+/// controller.
+/// </summary>
+public sealed class EditorPageTests {
+    private static readonly GrammarCatalog Catalog = new();
+    private static readonly IGrammar CSharp = Catalog.FindGrammar(".cs")!;
+    private static readonly ThemeColors LightPlus = Catalog.LoadTheme(ThemeName.LightPlus);
+    private static readonly ThemeColors DarkPlus = Catalog.LoadTheme(ThemeName.DarkPlus);
+
+    /// <summary>The size the frame holding the page is shown at, in device-independent pixels.</summary>
+    private static readonly Size FrameSize = new(800, 600);
+
+    /// <summary>
+    /// How long to wait for the system to make the test's window active before skipping: well under
+    /// <see cref="Gui.Timeout"/>.
+    /// </summary>
+    private static readonly TimeSpan ActivationTimeout = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// A keyword, an operator in the default color, a comment and a string, on lines that all fit
+    /// in view.
+    /// </summary>
+    private const string Sample = "class Sample {\n    int sum = a + b; // a comment\n    string text = \"hello\";\n}";
+
+    /// <summary>
+    /// Shows an editor page filling a frame, coloring C# in Light+, with the focus in its editor,
+    /// runs <paramref name="body"/>, and destroys the frame.
+    /// </summary>
+    private static Task WithPage(Func<EditorPage, Task> body) => Gui.Run(async () => {
+        Frame frame = new(null, nameof(EditorPageTests));
+        try {
+            frame.Size = frame.FromDip(FrameSize);
+            EditorPage page = new(frame, Catalog, LightPlus);
+            page.SetLanguage(".cs");
+            frame.Show();
+            page.Editor.SetFocus();
+            await body(page);
+        } finally {
+            frame.Destroy();
+        }
+    });
+
+    private static Task WithPage(Action<EditorPage> body) => WithPage(page => {
+        body(page);
+        return Task.CompletedTask;
+    });
+
+    /// <summary>The runs a fresh tokenizer gives <see cref="Sample"/> in <paramref name="theme"/>.</summary>
+    private static IReadOnlyList<ColorRun> RunsOf(ThemeColors theme) {
+        LineTokenizer tokenizer = new(CSharp, theme);
+        tokenizer.Load(Sample);
+        return tokenizer.GetRuns(0, tokenizer.LineCount - 1);
+    }
+
+    /// <summary>The colors the editor shows at the start of each of <paramref name="runs"/>.</summary>
+    private static List<int> ShownColors(EditorPage page, IEnumerable<ColorRun> runs) {
+        TextColorizer colorizer = new(page.Editor);
+        return [.. runs.Select(run => colorizer.GetColor(run.Start))];
+    }
+
+    /// <summary>Collects every <see cref="EditorPage.Edited"/> the page raises from now on.</summary>
+    private static List<EditedEventArgs> CollectEdits(EditorPage page) {
+        List<EditedEventArgs> edits = [];
+        page.Edited += (_, e) => edits.Add(e);
+        return edits;
+    }
+
+    /// <summary>
+    /// Writes <paramref name="text"/> at <paramref name="position"/> as typing does, raising
+    /// <see cref="TextCtrl.TextChanged"/>.
+    /// </summary>
+    private static void Type(TextCtrl editor, int position, string text) {
+        editor.SetSelection(position, position);
+        editor.WriteText(text);
+    }
+
+    /// <summary>Waits for the idle time after the work done so far.</summary>
+    private static async Task WaitForIdle(TextCtrl editor) {
+        var idleCount = 0;
+        void OnIdle(object? sender, IdleEventArgs e) {
+            e.Skip();
+            idleCount++;
+        }
+
+        editor.Idle += OnIdle;
+        try {
+            // Two, so the page's own handler has had one whichever runs first.
+            await Gui.WaitUntil(() => idleCount >= 2);
+        } finally {
+            editor.Idle -= OnIdle;
+        }
+    }
+
+    // JAWS and NVDA read RichEdit through MSAA. The name comes through Dynamic Annotation, which
+    // leaves RichEdit's own object, and with it the role and the text, in place: wxWidgets'
+    // SetAccessibleName would replace it, and the role would read as a client area.
+    [Fact]
+    public Task NamesItsEditorUntitledAndKeepsItEditableText() => WithPage(page => {
+        page.ShowText(Sample, ".cs");
+        var handle = page.Editor.NativeHandle;
+
+        var client = MsaaReader.Read(handle, ObjectId.Client);
+
+        client.Role.Should().Be(MsaaReader.RoleText, "the editor reads as editable text, not a client area");
+        client.Name.Should().Be("Untitled");
+        client.Value.Should().NotBeNull();
+        // RichEdit's own line break is \r.
+        client.Value!.ReplaceLineEndings("\n").TrimEnd('\n').Should().Be(Sample);
+        MsaaReader.Read(handle, ObjectId.Caret).Role.Should().Be(MsaaReader.RoleCaret);
+        page.DocumentName.Should().Be("Untitled");
+        page.Namer.Name.Should().Be("Untitled");
+        var editor = AccessibilityInfo.Of(page.Editor);
+        editor.Role.Should().Be(AccessibleRole.Text, editor.ToString());
+        editor.Name.Should().Be("Untitled", editor.ToString());
+    });
+
+    [Fact]
+    public Task NamesItsEditorAfterItsDocument() => WithPage(page => {
+        page.DocumentName = "notes.cs";
+
+        var client = MsaaReader.Read(page.Editor.NativeHandle, ObjectId.Client);
+        client.Name.Should().Be("notes.cs");
+        client.Role.Should().Be(MsaaReader.RoleText);
+        page.Namer.Name.Should().Be("notes.cs");
+    });
+
+    [Fact]
+    public Task RejectsAnEmptyDocumentName() => WithPage(page => {
+        ((Action)(() => page.DocumentName = "")).Should().Throw<ArgumentException>();
+        ((Action)(() => page.DocumentName = null!)).Should().Throw<ArgumentException>();
+        page.DocumentName.Should().Be("Untitled");
+    });
+
+    [Fact]
+    public Task RefusesItsEditorsOwnUiaProvider() => WithPage(page => {
+        page.UiaProviderBlocker.IsBlocking.Should().BeTrue();
+        UiaProviderBlocker.IsSubclassed(page.Editor.NativeHandle).Should().BeTrue();
+    });
+
+    [Fact]
+    public Task TypingRaisesEditedOncePerChange() => WithPage(page => {
+        page.ShowText(Sample, ".cs");
+        var edits = CollectEdits(page);
+        var position = Sample.IndexOf("sum", StringComparison.Ordinal);
+
+        Type(page.Editor, position, "x");
+
+        edits.Should().ContainSingle();
+        var change = edits[0].Change;
+        change.Should().NotBeNull();
+        change!.Start.Should().Be(position);
+        change.InsertedText.Should().Be("x");
+        change.RemovedText.Should().BeEmpty();
+        edits[0].IsUndoOrRedo.Should().BeFalse();
+        edits[0].Text.Should().Be(page.Editor.Value);
+
+        page.Editor.Remove(position, position + 1);
+
+        edits.Should().HaveCount(2);
+        edits[1].Change!.RemovedText.Should().Be("x");
+        edits[1].Change!.InsertedText.Should().BeEmpty();
+        edits[1].Text.Should().Be(Sample);
+    });
+
+    // RichEdit gives a typed character the format of the one before it, so the change reaches back
+    // over what it could have slid over: here the "=" before it.
+    [Fact]
+    public Task GivesEachChangeWithItsSlide() => WithPage(page => {
+        page.ShowText("x = 1;", ".cs");
+        var edits = CollectEdits(page);
+
+        Type(page.Editor, "x ".Length, "=");
+
+        page.Editor.Value.Should().Be("x == 1;");
+        var change = edits.Should().ContainSingle().Which.Change!;
+        change.Start.Should().Be("x ".Length);
+        change.InsertedText.Should().Be("==");
+        change.RemovedText.Should().Be("=");
+    });
+
+    // Text written over a selection takes one format, all of it, so the whole selection counts as
+    // replaced, even where the texts agree, and even when the text is the same.
+    [Fact]
+    public Task GivesTextWrittenOverASelectionAsReplacingAllOfIt() => WithPage(async page => {
+        page.ShowText(Sample, ".cs");
+        var edits = CollectEdits(page);
+        const string Selected = "string text = \"hello\";";
+        var start = Sample.IndexOf(Selected, StringComparison.Ordinal);
+        page.Editor.SetSelection(start, start + Selected.Length);
+        await WaitForIdle(page.Editor);
+
+        page.Editor.WriteText(Selected);
+
+        page.Editor.Value.Should().Be(Sample);
+        var change = edits.Should().ContainSingle().Which.Change!;
+        change.RemovedText.Should().EndWith(Selected);
+        change.InsertedText.Should().EndWith(Selected);
+        change.Start.Should().BeLessThanOrEqualTo(start);
+    });
+
+    [Fact]
+    public Task RaisesUndoAndRedoAsSuch() => WithPage(page => {
+        page.ShowText(Sample, ".cs");
+        var position = Sample.IndexOf("sum", StringComparison.Ordinal);
+        Type(page.Editor, position, "x");
+        var edits = CollectEdits(page);
+
+        page.Editor.Undo();
+        page.Editor.Redo();
+
+        edits.Should().HaveCount(2);
+        edits.Should().OnlyContain(edit => edit.IsUndoOrRedo);
+        edits[0].Change!.RemovedText.Should().Be("x");
+        edits[1].Change!.InsertedText.Should().Be("x");
+    });
+
+    // Text put in by the page is where the edits after it are counted from: the next typed
+    // character is the only change, not the whole text.
+    [Fact]
+    public Task RaisesNothingForTextItPutsInAndCountsFromIt() => WithPage(page => {
+        var edits = CollectEdits(page);
+
+        page.ShowText(Sample, ".cs");
+        page.SetText("abc");
+        page.Coloring.Load("abcd");
+
+        edits.Should().BeEmpty();
+        Type(page.Editor, 4, "e");
+        var change = edits.Should().ContainSingle().Which.Change!;
+        change.Start.Should().Be(4);
+        change.InsertedText.Should().Be("e");
+    });
+
+    // Coloring goes through SetStyles, which raises no TextChanged, so no edit comes of it.
+    [Fact]
+    public Task RaisesNothingForColoring() => WithPage(page => {
+        page.ShowText(Sample, ".cs");
+        var edits = CollectEdits(page);
+
+        page.Theme = DarkPlus;
+        page.IsColoringOn = false;
+        page.IsColoringOn = true;
+        page.SetLanguage(".unknown");
+
+        edits.Should().BeEmpty();
+    });
+
+    // The controller takes its changes from the page: what it colors after typing is what a fresh
+    // tokenizer gives.
+    [Fact]
+    public Task ColorsWhatTheEditsChange() => WithPage(page => {
+        page.ShowText(Sample, ".cs");
+
+        Type(page.Editor, 0, "/*");
+
+        LineTokenizer expected = new(CSharp, LightPlus);
+        expected.Load(page.Editor.Value);
+        var runs = expected.GetRuns(0, expected.LineCount - 1);
+        ShownColors(page, runs).Should().Equal(runs.Select(run => run.Color));
+    });
+
+    [Fact]
+    public Task ShiftEnterInsertsALineBreakAsEnterDoes() => WithPage(page => {
+        page.ShowText(Sample, ".cs");
+        var edits = CollectEdits(page);
+        var position = Sample.IndexOf("int", StringComparison.Ordinal);
+        page.Editor.SetSelection(position, position);
+
+        KeyPresser.PressWithShift(page.Editor.NativeHandle, KeyPresser.Return, '\r');
+
+        page.Editor.Value.Should().Be(Sample.Insert(position, "\n"));
+        page.Editor.Value.Should().NotContain("\v");
+        page.Editor.InsertionPoint.Should().Be(position + 1);
+        edits.Should().ContainSingle().Which.Change!.InsertedText.Should().Be("\n");
+        page.Editor.CanUndo.Should().BeTrue();
+        page.Editor.Undo();
+        page.Editor.Value.Should().Be(Sample);
+    });
+
+    // The control test: left to RichEdit, the same key press types a soft line break (VT), so a
+    // key press made this way is one RichEdit takes as Shift+Enter.
+    [Fact]
+    public Task ShiftEnterTypesASoftLineBreakInARichEditOfItsOwn() => Gui.Run(() => {
+        Frame frame = new(null, nameof(ShiftEnterTypesASoftLineBreakInARichEditOfItsOwn));
+        try {
+            TextCtrl editor = new(frame, style: TextCtrlStyle.MultiLine | TextCtrlStyle.Rich2);
+            frame.Show();
+            editor.ChangeValue("ab");
+            editor.SetSelection(1, 1);
+
+            KeyPresser.PressWithShift(editor.NativeHandle, KeyPresser.Return, '\r');
+
+            editor.Value.Should().Be("a\vb");
+        } finally {
+            frame.Destroy();
+        }
+    });
+
+    [Theory]
+    [InlineData("a\vb", "a\nb")]
+    [InlineData("a\r\nb\rc\nd", "a\nb\nc\nd")]
+    [InlineData("one\v\vtwo\r\n", "one\n\ntwo\n")]
+    [InlineData("plain", "plain")]
+    public void TurnsPastedLineBreaksAndSoftBreaksIntoLineBreaks(string text, string expected) =>
+        EditorPage.ToPlainLines(text).Should().Be(expected);
+
+    [Fact]
+    public Task ShowsTextAsAFileJustOpenedWithTheFocusInTheEditor() => WithPage(async page => {
+        var frame = (Frame)page.Parent!;
+        frame.Raise();
+        await WaitForFocusOrSkip(frame, page);
+        frame.SetFocus();
+        await Gui.WaitUntil(() => Window.FindFocus() != page.Editor);
+
+        page.ShowText(Sample.Replace("\n", "\r\n", StringComparison.Ordinal), ".cs");
+
+        await Gui.WaitUntil(() => Window.FindFocus() == page.Editor);
+        page.Editor.Value.Should().Be(Sample);
+        page.Editor.InsertionPoint.Should().Be(0);
+        page.Editor.IsModified.Should().BeFalse();
+        page.Editor.CanUndo.Should().BeFalse();
+        page.IsColored.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task LeavesAFileWithNoGrammarInTheDefaultColor() => WithPage(page => {
+        page.ShowText(Sample, ".cs");
+        page.Theme = DarkPlus;
+        // Text put in with no coloring takes the format of the text it replaces, here a keyword's
+        // Dark+ color: the default color must be set, or some of it stays in that color.
+        page.SetText(Sample);
+        ShownColors(page, RunsOf(DarkPlus)).Should().Contain(color => color != DarkPlus.DefaultForeground);
+
+        page.ShowText(Sample, ".unknown");
+
+        page.IsColored.Should().BeFalse();
+        page.HasGrammar.Should().BeFalse();
+        var coloring = () => page.Coloring;
+        coloring.Should().Throw<InvalidOperationException>();
+        ShownColors(page, RunsOf(DarkPlus)).Should().OnlyContain(color => color == DarkPlus.DefaultForeground);
+    });
+
+    [Fact]
+    public Task SwitchingTheThemeOrColoringLeavesTheEditingAlone() => WithPage(page => {
+        page.ShowText(Sample, ".cs");
+        var editor = page.Editor;
+        editor.SetSelection(6, 6);
+        editor.WriteText("Big");
+        editor.SetSelection(2, 9);
+
+        page.Theme = DarkPlus;
+        page.IsColoringOn = false;
+        page.IsColoringOn = true;
+        page.Theme = LightPlus;
+
+        editor.Value.Should().Be(Sample.Insert(6, "Big"));
+        editor.SelectionStart.Should().Be(2);
+        editor.SelectionLength.Should().Be(7);
+        editor.IsModified.Should().BeTrue();
+        editor.CanUndo.Should().BeTrue();
+        editor.Undo();
+        editor.Value.Should().Be(Sample, "only the typing is undone, never a color");
+        editor.CanUndo.Should().BeFalse();
+    });
+
+    /// <summary>
+    /// Deletes <see cref="Sample"/>'s line with a string, a step <see cref="TextCtrl.Undo"/> can bring
+    /// back.
+    /// </summary>
+    private static void DeleteTheStringLine(TextCtrl editor) {
+        const string Line = "    string text = \"hello\";\n";
+        var start = editor.Value.IndexOf(Line, StringComparison.Ordinal);
+        editor.Remove(start, start + Line.Length);
+        editor.Value.Should().Be(Sample.Replace(Line, "", StringComparison.Ordinal));
+        editor.CanUndo.Should().BeTrue();
+    }
+
+    // RichEdit's undo brings the line back in the formats it had when it went, a keyword's and a
+    // string's colors among them.
+    [Fact]
+    public Task UndoingWithColoringOffBringsTextBackInTheDefaultColor() => WithPage(page => {
+        page.ShowText(Sample, ".cs");
+        DeleteTheStringLine(page.Editor);
+
+        page.IsColoringOn = false;
+        page.Editor.Undo();
+
+        page.Editor.Value.Should().Be(Sample);
+        ShownColors(page, RunsOf(LightPlus)).Should().OnlyContain(color => color == LightPlus.DefaultForeground);
+
+        page.Editor.Redo();
+        page.Editor.Undo();
+
+        page.Editor.Value.Should().Be(Sample);
+        ShownColors(page, RunsOf(LightPlus)).Should().OnlyContain(color => color == LightPlus.DefaultForeground);
+    });
+
+    // Light+'s default color, near black, would come back on Dark+'s dark background.
+    [Theory]
+    [InlineData(".cs")]
+    [InlineData(".unknown")]
+    public Task UndoingAfterSwitchingToDarkPlusWithNoColoringBringsTextBackInItsDefaultColor(string extension) =>
+        WithPage(page => {
+            page.ShowText(Sample, extension);
+            DeleteTheStringLine(page.Editor);
+            page.IsColoringOn = false;
+            page.Theme = DarkPlus;
+
+            page.Editor.Undo();
+
+            page.Editor.Value.Should().Be(Sample);
+            LightPlus.DefaultForeground.Should().NotBe(DarkPlus.DefaultForeground);
+            ShownColors(page, RunsOf(DarkPlus)).Should().OnlyContain(color => color == DarkPlus.DefaultForeground);
+        });
+
+    // Text written after the final line break, or into an empty editor, takes the format of
+    // RichEdit's final paragraph mark, which SetStyles doesn't reach: the control's own black, on
+    // Dark+'s dark background, unless the page, with no controller, or the controller colors it.
+    [Theory]
+    [InlineData(".cs", false)]
+    [InlineData(".cs", true)]
+    [InlineData(".unknown", true)]
+    public Task TextWrittenAtTheEndShowsItsColor(string extension, bool isColoringOn) => WithPage(page => {
+        page.ShowText(Sample + "\n", extension);
+        page.IsColoringOn = isColoringOn;
+        page.Theme = DarkPlus;
+        var editor = page.Editor;
+        TextColorizer shown = new(editor);
+        var isColored = isColoringOn && extension == ".cs";
+        int Expected(int position) {
+            if (!isColored) {
+                return DarkPlus.DefaultForeground;
+            }
+
+            LineTokenizer tokenizer = new(CSharp, DarkPlus);
+            tokenizer.Load(editor.Value);
+            return tokenizer.GetRuns(0, tokenizer.LineCount - 1)
+                .First(run => run.Start <= position && position < run.Start + run.Length).Color;
+        }
+
+        var end = editor.LastPosition;
+        editor.SetSelection(end, end);
+        editor.WriteText("value");
+        shown.GetColor(end).Should().Be(Expected(end));
+        shown.GetColor(end).Should().NotBe(0x000000, "the text isn't in the control's own black");
+
+        // Two lines at once, as a paste writes them.
+        end = editor.LastPosition;
+        editor.WriteText("\nsum\ntotal");
+        shown.GetColor(end + 1).Should().Be(Expected(end + 1));
+        shown.GetColor(editor.LastPosition - 1).Should().Be(Expected(editor.LastPosition - 1));
+
+        page.ShowText(String.Empty, extension);
+        editor.WriteText("x");
+        shown.GetColor(0).Should().Be(Expected(0), "the empty editor's first character shows its color too");
+    });
+
+    // Once coloring is back on, the controller alone colors what an undo brings back.
+    [Fact]
+    public Task UndoingAfterTurningColoringBackOnBringsTextBackInItsColors() => WithPage(page => {
+        page.ShowText(Sample, ".cs");
+        page.IsColoringOn = false;
+        page.IsColoringOn = true;
+        DeleteTheStringLine(page.Editor);
+
+        page.Editor.Undo();
+
+        page.Editor.Value.Should().Be(Sample);
+        var light = RunsOf(LightPlus);
+        ShownColors(page, light).Should().Equal(light.Select(run => run.Color));
+    });
+
+    [Fact]
+    public Task SwitchingTheThemeChangesTheColorsTheDefaultColorAndTheBackground() => WithPage(page => {
+        page.ShowText(Sample, ".cs");
+        var dark = RunsOf(DarkPlus);
+
+        page.Theme = DarkPlus;
+
+        page.Theme.Should().BeSameAs(DarkPlus);
+        dark.Should().Contain(run => run.Color == DarkPlus.DefaultForeground, "the operators are in the default color");
+        ShownColors(page, dark).Should().Equal(dark.Select(run => run.Color));
+        page.Editor.BackgroundColor.Should().Be(TextColorizer.ToColor(DarkPlus.DefaultBackground));
+    });
+
+    /// <summary>
+    /// How long each clipboard step of a paste test may take, as another application holds the
+    /// clipboard open: well under <see cref="Gui.Timeout"/>, so the step's own message says what
+    /// failed.
+    /// </summary>
+    private static readonly TimeSpan ClipboardTimeout = TimeSpan.FromSeconds(2);
+
+    /// <summary>The text <see cref="PastedRichText"/> holds, as plain text.</summary>
+    private const string PastedText = "red ";
+
+    /// <summary>
+    /// <see cref="PastedText"/> as rich text, as Visual Studio, WordPad and Word copy it: red,
+    /// highlighted in yellow, bold, italic, in Courier New at 20 points.
+    /// </summary>
+    private const string PastedRichText =
+        @"{\rtf1\ansi\deff0{\fonttbl{\f0 Courier New;}}{\colortbl;\red255\green0\blue0;\red255\green255\blue0;}"
+        + @"\f0\fs40\cf1\highlight2\b\i red }";
+
+    /// <summary>
+    /// Puts <paramref name="content"/> on the clipboard, runs <paramref name="body"/>, and puts back
+    /// the text the clipboard had, or empties it.
+    /// </summary>
+    /// <remarks>
+    /// Another application may have the clipboard open for a moment after it changes, as clipboard
+    /// history does, so each step is tried until it works. The content is flushed, so the test
+    /// process doesn't own the clipboard when it exits. A step that keeps failing says so, with
+    /// the clipboard and <paramref name="editor"/> as they were then.
+    /// </remarks>
+    private static async Task WithClipboard(ClipboardContent content, TextCtrl editor, Func<Task> body) {
+        var saved = Clipboard.GetText();
+        var isBodyDone = false;
+        try {
+            await Gui.WaitUntil(
+                () => Clipboard.SetContent(content) && Clipboard.Flush(),
+                ClipboardTimeout,
+                () => $"Putting the test's content on the clipboard kept failing. {PasteState.Read(editor)}"
+            );
+            await body();
+            isBodyDone = true;
+        } finally {
+            try {
+                await Gui.WaitUntil(
+                    () => saved is null ? ClearClipboard() : Clipboard.SetText(saved) && Clipboard.Flush(),
+                    ClipboardTimeout,
+                    () => saved is null
+                        ? $"Emptying the clipboard kept failing. {PasteState.Read(editor)}"
+                        : $"Putting the clipboard's text back kept failing. {PasteState.Read(editor)}"
+                );
+            } catch (TimeoutException) when (!isBodyDone) {
+                // The body's own failure is the one to report.
+            }
+        }
+    }
+
+    /// <summary>
+    /// <see cref="PastedRichText"/> with <see cref="PastedText"/> beside it, as an application that
+    /// copies rich text puts them on the clipboard.
+    /// </summary>
+    private static ClipboardContent RichTextContent() {
+        ClipboardContent content = new() { Text = PastedText };
+        // RichEdit reads the rich text up to its terminating null.
+        content.Add(DataFormat.Named(PasteState.RichTextFormat), Encoding.ASCII.GetBytes(PastedRichText + "\0"));
+        return content;
+    }
+
+    /// <summary>Empties the clipboard; whether it is empty now.</summary>
+    /// <remarks>
+    /// Through Win32 rather than <see cref="Clipboard.Clear"/>: wxWidgets empties only content the
+    /// application put there and hasn't flushed, so after <see cref="Clipboard.Flush"/> it leaves
+    /// the rich text in place, and a run that started with an empty clipboard, as CI's does, never
+    /// gets it back empty.
+    /// </remarks>
+    private static bool ClearClipboard() {
+        if (!NativeMethods.OpenClipboard(0)) {
+            return false;
+        }
+
+        try {
+            NativeMethods.EmptyClipboard();
+        } finally {
+            NativeMethods.CloseClipboard();
+        }
+
+        return !Clipboard.HasText;
+    }
+
+    /// <summary>Pastes until the text changes from <paramref name="before"/>, while another application has the clipboard open.</summary>
+    private static async Task PasteUntilTheTextChanges(TextCtrl editor, string before) {
+        var pasteCalls = 0;
+        await Gui.WaitUntil(
+            () => {
+                pasteCalls++;
+                editor.Paste();
+                return editor.Value != before;
+            },
+            ClipboardTimeout,
+            () => $"{pasteCalls} pastes left the text as it was. {PasteState.Read(editor)}"
+        );
+    }
+
+    // RichEdit pastes the richest format on the clipboard, rich text before plain text, with its
+    // colors and fonts. Ctrl+V, Shift+Insert and the context menu's Paste all call Paste; every
+    // paste must take the format of the text before it, here the comment's color with coloring on,
+    // the default color with it off or with no grammar.
+    [Theory]
+    [InlineData(".cs", true)]
+    [InlineData(".cs", false)]
+    [InlineData(".unknown", true)]
+    public Task PastingRichTextPastesItAsPlainText(string extension, bool isColoringOn) => WithPage(page =>
+        WithClipboard(RichTextContent(), page.Editor, async () => {
+            Clipboard.HasData(DataFormat.Named(PasteState.RichTextFormat)).Should().BeTrue();
+            page.ShowText(Sample, extension);
+            page.IsColoringOn = isColoringOn;
+            var editor = page.Editor;
+            var position = Sample.IndexOf("a comment", StringComparison.Ordinal);
+            var before = editor.GetStyle(position - 1);
+            editor.SetSelection(position, position);
+
+            await PasteUntilTheTextChanges(editor, Sample);
+
+            editor.Value.Should().Be(Sample.Insert(position, PastedText));
+            editor.CanUndo.Should().BeTrue("the paste is undoable");
+            before.Should().NotBeNull();
+            for (var i = position; i < position + PastedText.Length; i++) {
+                editor.GetStyle(i).Should().Be(before, "the pasted text takes the format of the text before it");
+            }
+
+            editor.Undo();
+            editor.Value.Should().Be(Sample);
+        }));
+
+    // A pasted VT would be a soft line break, a line of its own to RichEdit and none to the text,
+    // and a pasted \r a paragraph RichEdit keeps as \r.
+    [Fact]
+    public Task PastingTurnsSoftLineBreaksAndCarriageReturnsIntoLineBreaks() => WithPage(page =>
+        WithClipboard(new ClipboardContent { Text = "one\vtwo\r\nthree\rfour" }, page.Editor, async () => {
+            page.ShowText(Sample, ".cs");
+            var edits = CollectEdits(page);
+            var editor = page.Editor;
+            var position = Sample.IndexOf("int", StringComparison.Ordinal);
+            editor.SetSelection(position, position);
+
+            await PasteUntilTheTextChanges(editor, Sample);
+
+            editor.Value.Should().Be(Sample.Insert(position, "one\ntwo\nthree\nfour"));
+            editor.Value.Should().NotContain("\v").And.NotContain("\r");
+            edits.Should().ContainSingle().Which.Change!.InsertedText.Should().Contain("one\ntwo\nthree\nfour");
+        }));
+
+    [Fact]
+    public Task RejectsMissingArguments() => WithPage(page => {
+        ((Action)(() => page.ShowText(null!, ".cs"))).Should().Throw<ArgumentNullException>();
+        ((Action)(() => page.ShowText("", null!))).Should().Throw<ArgumentNullException>();
+        ((Action)(() => page.SetText(null!))).Should().Throw<ArgumentNullException>();
+        ((Action)(() => page.SetLanguage(null!))).Should().Throw<ArgumentNullException>();
+        ((Action)(() => page.Theme = null!)).Should().Throw<ArgumentNullException>();
+        ((Action)(() => EditorPage.ToPlainLines(null!))).Should().Throw<ArgumentNullException>();
+    });
+
+    [Fact]
+    public Task RejectsAMissingCatalogOrTheme() => Gui.Run(() => {
+        Frame frame = new(null, nameof(RejectsAMissingCatalogOrTheme));
+        try {
+            ((Action)(() => _ = new EditorPage(frame, null!, LightPlus))).Should().Throw<ArgumentNullException>();
+            ((Action)(() => _ = new EditorPage(frame, Catalog, null!))).Should().Throw<ArgumentNullException>();
+        } finally {
+            frame.Destroy();
+        }
+    });
+
+    /// <summary>
+    /// Waits until the editor has the focus, or skips the test when the system won't make the
+    /// frame active, as it lets only the foreground application take the focus.
+    /// </summary>
+    private static async Task WaitForFocusOrSkip(Frame frame, EditorPage page) {
+        try {
+            // Well within the test's own time, so the test skips rather than timing out.
+            await Gui.WaitUntil(() => frame.IsActive, ActivationTimeout);
+        } catch (TimeoutException) {
+            Assert.Skip("The system did not make the test's window active.");
+        }
+
+        // The window's own focus, which it keeps when another application is in front; MSAA's
+        // focused state follows the system's, which a test run can't count on.
+        await Gui.WaitUntil(() => Window.FindFocus() == page.Editor);
+    }
+}
