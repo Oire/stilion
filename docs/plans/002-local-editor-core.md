@@ -53,7 +53,9 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   unsaved text; tabs are backed up every 30 seconds
 - [ ] `punctum <folder>` and `punctum <file>[:line[:column]]` open in the running instance, as the
   master plan's command line describes
-- [ ] logs go to `%LOCALAPPDATA%\Oire\Punctum\logs`, and Help, Open Log Folder opens it
+- [ ] logs go to `%LOCALAPPDATA%\Oire\Punctum\logs`, and Help, Open Log Folder opens it; Help, Open
+  Settings Folder opens `%APPDATA%\Oire\Punctum`, with the settings, themes and grammars (the user's
+  decision: those roam, logs and the session stay on the machine, and both are a command away)
 - [ ] typing `/*` or `*/` near the top of a 5,000-line file colors within the 16 ms keystroke budget
   in the published build, and the window appears in under 300 ms
 - [ ] all validation commands pass
@@ -552,7 +554,9 @@ Punctum colors through it and drops its own TOM coloring code.
   from `FromDip`.
 - [ ] Move the spike's commands: File, Open (Ctrl+O, through `LocalWorkspace` and `TextFileDecoder`
   for now; Task 11 does it properly), Exit (Alt+F4); Help, About (name, version from GitVersion,
-  license) and Open Log Folder. Dark Theme and Coloring go (Task 21 brings themes back properly;
+  license), Open Settings Folder (the roaming folder with `settings.json`, `themes` and `grammars`)
+  and Open Log Folder (the local folder's `logs`, beside `session`), each in File Explorer. Dark Theme
+  and Coloring go (Task 21 brings themes back properly;
   turning coloring off is not a v1 setting).
 - [ ] `Program` opens `MainWindow`. `--smoke` and `--measure-coloring` drive `MainWindow` and its
   `EditorPage`; the smoke run's checks stay the same. Move every `SpikeWindowTests` test that still
@@ -923,7 +927,9 @@ open document's unsaved text.
 - [ ] Every open editor switches theme at once: the default color through `SetStyles` and the
   background through `BackgroundColor`, then recolors, leaving the text, selection, undo history and
   modified flag alone. The font from settings goes on the whole text through `SetStyles` (`FaceName`,
-  `FontSize`), never through `SetFont`; text typed into an empty editor must get it too, so check
+  `FontSize`), never through `SetFont`, falling back to `EditorSettings.FallbackFontFace` when the
+  face isn't installed (WxKit's font enumerator, sent upstream during Task 3, if the pinned release
+  has it; otherwise `EnumFontFamiliesExW` until it does); text typed into an empty editor must get it too, so check
   whether `SetDefaultStyle` on Windows moves the selection, reaches the undo history or marks the
   control modified before using it, and say what was found in the progress log.
 - [ ] tests: following Windows picks light, dark and high contrast themes; high contrast's fallback
@@ -1293,7 +1299,7 @@ Ctrl+Comma, Exit Alt+F4. Edit: Undo Ctrl+Z, Redo Ctrl+Y and Ctrl+Shift+Z, Cut, C
 All, Find Ctrl+F, Replace Ctrl+H, Find Next F3, Find Previous Shift+F3, Go to Line Ctrl+G (until
 Phase 2's Go menu). View: Explorer Ctrl+Shift+E, Word Wrap Alt+Z, Change Language Ctrl+K M, Import
 Language, Theme submenu, Wider and Narrower Side Bar. Window: Next Tab Ctrl+Tab, Previous Tab
-Ctrl+Shift+Tab, the open files with Alt+1 to Alt+9. Help: About, Open Log Folder. F1 is kept for
+Ctrl+Shift+Tab, the open files with Alt+1 to Alt+9. Help: About, Open Settings Folder, Open Log Folder. F1 is kept for
 Help, User Manual (Phase 6), never given to another command.
 
 Open Folder and Save All keep only VS Code's chords (the user's decision): Ctrl+Shift+O is Phase 3's
