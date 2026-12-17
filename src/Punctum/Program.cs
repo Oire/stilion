@@ -1,6 +1,9 @@
 using System.Diagnostics;
 using Oire.Punctum.Measuring;
+using Oire.Punctum.Services;
 using Oire.Punctum.Ui;
+using Oire.Punctum.Utils;
+using Serilog;
 using WxKit;
 using CommandLine = Oire.Punctum.Utils.Constants.CommandLine;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
@@ -16,34 +19,57 @@ internal static class Program {
     /// event loop and exits with its result, writing a failure to <c>%TEMP%\punctum-smoke.txt</c>.
     /// <c>--measure-coloring --out &lt;file&gt;</c> measures coloring (see
     /// <see cref="ColoringMeasurer"/>), writes the measurements to the file and exits, writing a
-    /// failure to <c>%TEMP%\punctum-measure-coloring.txt</c>.
+    /// failure to <c>%TEMP%\punctum-measure-coloring.txt</c>. Both log to
+    /// <c>%TEMP%\Oire\Punctum\logs</c> rather than the user's logs folder.
     /// </param>
     [STAThread]
     private static int Main(string[] args) {
+        var options = StartupOptions.Parse(args);
+
+        // Logging first, so everything after it can be logged. A check run logs to the temporary
+        // folder, never to the user's logs.
+        var folders = options.IsCheckRun ? AppFolders.ForCheckRun() : AppFolders.ForUser();
+        try {
+            LoggingService.Start(folders);
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            // The app runs on without a log rather than not at all.
+            Debug.WriteLine($"App startup: unable to start logging: {ex}");
+        }
+
         // Exceptions on a background thread or in a dropped Task do not reach the try/catch
-        // below; without these two handlers they vanish with no trace. Logging comes in Phase 1;
-        // until then they go to Debug.
+        // below; without these two handlers they vanish with no trace.
         AppDomain.CurrentDomain.UnhandledException += (_, e) => {
             if (e.ExceptionObject is Exception ex) {
-                Debug.WriteLine($"Unhandled exception on a background thread: {ex}");
+                Log.Fatal(ex, "Unhandled exception on a background thread");
+            }
+
+            // The process ends after this.
+            if (e.IsTerminating) {
+                LoggingService.Stop();
             }
         };
 
         TaskScheduler.UnobservedTaskException += (_, e) => {
-            Debug.WriteLine($"Unobserved task exception: {e.Exception}");
+            Log.Error(e.Exception, "Unobserved task exception");
             e.SetObserved();
         };
 
-        // An exception thrown by an event handler on the GUI thread is reported and the event loop
+        // An exception thrown by an event handler on the GUI thread is logged and the event loop
         // goes on, rather than taking the app down.
         Application.UnhandledException += (_, e) => {
-            Debug.WriteLine($"Unhandled exception on the GUI thread: {e.Exception}");
+            Log.Error(e.Exception, "Unhandled exception on the GUI thread");
             e.Handled = true;
         };
 
-        var options = StartupOptions.Parse(args);
         var runResult = ExitCode.Error;
         try {
+            Log.Information(
+                "App startup: version={Version} smoke={IsSmoke} measureColoring={IsMeasuringColoring}",
+                typeof(Program).Assembly.GetName().Version,
+                options.IsSmoke,
+                options.IsMeasuringColoring
+            );
+
             var loopResult = Application.Run(() => {
                 if (options.IsSmoke) {
                     // Inside the event loop, as the window needs it, once the loop has started.
@@ -78,11 +104,16 @@ internal static class Program {
                 new SpikeWindow().ShowWithEditorFocused();
             });
 
-            return options.GetExitCode(loopResult, runResult);
+            var exitCode = options.GetExitCode(loopResult, runResult);
+            Log.Information("App shutdown: exit code {ExitCode}", exitCode);
+
+            return exitCode;
         } catch (Exception ex) {
-            Debug.WriteLine($"App startup: unable to initialize the application: {ex}");
+            Log.Fatal(ex, "App startup: unable to initialize the application");
 
             return ExitCode.Error;
+        } finally {
+            LoggingService.Stop();
         }
     }
 }

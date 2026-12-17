@@ -187,14 +187,22 @@ run `dotnet format Punctum.slnx` before pushing.
 - `TextMateSharp` and `TextMateSharp.Grammars` are pinned to `2.0.5`, with `StaticLink.libonigwrap`
   `1.0.11.3`, which links Oniguruma into the AOT executable; its `Onigwrap` dependency must match
   TextMateSharp's. `./scripts/Test-Publish.ps1` publishes and runs `--smoke` from an empty folder.
+- `Serilog` `4.4.0`, `Serilog.Sinks.File` `7.0.0` and `Serilog.Formatting.Compact` `3.0.0` publish
+  under Native AOT with no warning.
 
 ## Error handling at startup
 
 `Program.Main` returns an `ExitCode` and installs handlers for `AppDomain.UnhandledException`
 and `TaskScheduler.UnobservedTaskException`: without them, an exception on a background thread
 kills the process with no trace. `Application.UnhandledException` (an exception from an event
-handler on the GUI thread) is reported and marked `Handled`, so the event loop goes on. Logging
-comes in Phase 1; until then these write to `Debug`.
+handler on the GUI thread) is reported and marked `Handled`, so the event loop goes on. All three
+write to the log.
+
+Logging starts first in `Main`: `LoggingService` (Serilog, configured in code, since configuration
+from settings finds sinks by reflection, which Native AOT refuses) writes compact JSON to
+`%LOCALAPPDATA%\Oire\Punctum\logs\punctum-<date>.log`, a file a day, 14 kept; Information, Debug in
+a Debug build. `AppFolders` holds every folder the app writes to. `--smoke` and `--measure-coloring`
+log under `%TEMP%` (`AppFolders.ForCheckRun`), never to the user's folders.
 
 Utility classes report and degrade; they don't show dialogs and don't call `Application.Exit`.
 Deciding to stop is `Program`'s job.

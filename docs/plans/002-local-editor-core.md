@@ -307,19 +307,21 @@ Punctum colors through it and drops its own TOM coloring code.
 - Create: `tests/Punctum.Tests/Services/LoggingServiceTests.cs`, `tests/Punctum.Tests/Utils/AppFoldersTests.cs`
 
 #### Steps
-- [ ] `AppFolders`: the settings folder (`%APPDATA%\Oire\Punctum`), the local folder
+- [x] `AppFolders`: the settings folder (`%APPDATA%\Oire\Punctum`), the local folder
   (`%LOCALAPPDATA%\Oire\Punctum`) with `logs`, `session`, `themes` and `grammars` under the right one, each
   created on first use; a constructor taking the two roots, so tests use a temporary folder.
-- [ ] `LoggingService`: Serilog with `Serilog.Sinks.File` to `logs\punctum-.log`, rolling daily, 14
+  (`logs` and `session` in the local folder; `themes` and `grammars`, what the user imports, in the
+  settings folder, which roams with them, as the settings do.)
+- [x] `LoggingService`: Serilog with `Serilog.Sinks.File` to `logs\punctum-.log`, rolling daily, 14
   files kept, `Serilog.Formatting.Compact` as Ondine does; no reflection-based configuration (Native
   AOT). The log level is Information, Debug in a Debug build.
-- [ ] `Program`: start logging first; the unhandled-exception handlers (`AppDomain`,
+- [x] `Program`: start logging first; the unhandled-exception handlers (`AppDomain`,
   `TaskScheduler.UnobservedTaskException`, `Application.UnhandledException`) write to the log instead
   of `Debug`; flush on exit. `--smoke` and `--measure-coloring` log to the temporary folder they
-  already use, never to the user's.
-- [ ] tests: a message logged lands in the file under a temporary root; an exception's type, message
+  already use, never to the user's. (`AppFolders.ForCheckRun`: `%TEMP%\Oire\Punctum\logs`.)
+- [x] tests: a message logged lands in the file under a temporary root; an exception's type, message
   and stack trace are logged; the folders are created when missing
-- [ ] validation commands pass, including `./scripts/Test-Publish.ps1` (Serilog under Native AOT)
+- [x] validation commands pass, including `./scripts/Test-Publish.ps1` (Serilog under Native AOT)
 
 ### Task 3: Keep settings in a JSON file
 
