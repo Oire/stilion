@@ -210,6 +210,14 @@ these, the task that moves it removes the workaround named here.
   `Post`'s `InvalidOperationException`.
 - **Narrator in prism's best selection**, ethindp/prism#208 (a discussion): nothing to remove; the
   `LiveRegion` fallback (Task 4) reaches Narrator meanwhile.
+- **The editor's accessible name**, wxWidgets/wxWidgets#27563 (closes #27501), carried in WxKit by
+  trypsynth/wxkit#45: until a WxKit release has it, `AccessibleNamer` (Task 8). Its canary test
+  (`SetAccessibleName` still gives role client) fails once the fix is in: then the page calls
+  `SetAccessibleName`, `AccessibleNamer` and `Editing/Oleacc` go, and CLAUDE.md's Labels rule loses
+  its RichEdit exception.
+- **An event before a window is destroyed**, trypsynth/wxkit#46 (`Window.Destroying`): until then
+  `AccessibleNamer` subclasses the editor's window to clear its name on `WM_NCDESTROY`; moot once
+  `AccessibleNamer` itself goes.
 - **A new multiline RichEdit control marked modified**, wxWidgets on MSW (not reported yet): a
   `wxTextCtrl` with `wxTE_MULTILINE` and `wxTE_RICH` or `wxTE_RICH2` says `IsModified()` before
   anything was typed (single-line and plain multiline ones don't). Until a WxKit release fixes it,
@@ -637,7 +645,8 @@ Punctum colors through it and drops its own TOM coloring code.
   control is destroyed. Declare `IAccPropServices` with `[GeneratedComInterface]` in `oleacc.h`'s exact
   slot order, as `ITextDocument` is (CLAUDE.md's vtable rule). The page names its editor
   after its document ("Untitled" until saved; Task 10 gives the file's name).
-- [ ] ➕ Send the fix upstream, so `AccessibleNamer` can go: a pull request to wxWidgets fixing
+- [x] ➕ Send the fix upstream, so `AccessibleNamer` can go (sent: wxWidgets/wxWidgets#27563, carried
+  in WxKit by trypsynth/wxkit#45): a pull request to wxWidgets fixing
   wxWidgets/wxWidgets#27501 (on MSW, `SetAccessibleName` on a native control that has an MSAA
   object of its own, RichEdit first, names it through Dynamic Annotation instead of replacing the
   object), and one to WxKit carrying it as a patch until a wxWidgets release has it, with a WxKit GUI
