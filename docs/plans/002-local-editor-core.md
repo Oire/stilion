@@ -433,13 +433,13 @@ Punctum colors through it and drops its own TOM coloring code.
 - Create: `tests/Punctum.Engine.Tests/Text/TextFileDecoderTests.cs`, `TextFileEncoderTests.cs`
 
 #### Steps
-- [ ] `TextFileFormat`: the code page, whether it has a byte order mark, and the `LineEnding` (`Lf`,
+- [x] `TextFileFormat`: the code page, whether it has a byte order mark, and the `LineEnding` (`Lf`,
   `CrLf`, `Cr`). `DecodedTextFile`: the text with every line ending as `\n`, the format, and any
   `TextFileProblem` (`MixedLineEndings`, `Binary`, `InvalidUtf8`, `Lossy`).
-- [ ] Add `UTF.Unknown` 2.8.0 to the Engine and credit it in `THIRD-PARTY-NOTICES.md` with its
+- [x] Add `UTF.Unknown` 2.8.0 to the Engine and credit it in `THIRD-PARTY-NOTICES.md` with its
   license (MPL-1.1). `./scripts/Test-Publish.ps1` must pass with no new warning; if it can't, drop
   it, keep the fallback code page below as the only guess, and say so here.
-- [ ] `TextFileDecoder.Decode(bytes, codePage = null, fallbackCodePage = null)`: a BOM picks UTF-8,
+- [x] `TextFileDecoder.Decode(bytes, codePage = null, fallbackCodePage = null)`: a BOM picks UTF-8,
   UTF-16 LE or UTF-16 BE; with no BOM, strict UTF-8 (a `UTF8Encoding` that throws on invalid bytes).
   Text that isn't valid UTF-8 reports `InvalidUtf8` and decodes with the encoding UTF.Unknown
   guesses when it's confident (UTF-16 without a BOM, or a legacy code page such as Windows-1251),
@@ -449,22 +449,33 @@ Punctum colors through it and drops its own TOM coloring code.
   UTF-16) report `Binary`. The line ending is the one used; mixed ones report `MixedLineEndings` with
   LF as the format. A given `codePage` decodes with it (Reopen with Encoding), through
   `CodePagesEncodingProvider`, registered once.
-- [ ] A decoding that wouldn't give back the same bytes (re-encode the text with the format and
+  Done: UTF.Unknown doesn't find UTF-16 without a BOM (it calls it ASCII), so the decoder finds it
+  itself, before UTF-8 (ASCII in UTF-16 is valid UTF-8 holding NULs): an even byte count, zero high
+  bytes on one side for at least one character in 8, and text that decodes strictly with no control
+  characters but tab, LF, VT, FF and CR. "Confident" is at least 8 bytes outside ASCII: with fewer,
+  UTF.Unknown guesses wrong (`café` as ISO-8859-2, `Zażółć` as Windows-1252), and the fallback is the
+  better guess. ISO-8859-1 is read as Windows-1252, as browsers do; a guess that doesn't round-trip
+  gives way to the fallback. A culture with no ANSI code page (Hindi) falls back to Windows-1252.
+  `Binary` means the decoded text holds U+0000. A BOM followed by bytes invalid in its encoding is
+  treated as no BOM. The smoke run (`Smoke.CheckTextFiles`) reads a Windows-1251 file through the
+  guess, proving the code pages and UTF.Unknown under Native AOT; the Engine tests pass on Ubuntu
+  (WSL).
+- [x] A decoding that wouldn't give back the same bytes (re-encode the text with the format and
   compare) reports `Lossy`, so the app asks before saving it (Task 11).
-- [ ] `TextFileEncoder.Encode(text, format)`: turns `\n` into the format's line ending, writes the BOM
+- [x] `TextFileEncoder.Encode(text, format)`: turns `\n` into the format's line ending, writes the BOM
   if the format has one, and encodes with the code page. VT (U+000B) and other characters pass
   through untouched.
-- [ ] tests, round trips byte for byte: UTF-8 with and without BOM, UTF-16 LE and BE with BOM, LF,
+- [x] tests, round trips byte for byte: UTF-8 with and without BOM, UTF-16 LE and BE with BOM, LF,
   CRLF and CR, an empty file, a file with no final line ending, emoji (surrogate pairs), a file
   ending in `\r\n\r\n`
-- [ ] tests, problems: mixed endings give LF and the problem; NUL bytes give `Binary`; invalid UTF-8
+- [x] tests, problems: mixed endings give LF and the problem; NUL bytes give `Binary`; invalid UTF-8
   gives `InvalidUtf8`; a Russian Windows-1251 text and a French Windows-1252 text of a few lines are
   guessed as such and round-trip byte for byte; a short text UTF.Unknown can't place takes the
   fallback code page; UTF-16 LE without a BOM is guessed; a decoding that can't round-trip reports
   `Lossy`; reopening the same bytes as Windows-1252 and Windows-1251 decodes them correctly; a text
   with no line break gets the platform's default (LF; Task 17 lets `.editorconfig` choose for new
   files)
-- [ ] validation commands pass
+- [x] validation commands pass
 
 ### Task 6: Introduce `IWorkspace` and `LocalWorkspace`
 

@@ -31,6 +31,9 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="11.0.100" PrivateAssets="all" />
+    <!-- Guesses the legacy code page of a text file that isn't UTF-8 (TextFileDecoder). MPL-1.1,
+         credited in THIRD-PARTY-NOTICES.md. -->
+    <PackageReference Include="UTF.Unknown" Version="2.8.0" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.Text;
 using Oire.Punctum.Coloring;
+using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Ui;
 using TextMateSharp.Grammars;
 using TextMateSharp.Registry;
 using AnnouncementPriority = WxKit.AnnouncementPriority;
 using BackendId = Refractor.BackendId;
+using CodePage = Oire.Punctum.Engine.Utils.Constants.CodePage;
 using ControlText = Oire.Punctum.Engine.Utils.Constants.ControlText;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
 
@@ -14,9 +16,10 @@ namespace Oire.Punctum;
 /// <summary>
 /// The smoke check, run with <c>--smoke</c>: proves that TextMateSharp loads the C# grammar and the
 /// Light+ theme and tokenizes code as expected, then that a real <see cref="SpikeWindow"/> colors
-/// code through WxKit's <c>SetStyles</c>, and that prism (Refractor) starts, in whatever build runs
-/// it. The published build (Native AOT, if it's kept) is checked this way, from a folder holding only
-/// the executable: it's what proves WxKit's native shim and its styling, and prism, work there.
+/// code through WxKit's <c>SetStyles</c>, that prism (Refractor) starts, and that a Windows-1251
+/// file is guessed and read, in whatever build runs it. The published build (Native AOT, if it's
+/// kept) is checked this way, from a folder holding only the executable: it's what proves WxKit's
+/// native shim and its styling, prism, and the legacy code pages and UTF.Unknown work there.
 /// </summary>
 internal static class Smoke {
     /// <summary>
@@ -42,6 +45,15 @@ internal static class Smoke {
         new(5, "string", "keyword.type.string.cs"),
         new(5, "hello", "string.quoted.double.cs"),
     ];
+
+    /// <summary>
+    /// The Russian text the text file check saves in Windows-1251 and reads back: enough letters
+    /// for UTF.Unknown to tell the code page.
+    /// </summary>
+    private const string Windows1251Text = "Привет, мир! Это проверка кодировки.\nВторая строка текста.\n";
+
+    /// <summary>Windows-1251's code page.</summary>
+    private const int Windows1251 = 1251;
 
     /// <summary>The scopes of a C# block comment, which the theme check colors.</summary>
     private static readonly List<string> CommentScopes = ["source.cs", "comment.block.cs"];
@@ -114,7 +126,15 @@ internal static class Smoke {
             announcerFailure = $"The announcer check threw an exception: {ex}";
         }
 
-        if (failure is null && windowFailure is null && announcerFailure is null) {
+        string? textFileFailure;
+        try {
+            textFileFailure = CheckTextFiles();
+        } catch (Exception ex) {
+            // A code page or UTF.Unknown's data trimmed out of the published build throws here.
+            textFileFailure = $"The text file check threw an exception: {ex}";
+        }
+
+        if (failure is null && windowFailure is null && announcerFailure is null && textFileFailure is null) {
             return ExitCode.Success;
         }
 
@@ -122,7 +142,7 @@ internal static class Smoke {
             failureFile,
             String.Join(
                 Environment.NewLine,
-                new[] { failure, windowFailure, announcerFailure }.OfType<string>().Select(text => text.TrimEnd())
+                new[] { failure, windowFailure, announcerFailure, textFileFailure }.OfType<string>().Select(text => text.TrimEnd())
             )
         );
 
@@ -198,6 +218,22 @@ internal static class Smoke {
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Saves <see cref="Windows1251Text"/> in Windows-1251 and reads it back with Windows-1252 as the
+    /// fallback, so only UTF.Unknown's guess finds the code page: proves the legacy code pages and
+    /// UTF.Unknown work in the build that runs it.
+    /// </summary>
+    /// <returns>What failed, or null when the text came back in Windows-1251, unchanged.</returns>
+    internal static string? CheckTextFiles() {
+        var bytes = TextFileEncoder.Encode(Windows1251Text, new TextFileFormat(Windows1251, false, LineEnding.Lf));
+        var decoded = TextFileDecoder.Decode(bytes, fallbackCodePage: CodePage.Windows1252);
+        if (decoded.Format.CodePage != Windows1251) {
+            return $"Text files: a Windows-1251 file was read as code page {decoded.Format.CodePage}.";
+        }
+
+        return decoded.Text == Windows1251Text ? null : "Text files: a Windows-1251 file came back changed.";
     }
 
     /// <summary>Runs the checks.</summary>

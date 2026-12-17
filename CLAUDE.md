@@ -198,6 +198,10 @@ run `dotnet format Punctum.slnx` before pushing.
   under Native AOT with no warning.
 - `Refractor` is pinned to `0.1.0`; under Native AOT it links prism into `punctum.exe` (about 1 MB),
   and the smoke run starts prism with its silent No Speech backend to prove it.
+- `UTF.Unknown` is pinned to `2.8.0` in the Engine (MPL-1.1, credited in `THIRD-PARTY-NOTICES.md`); it
+  guesses the legacy code page of a file that isn't UTF-8. The code pages themselves come from .NET's
+  `CodePagesEncodingProvider`, no package. The smoke run reads a Windows-1251 file to prove both
+  under Native AOT.
 
 ## Error handling at startup
 

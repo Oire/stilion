@@ -128,4 +128,11 @@ public sealed class SmokeTests: IDisposable {
 
         failure.Should().BeNull();
     }
+
+    [Fact]
+    public void ReadsAWindows1251File() {
+        var failure = Smoke.CheckTextFiles();
+
+        failure.Should().BeNull();
+    }
 }
