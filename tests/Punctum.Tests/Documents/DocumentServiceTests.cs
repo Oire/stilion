@@ -4,6 +4,7 @@ using Oire.Punctum.Engine.EditorConfig;
 using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Engine.Workspaces;
 using Oire.Punctum.Services;
+using Oire.Punctum.Tests.Services;
 using Oire.Punctum.Tests.Ui;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Ui.Commands;
@@ -61,8 +62,9 @@ public sealed class DocumentServiceTests: IDisposable {
 
     /// <summary>
     /// Shows a main window at a fixed size, announcing into <paramref name="announcer"/>, whose
-    /// questions, file dialogs and error messages fail the test unless the test answers them, runs
-    /// <paramref name="body"/>, and destroys the window.
+    /// questions, file dialogs and error messages fail the test unless the test answers them (an
+    /// error message with what was logged with it), runs <paramref name="body"/>, and destroys the
+    /// window.
     /// </summary>
     private static Task WithWindow(
         Func<MainWindow, Task> body,
@@ -72,12 +74,16 @@ public sealed class DocumentServiceTests: IDisposable {
         var window = MainWindowBuilder.Build(announcer, settings: settings);
         try {
             window.Size = window.FromDip(WindowSize);
+            var (logger, logged) = CollectingSink.CreateLogger();
+            window.Documents.Logger = logger;
             window.Documents.Ask = question => throw new InvalidOperationException($"Asked: {question.Text}");
             window.Documents.ChooseSavePath =
                 (_, name) => throw new InvalidOperationException($"Asked where to save {name}.");
             window.Documents.ChooseEncoding =
                 (title, _, _) => throw new InvalidOperationException($"Asked: {title}");
-            window.ShowError = message => throw new InvalidOperationException($"Told: {message}");
+            window.ShowError = message => throw new InvalidOperationException(
+                $"Told: {message} Logged: {logged.Events.LastOrDefault(e => e.Exception is not null)?.Exception}"
+            );
             MainWindowBuilder.ShowInBackground(window);
             await body(window);
         } finally {
@@ -347,6 +353,54 @@ public sealed class DocumentServiceTests: IDisposable {
         window.Editor.Value.Should().Be("changed on disk\n");
         window.Title.Should().Be($"*notes.txt - {App.Name}");
         File.ReadAllBytes(path).Should().Equal("on disk\n"u8.ToArray());
+    });
+
+    [Fact]
+    public Task SavesAFileAnotherProcessHoldsForAMoment() => WithWindow(async window => {
+        var path = WriteFile("held.txt", "on disk\n"u8.ToArray());
+        await window.OpenAsync(path);
+        window.Editor.WriteText("changed ");
+        // As a scanner does: reading, sharing all but deleting, so the replace must wait.
+        var holder = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        await using System.Threading.Timer letGo = new(
+            _ => holder.Dispose(),
+            state: null,
+            TimeSpan.FromMilliseconds(150),
+            Timeout.InfiniteTimeSpan
+        );
+        try {
+            (await window.Documents.SaveAsync(window.Page)).Should().BeTrue();
+        } finally {
+            await holder.DisposeAsync();
+        }
+
+        File.ReadAllBytes(path).Should().Equal("changed on disk\n"u8.ToArray());
+        window.Page.Document.IsModified.Should().BeFalse();
+    });
+
+    [Fact]
+    public Task LogsTheStepAndTheHResultWhenAFileStaysHeld() => WithWindow(async window => {
+        var errors = CollectErrors(window);
+        var (logger, logged) = CollectingSink.CreateLogger();
+        window.Documents.Logger = logger;
+        var path = WriteFile("held.txt", "on disk\n"u8.ToArray());
+        await window.OpenAsync(path);
+        window.Editor.WriteText("changed ");
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) {
+            (await window.Documents.SaveAsync(window.Page)).Should().BeFalse();
+        }
+
+        errors.Should().Equal("Punctum couldn't save held.txt. The log has the details.");
+        var failure = logged.Events.Should().ContainSingle(e => e.Exception != null).Which.Exception;
+        failure.Should().BeOfType<WorkspaceException>().Which.Message.Should().StartWith(
+            $"Writing {path}: replacing it with the temporary file failed with HRESULT 0x80070020, tried "
+        );
+        window.Page.Document.IsModified.Should().BeTrue();
+        File.ReadAllBytes(path).Should().Equal("on disk\n"u8.ToArray());
+        Directory.GetFiles(folder).Should().BeEquivalentTo(
+            [Path.Combine(folder, ".editorconfig"), path],
+            "the temporary file is removed"
+        );
     });
 
     [Fact]

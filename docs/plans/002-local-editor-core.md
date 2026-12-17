@@ -1887,16 +1887,35 @@ file or the original for a moment, which makes `ReplaceFile` fail with a sharing
 the same: editors such as VS Code retry such a rename briefly.
 
 #### Steps
-- [ ] Reproduce it in an Engine test (Windows only): hold the temporary file or the target open with
+- [x] Reproduce it in an Engine test (Windows only): hold the temporary file or the target open with
   a share mode that blocks the replace, for a short time, and check the save still succeeds once it's
   released; and that a file held for longer than the retry window still fails with a clear error.
-- [ ] `LocalWorkspace.WriteFileAsync` retries the replace (and the plain rename, where it falls back
+  Done: `LocalWorkspaceHeldFileTests`. A handle reading the target or the temporary file and sharing
+  all but deleting makes `ReplaceFile` and `MoveFile` fail with `ERROR_SHARING_VIOLATION`
+  (0x80070020); one sharing only reading makes the check that the file may be written fail the same
+  way. The waits are the test's own and end at once, except in one test with the real delays.
+- [x] `LocalWorkspace.WriteFileAsync` retries the replace (and the plain rename, where it falls back
   to one) on a sharing violation or access denied caused by a transient open, a few times over about
   a second in total, with short growing delays, never on other errors; the temporary file is always
   cleaned up; the final error names the real cause, logged with its HRESULT.
-- [ ] Log every failed write's HRESULT and the step that failed, so the next such failure in a test
+  Done: on Windows, the check that the file may be written (sharing and lock violations) and the
+  move into place (those, `ReplaceFile`'s `ERROR_UNABLE_TO_REMOVE_REPLACED` and
+  `ERROR_UNABLE_TO_MOVE_REPLACEMENT` and `_2`, and access denied while the file isn't read-only) are
+  tried again after 20, 40, 80, 160, 300 and 400 ms, one budget (`RetryBudget`) for the whole write,
+  waited with `Task.Delay` and the caller's token. A target gone meanwhile (left under another name
+  by `ERROR_UNABLE_TO_MOVE_REPLACEMENT_2`) gets the temporary file renamed to it. Linux tries nothing
+  again: a rename there never meets a sharing violation. A file held for good still fails as
+  `WorkspaceError.Other` ("Punctum couldn't save X. The log has the details."); a read-only file is
+  refused at once, as before.
+- [x] Log every failed write's HRESULT and the step that failed, so the next such failure in a test
   run says why.
-- [ ] validation commands pass, the app suite twice in full with JAWS running
+  Done: the Engine has no logger, so a failed write's `WorkspaceException` message says it ("Writing
+  X: replacing it with the temporary file failed with HRESULT 0x80070020, tried 7 times over
+  1000 ms: ..."), and `DocumentService` logs it with every failed save. `DocumentService.Logger`
+  can be a test's own: `DocumentServiceTests` fails an unexpected error with what was logged with it.
+- [x] validation commands pass, the app suite twice in full with JAWS running
+  Done: with JAWS running, run 1 2 min 12 s and run 2 1 min 48 s, 1,102 passed and 1 skipped (the
+  screen reader one) each time. Engine tests on Windows and on Ubuntu in WSL.
 
 ### ➕ Task 21a: Import languages from VS Code extensions
 

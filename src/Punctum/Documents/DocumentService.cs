@@ -56,7 +56,7 @@ internal sealed class DocumentService {
     private readonly EditorTabs tabs;
     private readonly IAnnouncer announcer;
     private readonly SettingsService settings;
-    private readonly ILogger logger = Log.ForContext<DocumentService>();
+    private ILogger logger = Log.ForContext<DocumentService>();
 
     /// <summary>Opens and saves the documents of <paramref name="tabs"/>, asking over <paramref name="parent"/>.</summary>
     /// <param name="parent">The window the questions and the file dialogs are shown over, and whose end cancels reading and writing.</param>
@@ -93,6 +93,18 @@ internal sealed class DocumentService {
 
     /// <summary>Tells the user something went wrong; tests replace it, since it waits for the user.</summary>
     internal Action<string> ShowError { get; set; }
+
+    /// <summary>
+    /// What the service logs to: the app's log, or a test's own, so a test that fails on an error
+    /// shown can say what was logged with it (a failed write's step and HRESULT).
+    /// </summary>
+    internal ILogger Logger {
+        get => logger;
+        set {
+            ArgumentNullException.ThrowIfNull(value);
+            logger = value;
+        }
+    }
 
     /// <summary>Puts a message in the status bar; the window sets it.</summary>
     internal Action<string> ShowMessage { get; set; } = static _ => { };

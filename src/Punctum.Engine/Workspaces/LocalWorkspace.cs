@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Security.Cryptography;
+using Oire.Punctum.Engine.Utils.Constants;
 
 namespace Oire.Punctum.Engine.Workspaces;
 
@@ -8,16 +10,18 @@ namespace Oire.Punctum.Engine.Workspaces;
 /// </summary>
 public sealed class LocalWorkspace: IWorkspace {
     /// <summary>
-    /// <c>ERROR_FILE_EXISTS</c> (<c>winerror.h</c>) as the <see cref="Exception.HResult"/> of an
-    /// <see cref="IOException"/>: creating a file that is there.
+    /// The waits a write makes on Windows, in order, while another process holds the file or its
+    /// temporary file for a moment (an antivirus scanner, the search indexer, a backup or sync
+    /// tool): growing, a second in all, shared by all of a write's steps.
     /// </summary>
-    private const int FileExistsHResult = unchecked((int)0x80070050);
-
-    /// <summary>
-    /// <c>ERROR_ALREADY_EXISTS</c> (<c>winerror.h</c>) as the <see cref="Exception.HResult"/> of an
-    /// <see cref="IOException"/>: creating a folder, or moving to a name, that is there.
-    /// </summary>
-    private const int AlreadyExistsHResult = unchecked((int)0x800700B7);
+    internal static readonly IReadOnlyList<TimeSpan> HeldFileRetryDelays = [
+        TimeSpan.FromMilliseconds(20),
+        TimeSpan.FromMilliseconds(40),
+        TimeSpan.FromMilliseconds(80),
+        TimeSpan.FromMilliseconds(160),
+        TimeSpan.FromMilliseconds(300),
+        TimeSpan.FromMilliseconds(400),
+    ];
 
     /// <summary>How the temporary file a write goes through begins, so it can be told apart.</summary>
     private const string TemporaryFilePrefix = ".punctum-";
@@ -35,6 +39,7 @@ public sealed class LocalWorkspace: IWorkspace {
 
     private readonly IRecycleBin? recycleBin;
     private readonly Func<string, Stream> openTemporaryFile;
+    private readonly Func<TimeSpan, CancellationToken, Task> delay;
 
     /// <summary>Opens <paramref name="root"/> as a workspace.</summary>
     /// <param name="root">The folder; made a full path. It isn't checked to be there.</param>
@@ -48,9 +53,15 @@ public sealed class LocalWorkspace: IWorkspace {
     /// <summary>
     /// Opens <paramref name="root"/> as a workspace whose writes go through the stream
     /// <paramref name="openTemporaryFile"/> opens for the temporary file's path, so tests can make
-    /// a write fail partway.
+    /// a write fail partway, and wait through <paramref name="delay"/> before trying a held file
+    /// again, so tests needn't wait.
     /// </summary>
-    internal LocalWorkspace(string root, IRecycleBin? recycleBin, Func<string, Stream> openTemporaryFile) {
+    internal LocalWorkspace(
+        string root,
+        IRecycleBin? recycleBin,
+        Func<string, Stream> openTemporaryFile,
+        Func<TimeSpan, CancellationToken, Task>? delay = null
+    ) {
         ArgumentException.ThrowIfNullOrEmpty(root);
         ArgumentNullException.ThrowIfNull(openTemporaryFile);
 
@@ -59,6 +70,7 @@ public sealed class LocalWorkspace: IWorkspace {
         DisplayName = name.Length > 0 ? name : Root;
         this.recycleBin = recycleBin;
         this.openTemporaryFile = openTemporaryFile;
+        this.delay = delay ?? Task.Delay;
     }
 
     /// <inheritdoc/>
@@ -125,9 +137,18 @@ public sealed class LocalWorkspace: IWorkspace {
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// On Windows, a step another process holds the file or the temporary file against for a
+    /// moment (a sharing or lock violation, or access denied to a file that isn't read-only) is
+    /// tried again after each of <see cref="HeldFileRetryDelays"/>, about a second in all; no other
+    /// error is. On Linux nothing is tried again: a rename never meets a sharing violation there.
+    /// A failure's message names the step, the HRESULT and the waits made, for the log.
+    /// </remarks>
     public async Task WriteFileAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) {
         ArgumentException.ThrowIfNullOrEmpty(path);
 
+        RetryBudget retries = new(HeldFileRetryDelays, delay);
+        var step = "finding the file it goes to";
         string target;
         bool exists;
         string temporary;
@@ -136,9 +157,12 @@ public sealed class LocalWorkspace: IWorkspace {
             ThrowIfFolder(target);
             exists = File.Exists(target);
             if (exists) {
-                ThrowIfNotWritable(target);
+                step = "opening it to check it may be written";
+                await RetryWhileHeldAsync(() => ThrowIfNotWritable(target), IsHeld, retries, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
+            step = "finding the folder it goes in";
             var folder = Path.GetDirectoryName(target);
             if (folder is null || !Directory.Exists(folder)) {
                 throw new WorkspaceException(
@@ -155,10 +179,11 @@ public sealed class LocalWorkspace: IWorkspace {
                     + TemporaryFileExtension
             );
         } catch (Exception exception) when (IsFileSystemFailure(exception)) {
-            throw Translate(path, exception);
+            throw DescribeWriteFailure(path, step, exception, retries);
         }
 
         try {
+            step = "writing the temporary file";
             var stream = openTemporaryFile(temporary);
             await using (stream.ConfigureAwait(false)) {
                 await stream.WriteAsync(content, cancellationToken).ConfigureAwait(false);
@@ -170,20 +195,29 @@ public sealed class LocalWorkspace: IWorkspace {
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            if (!exists) {
+            if (OperatingSystem.IsWindows()) {
+                step = exists ? "replacing it with the temporary file" : "renaming the temporary file to it";
+                await RetryWhileHeldAsync(
+                    () => MoveIntoPlaceOnWindows(temporary, target, exists),
+                    exception => IsHeldWhileMoving(exception, target),
+                    retries,
+                    cancellationToken
+                ).ConfigureAwait(false);
+            } else if (!exists) {
+                // Linux tries nothing again: a rename there never meets a sharing violation, since
+                // nothing holds a name against it, and an open file goes on under its old inode.
+                step = "renaming the temporary file to it";
                 File.Move(temporary, target);
-            } else if (OperatingSystem.IsWindows()) {
-                // ReplaceFile keeps the original's attributes, security descriptor and creation
-                // time; metadata a file system can't merge (FAT, some shares) doesn't fail the save.
-                File.Replace(temporary, target, destinationBackupFileName: null, ignoreMetadataErrors: true);
             } else {
+                step = "giving the temporary file its mode";
                 File.SetUnixFileMode(temporary, File.GetUnixFileMode(target));
+                step = "renaming the temporary file over it";
                 File.Move(temporary, target, overwrite: true);
             }
         } catch (Exception exception) {
             DeleteQuietly(temporary);
             if (IsFileSystemFailure(exception)) {
-                throw Translate(path, exception);
+                throw DescribeWriteFailure(path, step, exception, retries);
             }
 
             throw;
@@ -368,8 +402,112 @@ public sealed class LocalWorkspace: IWorkspace {
     /// </summary>
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private static FileStream OpenTemporaryFile(string path) =>
+    /// <summary>Opens the temporary file a write goes through, unless a test opens it another way.</summary>
+    internal static FileStream OpenTemporaryFile(string path) =>
         new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.Asynchronous);
+
+    /// <summary>
+    /// Runs <paramref name="step"/>, and again after each wait <paramref name="retries"/> has left
+    /// while it fails as <paramref name="isHeld"/> says a held file does; the last failure is thrown.
+    /// </summary>
+    private static async Task RetryWhileHeldAsync(
+        Action step,
+        Func<Exception, bool> isHeld,
+        RetryBudget retries,
+        CancellationToken cancellationToken
+    ) {
+        while (true) {
+            try {
+                step();
+                return;
+            } catch (Exception exception) when (retries.CanWait && isHeld(exception)) {
+                // Waited for below: a catch block may await, but the exception isn't needed there.
+            }
+
+            await retries.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="exception"/> says another process holds the file for now: a sharing
+    /// or lock violation on Windows. Linux never gives these numbers.
+    /// </summary>
+    private static bool IsHeld(Exception exception) =>
+        OperatingSystem.IsWindows()
+        && exception is IOException { HResult: HResult.SharingViolation or HResult.LockViolation };
+
+    /// <summary>
+    /// Whether moving the temporary file to <paramref name="target"/> failed with
+    /// <paramref name="exception"/> because another process holds one of the two for now: a sharing
+    /// or lock violation; <c>ReplaceFile</c> unable to move one of them; or access denied while the
+    /// target isn't read-only (an open the probe before the write didn't meet). A file the user may
+    /// not write was refused by that probe already.
+    /// </summary>
+    private static bool IsHeldWhileMoving(Exception exception, string target) =>
+        exception switch {
+            IOException {
+                HResult: HResult.UnableToRemoveReplaced
+                or HResult.UnableToMoveReplacement
+                or HResult.UnableToMoveReplacement2,
+            } => true,
+            UnauthorizedAccessException => !IsReadOnly(target),
+            _ => IsHeld(exception),
+        };
+
+    private static bool IsReadOnly(string path) {
+        try {
+            return File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) == FileAttributes.ReadOnly;
+        } catch (IOException) {
+            return false;
+        } catch (UnauthorizedAccessException) {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Puts <paramref name="temporary"/> in <paramref name="target"/>'s place on Windows: over it,
+    /// when it was there (<paramref name="existed"/>) and still is, or as a new file otherwise;
+    /// <c>ReplaceFile</c> failing with <c>ERROR_UNABLE_TO_MOVE_REPLACEMENT_2</c> leaves the target
+    /// under another name, and the next try then renames the temporary file to it.
+    /// </summary>
+    private static void MoveIntoPlaceOnWindows(string temporary, string target, bool existed) {
+        if (existed && File.Exists(target)) {
+            // ReplaceFile keeps the original's attributes, security descriptor and creation
+            // time; metadata a file system can't merge (FAT, some shares) doesn't fail the save.
+            File.Replace(temporary, target, destinationBackupFileName: null, ignoreMetadataErrors: true);
+        } else {
+            File.Move(temporary, target);
+        }
+    }
+
+    /// <summary>
+    /// The <see cref="WorkspaceException"/> a write to <paramref name="path"/> fails with, after
+    /// <paramref name="exception"/> at <paramref name="step"/>: its <see cref="WorkspaceError"/>
+    /// as <see cref="Translate"/> gives it, and a message for the log naming the step, the HRESULT
+    /// and the waits made. A <see cref="WorkspaceException"/> says what happened already.
+    /// </summary>
+    private static WorkspaceException DescribeWriteFailure(
+        string path,
+        string step,
+        Exception exception,
+        RetryBudget retries
+    ) {
+        if (exception is WorkspaceException workspace) {
+            return workspace;
+        }
+
+        var waits = retries.Retries == 0
+            ? ""
+            : String.Create(
+                CultureInfo.InvariantCulture,
+                $", tried {retries.Retries + 1} times over {retries.Waited.TotalMilliseconds:0} ms"
+            );
+        var message = String.Create(
+            CultureInfo.InvariantCulture,
+            $"Writing {path}: {step} failed with HRESULT 0x{exception.HResult:X8}{waits}: {exception.Message}"
+        );
+        return new WorkspaceException(Translate(path, exception).Error, path, message, exception);
+    }
 
     private static Task<T> RunAsync<T>(string path, Func<T> work, CancellationToken cancellationToken) =>
         Task.Run(
@@ -533,7 +671,7 @@ public sealed class LocalWorkspace: IWorkspace {
                 exception.Message,
                 exception
             ),
-            IOException { HResult: FileExistsHResult or AlreadyExistsHResult } => new WorkspaceException(
+            IOException { HResult: HResult.FileExists or HResult.AlreadyExists } => new WorkspaceException(
                 WorkspaceError.AlreadyExists,
                 path,
                 exception.Message,
