@@ -3037,10 +3037,6 @@ as the item's shortcut text, or show it in the label.
   carries the fix, do what Task 30's step says, if Task 30 couldn't.
 - If JAWS or NVDA announce the status bar's line and column changes, decide with the user whether to
   update it less often.
-- Run `./scripts/Measure-Performance.ps1` on a quiet machine with JAWS running, record it in
-  `docs/spikes/coloring.md`, and tick the performance Done-when line. Then tick Phase 1 in
-  `docs/plans/000-master-plan.md` and move this plan to `docs/plans/completed/`, updating every path
-  that names it (CLAUDE.md's "Upstream gaps" paragraph allows for both).
 - Decide with the user whether View, Theme's theme items get mnemonics: numbers, as the Window and
   Open Recent lists have, or none, as now, so Windows takes each by its first letter (`ThemeMenu`).
   CLAUDE.md's menu rule asks every item for one, and records no exception for them yet.
