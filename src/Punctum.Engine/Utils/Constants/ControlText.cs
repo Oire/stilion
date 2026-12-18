@@ -10,4 +10,7 @@ public static class ControlText {
     /// <c>\r\n</c>, so a <c>\r</c> is an ordinary character.
     /// </summary>
     public const char LineBreak = '\n';
+
+    /// <summary><see cref="LineBreak"/> as a string, for what takes one.</summary>
+    public const string LineBreakText = "\n";
 }

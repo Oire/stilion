@@ -2,6 +2,7 @@ using Oire.Punctum.Coloring;
 using Oire.Punctum.Editing;
 using Oire.Punctum.Engine.Workspaces;
 using Oire.Punctum.Ui.Dialogs;
+using Oire.Punctum.Utils.Constants;
 using WxKit;
 using static WxKit.Gettext;
 
@@ -62,13 +63,23 @@ internal sealed class EditorTabs: Panel {
         ShowEmptyArea(true);
 
         // A tab the user clicked, which takes the focus from the editor: it goes to the tab's editor.
-        // The tabs' own changes go through Select, which raises no event.
+        // A tab chosen with the arrows in the focused tab strip leaves the focus there, so the user
+        // can go on through the tabs, and Tab goes on to the editor. The tabs' own changes go through
+        // Select, which raises no event.
         Book.PageChanged += (_, e) => {
             e.Skip();
             FollowSelection();
-            current?.Editor.SetFocus();
+            if (IsLeftButtonDown) {
+                current?.Editor.SetFocus();
+            }
         };
     }
+
+    /// <summary>
+    /// Whether the left mouse button is down as of the message the GUI thread took last: a tab
+    /// clicked, rather than chosen with the keyboard; tests set the thread's keyboard state.
+    /// </summary>
+    private static bool IsLeftButtonDown => NativeMethods.GetKeyState(VirtualKey.LeftButton) < 0;
 
     /// <summary>Raised after another page became current, or none did, the last having closed.</summary>
     public event EventHandler? CurrentChanged;
@@ -220,10 +231,16 @@ internal sealed class EditorTabs: Panel {
     /// <summary>
     /// Closes <paramref name="page"/>'s tab. When its document is modified, first asks whether to
     /// save it: Cancel, or Escape, keeps the tab, and so does a save that didn't happen. The editor
-    /// used before it becomes current and takes the focus, or the empty area when it was the last.
+    /// used before it becomes current and, when <paramref name="moveFocus"/>, takes the focus, or the
+    /// empty area when it was the last. A tab kept takes the focus either way.
     /// </summary>
+    /// <param name="page">The page to close.</param>
+    /// <param name="moveFocus">
+    /// Whether the page that becomes current takes the focus: false when the caller closes several
+    /// and puts the focus somewhere itself, so it doesn't pass through each editor in turn.
+    /// </param>
     /// <returns>Whether the tab closed.</returns>
-    internal async Task<bool> CloseAsync(EditorPage page) {
+    internal async Task<bool> CloseAsync(EditorPage page, bool moveFocus = true) {
         IndexOf(page);
         if (page.Document.IsModified) {
             closing.Add(page);
@@ -252,7 +269,7 @@ internal sealed class EditorTabs: Panel {
             }
         }
 
-        Remove(page);
+        Remove(page, moveFocus);
         return true;
     }
 

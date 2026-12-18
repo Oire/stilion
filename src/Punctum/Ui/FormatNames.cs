@@ -1,4 +1,3 @@
-using System.Text;
 using Oire.Punctum.Engine.Text;
 using static WxKit.Gettext;
 using CodePage = Oire.Punctum.Engine.Utils.Constants.CodePage;
@@ -11,10 +10,6 @@ namespace Oire.Punctum.Ui;
 /// </summary>
 internal static class FormatNames {
     private const string WindowsPrefix = "windows-";
-
-    // The legacy code pages' encodings, which the Engine registers only once it decodes a file.
-    // Registering the same provider again does nothing.
-    static FormatNames() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
     /// <summary>The name of the encoding <paramref name="format"/> stores text in.</summary>
     public static string OfEncoding(TextFileFormat format) {
@@ -43,7 +38,7 @@ internal static class FormatNames {
     private static string OfCodePage(int codePage) {
         string name;
         try {
-            name = Encoding.GetEncoding(codePage).WebName;
+            name = CodePageEncodings.Get(codePage).WebName;
         } catch (Exception error) when (error is NotSupportedException or ArgumentException) {
             return _("Code page {0}", codePage);
         }

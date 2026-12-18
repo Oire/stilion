@@ -4,7 +4,7 @@ using Oire.Punctum.Ui;
 using Oire.Punctum.Ui.Commands;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Ui;
 
@@ -44,6 +44,21 @@ public sealed class EditorContextMenuTests {
 
     /// <summary>The virtual key of the letter P, Paste's mnemonic (<c>WinUser.h</c>).</summary>
     private const int P = 'P';
+
+    /// <summary>The virtual key of the letter U, Undo's mnemonic (<c>WinUser.h</c>).</summary>
+    private const int U = 'U';
+
+    /// <summary>The virtual key of the letter R, Redo's mnemonic (<c>WinUser.h</c>).</summary>
+    private const int R = 'R';
+
+    /// <summary>The virtual key of the letter T, Cut's mnemonic (<c>WinUser.h</c>).</summary>
+    private const int T = 'T';
+
+    /// <summary>The virtual key of the letter C, Copy's mnemonic (<c>WinUser.h</c>).</summary>
+    private const int C = 'C';
+
+    /// <summary>The virtual key of the letter A, Select All's mnemonic (<c>WinUser.h</c>).</summary>
+    private const int A = 'A';
 
     /// <summary><c>VK_DOWN</c> (<c>WinUser.h</c>): the down arrow, which moves in a menu and leaves it open.</summary>
     private const int Down = 0x28;
@@ -140,7 +155,7 @@ public sealed class EditorContextMenuTests {
         var editor = window.Editor;
         window.ShowText(String.Concat(Enumerable.Repeat(Sample + "\n", 100)), ".cs");
         editor.InsertionPoint = 0;
-        TomNativeMethods.SendMessage(editor.NativeHandle, RichEdit.EmLineScroll, 0, 200);
+        InteropMethods.SendMessage(editor.NativeHandle, RichEdit.EmLineScroll, 0, 200);
 
         await OpenFromTheKeyboard(window, KeyPresser.Escape);
 
@@ -164,8 +179,8 @@ public sealed class EditorContextMenuTests {
 
         await OpenAndPress(
             () => {
-                TomNativeMethods.SendMessage(handle, RightButtonDown, RightButton, where);
-                TomNativeMethods.SendMessage(handle, RightButtonUp, 0, where);
+                InteropMethods.SendMessage(handle, RightButtonDown, RightButton, where);
+                InteropMethods.SendMessage(handle, RightButtonUp, 0, where);
             },
             KeyPresser.Escape
         );
@@ -176,7 +191,7 @@ public sealed class EditorContextMenuTests {
     });
 
     [Fact]
-    public Task EveryItemHasAMnemonicAndRunsTheEditMenusCommand() => WithWindow(async window => {
+    public Task EveryItemHasAMnemonicAndIsTheEditMenusCommand() => WithWindow(async window => {
         var (_, items) = await OpenFromTheKeyboard(window, KeyPresser.Escape);
 
         var menuItems = items.Where(item => item.Role == MsaaReader.RoleMenuItem).ToList();
@@ -263,6 +278,64 @@ public sealed class EditorContextMenuTests {
             for (var i = position; i < position + TestClipboard.PastedText.Length; i++) {
                 editor.GetStyle(i).Should().Be(before, "the pasted text takes the format of the text before it");
             }
+        });
+    });
+
+    [Fact]
+    public Task UndoAndRedoFromTheMenuUndoAndRedoTheEdit() => WithWindow(async window => {
+        var editor = window.Editor;
+        editor.SetSelection(0, 0);
+        editor.WriteText("x");
+        var typed = "x" + Sample;
+
+        await OpenFromTheKeyboard(window, U);
+        await Gui.WaitUntil(() => editor.Value == Sample, MenuTimeout);
+
+        await OpenFromTheKeyboard(window, R);
+        await Gui.WaitUntil(() => editor.Value == typed, MenuTimeout);
+        editor.Value.Should().Be(typed);
+    });
+
+    [Fact]
+    public Task SelectAllFromTheMenuSelectsTheWholeText() => WithWindow(async window => {
+        var editor = window.Editor;
+        editor.SetSelection(3, 3);
+
+        await OpenFromTheKeyboard(window, A);
+
+        await Gui.WaitUntil(() => editor.SelectionLength == Sample.Length, MenuTimeout);
+        editor.SelectionStart.Should().Be(0);
+        editor.Value.Should().Be(Sample);
+    });
+
+    // Cut and Copy put the selected text on the user's clipboard, which TestClipboard puts back.
+    [Fact]
+    public Task CutAndCopyFromTheMenuPutTheSelectionOnTheClipboard() => WithWindow(window => {
+        var editor = window.Editor;
+        return TestClipboard.With(new ClipboardContent { Text = "before" }, editor, async () => {
+            var position = Sample.IndexOf("sum ", StringComparison.Ordinal);
+            editor.SetSelection(position, position + 3);
+
+            // Another application may have the clipboard open for a moment, and the copy or the cut do nothing.
+            var deadline = DateTime.UtcNow + TestClipboard.Timeout;
+            while (TestClipboard.ReadText(editor.NativeHandle) != "sum" && DateTime.UtcNow < deadline) {
+                await OpenFromTheKeyboard(window, C);
+                await Task.Delay(50);
+            }
+
+            TestClipboard.ReadText(editor.NativeHandle).Should().Be("sum");
+            editor.Value.Should().Be(Sample, "copying changes nothing");
+
+            await Gui.WaitUntil(() => Clipboard.SetText("before") && Clipboard.Flush(), TestClipboard.Timeout);
+            editor.SetSelection(position, position + 3);
+            deadline = DateTime.UtcNow + TestClipboard.Timeout;
+            while (editor.Value == Sample && DateTime.UtcNow < deadline) {
+                await OpenFromTheKeyboard(window, T);
+                await Task.Delay(50);
+            }
+
+            editor.Value.Should().Be(Sample.Remove(position, 3));
+            await Gui.WaitUntil(() => TestClipboard.ReadText(editor.NativeHandle) == "sum", TestClipboard.Timeout);
         });
     });
 }

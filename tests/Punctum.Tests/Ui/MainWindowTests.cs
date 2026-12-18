@@ -12,7 +12,7 @@ using Oire.Punctum.Utils.Constants;
 using WxKit;
 using App = Oire.Punctum.Utils.Constants.App;
 using BackendId = Refractor.BackendId;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Ui;
 
@@ -29,12 +29,6 @@ public sealed class MainWindowTests: IDisposable {
 
     /// <summary>The size the window is shown at, in device-independent pixels.</summary>
     private static readonly Size WindowSize = new(800, 600);
-
-    /// <summary><c>WM_INITMENUPOPUP</c> (<c>WinUser.h</c>): a menu is about to open.</summary>
-    private const int WmInitMenuPopup = 0x0117;
-
-    /// <summary><c>WM_UNINITMENUPOPUP</c> (<c>WinUser.h</c>): a menu has closed.</summary>
-    private const int WmUninitMenuPopup = 0x0125;
 
     /// <summary><c>EM_SCROLLCARET</c> (<c>WinUser.h</c>): scrolls the insertion point into view.</summary>
     private const int EmScrollCaret = 0x00B7;
@@ -114,11 +108,11 @@ public sealed class MainWindowTests: IDisposable {
         var menu = NativeMethods.GetSubMenu(bar, position);
         menu.Should().NotBe(0);
 
-        TomNativeMethods.SendMessage(window.NativeHandle, WmInitMenuPopup, menu, position);
+        InteropMethods.SendMessage(window.NativeHandle, Win32Messages.WmInitMenuPopup, menu, position);
         try {
             whileOpen(window.MenuBar!.GetMenu(position)!);
         } finally {
-            TomNativeMethods.SendMessage(window.NativeHandle, WmUninitMenuPopup, menu, 0);
+            InteropMethods.SendMessage(window.NativeHandle, Win32Messages.WmUninitMenuPopup, menu, 0);
         }
     }
 
@@ -611,7 +605,7 @@ public sealed class MainWindowTests: IDisposable {
         var longLine = "// " + String.Join(" ", Enumerable.Range(0, 60).Select(word => $"word{word}"));
         window.ShowText(longLine + "\nint x = 1;\n", ".cs");
         window.Page.IsWordWrapped = true;
-        TomNativeMethods.SendMessage(window.Editor.NativeHandle, RichEdit.EmGetLineCount, 0, 0)
+        InteropMethods.SendMessage(window.Editor.NativeHandle, RichEdit.EmGetLineCount, 0, 0)
             .Should().BeGreaterThan(3, "the first line wraps");
 
         window.Editor.InsertionPoint = 300;
@@ -692,7 +686,7 @@ public sealed class MainWindowTests: IDisposable {
         // to lines colored already, and nothing came to color.
         window.Editor.InsertionPoint = window.Editor.LastPosition;
         window.Editor.ShowPosition(window.Editor.LastPosition);
-        TomNativeMethods.SendMessage(window.Editor.NativeHandle, EmScrollCaret, 0, 0);
+        InteropMethods.SendMessage(window.Editor.NativeHandle, EmScrollCaret, 0, 0);
         await Gui.WaitUntil(() => window.Coloring.AppliedRunCount > applied);
         var idles = CountIdleEvents(window);
         await Gui.WaitUntil(() => idles() >= 2);
@@ -778,19 +772,40 @@ public sealed class MainWindowTests: IDisposable {
         await Gui.WaitUntil(() => window.IsDisposed);
     });
 
-    // The app's one PrismAnnouncer first, then the window's live region; here prism's silent No
-    // Speech backend, which isn't a screen reader, so the live region would announce.
-    [Fact]
-    public Task AnnouncesThroughPrismThenItsOwnLiveRegion() => Gui.Run(() => {
+    // The app's one PrismAnnouncer first, then the window's live region only when prism has no
+    // screen reader. Prism asks for a recording screen reader or its silent No Speech backend, never
+    // JAWS, and the live region is a capturing stand-in, whose UI Automation notification a screen
+    // reader running would speak.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task AnnouncesThroughPrismFirstThenItsOwnLiveRegion(bool hasScreenReader) => Gui.Run(() => {
+        using RecordingBackends backends = new();
         using PrismAnnouncer prism = new(
-            static prism => PrismAnnouncer.CreateInitialized(prism, BackendId.NoSpeech),
-            registry: null,
+            prism => PrismAnnouncer.CreateInitialized(prism, hasScreenReader ? backends.ScreenReader : BackendId.NoSpeech),
+            backends.Registry,
             logger: null
         );
-        MainWindow window = new(AppFolders.ForCheckRun(), new SettingsService(AppFolders.ForCheckRun()), prism);
+        CapturingAnnouncer fallback = new();
+        LiveRegion? region = null;
+        var folders = TestFolders.ForRun();
+        MainWindow window = new(folders, new SettingsService(folders), MainWindow.AnnouncerFor(prism, given => {
+            region = given;
+            return fallback;
+        }));
         try {
             window.Announcer.Should().BeOfType<CompositeAnnouncer>();
-            ((Action)(() => window.Announcer.Announce("Test.", AnnouncementPriority.Low))).Should().NotThrow();
+            region.Should().NotBeNull("the fallback is made of the window's own live region");
+
+            window.Announcer.Announce("Test.", AnnouncementPriority.Low);
+
+            if (hasScreenReader) {
+                backends.Spoken.Select(speech => speech.Text).Should().Equal("Test.");
+                fallback.Messages.Should().BeEmpty("never both: NVDA would read the live region's notification too");
+            } else {
+                backends.Spoken.Should().BeEmpty();
+                fallback.Messages.Should().Equal("Test.");
+            }
         } finally {
             window.Destroy();
         }

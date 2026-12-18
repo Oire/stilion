@@ -1,5 +1,6 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Oire.Punctum.Utils;
 using static WxKit.Gettext;
 
 namespace Oire.Punctum.Coloring;
@@ -92,7 +93,8 @@ internal sealed class ThemeImporter {
 
     /// <summary>
     /// The name an imported theme's file has in the themes folder: its theme's name, with each
-    /// character a file name can't hold as <c>_</c>.
+    /// character a file name can't hold as <c>_</c>, and <c>_</c> before a name Windows keeps for a
+    /// device (<see cref="DeviceNames"/>).
     /// </summary>
     internal static string FileNameOf(string themeName) {
         ArgumentException.ThrowIfNullOrEmpty(themeName);
@@ -101,7 +103,8 @@ internal sealed class ThemeImporter {
         var name = new string([
             .. themeName.Select(character => Array.IndexOf(invalid, character) >= 0 ? '_' : character),
         ]);
-        return name.Trim().TrimEnd('.') + ThemeExtension;
+        var stem = name.Trim().TrimEnd('.');
+        return DeviceNames.Avoid((stem.Length == 0 ? "theme" : stem) + ThemeExtension);
     }
 
     /// <summary>Imports the theme file at <paramref name="path"/>, following its includes on disk.</summary>
@@ -122,8 +125,11 @@ internal sealed class ThemeImporter {
 
     /// <summary>
     /// Imports every theme the package at <paramref name="path"/> contributes, each named by its
-    /// label, following includes inside the package. Nothing is written unless every theme reads.
+    /// label, following includes inside the package. Nothing is written unless every theme reads, and
+    /// two themes whose names make the same file name are written to files of their own, the later
+    /// one's name ending in <c>-2</c>, <c>-3</c> and on.
     /// </summary>
+    /// <exception cref="InvalidDataException">Two of the themes have the same name.</exception>
     private List<string> ImportPackage(string path) {
         var shownName = Path.GetFileName(path);
         VsixPackage package;
@@ -154,12 +160,22 @@ internal sealed class ThemeImporter {
                 throw new InvalidDataException(_("{0} has no color themes.", shownName));
             }
 
+            if (themes.GroupBy(theme => theme.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(named => named.Count() > 1) is { } twice) {
+                throw new InvalidDataException(_("{0} has two themes named {1}.", shownName, twice.Key));
+            }
+
             // Each proved before any is written.
             var written = themes
                 .Select(theme => (theme.Name, Json: ToJson(theme.Name, theme.Theme, theme.ShownName)))
                 .ToList();
+            HashSet<string> fileNames = new(StringComparer.OrdinalIgnoreCase);
             foreach (var (name, json) in written) {
-                WriteFile(name, json);
+                var fileName = FileNameOf(name);
+                for (var number = 2; !fileNames.Add(fileName); number++) {
+                    fileName = FileNameOf(name)[..^ThemeExtension.Length] + $"-{number}{ThemeExtension}";
+                }
+
+                WriteFile(fileName, json);
             }
 
             return [.. written.Select(theme => theme.Name)];
@@ -331,7 +347,7 @@ internal sealed class ThemeImporter {
 
     /// <summary>Proves <paramref name="theme"/> and writes it to the folder as <paramref name="name"/>.</summary>
     private void Write(string name, FoldedTheme theme, string shownName) =>
-        WriteFile(name, ToJson(name, theme, shownName));
+        WriteFile(FileNameOf(name), ToJson(name, theme, shownName));
 
     /// <summary>
     /// <paramref name="theme"/> as one strict JSON file, named <paramref name="name"/>, once
@@ -410,18 +426,10 @@ internal sealed class ThemeImporter {
     }
 
     /// <summary>
-    /// Writes <paramref name="json"/> to the theme's file in the folder, through a file beside it
-    /// moved into place, so a theme read at the same time is never half written.
+    /// Writes <paramref name="json"/> to the file <paramref name="fileName"/> in the folder, through a
+    /// temporary file beside it renamed into place (<see cref="SafeFileWriter"/>), so a theme read at
+    /// the same time is never half written.
     /// </summary>
-    private void WriteFile(string name, byte[] json) {
-        var path = Path.Combine(folder, FileNameOf(name));
-        var temporary = path + ".tmp";
-        File.WriteAllBytes(temporary, json);
-        try {
-            File.Move(temporary, path, overwrite: true);
-        } catch {
-            File.Delete(temporary);
-            throw;
-        }
-    }
+    private void WriteFile(string fileName, byte[] json) =>
+        SafeFileWriter.Write(Path.Combine(folder, fileName), json);
 }

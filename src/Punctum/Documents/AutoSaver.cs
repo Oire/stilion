@@ -1,6 +1,7 @@
 using Oire.Punctum.Services;
 using Oire.Punctum.Services.Configuration;
 using Oire.Punctum.Ui;
+using Oire.Punctum.Utils;
 using Serilog;
 using WxKit;
 
@@ -49,7 +50,7 @@ internal sealed class AutoSaver: IDisposable {
     private readonly HashSet<EditorPage> failed = [];
 
     private IDelayTimer timer;
-    private Task saving = Task.CompletedTask;
+    private readonly SerialTasks saving = new();
     private bool isDisposed;
 
     /// <summary>
@@ -136,7 +137,7 @@ internal sealed class AutoSaver: IDisposable {
     internal IReadOnlyCollection<EditorPage> Due => due;
 
     /// <summary>The saves begun so far and the ones they wait for, done once every one is: for tests to await.</summary>
-    internal Task Saving => saving;
+    internal Task Saving => saving.Current;
 
     /// <summary>How many saves were tried, for tests to wait on: each one this saver began and ended.</summary>
     internal int SavesTried { get; private set; }
@@ -149,7 +150,7 @@ internal sealed class AutoSaver: IDisposable {
     internal Task SaveDueAsync() {
         if (isDisposed || Mode != AutoSaveMode.AfterDelay) {
             due.Clear();
-            return saving;
+            return saving.Current;
         }
 
         List<EditorPage> now = [];
@@ -174,7 +175,7 @@ internal sealed class AutoSaver: IDisposable {
             Run(page, tidies: false);
         }
 
-        return saving;
+        return saving.Current;
     }
 
     /// <summary>
@@ -186,16 +187,16 @@ internal sealed class AutoSaver: IDisposable {
         ArgumentNullException.ThrowIfNull(page);
 
         if (isDisposed || Mode != AutoSaveMode.OnFocusChange || page.IsDisposed || !tabs.Pages.Contains(page)) {
-            return saving;
+            return saving.Current;
         }
 
         if (IsHeld(page)) {
             logger.Debug("Not saving {Path} as the focus left it: it's held", page.Document.Path);
-            return saving;
+            return saving.Current;
         }
 
         Run(page, tidies: true);
-        return saving;
+        return saving.Current;
     }
 
     /// <summary>Stops the timer and follows nothing more.</summary>
@@ -228,21 +229,26 @@ internal sealed class AutoSaver: IDisposable {
 
     /// <summary>Saves <paramref name="page"/> after the saves begun before, if it may still save itself then.</summary>
     private void Run(EditorPage page, bool tidies) {
-        saving = RunAfterAsync(saving, () => SaveAsync(page, tidies));
-    }
-
-    private static async Task RunAfterAsync(Task previous, Func<Task> work) {
-        // What failed before failed there, and was logged.
-        await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
-        await work();
+        saving.Run(() => SaveAsync(page, tidies));
     }
 
     /// <summary>
     /// Saves <paramref name="page"/> without a question; a failure is said and shown once, until a save
-    /// of the document works.
+    /// of the document works. A page held by now, while the saves before it ran, isn't saved: after a
+    /// delay, it keeps its turn and is tried again after another delay.
     /// </summary>
     private async Task SaveAsync(EditorPage page, bool tidies) {
         if (isDisposed || page.IsDisposed || !tabs.Pages.Contains(page) || !documents.CanSaveAutomatically(page)) {
+            return;
+        }
+
+        if (IsHeld(page)) {
+            logger.Debug("Not saving {Path}: it became held while the saves before it ran", page.Document.Path);
+            if (!tidies && Mode == AutoSaveMode.AfterDelay) {
+                due.Add(page);
+                StartTimer();
+            }
+
             return;
         }
 

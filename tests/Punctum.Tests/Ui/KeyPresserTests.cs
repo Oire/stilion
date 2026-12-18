@@ -1,7 +1,7 @@
 using AwesomeAssertions;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Ui;
 
@@ -63,8 +63,8 @@ public sealed class KeyPresserTests {
     // The control: RichEdit reads the thread's state, so a key sent with Ctrl left down in it moves a word.
     [Fact]
     public Task AKeySentAsItIsComesWithACtrlLeftDown() => WithEditor([VirtualKey.Control], editor => {
-        TomNativeMethods.SendMessage(editor.NativeHandle, KeyPresser.KeyDown, KeyPresser.Right, Press);
-        TomNativeMethods.SendMessage(editor.NativeHandle, KeyPresser.KeyUp, KeyPresser.Right, Release);
+        InteropMethods.SendMessage(editor.NativeHandle, KeyPresser.KeyDown, KeyPresser.Right, Press);
+        InteropMethods.SendMessage(editor.NativeHandle, KeyPresser.KeyUp, KeyPresser.Right, Release);
 
         editor.InsertionPoint.Should().Be(Text.IndexOf("two", StringComparison.Ordinal), "Ctrl+Right moves a word");
     });

@@ -185,11 +185,9 @@ internal static class Program {
     }
 
     /// <summary>
-    /// Opens the main windows: those the session kept, each shown with the focus in its editor once its
-    /// place, folder and current tab are back, the other tabs coming back behind it, or else one new
+    /// Opens the main windows (<see cref="WindowStarter"/>): those the session kept, or else one new
     /// window; then what the command line asks for (<paramref name="commandLine"/>), and what each copy
-    /// started later hands over through <paramref name="instance"/> (<see cref="CommandLineRouter"/>).
-    /// The windows announce through the
+    /// started later hands over through <paramref name="instance"/>. The windows announce through the
     /// app's one <see cref="PrismAnnouncer"/>, which every window File, New Window or the command line
     /// opens shares, and which goes, with the session and the instance, with the last of them. Must be
     /// called on the GUI thread.
@@ -213,115 +211,26 @@ internal static class Program {
     ) {
         PrismAnnouncer prism = new();
         try {
-            TaskCompletionSource restored = new();
-            var openWindows = 0;
-            CommandLineRouter? router = null;
-            void Follow(MainWindow opened) {
-                openWindows++;
-                session?.Attach(opened);
-                router?.Add(opened);
-                opened.WindowOpened += (_, another) => Follow(another);
-                opened.Disposed += (_, _) => {
-                    if (--openWindows == 0) {
-                        // Exiting: what a copy hands over from now on would be lost, so the next copy
-                        // started is the first, once the session is written.
-                        router?.Close();
-                        session?.Dispose();
-                        instance?.Dispose();
-                        released();
-                        prism.Dispose();
-                    }
-                };
-            }
-
-            router = new CommandLineRouter(
+            WindowStarter starter = new(
+                () => new MainWindow(folders, settings, prism),
+                window => window.ShowWithEditorFocused(),
+                session,
                 () => {
-                    MainWindow window = new(folders, settings, prism);
-                    Follow(window);
-                    window.ShowWithEditorFocused();
-                    return window;
-                },
-                restored.Task
+                    instance?.Dispose();
+                    released();
+                    prism.Dispose();
+                }
             );
             if (instance is not null) {
                 // Messages that came while the app was starting wait for this; they're routed after
                 // the restore, as the command line of this copy is.
-                instance.MessageReceived += (_, e) => _ = router.RouteAsync(e.Message);
+                instance.MessageReceived += (_, e) => _ = starter.Router.RouteAsync(e.Message);
             }
 
-            OpenMainWindows(folders, settings, session, prism, Follow, restored);
-            if (commandLine is not null) {
-                _ = router.RouteAsync(commandLine);
-            }
+            starter.Start(commandLine);
         } catch {
             prism.Dispose();
             throw;
-        }
-    }
-
-    /// <summary>
-    /// Opens the main windows the session kept, each shown once its current tab is back, or else one
-    /// new window, each given to <paramref name="follow"/>; sets <paramref name="restored"/> once every
-    /// window is back, every tab included. Must be called on the GUI thread.
-    /// </summary>
-    private static void OpenMainWindows(
-        AppFolders folders,
-        SettingsService settings,
-        SessionService? session,
-        PrismAnnouncer prism,
-        Action<MainWindow> follow,
-        TaskCompletionSource restored
-    ) {
-        var state = session?.Load();
-        if (state is not { Windows.Count: > 0 }) {
-            MainWindow window = new(folders, settings, prism);
-            follow(window);
-            window.ShowWithEditorFocused();
-            restored.SetResult();
-            return;
-        }
-
-        List<(MainWindow Window, WindowState State)> restoring = [];
-        foreach (var windowState in state.Windows) {
-            MainWindow window = new(folders, settings, prism);
-            follow(window);
-            restoring.Add((window, windowState));
-        }
-
-        // Nothing is backed up until every window is back: the tabs not yet restored need their backups.
-        session!.IsRestoring = true;
-        Application.Post(async () => {
-            try {
-                foreach (var (window, windowState) in restoring) {
-                    await RestoreAsync(window, windowState);
-                }
-            } finally {
-                session.IsRestoring = false;
-                restored.SetResult();
-            }
-        });
-    }
-
-    /// <summary>
-    /// Restores <paramref name="window"/> as the session kept it, showing it with the focus in its
-    /// editor once its current tab is back, while the other tabs come back behind it; shown even when
-    /// restoring failed, which is logged.
-    /// </summary>
-    private static async Task RestoreAsync(MainWindow window, WindowState state) {
-        var isShown = false;
-        void Show() {
-            if (!isShown && !window.IsDisposed) {
-                isShown = true;
-                window.ShowWithEditorFocused();
-            }
-        }
-
-        try {
-            await window.RestoreAsync(state, Show);
-        } catch (Exception ex) when (ex is not OutOfMemoryException) {
-            Log.Error(ex, "App startup: unable to restore a window of the session");
-        } finally {
-            Show();
         }
     }
 }

@@ -51,21 +51,12 @@ public sealed class AutoSaverTests: IDisposable {
         }
     }
 
-    /// <summary>What a test's window has: the window, its timer, what it announced.</summary>
-    private sealed record Context(MainWindow Window, ManualDelayTimer Timer, CapturingAnnouncer Announcer) {
-        public AutoSaver Saver => Window.AutoSaver;
-
-        public EditorPage Page => Window.Page;
-
-        public string Message => Window.GetStatusText(StatusBarField.Message);
-    }
-
     /// <summary>
     /// Shows a main window at a fixed size in the background, saving files by themselves in
     /// <paramref name="mode"/> on a timer the test fires, whose questions, file dialogs and error
     /// messages fail the test unless the test answers them, runs <paramref name="body"/>, and destroys it.
     /// </summary>
-    private Task WithWindow(AutoSaveMode mode, Func<Context, Task> body) => Gui.Run(async () => {
+    private Task WithWindow(AutoSaveMode mode, Func<AutoSaverContext, Task> body) => Gui.Run(async () => {
         CapturingAnnouncer announcer = new();
         var settingsFolder = Path.Combine(folder, "settings");
         SettingsService settings = new(new AppFolders(Path.Combine(settingsFolder, "Roaming"), Path.Combine(settingsFolder, "Local")));
@@ -83,7 +74,7 @@ public sealed class AutoSaverTests: IDisposable {
             var current = settings.Current;
             settings.Update(current with { Files = current.Files with { AutoSave = mode } });
             MainWindowBuilder.ShowInBackground(window);
-            await body(new Context(window, timer, announcer));
+            await body(new AutoSaverContext(window, timer, announcer));
         } finally {
             window.Destroy();
         }
@@ -118,13 +109,13 @@ public sealed class AutoSaverTests: IDisposable {
     }
 
     /// <summary>Fires the delay, and waits for the saves it began.</summary>
-    private static async Task FireAsync(Context context) {
+    private static async Task FireAsync(AutoSaverContext context) {
         context.Timer.Fire().Should().BeTrue("an edit started the delay");
         await context.Saver.Saving.WaitAsync(Gui.Timeout);
     }
 
     /// <summary>Waits until a save begun by the focus leaving an editor is done.</summary>
-    private static async Task WaitForSaveAsync(Context context, int triedBefore) {
+    private static async Task WaitForSaveAsync(AutoSaverContext context, int triedBefore) {
         await Gui.WaitUntil(() => context.Saver.SavesTried > triedBefore);
         await context.Saver.Saving.WaitAsync(Gui.Timeout);
     }
@@ -488,6 +479,39 @@ public sealed class AutoSaverTests: IDisposable {
         await FireAsync(context);
         File.ReadAllText(path).Should().Be("first\nmine");
         page.Document.IsModified.Should().BeFalse();
+    });
+
+    [Fact]
+    public Task ASaveWaitingItsTurnChecksTheHoldsAgainWhenItRuns() => WithWindow(AutoSaveMode.AfterDelay, async context => {
+        var firstPath = Write("first.txt", "first\n");
+        var secondPath = Write("second.txt", "second\n");
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var first = (await context.Window.Documents.OpenAsync(workspace, firstPath))!;
+        var second = (await context.Window.Documents.OpenAsync(workspace, secondPath))!;
+        first.GoToPosition(first.Editor.LastPosition);
+        second.GoToPosition(second.Editor.LastPosition);
+        Type(first, "a");
+        Type(second, "b");
+        var isComposing = false;
+        context.Saver.IsComposing = page => isComposing && ReferenceEquals(page, second);
+        workspace.HoldWrites();
+
+        context.Timer.Fire().Should().BeTrue();
+        await Gui.WaitUntil(() => workspace.WriteCount == 1);
+        // Held while the save before it is written: as a question about its file would hold it.
+        isComposing = true;
+        workspace.ReleaseWrites();
+        await context.Saver.Saving.WaitAsync(Gui.Timeout);
+
+        File.ReadAllText(firstPath).Should().Be("first\na");
+        File.ReadAllText(secondPath).Should().Be("second\n", "it was held by the time its turn came");
+        context.Saver.Due.Should().Equal(second);
+        context.Timer.IsRunning.Should().BeTrue("tried again after another delay");
+
+        isComposing = false;
+        await FireAsync(context);
+        File.ReadAllText(secondPath).Should().Be("second\nb");
     });
 
     [Fact]

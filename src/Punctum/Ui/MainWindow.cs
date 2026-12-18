@@ -88,7 +88,22 @@ internal sealed class MainWindow: Frame {
     /// <param name="settings">The settings, read as they're needed, such as Ctrl+Tab's order.</param>
     /// <param name="prism">The app's one announcer through prism.</param>
     public MainWindow(AppFolders folders, SettingsService settings, PrismAnnouncer prism)
-        : this(folders, settings, region => new CompositeAnnouncer(prism, new LiveRegionAnnouncer(region))) { }
+        : this(folders, settings, AnnouncerFor(prism)) { }
+
+    /// <summary>
+    /// The app's announcer for a window, made of its live region: <paramref name="prism"/> first, and
+    /// what <paramref name="createFallback"/> makes of the live region, the window's
+    /// <see cref="LiveRegionAnnouncer"/> unless a test gives its own, only when prism has no screen
+    /// reader (<see cref="CompositeAnnouncer"/>).
+    /// </summary>
+    internal static Func<LiveRegion, IAnnouncer> AnnouncerFor(
+        PrismAnnouncer prism,
+        Func<LiveRegion, IAnnouncer>? createFallback = null
+    ) {
+        ArgumentNullException.ThrowIfNull(prism);
+
+        return region => new CompositeAnnouncer(prism, createFallback?.Invoke(region) ?? new LiveRegionAnnouncer(region));
+    }
 
     /// <summary>
     /// Creates the window with one new untitled document, announcing through what
@@ -137,6 +152,8 @@ internal sealed class MainWindow: Frame {
             page.IsWordWrapped = this.settings.Current.Editor.WordWrap;
             // Pages are added once the catalog is filled, from the first untitled one on.
             page.EditorContextMenu = new EditorContextMenu(page.Editor, Commands);
+            // Lines Tab and Shift+Tab change through TOM, which screen readers don't echo.
+            page.Indenter.Announce = message => Announcer.Announce(message, AnnouncementPriority.Medium);
         };
         ChooseLanguage = current => LanguageDialog.Ask(this, catalog, current, Announcer, RemoveLanguage);
         UndoAnnouncer = new UndoAnnouncer(Announcer);
@@ -151,7 +168,7 @@ internal sealed class MainWindow: Frame {
         // window, with no dialog of its own over it. The open folder's files follow its explorer's watch.
         DiskWatcher = new DiskChangeWatcher(Tabs, Documents) { CanTellNow = () => IsActive };
         Explorer.ChangesOnDisk = async (workspace, changes) =>
-            await DiskWatcher.ApplyChangesAsync(workspace.Kind, changes);
+            await DiskWatcher.ApplyChangesAsync(workspace, changes);
         // Files save themselves as the settings say, never while a question about one waits, nor while
         // the explorer moves files about.
         AutoSaver = new AutoSaver(Tabs, Documents, settings, Announcer) {
@@ -162,6 +179,10 @@ internal sealed class MainWindow: Frame {
         sizer.Add(Splitter, new SizerFlags(1).Expand());
         Sizer = sizer;
         Switcher = new TabSwitcher(Tabs, Announcer, () => this.settings.Current.General.CtrlTabOrder);
+        // Ctrl+Tab reaches the switcher wherever the focus is, and so must Ctrl's release.
+        Switcher.Watch(Explorer.Tree);
+        Switcher.Watch(Tabs.Book);
+        Switcher.Watch(Tabs.EmptyArea);
         FindReplace = new FindReplaceController(this, Tabs, Announcer) { ShowMessage = ShowMessage };
 
         AddCommands();
@@ -172,8 +193,9 @@ internal sealed class MainWindow: Frame {
         Chords = new ChordHandler(Commands, ShowMessage, Announcer);
         // Every key, before the focused control has it: a chord's keys go no further.
         CharHook += (_, e) => {
-            // Escape in the explorer goes back to the editor.
-            if (!Chords.HandleKey(e.KeyCode, e.Modifiers) && !Navigator.HandleKey(e.KeyCode, e.Modifiers)) {
+            // Escape while Ctrl+Tab chooses stays where it was, wherever the focus is; Escape in the
+            // explorer goes back to the editor.
+            if (!Switcher.HandleKey(e.KeyCode) && !Chords.HandleKey(e.KeyCode, e.Modifiers) && !Navigator.HandleKey(e.KeyCode, e.Modifiers)) {
                 e.Skip();
             }
         };
@@ -548,8 +570,18 @@ internal sealed class MainWindow: Frame {
     /// bar, and its tabs in order, each with the backup <paramref name="backupOf"/> gives it, null for
     /// none, the current one, and the order they were used in.
     /// </summary>
-    internal WindowState CaptureState(Func<EditorPage, string?> backupOf) {
+    /// <param name="progress">
+    /// How far the window's restore has come, while it's restored: the tabs not back yet stay as the
+    /// session kept them, with their backups, at their places among those back, and a window whose
+    /// tabs haven't begun coming back stays as it was; null once restored.
+    /// </param>
+    /// <param name="backupOf">The backup of a page's unsaved text, null for none.</param>
+    internal WindowState CaptureState(RestoreProgress? progress, Func<EditorPage, string?> backupOf) {
         ArgumentNullException.ThrowIfNull(backupOf);
+
+        if (progress is { HasStarted: false }) {
+            return progress.State;
+        }
 
         List<EditorPage> kept = [];
         List<TabState> tabs = [];
@@ -563,7 +595,7 @@ internal sealed class MainWindow: Frame {
             tabs.Add(CaptureTab(page, backupOf(page)));
         }
 
-        return new WindowState {
+        var shown = new WindowState {
             Folder = Workspace is { Kind: WorkspaceKind.Local } folder ? folder.Root : null,
             Geometry = SaveGeometry()?.ToString(),
             ExplorerVisible = Splitter.IsSideBarShown,
@@ -571,6 +603,60 @@ internal sealed class MainWindow: Frame {
             Tabs = tabs,
             ActiveTab = Tabs.Current is { } current ? kept.IndexOf(current) : -1,
             RecentlyUsed = [.. Tabs.RecentlyUsed.Select(page => kept.IndexOf(page)).Where(index => index >= 0)],
+        };
+        return progress is null ? shown : WithTabsNotBackYet(shown, kept, progress);
+    }
+
+    /// <summary>
+    /// <paramref name="shown"/>, the window as it shows while it's restored, with the tabs not back yet
+    /// put in at their places as the session kept them (<paramref name="progress"/>), and the tabs the
+    /// user opened meanwhile after them; an empty untitled tab with no changes, the one the window
+    /// opened with, is left out.
+    /// </summary>
+    private static WindowState WithTabsNotBackYet(WindowState shown, List<EditorPage> kept, RestoreProgress progress) {
+        var state = progress.State;
+        List<TabState> tabs = [];
+        List<EditorPage?> pages = [];
+        Dictionary<int, int> fromSession = [];
+        HashSet<EditorPage> placed = [];
+        for (var index = 0; index < state.Tabs.Count; index++) {
+            if (!progress.IsDone(index)) {
+                fromSession[index] = tabs.Count;
+                tabs.Add(state.Tabs[index]);
+                pages.Add(null);
+            } else if (progress.PageAt(index) is { } page && kept.IndexOf(page) is var at and >= 0 && placed.Add(page)) {
+                fromSession[index] = tabs.Count;
+                tabs.Add(shown.Tabs[at]);
+                pages.Add(page);
+            }
+        }
+
+        foreach (var page in kept) {
+            if (placed.Contains(page)
+                || (page.Document is { IsUntitled: true, IsModified: false } && page.Editor.LastPosition == 0)) {
+                continue;
+            }
+
+            tabs.Add(shown.Tabs[kept.IndexOf(page)]);
+            pages.Add(page);
+        }
+
+        int IndexOfShown(int shownIndex) => shownIndex >= 0 && shownIndex < kept.Count ? pages.IndexOf(kept[shownIndex]) : -1;
+
+        var active = IndexOfShown(shown.ActiveTab);
+        if (active < 0 && fromSession.TryGetValue(state.ActiveTab, out var fromState)) {
+            active = fromState;
+        }
+
+        List<int> recentlyUsed = [.. shown.RecentlyUsed.Select(IndexOfShown).Where(index => index >= 0)];
+        recentlyUsed.AddRange(state.RecentlyUsed
+            .Where(index => !progress.IsDone(index) && fromSession.ContainsKey(index))
+            .Select(index => fromSession[index]));
+        return shown with {
+            Folder = shown.Folder ?? state.Folder,
+            Tabs = tabs,
+            ActiveTab = active >= 0 ? active : tabs.Count - 1,
+            RecentlyUsed = [.. recentlyUsed.Distinct()],
         };
     }
 
@@ -652,6 +738,8 @@ internal sealed class MainWindow: Frame {
             : null;
         var restored = new EditorPage?[state.Tabs.Count];
         List<EditorPage> fromBackups = [];
+        // Told each tab done, so the session written meanwhile keeps those not back yet.
+        var progress = Session?.RestoreProgressOf(this);
 
         // Restores the tab at index: behind the current one, at its place among the tabs back so far,
         // once the window is shown; otherwise current, after the others or in the spare's place.
@@ -672,6 +760,15 @@ internal sealed class MainWindow: Frame {
 
             if (page is null) {
                 missing.Add(tab.Path ?? tab.UntitledName ?? String.Empty);
+                progress?.Restored(index, null);
+                return true;
+            }
+
+            // A file the session named twice, as two tabs of one file once could: the tab restored
+            // first holds it, and keeps its own backup, not this one's.
+            if (Array.IndexOf(restored, page) is var earlier and >= 0 && earlier != index) {
+                logger.Warning("Not restoring {Path} a second time: a tab before it holds it", tab.Path);
+                progress?.Restored(index, null);
                 return true;
             }
 
@@ -689,6 +786,7 @@ internal sealed class MainWindow: Frame {
 
             RestoreLanguage(page, tab.Language);
             page.RestoreView(tab.SelectionStart, tab.SelectionLength, tab.FirstVisibleLine);
+            progress?.Restored(index, page);
             return true;
         }
 
@@ -738,6 +836,7 @@ internal sealed class MainWindow: Frame {
         }
 
         Tabs.RestoreRecentlyUsed(state.RecentlyUsed.Select(index => restored[index]).OfType<EditorPage>());
+        Session?.FinishRestore(this);
         ShowTitle();
         ShowStatus();
         if (missing.Count > 0) {
@@ -885,10 +984,6 @@ internal sealed class MainWindow: Frame {
         Close();
         return true;
     }
-
-    /// <summary>Saves <paramref name="page"/>'s document (<see cref="DocumentService.SaveAsync"/>).</summary>
-    /// <returns>Whether the document was saved; false when the user canceled or the write failed.</returns>
-    internal Task<bool> SaveAsync(EditorPage page) => Documents.SaveAsync(page);
 
     /// <summary>
     /// The window's title: the document's name, with <c>*</c> before it when it's modified, then the
@@ -1570,9 +1665,10 @@ internal sealed class MainWindow: Frame {
     /// <summary>
     /// View, Theme, Import Theme: asks for a VS Code theme file or extension package, imports its
     /// themes into the themes folder, lists them on View, Theme, and says which were imported, or
-    /// why none was. The focus goes back to the editor.
+    /// why none was. The focus goes back where it was, the explorer's tree among them.
     /// </summary>
     private void ImportTheme() {
+        var focused = Window.FindFocus();
         var path = ChooseThemeFile();
         if (path is not null) {
             try {
@@ -1588,7 +1684,30 @@ internal sealed class MainWindow: Frame {
             }
         }
 
-        Tabs.FocusCurrent();
+        FocusAgain(focused);
+    }
+
+    /// <summary>
+    /// After a dialog: gives the focus back to <paramref name="focused"/>, which had it before, when
+    /// it's still one of the window's own, or else to the current editor, or the empty area.
+    /// </summary>
+    private void FocusAgain(Window? focused) {
+        if (focused is { IsDisposed: false } && IsOwn(focused)) {
+            focused.SetFocus();
+        } else {
+            Tabs.FocusCurrent();
+        }
+    }
+
+    /// <summary>Whether <paramref name="window"/> is this window or inside it.</summary>
+    private bool IsOwn(Window window) {
+        for (Window? at = window; at is not null; at = at.Parent) {
+            if (ReferenceEquals(at, this)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Asks for a VS Code theme file or extension package to import.</summary>
@@ -1605,9 +1724,11 @@ internal sealed class MainWindow: Frame {
     /// <summary>
     /// View, Import Language: asks for a VS Code extension package, imports its languages and
     /// grammars into the grammars folder, colors each open document as the language that now takes
-    /// it, and says which languages were imported, or why none was. The focus goes back to the editor.
+    /// it, and says which languages were imported, or why none was. The focus goes back where it
+    /// was, the explorer's tree among them.
     /// </summary>
     private void ImportLanguage() {
+        var focused = Window.FindFocus();
         var path = ChooseLanguageFile();
         if (path is not null) {
             var before = LanguagesByName();
@@ -1624,7 +1745,7 @@ internal sealed class MainWindow: Frame {
             }
         }
 
-        Tabs.FocusCurrent();
+        FocusAgain(focused);
     }
 
     /// <summary>
@@ -1769,18 +1890,20 @@ internal sealed class MainWindow: Frame {
     }
 
     /// <summary>
-    /// Closes every tab, those with changes first, each asking whether to save them.
+    /// Closes every tab, those with changes first, each asking whether to save them, without the
+    /// focus passing through each editor in turn: the caller puts it where it goes. A tab kept, when
+    /// the user canceled, takes the focus.
     /// </summary>
     /// <returns>Whether every tab closed: false when the user canceled, or a save didn't happen.</returns>
     private async Task<bool> CloseAllTabsAsync() {
         foreach (var page in Tabs.Pages.Where(page => page.Document.IsModified).ToList()) {
-            if (Tabs.Pages.Contains(page) && !await Tabs.CloseAsync(page)) {
+            if (Tabs.Pages.Contains(page) && !await Tabs.CloseAsync(page, moveFocus: false)) {
                 return false;
             }
         }
 
         foreach (var page in Tabs.Pages.ToList()) {
-            if (Tabs.Pages.Contains(page) && !await Tabs.CloseAsync(page)) {
+            if (Tabs.Pages.Contains(page) && !await Tabs.CloseAsync(page, moveFocus: false)) {
                 return false;
             }
         }
@@ -1878,8 +2001,9 @@ internal sealed class MainWindow: Frame {
     private void RefuseHiddenSideBar() =>
         Announcer.Announce(_("The side bar is hidden."), AnnouncementPriority.Medium);
 
-    /// <summary>File, Open: asks for a file and opens it.</summary>
+    /// <summary>File, Open: asks for a file and opens it; canceled, the focus goes back where it was.</summary>
     private async Task ChooseAndOpenAsync() {
+        var focused = Window.FindFocus();
         string path;
         using (FileDialog dialog = new(
             this,
@@ -1888,7 +2012,7 @@ internal sealed class MainWindow: Frame {
             style: FileDialogStyle.Open | FileDialogStyle.FileMustExist
         )) {
             if (dialog.ShowModal() != StandardId.Ok) {
-                Tabs.FocusCurrent();
+                FocusAgain(focused);
                 return;
             }
 
@@ -1957,6 +2081,8 @@ internal sealed class MainWindow: Frame {
     /// </summary>
     private void OnIdle(object? sender, IdleEventArgs e) {
         e.Skip();
+        // Ctrl released where nothing heard it, after Ctrl+Tab: the switch it asked for happens now.
+        Switcher.ReleaseIfControlUp();
         if (Tabs.Current is not { } page || page.IsDisposed) {
             return;
         }

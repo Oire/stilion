@@ -25,10 +25,6 @@ internal sealed class GrammarLocator: IRegistryOptions {
     private readonly Func<string, Stream?> openImported;
     private readonly Func<string, IEnumerable<string>> importedInjections;
 
-    /// <summary>Finds grammars in <paramref name="bundled"/> when Punctum doesn't carry them, and none imported.</summary>
-    public GrammarLocator(RegistryOptions bundled)
-        : this(bundled, static _ => null, static _ => []) { }
-
     /// <summary>
     /// Finds grammars through <paramref name="openImported"/> first, then those Punctum carries, then
     /// in <paramref name="bundled"/>.

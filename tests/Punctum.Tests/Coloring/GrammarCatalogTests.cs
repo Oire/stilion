@@ -61,7 +61,7 @@ public sealed class GrammarCatalogTests {
     [InlineData(".toml", "source.toml")]
     [InlineData(".zig", "source.zig")]
     public void FindsTheGrammarForEachSupportedExtension(string extension, string scope) {
-        Catalog.FindScope(extension).Should().Be(scope);
+        (Catalog.FindLanguage(extension)?.Scope).Should().Be(scope);
 
         var grammar = Catalog.FindGrammar(extension);
 
@@ -85,8 +85,8 @@ public sealed class GrammarCatalogTests {
     [InlineData("mix.lock", "source.elixir")]
     [InlineData("nim.cfg", "source.nim")]
     public void FindsTheGrammarForFilesKnownByName(string fileName, string scope) {
-        Catalog.FindScope(fileName).Should().Be(scope);
-        Catalog.FindScope(Path.Combine("project", "src", fileName)).Should().Be(scope, "the name alone counts");
+        (Catalog.FindLanguage(fileName)?.Scope).Should().Be(scope);
+        (Catalog.FindLanguage(Path.Combine("project", "src", fileName))?.Scope).Should().Be(scope, "the name alone counts");
     }
 
     [Theory]
@@ -97,10 +97,10 @@ public sealed class GrammarCatalogTests {
     [InlineData("jquery.min.js", "source.js")]
     [InlineData("Program.CS", "source.cs")]
     public void FindsTheGrammarByTheLongestExtensionItTakes(string fileName, string scope) =>
-        Catalog.FindScope(fileName).Should().Be(scope);
+        (Catalog.FindLanguage(fileName)?.Scope).Should().Be(scope);
 
     [Fact]
-    public void IgnoresTheExtensionsCase() => Catalog.FindScope(".CS").Should().Be("source.cs");
+    public void IgnoresTheExtensionsCase() => (Catalog.FindLanguage(".CS")?.Scope).Should().Be("source.cs");
 
     [Theory]
     [InlineData(".xyz")]
@@ -112,21 +112,17 @@ public sealed class GrammarCatalogTests {
     [InlineData("name.")]
     [InlineData("cs")]
     public void FindsNothingForAnUnknownExtension(string extension) {
-        Catalog.FindScope(extension).Should().BeNull();
+        (Catalog.FindLanguage(extension)?.Scope).Should().BeNull();
         Catalog.FindGrammar(extension).Should().BeNull();
         Catalog.FindLanguage(extension).Should().BeNull();
     }
 
     [Fact]
     public void RejectsANullName() {
-        var scope = () => Catalog.FindScope(null!);
-        var name = () => Catalog.FindLanguageName(null!);
         var language = () => Catalog.FindLanguage(null!);
         var byId = () => Catalog.FindLanguageById(null!);
         var grammar = () => Catalog.LoadGrammar(null!);
 
-        scope.Should().Throw<ArgumentNullException>();
-        name.Should().Throw<ArgumentNullException>();
         language.Should().Throw<ArgumentNullException>();
         byId.Should().Throw<ArgumentNullException>();
         grammar.Should().Throw<ArgumentNullException>();
@@ -144,7 +140,7 @@ public sealed class GrammarCatalogTests {
     [InlineData(".toml", "TOML")]
     [InlineData("Makefile", "Makefile")]
     public void NamesTheLanguageAsVsCodeDoes(string extension, string name) =>
-        Catalog.FindLanguageName(extension).Should().Be(name);
+        (Catalog.FindLanguage(extension)?.Name).Should().Be(name);
 
     [Theory]
     [InlineData(".xyz")]
@@ -152,7 +148,7 @@ public sealed class GrammarCatalogTests {
     [InlineData(".")]
     [InlineData("cs")]
     public void NamesNoLanguageForAnUnknownExtension(string extension) =>
-        Catalog.FindLanguageName(extension).Should().BeNull();
+        (Catalog.FindLanguage(extension)?.Name).Should().BeNull();
 
     [Fact]
     public void ListsEveryLanguageOnceByName() {

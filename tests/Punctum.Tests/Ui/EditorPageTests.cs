@@ -9,7 +9,7 @@ using Oire.Punctum.Ui;
 using Oire.Punctum.Utils.Constants;
 using TextMateSharp.Grammars;
 using WxKit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Ui;
 
@@ -771,23 +771,42 @@ public sealed class EditorPageTests {
     /// </summary>
     /// <returns>How many edits the page found by reading only around the selection, of this one.</returns>
     private static int CheckEdit(EditorPage page, int selectionStart, int selectionLength, Action edit) {
+        var check = BeginEditCheck(page, selectionStart, selectionLength);
+        edit();
+        return check();
+    }
+
+    /// <summary><see cref="CheckEdit"/> for an edit that waits, as one through the clipboard may.</summary>
+    private static async Task<int> CheckEditAsync(EditorPage page, int selectionStart, int selectionLength, Func<Task> edit) {
+        var check = BeginEditCheck(page, selectionStart, selectionLength);
+        await edit();
+        return check();
+    }
+
+    /// <summary>
+    /// Selects from <paramref name="selectionStart"/>, <paramref name="selectionLength"/> characters,
+    /// and starts collecting the page's edits; the check it gives, called once the edit is made,
+    /// proves the edit was one change, the same as comparing the whole text finds, and gives how
+    /// many edits were found around the selection.
+    /// </summary>
+    private static Func<int> BeginEditCheck(EditorPage page, int selectionStart, int selectionLength) {
         var editor = page.Editor;
         editor.SetSelection(selectionStart, selectionStart + selectionLength);
         var before = editor.Value;
         var foundBefore = page.EditsFoundNearSelection;
         var edits = CollectEditsAndTexts(page);
 
-        edit();
-
-        var after = editor.Value;
-        after.Should().NotBe(before, "the edit changed the text");
-        var expected = new TextChangeTracker(before).Update(after, selectionStart, selectionLength)?.IncludingSlide(after);
-        var (edited, text) = edits.Should().ContainSingle().Which;
-        edited.Change.Should().Be(expected);
-        text.Should().Be(after);
-        StartsOf(page.Lines).Should().Equal(StartsIn(after));
-        page.Lines.Length.Should().Be(after.Length);
-        return page.EditsFoundNearSelection - foundBefore;
+        return () => {
+            var after = editor.Value;
+            after.Should().NotBe(before, "the edit changed the text");
+            var expected = new TextChangeTracker(before).Update(after, selectionStart, selectionLength)?.IncludingSlide(after);
+            var (edited, text) = edits.Should().ContainSingle().Which;
+            edited.Change.Should().Be(expected);
+            text.Should().Be(after);
+            StartsOf(page.Lines).Should().Equal(StartsIn(after));
+            page.Lines.Length.Should().Be(after.Length);
+            return page.EditsFoundNearSelection - foundBefore;
+        };
     }
 
     // An edit made by a key is found by reading only around the selection, and is the same change,
@@ -849,14 +868,34 @@ public sealed class EditorPageTests {
             found.Should().Be(1, "the edit was found by reading only around the selection");
         });
 
+    // Ctrl+X puts the text on the user's clipboard, which TestClipboard puts back; another program
+    // holding the clipboard open leaves the text as it was, so the cut is tried until it works.
     [Fact]
-    public Task CuttingIsFoundAroundTheSelection() => WithPage(page => {
-        page.ShowText(ManyLines, ".cs");
+    public Task CuttingIsFoundAroundTheSelection() => WithPage(page =>
+        TestClipboard.With(new ClipboardContent { Text = "before the cut" }, page.Editor, async () => {
+            page.ShowText(ManyLines, ".cs");
 
-        var found = CheckEdit(page, Middle, 12, () => KeyPresser.PressKeyWithControl(page.Editor.NativeHandle, KeyPresser.X));
+            var found = await CheckEditAsync(page, Middle, 12, async () => {
+                var before = page.Editor.Value;
+                var cuts = 0;
+                await Gui.WaitUntil(
+                    () => {
+                        cuts++;
+                        KeyPresser.PressKeyWithControl(page.Editor.NativeHandle, KeyPresser.X);
+                        return page.Editor.Value != before;
+                    },
+                    TestClipboard.Timeout,
+                    () => $"{cuts} cuts left the text as it was. {PasteState.Read(page.Editor)}"
+                );
+            });
 
-        found.Should().Be(1);
-    });
+            found.Should().Be(1);
+            await Gui.WaitUntil(
+                () => TestClipboard.ReadText(page.Editor.NativeHandle) == ManyLines.Substring(Middle, 12),
+                TestClipboard.Timeout,
+                () => $"The text cut isn't on the clipboard. {PasteState.Read(page.Editor)}"
+            );
+        }));
 
     [Theory]
     [InlineData("start")]
@@ -928,7 +967,7 @@ public sealed class EditorPageTests {
 
         var found = CheckEdit(page, Middle, 0, () => {
             KeyPresser.PressKey(page.Editor.NativeHandle, KeyPresser.Right);
-            TomNativeMethods.SendMessage(page.Editor.NativeHandle, WmSetText, 0, changed);
+            InteropMethods.SendMessage(page.Editor.NativeHandle, WmSetText, 0, changed);
         });
 
         found.Should().Be(0);

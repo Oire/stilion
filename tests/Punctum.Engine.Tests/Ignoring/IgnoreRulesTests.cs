@@ -48,7 +48,7 @@ public sealed class IgnoreRulesTests: IDisposable {
     /// </summary>
     private async Task<IgnoreRules> LoadAsync(string relativeRoot = "", IEnumerable<string>? excludes = null) {
         LocalWorkspace workspace = new(PathOf(relativeRoot));
-        var rules = await IgnoreRules.LoadAsync(workspace, excludes ?? [], ignoreCase: false, Token);
+        var rules = await IgnoreRules.LoadAsync(workspace, excludes ?? [], Token);
         foreach (var folder in Directory.EnumerateDirectories(workspace.Root, "*", SearchOption.AllDirectories)) {
             await rules.LoadFolderAsync(folder, Token);
         }
@@ -188,7 +188,7 @@ public sealed class IgnoreRulesTests: IDisposable {
         Write("src/main.generated.cs");
         LocalWorkspace local = new(top);
         CountingWorkspace workspace = new(local);
-        var rules = await IgnoreRules.LoadAsync(workspace, [], ignoreCase: false, Token);
+        var rules = await IgnoreRules.LoadAsync(workspace, [], Token);
         var folder = local.Combine(top, "src");
         var entries = await local.ListAsync(folder, Token);
 
@@ -201,23 +201,26 @@ public sealed class IgnoreRulesTests: IDisposable {
     }
 
     [Fact]
-    public async Task IgnoresCaseWhenAsked() {
-        Write(".gitignore", "*.LOG\nBuild/\n");
-        LocalWorkspace workspace = new(top);
+    public async Task IgnoresCaseWhereTheWorkspaceDoes() {
+        const string Rules = "*.LOG\nBuild/\n";
+        MemoryWorkspace caselessWorkspace = new MemoryWorkspace { PathComparison = StringComparison.OrdinalIgnoreCase }.With("/.gitignore", Rules);
+        MemoryWorkspace exactWorkspace = new MemoryWorkspace().With("/.gitignore", Rules);
 
-        var caseless = await IgnoreRules.LoadAsync(workspace, [], ignoreCase: true, Token);
-        var exact = await IgnoreRules.LoadAsync(workspace, [], ignoreCase: false, Token);
+        var caseless = await IgnoreRules.LoadAsync(caselessWorkspace, [], Token);
+        var exact = await IgnoreRules.LoadAsync(exactWorkspace, [], Token);
 
-        caseless.IsIgnored(PathOf("debug.log"), isFolder: false).Should().BeTrue();
-        caseless.IsIgnored(PathOf("build"), isFolder: true).Should().BeTrue();
-        exact.IsIgnored(PathOf("debug.log"), isFolder: false).Should().BeFalse();
+        caseless.IgnoreCase.Should().BeTrue();
+        caseless.IsIgnored("/debug.log", isFolder: false).Should().BeTrue();
+        caseless.IsIgnored("/build", isFolder: true).Should().BeTrue();
+        exact.IgnoreCase.Should().BeFalse();
+        exact.IsIgnored("/debug.log", isFolder: false).Should().BeFalse();
     }
 
     [Fact]
     public async Task CountsAGitIgnoreThatCantBeReadAsEmpty() {
         MemoryWorkspace workspace = new MemoryWorkspace().With("/.gitignore", "*.txt\n").Unreadable("/.gitignore");
 
-        var rules = await IgnoreRules.LoadAsync(workspace, [], ignoreCase: false, Token);
+        var rules = await IgnoreRules.LoadAsync(workspace, [], Token);
 
         rules.IsIgnored("/notes.txt", isFolder: false).Should().BeFalse();
     }

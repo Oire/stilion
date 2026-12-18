@@ -1,5 +1,5 @@
 using Oire.Punctum.Utils.Constants;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Ui;
 
@@ -37,6 +37,15 @@ internal static class KeyPresser {
 
     /// <summary><c>VK_LEFT</c> (<c>WinUser.h</c>): the left arrow.</summary>
     public const int Left = 0x25;
+
+    /// <summary><c>VK_LBUTTON</c> (<c>WinUser.h</c>): the left mouse button, as the thread's state holds it.</summary>
+    private const int LeftButton = 0x01;
+
+    /// <summary><c>VK_UP</c> (<c>WinUser.h</c>): the up arrow.</summary>
+    public const int UpArrow = 0x26;
+
+    /// <summary><c>VK_DOWN</c> (<c>WinUser.h</c>): the down arrow.</summary>
+    public const int DownArrow = 0x28;
 
     /// <summary>The virtual key of the letter X, its capital's code (<c>WinUser.h</c>).</summary>
     public const int X = 'X';
@@ -100,12 +109,12 @@ internal static class KeyPresser {
     /// the character it makes, if it makes one, and its key up, with every key up.
     /// </summary>
     public static void PressKey(nint window, int key, char? character = null) => WithHeld([], () => {
-        TomNativeMethods.SendMessage(window, KeyDown, key, Press);
+        InteropMethods.SendMessage(window, KeyDown, key, Press);
         if (character is { } typed) {
-            TomNativeMethods.SendMessage(window, WindowMessage.WmChar, typed, Press);
+            InteropMethods.SendMessage(window, WindowMessage.WmChar, typed, Press);
         }
 
-        TomNativeMethods.SendMessage(window, KeyUp, key, Release);
+        InteropMethods.SendMessage(window, KeyUp, key, Release);
     });
 
     /// <summary>
@@ -113,16 +122,16 @@ internal static class KeyPresser {
     /// with every key up.
     /// </summary>
     public static void Type(nint window, char character) =>
-        WithHeld([], () => TomNativeMethods.SendMessage(window, WindowMessage.WmChar, character, Press));
+        WithHeld([], () => InteropMethods.SendMessage(window, WindowMessage.WmChar, character, Press));
 
     /// <summary>
     /// Presses <paramref name="key"/>, a virtual key, with Shift held, in <paramref name="window"/>:
     /// the character it makes is <paramref name="character"/>.
     /// </summary>
     public static void PressWithShift(nint window, int key, char character) => WithHeld(ShiftKeys, () => {
-        TomNativeMethods.SendMessage(window, KeyDown, key, Press);
-        TomNativeMethods.SendMessage(window, WindowMessage.WmChar, character, Press);
-        TomNativeMethods.SendMessage(window, KeyUp, key, Release);
+        InteropMethods.SendMessage(window, KeyDown, key, Press);
+        InteropMethods.SendMessage(window, WindowMessage.WmChar, character, Press);
+        InteropMethods.SendMessage(window, KeyUp, key, Release);
     });
 
     /// <summary>
@@ -130,8 +139,18 @@ internal static class KeyPresser {
     /// its key down and key up, no character, as an arrow key makes none.
     /// </summary>
     public static void PressKeyWithShift(nint window, int key) => WithHeld(ShiftKeys, () => {
-        TomNativeMethods.SendMessage(window, KeyDown, key, Press);
-        TomNativeMethods.SendMessage(window, KeyUp, key, Release);
+        InteropMethods.SendMessage(window, KeyDown, key, Press);
+        InteropMethods.SendMessage(window, KeyUp, key, Release);
+    });
+
+    /// <summary>
+    /// Presses <paramref name="key"/>, a virtual key, in <paramref name="window"/> with the left mouse
+    /// button down in the thread's state, as it is while a control changes on a click: its key down
+    /// and key up, no character. No real button is pressed.
+    /// </summary>
+    public static void PressKeyWithLeftButtonDown(nint window, int key) => WithHeld([LeftButton], () => {
+        InteropMethods.SendMessage(window, KeyDown, key, Press);
+        InteropMethods.SendMessage(window, KeyUp, key, Release);
     });
 
     /// <summary>
@@ -139,8 +158,8 @@ internal static class KeyPresser {
     /// its key down and key up, no character, as Ctrl with a letter makes none.
     /// </summary>
     public static void PressKeyWithControl(nint window, int key) => WithHeld(ControlKeys, () => {
-        TomNativeMethods.SendMessage(window, KeyDown, key, Press);
-        TomNativeMethods.SendMessage(window, KeyUp, key, Release);
+        InteropMethods.SendMessage(window, KeyDown, key, Press);
+        InteropMethods.SendMessage(window, KeyUp, key, Release);
     });
 
     /// <summary><c>VK_F10</c> (<c>WinUser.h</c>).</summary>
@@ -170,7 +189,7 @@ internal static class KeyPresser {
     /// window, opens nothing: Windows makes the message only of a key that came through its input.
     /// </summary>
     public static void OpenContextMenuFromTheKeyboard(nint window) =>
-        WithHeld([], () => TomNativeMethods.SendMessage(window, ContextMenu, window, -1));
+        WithHeld([], () => InteropMethods.SendMessage(window, ContextMenu, window, -1));
 
     /// <summary>
     /// Presses F10 with Shift held, in <paramref name="window"/>: F10 comes as a system key,
@@ -179,7 +198,7 @@ internal static class KeyPresser {
     /// would open its menu bar.
     /// </summary>
     public static void PressF10WithShift(nint window) =>
-        WithHeld(ShiftKeys, () => TomNativeMethods.SendMessage(window, SystemKeyDown, F10, Press));
+        WithHeld(ShiftKeys, () => InteropMethods.SendMessage(window, SystemKeyDown, F10, Press));
 
     /// <summary>
     /// Runs <paramref name="action"/> while the GUI thread's keyboard state says Ctrl is down, and
@@ -276,11 +295,11 @@ internal static class KeyPresser {
 
     /// <summary>Presses Escape in <paramref name="window"/> while Ctrl is held: its key down alone, as a held Ctrl leaves no character.</summary>
     public static void PressEscapeWithControl(nint window) =>
-        WithControlDown(() => TomNativeMethods.SendMessage(window, KeyDown, Escape, Press));
+        WithControlDown(() => InteropMethods.SendMessage(window, KeyDown, Escape, Press));
 
     /// <summary>Releases Ctrl in <paramref name="window"/>: its key up, with the keyboard state saying every key is up.</summary>
     public static void ReleaseControl(nint window) =>
-        WithHeld([], () => TomNativeMethods.SendMessage(window, KeyUp, Control, Release));
+        WithHeld([], () => InteropMethods.SendMessage(window, KeyUp, Control, Release));
 
     /// <summary>The keys a held Shift sets down, as a real press of the left one does.</summary>
     private static readonly int[] ShiftKeys = [Shift, LeftShift];

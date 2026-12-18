@@ -1,6 +1,7 @@
 using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Engine.Workspaces;
 using Oire.Punctum.Ui;
+using Oire.Punctum.Utils;
 using Serilog;
 using WxKit;
 using static WxKit.Gettext;
@@ -34,7 +35,7 @@ internal sealed class CommandLineRouter {
     private readonly List<MainWindow> windows = [];
 
     /// <summary>The request being routed, or the last one; the restore before the first.</summary>
-    private Task routing;
+    private readonly SerialTasks routing;
 
     private bool isClosed;
 
@@ -47,7 +48,7 @@ internal sealed class CommandLineRouter {
         ArgumentNullException.ThrowIfNull(ready);
 
         this.openWindow = openWindow;
-        routing = ready;
+        routing = new SerialTasks(ready);
         this.logger = (logger ?? Log.Logger).ForContext<CommandLineRouter>();
     }
 
@@ -153,19 +154,13 @@ internal sealed class CommandLineRouter {
     public Task RouteAsync(IReadOnlyList<string> message) {
         ArgumentNullException.ThrowIfNull(message);
 
-        var next = RouteAfterAsync(routing, message);
-        routing = next;
-        return next;
-    }
-
-    private async Task RouteAfterAsync(Task previous, IReadOnlyList<string> message) {
-        // Back on the GUI thread, whatever came of the one before.
-        await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
-        try {
-            await RouteNowAsync(message);
-        } catch (Exception error) when (error is not OutOfMemoryException) {
-            logger.Error(error, "Unable to open what the command line asked for");
-        }
+        return routing.Run(async () => {
+            try {
+                await RouteNowAsync(message);
+            } catch (Exception error) when (error is not OutOfMemoryException) {
+                logger.Error(error, "Unable to open what the command line asked for");
+            }
+        });
     }
 
     private async Task RouteNowAsync(IReadOnlyList<string> message) {

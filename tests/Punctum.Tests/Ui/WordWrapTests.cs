@@ -7,7 +7,7 @@ using Oire.Punctum.Ui;
 using Oire.Punctum.Utils.Constants;
 using TextMateSharp.Grammars;
 using WxKit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Ui;
 
@@ -23,9 +23,6 @@ namespace Oire.Punctum.Tests.Ui;
 /// </remarks>
 public sealed class WordWrapTests {
     private const int LineCount = 300;
-
-    /// <summary><c>EM_SETSEL</c> (<c>WinUser.h</c>): selects from the anchor in <c>wParam</c> to the caret in <c>lParam</c>.</summary>
-    private const int EmSetSel = 0x00B1;
 
     private static readonly GrammarCatalog Catalog = new();
     private static readonly ThemeColors LightPlus = Catalog.LoadTheme(ThemeName.LightPlus);
@@ -69,7 +66,7 @@ public sealed class WordWrapTests {
 
     /// <summary>How many display lines RichEdit has (<c>EM_GETLINECOUNT</c>), wrapped lines counted.</summary>
     private static int DisplayLineCount(TextCtrl editor) =>
-        (int)TomNativeMethods.SendMessage(editor.NativeHandle, RichEdit.EmGetLineCount, 0, 0);
+        (int)InteropMethods.SendMessage(editor.NativeHandle, RichEdit.EmGetLineCount, 0, 0);
 
     /// <summary>Whether the editor's window shows a horizontal scroll bar (<c>WS_HSCROLL</c>).</summary>
     private static bool HasHorizontalScrollBar(TextCtrl editor) =>
@@ -77,7 +74,7 @@ public sealed class WordWrapTests {
 
     /// <summary>Selects from <paramref name="anchor"/> to <paramref name="active"/>, where the caret goes (<c>EM_SETSEL</c>).</summary>
     private static void Select(TextCtrl editor, int anchor, int active) =>
-        TomNativeMethods.SendMessage(editor.NativeHandle, EmSetSel, anchor, active);
+        InteropMethods.SendMessage(editor.NativeHandle, Win32Messages.EmSetSel, anchor, active);
 
     [Fact]
     public Task WrapsLongLinesToTheWindowAndBack() => WithPage((_, page) => {
@@ -125,14 +122,14 @@ public sealed class WordWrapTests {
     public Task KeepsTheFirstTextLineInViewFromTheMiddleOfAWrappedLine() => WithPage(async (_, page) => {
         page.IsWordWrapped = true;
         // Line 120 has a long comment: its second display line at the top of the view.
-        var secondPiece = (int)TomNativeMethods.SendMessage(
+        var secondPiece = (int)InteropMethods.SendMessage(
             page.Editor.NativeHandle,
             RichEdit.EmExLineFromChar,
             0,
             page.Lines.GetLineStart(120)
         ) + 1;
-        var first = (int)TomNativeMethods.SendMessage(page.Editor.NativeHandle, RichEdit.EmGetFirstVisibleLine, 0, 0);
-        TomNativeMethods.SendMessage(page.Editor.NativeHandle, RichEdit.EmLineScroll, 0, secondPiece - first);
+        var first = (int)InteropMethods.SendMessage(page.Editor.NativeHandle, RichEdit.EmGetFirstVisibleLine, 0, 0);
+        InteropMethods.SendMessage(page.Editor.NativeHandle, RichEdit.EmLineScroll, 0, secondPiece - first);
         await Gui.WaitUntil(() => page.Viewport.FirstVisibleLine == 120);
 
         page.IsWordWrapped = false;
@@ -222,7 +219,7 @@ public sealed class WordWrapTests {
 
         NativeMethods.GetCaretPos(out var packed).Should().BeTrue();
         PointL caret = new((int)(packed & 0xFFFFFFFF), (int)(packed >> 32));
-        TomNativeMethods.SendMessage(page.Editor.NativeHandle, RichEdit.EmCharFromPos, 0, in caret)
+        InteropMethods.SendMessage(page.Editor.NativeHandle, RichEdit.EmCharFromPos, 0, in caret)
             .Should().Be(start, "the caret stays at the selection's start, where Shift+Left left it");
         page.Editor.SelectionLength.Should().Be(8);
     });

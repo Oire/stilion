@@ -9,7 +9,7 @@ using Oire.Punctum.Utils.Constants;
 using TextMateSharp.Grammars;
 using WxKit;
 using Xunit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Editing;
 
@@ -73,7 +73,7 @@ public sealed class SidewaysScrollerTests {
 
     /// <summary>How far the editor is scrolled sideways, in pixels (<c>EM_GETSCROLLPOS</c>).</summary>
     private static int ScrolledX(TextCtrl editor) {
-        TomNativeMethods.SendMessageForPoint(editor.NativeHandle, RichEdit.EmGetScrollPos, 0, out var point);
+        InteropMethods.SendMessageForPoint(editor.NativeHandle, RichEdit.EmGetScrollPos, 0, out var point);
         return point.X;
     }
 
@@ -136,8 +136,8 @@ public sealed class SidewaysScrollerTests {
     /// left to right.
     /// </summary>
     private static void ShouldBeInView(TextCtrl editor, int character) {
-        TomNativeMethods.SendMessage(editor.NativeHandle, RichEdit.EmGetRect, 0, out RectL bounds);
-        TomNativeMethods.SendMessage(editor.NativeHandle, RichEdit.EmPosFromChar, out PointL point, character);
+        InteropMethods.SendMessage(editor.NativeHandle, RichEdit.EmGetRect, 0, out RectL bounds);
+        InteropMethods.SendMessage(editor.NativeHandle, RichEdit.EmPosFromChar, out PointL point, character);
         point.X.Should().BeInRange(bounds.Left, bounds.Right - 1, $"the caret at {character} is in view");
     }
 

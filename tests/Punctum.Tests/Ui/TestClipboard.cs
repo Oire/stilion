@@ -28,16 +28,23 @@ internal static class TestClipboard {
 
     /// <summary>
     /// Puts <paramref name="content"/> on the clipboard, runs <paramref name="body"/>, and puts back
-    /// the text the clipboard had, or empties it.
+    /// everything the clipboard had (<see cref="ClipboardSnapshot"/>), or empties it.
     /// </summary>
     /// <remarks>
     /// Another application may have the clipboard open for a moment after it changes, as clipboard
     /// history does, so each step is tried until it works. The content is flushed, so the test
-    /// process doesn't own the clipboard when it exits. A step that keeps failing says so, with
-    /// the clipboard and <paramref name="editor"/> as they were then.
+    /// process doesn't own the clipboard when it exits, and what's put back is the system's, owned
+    /// by <paramref name="editor"/> only until it's destroyed. A step that keeps failing says so,
+    /// with the clipboard and <paramref name="editor"/> as they were then; a clipboard that can't be
+    /// read fails the test before anything is put on it.
     /// </remarks>
     public static async Task With(ClipboardContent content, TextCtrl editor, Func<Task> body) {
-        var saved = Clipboard.GetText();
+        ClipboardSnapshot? saved = null;
+        await Gui.WaitUntil(
+            () => (saved = ClipboardSnapshot.TryTake(editor.NativeHandle)) is not null,
+            Timeout,
+            () => $"Reading what the clipboard held kept failing. {PasteState.Read(editor)}"
+        );
         var isBodyDone = false;
         try {
             await Gui.WaitUntil(
@@ -50,11 +57,9 @@ internal static class TestClipboard {
         } finally {
             try {
                 await Gui.WaitUntil(
-                    () => saved is null ? Clear() : Clipboard.SetText(saved) && Clipboard.Flush(),
+                    () => saved!.TryRestore(editor.NativeHandle),
                     Timeout,
-                    () => saved is null
-                        ? $"Emptying the clipboard kept failing. {PasteState.Read(editor)}"
-                        : $"Putting the clipboard's text back kept failing. {PasteState.Read(editor)}"
+                    () => $"Putting back what the clipboard held kept failing. {PasteState.Read(editor)}"
                 );
             } catch (TimeoutException) when (!isBodyDone) {
                 // The body's own failure is the one to report.
@@ -71,6 +76,40 @@ internal static class TestClipboard {
         // RichEdit reads the rich text up to its terminating null.
         content.Add(DataFormat.Named(PasteState.RichTextFormat), Encoding.ASCII.GetBytes(PastedRichText + "\0"));
         return content;
+    }
+
+    /// <summary>
+    /// The clipboard's text (<c>CF_UNICODETEXT</c>), read through Win32, opened for
+    /// <paramref name="owner"/>: what RichEdit's cut or copy put there, which it offers through OLE and
+    /// wxWidgets' own reading doesn't always find. Null when there's none, or another program has the
+    /// clipboard open.
+    /// </summary>
+    public static string? ReadText(nint owner) {
+        // CF_UNICODETEXT (WinUser.h).
+        const uint UnicodeText = 13;
+        if (!NativeMethods.OpenClipboard(owner)) {
+            return null;
+        }
+
+        try {
+            var memory = NativeMethods.GetClipboardData(UnicodeText);
+            if (memory == 0) {
+                return null;
+            }
+
+            var pointer = NativeMethods.GlobalLock(memory);
+            if (pointer == 0) {
+                return null;
+            }
+
+            try {
+                return System.Runtime.InteropServices.Marshal.PtrToStringUni(pointer);
+            } finally {
+                NativeMethods.GlobalUnlock(memory);
+            }
+        } finally {
+            NativeMethods.CloseClipboard();
+        }
     }
 
     /// <summary>Empties the clipboard; whether it is empty now.</summary>

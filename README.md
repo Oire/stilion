@@ -33,12 +33,14 @@ search pane, WSL and SSH come later (see `docs/plans/000-master-plan.md`).
 - Wraps long lines if you like; line numbers always count the file's own lines.
 - Saves files automatically if you turn that on, after a delay or when you leave the editor.
 - Never asks to save when you exit: the next start brings back your windows, folders and tabs,
-  unsaved changes included, which are backed up every 30 seconds.
+  unsaved changes included, which are backed up every 30 seconds. Closing one window while others
+  stay open asks whether to save its changes, since that window won't come back at the next start;
+  Alt+F4 on the last window exits as above.
 
 ## Menus and shortcuts
 
 A shortcut such as Ctrl+K S is a chord: press Ctrl+K, release, then press S. After Ctrl+K the
-status bar says the second key is awaited; Escape cancels it.
+status bar, and your screen reader, say the second key is awaited; Escape cancels it.
 
 File menu:
 
@@ -133,6 +135,10 @@ dotnet build Punctum.slnx
 dotnet run --project src/Punctum
 ```
 
+If Punctum is already running, a build you start hands its command line to it and exits. To run a
+build apart from it, with its settings and session in a temporary folder, add `--instance`:
+`dotnet run --project src/Punctum -- --instance dev`.
+
 ## Regular expressions in Find and Replace
 
 The Find and Replace dialog (Ctrl+F, Ctrl+H) searches the open file's text with .NET's regular
@@ -150,7 +156,8 @@ dotnet test --project tests/Punctum.Engine.Tests
 dotnet format Punctum.slnx --verify-no-changes
 ```
 
-Many of the app's tests open windows on the desktop, briefly. The Engine's tests need no window and
+Many of the app's tests open windows on the desktop, briefly. Some use the clipboard, and put back
+what it held afterwards, though not a picture copied as a metafile. The Engine's tests need no window and
 run on Linux too. CI runs the same checks on every push to `master` and every pull request to it,
 and the Engine's tests on Linux as well.
 

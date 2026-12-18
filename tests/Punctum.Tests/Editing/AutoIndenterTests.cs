@@ -9,7 +9,7 @@ using Oire.Punctum.Utils.Constants;
 using TextMateSharp.Grammars;
 using WxKit;
 using Indentation = Oire.Punctum.Engine.EditorConfig.Indentation;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Editing;
 
@@ -247,6 +247,42 @@ public sealed class AutoIndenterTests {
     });
 
     [Fact]
+    public Task SaysWhatTabAndShiftTabChangedOverLinesAndNothingForATypedTab() => WithPage("one\n\ntwo\nthree", page => {
+        List<string> said = [];
+        page.Indenter.Announce = said.Add;
+
+        page.Editor.SetSelection(0, page.Editor.LastPosition);
+        PressTab(page);
+        PressShiftTab(page);
+        PressShiftTab(page);
+        page.Editor.SetSelection(0, 0);
+        PressTab(page);
+        PressShiftTab(page);
+        PressShiftTab(page);
+
+        said.Should().Equal(
+            "Indented 3 lines.",
+            "Outdented 3 lines.",
+            "Nothing to outdent.",
+            "Outdented.",
+            "Nothing to outdent."
+        );
+        page.Editor.Value.Should().Be("one\n\ntwo\nthree");
+    });
+
+    [Fact]
+    public Task ShiftTabOverOneLineSaysOneLine() => WithPage("    one", page => {
+        List<string> said = [];
+        page.Indenter.Announce = said.Add;
+        page.Editor.SetSelection(4, 7);
+
+        PressShiftTab(page);
+
+        said.Should().Equal("Outdented 1 line.");
+        page.Editor.Value.Should().Be("one");
+    });
+
+    [Fact]
     public Task AReadOnlyEditorLeavesTheKeysToRichEdit() => WithPage("    a", page => {
         page.Editor.IsEditable = false;
         page.Editor.SetSelection(5, 5);
@@ -279,14 +315,14 @@ public sealed class AutoIndenterTests {
         edits.Should().BeEmpty();
 
         // The x after the tab is drawn 8 spaces in.
-        TomNativeMethods.SendMessage(handle, RichEdit.EmPosFromChar, out var tabAt, 0);
-        TomNativeMethods.SendMessage(handle, RichEdit.EmPosFromChar, out var xAt, 1);
+        InteropMethods.SendMessage(handle, RichEdit.EmPosFromChar, out var tabAt, 0);
+        InteropMethods.SendMessage(handle, RichEdit.EmPosFromChar, out var xAt, 1);
         var eightSpaces = PixelsOf(page, "        ");
         (xAt.X - tabAt.X).Should().BeCloseTo(eightSpaces, 2);
 
         page.Indentation = new Indentation(IndentStyle.Space, 4, 4);
-        TomNativeMethods.SendMessage(handle, RichEdit.EmPosFromChar, out tabAt, 0);
-        TomNativeMethods.SendMessage(handle, RichEdit.EmPosFromChar, out xAt, 1);
+        InteropMethods.SendMessage(handle, RichEdit.EmPosFromChar, out tabAt, 0);
+        InteropMethods.SendMessage(handle, RichEdit.EmPosFromChar, out xAt, 1);
         (xAt.X - tabAt.X).Should().BeCloseTo(PixelsOf(page, "    "), 2);
     });
 

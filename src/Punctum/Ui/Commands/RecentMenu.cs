@@ -54,13 +54,7 @@ internal static class RecentMenu {
         var name = Path.GetFileName(trimmed);
         var folder = Path.GetDirectoryName(trimmed);
         var described = name.Length == 0 || folder is null ? trimmed : _("{0} in {1}", name, folder);
-        // An ampersand in a path stands for itself.
-        var shown = described.Replace("&", "&&", StringComparison.Ordinal);
-        return index switch {
-            < 9 => $"&{index + 1} {shown}",
-            9 => $"1&0 {shown}",
-            _ => shown,
-        };
+        return MenuText.Numbered(index, described);
     }
 
     private static void Append(Menu menu, int index, string path, bool isFolder, Action<string, bool> open) =>

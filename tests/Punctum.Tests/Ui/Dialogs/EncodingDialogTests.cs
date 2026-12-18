@@ -9,9 +9,6 @@ namespace Oire.Punctum.Tests.Ui.Dialogs;
 
 /// <summary>The encoding dialog: what it lists, what it selects, its names for screen readers, and Escape.</summary>
 public sealed class EncodingDialogTests {
-    /// <summary>MSAA's role of a list (<c>ROLE_SYSTEM_LIST</c>, <c>oleacc.h</c>).</summary>
-    private const int RoleList = 0x21;
-
     /// <summary>Shows the dialog over a frame, without waiting, runs <paramref name="body"/>, and destroys both.</summary>
     /// <remarks>
     /// The frame is shown, so destroying the dialog hides it at once: wxWidgets doesn't hide the last
@@ -74,7 +71,7 @@ public sealed class EncodingDialogTests {
             info.Role.Should().Be(AccessibleRole.List, info.ToString());
             var msaa = MsaaReader.Read(dialog.List.NativeHandle, ObjectId.Client);
             msaa.Name.Should().Be("Encoding");
-            msaa.Role.Should().Be(RoleList);
+            msaa.Role.Should().Be(MsaaReader.RoleList);
         }
     );
 

@@ -203,19 +203,6 @@ internal sealed class GrammarCatalog {
         return null;
     }
 
-    /// <summary>The TextMate scope of the grammar for the file named <paramref name="fileName"/>.</summary>
-    /// <param name="fileName">The file's name, or an extension with its dot (<see cref="FindLanguage"/>).</param>
-    /// <returns>The scope, such as <c>source.cs</c>, or null when no language takes the file.</returns>
-    public string? FindScope(string fileName) => FindLanguage(fileName)?.Scope;
-
-    /// <summary>
-    /// The name of the language of the file named <paramref name="fileName"/>, as VS Code shows it in
-    /// its status bar: the language's first alias, such as <c>C#</c>, or its id when it has none.
-    /// </summary>
-    /// <param name="fileName">The file's name, or an extension with its dot (<see cref="FindLanguage"/>).</param>
-    /// <returns>The name, or null when no language takes the file.</returns>
-    public string? FindLanguageName(string fileName) => FindLanguage(fileName)?.Name;
-
     /// <summary>Loads the grammar for the file named <paramref name="fileName"/>.</summary>
     /// <param name="fileName">The file's name, or an extension with its dot (<see cref="FindLanguage"/>).</param>
     /// <returns>The grammar, or null when no language takes the file.</returns>

@@ -3,6 +3,7 @@ using System.Runtime.InteropServices.Marshalling;
 using Oire.Punctum.Engine.Workspaces;
 using Oire.Punctum.Services.Shell;
 using Oire.Punctum.Utils.Constants;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Services;
 
@@ -104,10 +105,10 @@ internal sealed class WindowsRecycleBin: IRecycleBin {
     private static IFileOperation CreateFileOperation(string path) {
         Guid classId = new(FileOperation.ClsidFileOperation);
         Guid interfaceId = new(FileOperation.IidFileOperation);
-        var result = NativeMethods.CoCreateInstance(
+        var result = InteropMethods.CoCreateInstance(
             in classId,
             0,
-            NativeMethods.ClassContextInProcessServer,
+            ClassContext.InProcessServer,
             in interfaceId,
             out var pointer
         );

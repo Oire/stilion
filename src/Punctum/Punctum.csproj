@@ -11,8 +11,8 @@
     <!-- The SDK refuses a Native AOT publish that isn't self-contained (NETSDK1102). This applies
          only to dotnet publish, so builds and the test project's reference stay as above. -->
     <PublishSelfContained>true</PublishSelfContained>
-    <!-- One punctum.exe with nothing beside it: WxKit links statically under Native AOT. The
-         coloring spike (docs/plans/001-coloring-spike.md) settles whether AOT stays. -->
+    <!-- One punctum.exe with nothing beside it: WxKit links statically under Native AOT, which
+         the coloring spike kept (docs/spikes/coloring.md). -->
     <PublishAot>true</PublishAot>
     <!-- The COM source generator ([GeneratedComInterface]) and LibraryImport need unsafe code. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

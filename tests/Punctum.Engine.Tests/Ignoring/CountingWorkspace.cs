@@ -9,6 +9,8 @@ internal sealed class CountingWorkspace(IWorkspace inner): IWorkspace {
 
     public WorkspaceKind Kind => inner.Kind;
 
+    public StringComparison PathComparison => inner.PathComparison;
+
     public string DisplayName => inner.DisplayName;
 
     public string Root => inner.Root;

@@ -4,7 +4,7 @@ using System.Runtime.InteropServices.Marshalling;
 using Oire.Punctum.Editing.Oleacc;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
-using SubclassMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Editing;
 
@@ -86,7 +86,7 @@ internal sealed unsafe class AccessibleNamer: IDisposable {
 
         AccessibleNamer namer = new(control, handle, CreateServices());
         namer.self = GCHandle.Alloc(namer);
-        if (!SubclassMethods.SetWindowSubclass(handle, &SubclassProc, SubclassId, (nuint)GCHandle.ToIntPtr(namer.self))) {
+        if (!InteropMethods.SetWindowSubclass(handle, &SubclassProc, SubclassId, (nuint)GCHandle.ToIntPtr(namer.self))) {
             namer.Detach(isSubclassed: false);
             throw new InvalidOperationException("Naming the control: SetWindowSubclass failed.");
         }
@@ -143,7 +143,7 @@ internal sealed unsafe class AccessibleNamer: IDisposable {
 
         if (isSubclassed) {
             held.ClearHwndProps(handle, ObjectId.Client, ActiveAccessibility.ChildIdSelf, in NameProperty, 1);
-            SubclassMethods.RemoveWindowSubclass(handle, &SubclassProc, SubclassId);
+            InteropMethods.RemoveWindowSubclass(handle, &SubclassProc, SubclassId);
         }
 
         ((ComObject)(object)held).FinalRelease();
@@ -156,10 +156,10 @@ internal sealed unsafe class AccessibleNamer: IDisposable {
     private static IAccPropServices CreateServices() {
         Guid classId = new(ActiveAccessibility.ClsidAccPropServices);
         Guid interfaceId = new(ActiveAccessibility.IidAccPropServices);
-        var result = NativeMethods.CoCreateInstance(
+        var result = InteropMethods.CoCreateInstance(
             in classId,
             0,
-            NativeMethods.ClassContextInProcessServer,
+            ClassContext.InProcessServer,
             in interfaceId,
             out var pointer
         );
@@ -196,10 +196,10 @@ internal sealed unsafe class AccessibleNamer: IDisposable {
             if (GCHandle.FromIntPtr((nint)referenceData).Target is AccessibleNamer namer) {
                 namer.Detach(isSubclassed: true);
             } else {
-                SubclassMethods.RemoveWindowSubclass(window, &SubclassProc, subclassId);
+                InteropMethods.RemoveWindowSubclass(window, &SubclassProc, subclassId);
             }
         }
 
-        return SubclassMethods.DefSubclassProc(window, message, wParam, lParam);
+        return InteropMethods.DefSubclassProc(window, message, wParam, lParam);
     }
 }

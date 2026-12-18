@@ -1,5 +1,7 @@
 using Oire.Punctum.Engine.EditorConfig;
 using Oire.Punctum.Ui;
+using static WxKit.Gettext;
+using ControlText = Oire.Punctum.Engine.Utils.Constants.ControlText;
 
 namespace Oire.Punctum.Editing;
 
@@ -22,19 +24,27 @@ namespace Oire.Punctum.Editing;
 /// <para>
 /// Text is put in at the insertion point as typing puts it (<see cref="WxKit.TextCtrl.WriteText"/>),
 /// and lines are changed through TOM (<see cref="EditorPage.ReplaceRange"/>), which doesn't move the
-/// selection. Every member must be called on the GUI thread.
+/// selection, and which screen readers don't echo: what Tab and Shift+Tab changed that way is said
+/// (<see cref="Announce"/>), how many lines, or that there was nothing to outdent. A Tab typed at the
+/// insertion point, which they do echo, says nothing. Every member must be called on the GUI thread.
 /// </para>
 /// </remarks>
 /// <param name="page">The editor page whose keys these are.</param>
 internal sealed class AutoIndenter(EditorPage page) {
     private readonly EditorPage page = page ?? throw new ArgumentNullException(nameof(page));
 
+    /// <summary>
+    /// Says what Tab and Shift+Tab changed through TOM, which screen readers don't echo: the window's
+    /// announcer; nothing is said while it's null.
+    /// </summary>
+    internal Action<string>? Announce { get; set; }
+
     /// <summary>Enter: a line break, and the current line's indentation up to the insertion point.</summary>
     public void BreakLine() {
         var start = page.Editor.SelectionStart;
         var lineStart = LineStartOf(start);
         var before = page.GetText(lineStart, start - lineStart);
-        page.Editor.WriteText("\n" + before[..LeadingWhitespaceLength(before)]);
+        page.Editor.WriteText(ControlText.LineBreakText + before[..LeadingWhitespaceLength(before)]);
     }
 
     /// <summary>Tab: one indentation level at the insertion point, or before each line of a selection over several.</summary>
@@ -51,12 +61,13 @@ internal sealed class AutoIndenter(EditorPage page) {
         }
 
         var level = page.Indentation.Unit;
-        ChangeLines(
+        var count = ChangeLines(
             start,
             end,
             line => line.Length == 0 ? 0 : level.Length,
             (line, _) => line.Length == 0 ? line : level + line
         );
+        Announce?.Invoke(count > 0 ? _n("Indented {0} line.", "Indented {0} lines.", count, count) : _("Nothing to indent."));
     }
 
     /// <summary>
@@ -73,10 +84,12 @@ internal sealed class AutoIndenter(EditorPage page) {
                 page.ReplaceRange(start - removed, start, String.Empty);
             }
 
+            Announce?.Invoke(removed > 0 ? _("Outdented.") : _("Nothing to outdent."));
             return;
         }
 
-        ChangeLines(start, end, line => -LevelLength(line), (line, length) => line[length..]);
+        var count = ChangeLines(start, end, line => -LevelLength(line), (line, length) => line[length..]);
+        Announce?.Invoke(count > 0 ? _n("Outdented {0} line.", "Outdented {0} lines.", count, count) : _("Nothing to outdent."));
     }
 
     /// <summary>The selection, start before end.</summary>
@@ -157,11 +170,12 @@ internal sealed class AutoIndenter(EditorPage page) {
     /// Changes each line the selection from <paramref name="start"/> to <paramref name="end"/>
     /// touches, as one edit, and selects the same text again.
     /// </summary>
+    /// <returns>How many lines changed.</returns>
     /// <param name="start">The selection's start.</param>
     /// <param name="end">The selection's end.</param>
     /// <param name="change">How many characters each line gains at its start (negative: loses), from the line's text.</param>
     /// <param name="apply">The line changed, from its text and what <paramref name="change"/> said, negated for a loss.</param>
-    private void ChangeLines(int start, int end, Func<string, int> change, Func<string, int, string> apply) {
+    private int ChangeLines(int start, int end, Func<string, int> change, Func<string, int, string> apply) {
         var lines = page.Lines;
         var firstLine = lines.GetLine(start);
         var lastLine = lines.GetLine(end);
@@ -173,26 +187,33 @@ internal sealed class AutoIndenter(EditorPage page) {
         var blockStart = lines.GetLineStart(firstLine);
         var blockEnd = lines.GetLineStart(lastLine) + lines.GetLineLength(lastLine);
         List<string> changed = [];
+        var count = 0;
         var newStart = start;
         var newEnd = end;
         for (var line = firstLine; line <= lastLine; line++) {
             var lineStart = lines.GetLineStart(line);
             var text = page.GetText(lineStart, lines.GetLineLength(line));
             var delta = change(text);
-            changed.Add(apply(text, Math.Abs(delta)));
+            var after = apply(text, Math.Abs(delta));
+            changed.Add(after);
+            if (!String.Equals(after, text, StringComparison.Ordinal)) {
+                count++;
+            }
+
             // Text gained or lost at a line's start moves each end of the selection after it; one
             // inside lost text goes to where the line's text now starts.
             newStart += Moved(start, lineStart, delta);
             newEnd += Moved(end, lineStart, delta);
         }
 
-        var replacement = String.Join('\n', changed);
+        var replacement = String.Join(ControlText.LineBreak, changed);
         if (String.Equals(replacement, page.GetText(blockStart, blockEnd - blockStart), StringComparison.Ordinal)) {
-            return;
+            return 0;
         }
 
         page.ReplaceRange(blockStart, blockEnd, replacement);
         page.Editor.SetSelection(newStart, newEnd);
+        return count;
     }
 
     /// <summary>

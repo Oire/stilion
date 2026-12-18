@@ -51,7 +51,7 @@ internal sealed class FindDialog: Dialog {
         ReplaceButton = new Button(this, _("&Replace"));
         ReplaceAllButton = new Button(this, _("Replace &All"));
         // Cancel's id, so Escape presses it; its own handler hides the dialog rather than ending it.
-        CloseButton = new Button(this, _("Close"), StandardId.Cancel);
+        CloseButton = new Button(this, _("C&lose"), StandardId.Cancel);
 
         FindNextButton.SetDefault();
         FindNextButton.Click += (_, _) => FindNextRequested?.Invoke(this, EventArgs.Empty);

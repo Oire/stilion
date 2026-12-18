@@ -48,7 +48,8 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   JAWS move through tables with it), F1 (kept for Help, User Manual), Alt+1 to Alt+9 (the Window
   menu's open files) and a chord of more than two keystrokes, so a command that breaks one fails
   every test that builds the window. A chord such as Save All's "Ctrl+K S" goes through
-  `ChordHandler`, which says on the status bar that the second key is awaited; its menu text ends
+  `ChordHandler`, which says on the status bar, and through the announcer, since screen readers
+  don't read the status bar by themselves, that the second key is awaited; its menu text ends
   in a no-break space (`AppCommand.ChordEnd`), or wxWidgets would take "Ctrl+K Ctrl+O" for Ctrl+O
   (wxWidgets/wxWidgets#27578). Alt+F4 is File, Close Window, as everywhere in Windows; File, Exit
   has no shortcut. The explorer's commands (`CommandMenu.Explorer`) are on its context menu alone:
@@ -79,6 +80,11 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   assembly name, `punctum`.
 - Code that doesn't reference WxKit (the tokenizer, the Engine) gets its own `_` when it first has
   a user-visible string.
+- Translations are gettext catalogs in `po/` (`po/<language>.po`; none yet); WxKit's build compiles
+  them with msgfmt and embeds each as `locale/<language>/Punctum.mo` in `punctum.exe`. A catalog
+  problem or a missing msgfmt is a build error, so the first catalog adds msgfmt to README's "What you
+  need". Settings, General, Interface language lists English and every embedded catalog
+  (`InterfaceLanguages`), and a new language applies at the next start.
 
 ## Threading
 
@@ -123,11 +129,11 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   what belongs to the machine stays): `settings.json` (`SettingsService`, System.Text.Json source
   generation), and the imported `themes\` and `grammars\`, in `%APPDATA%\Oire\Punctum`; `logs\` and
   `session\` (`session.json` and `backups\`) in `%LOCALAPPDATA%\Oire\Punctum`. Help, Open Settings
-  Folder and Open Log Folder open them. The settings, the session and imports are written through
-  a temporary file in the same folder and a rename; a settings or session file that doesn't parse
+  Folder and Open Log Folder open them. The settings, the session and imported themes are written
+  through a temporary file in the same folder and a rename (`SafeFileWriter`); a settings or session file that doesn't parse
   is set aside with `.bad` and logged, and the app starts with the defaults or nothing to restore. A check run (`--smoke`, `--measure-coloring`) and a copy run apart
   (`--instance <name>`) keep everything under `%TEMP%` (`AppFolders.ForCheckRun`), never in the
-  user's folders.
+  user's folders. Tests use a folder of their run's own (`TestFolders`), never the check runs'.
 - **Hot exit** (`SessionService`): exiting never asks. File, Exit, closing the last window and
   Windows ending the session (`EndSessionListener`) back up every unsaved tab and write the session,
   which the next start restores, still unsaved; tabs changed since are backed up every 30 seconds in
@@ -139,7 +145,9 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   (`CommandLineRouter.CreateMessage`) and exits at once. `CommandLineRouter` opens `<folder>` or
   `<file>[:line[:column]]` (`StartupOptions.ResolvePath`) in the window that has it, or else as the
   master plan says, only once the session is restored, and brings that window to the front: the
-  user asked for it. A check run never claims the instance nor keeps a session.
+  user asked for it. A check run never claims the instance nor keeps a session. A Debug build is
+  the same instance as the Punctum in use and uses the user's folders; run it with
+  `--instance <name>` while Punctum is open.
 - **Auto save** (`AutoSaver`, off by default): after a delay or when the focus leaves the editor. It
   never asks and shows no dialog: it skips an untitled document (hot exit keeps it) and anything that
   would need a question, holds off while the user is asked something or an input method composes,
@@ -379,6 +387,13 @@ For both:
   state whole for each key, the keys the test holds down and every other up, never added to what
   the thread had, and `Gui.Run` sets every key up before each body: the thread keeps a key the user
   held when it last had the foreground, and RichEdit reads it.
+- **The clipboard is the user's.** A test that pastes, cuts or copies goes through
+  `TestClipboard.With`, which retries while another program holds the clipboard and puts back
+  everything it held (`ClipboardSnapshot`: every format in global memory; a metafile, a bitmap
+  handle, a private format or OLE's `DataObject`, which would point at an object that's gone and
+  stall every OLE reader, JAWS among them, for minutes, isn't put back). Each
+  step times out within `TestClipboard.Timeout`, and an edit through the clipboard is tried until
+  the text changes.
 - **With JAWS running.** On the developer's machine, GUI tests and measurements run with JAWS
   running: the maintainer always has it on, so that's the real case, and some findings only show
   with a screen reader there (it was JAWS that reached RichEdit's own UI Automation provider). Don't

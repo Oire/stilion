@@ -1,4 +1,5 @@
 using Oire.Punctum.Coloring.Tom;
+using Oire.Punctum.Interop;
 using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
@@ -74,13 +75,6 @@ internal sealed class Viewport(TextCtrl control, LineMap lines) {
             return (int)NativeMethods.SendMessage(handle, RichEdit.EmCharFromPos, 0, in topLeft);
         }
     }
-
-    /// <summary>
-    /// The lines to keep colored: the lines in view and <see cref="Margin"/> more on each side,
-    /// within the document.
-    /// </summary>
-    /// <param name="lineCount">How many lines the document has; at least 1.</param>
-    public LineRange GetLines(int lineCount) => WithMargin(GetVisibleLines(lineCount), lineCount);
 
     /// <summary>
     /// The lines in view, from <see cref="FirstVisibleLine"/> to <see cref="LastVisibleLine"/>,

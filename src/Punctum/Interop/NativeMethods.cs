@@ -1,10 +1,13 @@
 using System.Runtime.InteropServices;
+using Oire.Punctum.Coloring.Tom;
 
-namespace Oire.Punctum.Coloring.Tom;
+namespace Oire.Punctum.Interop;
 
 /// <summary>
-/// The Win32 functions the coloring and the editor's window subclasses call on the text control,
-/// and the comctl32 ones that subclass its window.
+/// The Win32 functions more than one area of the app calls: messages to a window, such as the text
+/// control or the explorer's tree, the focus and the caret, comctl32's window subclasses (the
+/// editor's, the main window's for the end of the session) and creating a COM object. Each area's
+/// own functions stay in a <c>NativeMethods</c> of its own.
 /// </summary>
 internal static partial class NativeMethods {
     /// <summary><c>SendMessageW</c> (<c>WinUser.h</c>).</summary>
@@ -122,4 +125,18 @@ internal static partial class NativeMethods {
     [LibraryImport("comctl32.dll", EntryPoint = "DefSubclassProc")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     internal static partial nint DefSubclassProc(nint hWnd, int msg, nint wParam, nint lParam);
+
+    /// <summary>
+    /// <c>CoCreateInstance</c> (<c>combaseapi.h</c>): creates the COM object <paramref name="classId"/>
+    /// names and returns its <paramref name="interfaceId"/> interface.
+    /// </summary>
+    [LibraryImport("ole32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial int CoCreateInstance(
+        in Guid classId,
+        nint outer,
+        uint classContext,
+        in Guid interfaceId,
+        out nint instance
+    );
 }

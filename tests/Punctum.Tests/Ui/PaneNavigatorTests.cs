@@ -255,7 +255,8 @@ public sealed class PaneNavigatorTests: IDisposable {
         window.Chords.HandleKey(KeyCode.Left, KeyModifiers.None).Should().BeTrue();
         splitter.SashPosition.Should().Be(before);
 
-        announcer.Messages.Should().HaveCount(2, "each says the share, and the chord's first key says nothing");
+        announcer.Messages.Should().HaveCount(4, "each chord's first key says the second is awaited, and each chord says the share");
+        announcer.Messages[0].Should().Be("Ctrl+K was pressed. Waiting for the second key.");
         announcer.Messages[^1].Should().Be($"The side bar takes {splitter.SideBarPercentage}% of the window.");
         Window.FindFocus().Should().BeSameAs(window.Editor, "the focus stays where it was");
         ItemLabel(window, CommandId.WiderSideBar).Should().Be("Wi&der Side Bar\tCtrl+K Right" + AppCommand.ChordEnd);

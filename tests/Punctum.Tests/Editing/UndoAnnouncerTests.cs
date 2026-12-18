@@ -5,7 +5,7 @@ using Oire.Punctum.Tests.Ui;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Ui.Commands;
 using WxKit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Editing;
 
@@ -16,9 +16,6 @@ namespace Oire.Punctum.Tests.Editing;
 public sealed class UndoAnnouncerTests {
     /// <summary>The size the window is shown at, in device-independent pixels.</summary>
     private static readonly Size WindowSize = new(800, 600);
-
-    /// <summary><c>WM_COMMAND</c> (<c>WinUser.h</c>).</summary>
-    private const int WmCommand = 0x0111;
 
     /// <summary>The virtual key of the letter Z, its capital's code (<c>WinUser.h</c>).</summary>
     private const int Z = 'Z';
@@ -225,7 +222,7 @@ public sealed class UndoAnnouncerTests {
         window.Commands.Run(CommandId.Undo);
         announcer.Clear();
 
-        TomNativeMethods.SendMessage(window.NativeHandle, WmCommand, (1 << 16) | (int)CommandId.Redo, 0);
+        InteropMethods.SendMessage(window.NativeHandle, Win32Messages.WmCommand, (1 << 16) | (int)CommandId.Redo, 0);
 
         window.Editor.Value.Should().Be("x" + Sample);
         announcer.Messages.Should().Equal("Redo: x.");

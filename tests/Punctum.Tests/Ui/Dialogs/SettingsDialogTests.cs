@@ -11,7 +11,7 @@ using Oire.Punctum.Ui.SettingsPages;
 using Oire.Punctum.Utils;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Ui.Dialogs;
 
@@ -22,27 +22,6 @@ namespace Oire.Punctum.Tests.Ui.Dialogs;
 /// </summary>
 /// <remarks>Its settings and themes are the test's own, under the temporary folder, never the user's.</remarks>
 public sealed class SettingsDialogTests: IDisposable {
-    /// <summary>MSAA's role of a list (<c>ROLE_SYSTEM_LIST</c>, <c>oleacc.h</c>).</summary>
-    private const int RoleList = 0x21;
-
-    /// <summary>MSAA's role of a list item (<c>ROLE_SYSTEM_LISTITEM</c>, <c>oleacc.h</c>).</summary>
-    private const int RoleListItem = 0x22;
-
-    /// <summary>MSAA's role of a push button (<c>ROLE_SYSTEM_PUSHBUTTON</c>, <c>oleacc.h</c>).</summary>
-    private const int RolePushButton = 0x2B;
-
-    /// <summary>MSAA's role of a check box (<c>ROLE_SYSTEM_CHECKBUTTON</c>, <c>oleacc.h</c>).</summary>
-    private const int RoleCheckButton = 0x2C;
-
-    /// <summary>MSAA's role of a radio button (<c>ROLE_SYSTEM_RADIOBUTTON</c>, <c>oleacc.h</c>).</summary>
-    private const int RoleRadioButton = 0x2D;
-
-    /// <summary>MSAA's role of a combo box (<c>ROLE_SYSTEM_COMBOBOX</c>, <c>oleacc.h</c>).</summary>
-    private const int RoleComboBox = 0x2E;
-
-    /// <summary><c>WM_COMMAND</c> (<c>WinUser.h</c>): a button's click, its window in <c>lParam</c>.</summary>
-    private const int WmCommand = 0x0111;
-
     /// <summary><c>VK_NEXT</c> (<c>WinUser.h</c>): Page Down.</summary>
     private const int PageDown = 0x22;
 
@@ -82,7 +61,7 @@ public sealed class SettingsDialogTests: IDisposable {
     /// The frame is shown, so destroying the dialog hides it at once: wxWidgets doesn't hide the last
     /// window shown, which would stay on screen until the next idle time.
     /// </remarks>
-    private Task WithDialog(Func<SettingsDialog, Recorded, Task> body, Func<AppSettings, AppSettings>? start = null) =>
+    private Task WithDialog(Func<SettingsDialog, SettingsDialogRecord, Task> body, Func<AppSettings, AppSettings>? start = null) =>
         Gui.Run(async () => {
             Frame frame = new(null, nameof(SettingsDialogTests));
             try {
@@ -93,7 +72,7 @@ public sealed class SettingsDialogTests: IDisposable {
                     settings.Load();
                 }
 
-                Recorded recorded = new(settings, new CapturingAnnouncer());
+                SettingsDialogRecord recorded = new(settings, new CapturingAnnouncer());
                 settings.Changed += (_, e) => recorded.Changed.Add(e.Section);
                 using SettingsDialog dialog = new(frame, settings, new ThemeCatalog(Grammars, folders.Themes), recorded.Announcer);
                 dialog.ShowProblem = recorded.Problems.Add;
@@ -106,25 +85,11 @@ public sealed class SettingsDialogTests: IDisposable {
             }
         });
 
-    private Task WithDialog(Action<SettingsDialog, Recorded> body, Func<AppSettings, AppSettings>? start = null) =>
+    private Task WithDialog(Action<SettingsDialog, SettingsDialogRecord> body, Func<AppSettings, AppSettings>? start = null) =>
         WithDialog((dialog, recorded) => {
             body(dialog, recorded);
             return Task.CompletedTask;
         }, start);
-
-    /// <summary>What a test's dialog did: the settings, what it announced, the problems it showed, the sections changed.</summary>
-    private sealed record Recorded(SettingsService Settings, CapturingAnnouncer Announcer) {
-        public List<string> Problems { get; } = [];
-
-        public List<SettingsSection> Changed { get; } = [];
-
-        public string SettingsFile => Settings.FilePath;
-    }
-
-    /// <summary>Clicks <paramref name="button"/>, as Windows tells its dialog of a click.</summary>
-    private static void Click(Dialog dialog, Window button) =>
-        // The id in the low word, BN_CLICKED (0) in the high word; wxWidgets' own ids are negative.
-        TomNativeMethods.SendMessage(dialog.NativeHandle, WmCommand, (ushort)button.Id, button.NativeHandle);
 
     /// <summary><c>CBN_SELCHANGE</c> (<c>WinUser.h</c>): the user chose another item of a combo box.</summary>
     private const int CbnSelChange = 1;
@@ -141,21 +106,14 @@ public sealed class SettingsDialogTests: IDisposable {
     /// the item it set for the one already chosen, and raises nothing for it.
     /// </summary>
     private static void Choose(Dialog dialog, Choice choice, int index) {
-        TomNativeMethods.SendMessage(choice.NativeHandle, CbSetCurSel, index, 0);
+        InteropMethods.SendMessage(choice.NativeHandle, CbSetCurSel, index, 0);
         foreach (var notification in new[] { CbnSelChange, CbnSelEndOk }) {
-            TomNativeMethods.SendMessage(dialog.NativeHandle, WmCommand, (notification << 16) | (ushort)choice.Id, choice.NativeHandle);
+            ButtonClicker.Notify(dialog, choice, notification);
         }
     }
 
     /// <summary>Clicks Cancel.</summary>
-    private static void ClickCancel(SettingsDialog dialog) => Click(dialog, dialog.FindWindow(StandardId.Cancel)!);
-
-    /// <summary>Checks a control's MSAA name and role.</summary>
-    private static void ShouldBe(Window control, int role, string name) {
-        var msaa = MsaaReader.Read(control.NativeHandle, ObjectId.Client);
-        msaa.Role.Should().Be(role, name);
-        msaa.Name.Should().Be(name);
-    }
+    private static void ClickCancel(SettingsDialog dialog) => ButtonClicker.Click(dialog, dialog.FindWindow(StandardId.Cancel)!);
 
     /// <summary>The settings as the file would hold them, to compare.</summary>
     private static string Json(AppSettings settings) => JsonSerializer.Serialize(settings, SettingsJsonContext.Readable.AppSettings);
@@ -180,10 +138,10 @@ public sealed class SettingsDialogTests: IDisposable {
             .Should().Equal("General", "Editor", "Appearance", "Files");
         dialog.Pages.Selection.Should().Be(0);
 
-        ShouldBe(dialog.PageList, RoleList, "Pages");
+        MsaaChecker.ShouldBe(dialog.PageList, MsaaReader.RoleList, "Pages");
         var selected = MsaaReader.ReadSelectedChild(dialog.PageList.NativeHandle, ObjectId.Client);
         selected.Should().NotBeNull();
-        selected!.Role.Should().Be(RoleListItem);
+        selected!.Role.Should().Be(MsaaReader.RoleListItem);
         selected.Name.Should().Be("General");
         HasFocus(dialog.PageList).Should().BeTrue("the list of pages has the focus first");
     });
@@ -252,10 +210,10 @@ public sealed class SettingsDialogTests: IDisposable {
     public Task NamesTheGeneralPagesFieldsAfterTheirLabels() => WithDialog((dialog, _) => {
         var page = dialog.General;
         page.LanguageLabel.Label.Should().Be("Interface &language:");
-        ShouldBe(page.Language, RoleComboBox, "Interface language:");
+        MsaaChecker.ShouldBe(page.Language, MsaaReader.RoleComboBox, "Interface language:");
         page.LanguageNote.Label.Should().Be("A new language applies the next time Punctum starts.");
         page.OrderLabel.Label.Should().Be("Ctrl+Tab &order:");
-        ShouldBe(page.Order, RoleComboBox, "Ctrl+Tab order:");
+        MsaaChecker.ShouldBe(page.Order, MsaaReader.RoleComboBox, "Ctrl+Tab order:");
         page.Order.Strings.Should().Equal("The tab used last first", "The order the tabs stand in");
         page.Order.Selection.Should().Be(0, "the tab used last comes first by default");
     });
@@ -294,17 +252,17 @@ public sealed class SettingsDialogTests: IDisposable {
         dialog.Pages.Selection = 1;
 
         page.FontLabel.Label.Should().Be("&Font:");
-        ShouldBe(page.FontField, MsaaReader.RoleText, "Font:");
+        MsaaChecker.ShouldBe(page.FontField, MsaaReader.RoleText, "Font:");
         (MsaaReader.ReadState(page.FontField.NativeHandle, ObjectId.Client) & MsaaReader.StateReadOnly)
             .Should().Be(MsaaReader.StateReadOnly, "the field reads the font; the button changes it");
         page.FontField.Value.Should().Be(EditorSettingsPage.Describe(EditorFont.From(new EditorSettings())));
         page.FontField.IsEditable.Should().BeFalse("the button changes the font");
         page.FontField.IsMultiLine.Should().BeFalse("a single-line field, which Tab reaches all the same");
-        ShouldBe(page.FontButton, RolePushButton, "Change Font...");
-        ShouldBe(page.WordWrap, RoleCheckButton, "Wrap long lines in new tabs");
+        MsaaChecker.ShouldBe(page.FontButton, MsaaReader.RolePushButton, "Change Font...");
+        MsaaChecker.ShouldBe(page.WordWrap, MsaaReader.RoleCheckButton, "Wrap long lines in new tabs");
         page.WordWrap.IsChecked.Should().BeFalse();
         page.LimitLabel.Label.Should().Be("&Color files up to this size, in megabytes, 1 to 100:");
-        ShouldBe(page.Limit, MsaaReader.RoleText, "Color files up to this size, in megabytes, 1 to 100:");
+        MsaaChecker.ShouldBe(page.Limit, MsaaReader.RoleText, "Color files up to this size, in megabytes, 1 to 100:");
         page.Limit.Value.Should().Be("5");
     });
 
@@ -319,13 +277,13 @@ public sealed class SettingsDialogTests: IDisposable {
         var page = dialog.Appearance;
         dialog.Pages.Selection = 2;
 
-        ShouldBe(page.FollowWindows, RoleRadioButton, "Follow Windows: the light or the dark theme, as Windows is");
-        ShouldBe(page.OneTheme, RoleRadioButton, "Always use one theme");
+        MsaaChecker.ShouldBe(page.FollowWindows, MsaaReader.RoleRadioButton, "Follow Windows: the light or the dark theme, as Windows is");
+        MsaaChecker.ShouldBe(page.OneTheme, MsaaReader.RoleRadioButton, "Always use one theme");
         page.FollowWindows.IsChecked.Should().BeTrue();
-        ShouldBe(page.LightTheme, RoleComboBox, "Light theme:");
-        ShouldBe(page.DarkTheme, RoleComboBox, "Dark theme:");
-        ShouldBe(page.FixedTheme, RoleComboBox, "Theme:");
-        ShouldBe(page.ImportButton, RolePushButton, "Import Theme...");
+        MsaaChecker.ShouldBe(page.LightTheme, MsaaReader.RoleComboBox, "Light theme:");
+        MsaaChecker.ShouldBe(page.DarkTheme, MsaaReader.RoleComboBox, "Dark theme:");
+        MsaaChecker.ShouldBe(page.FixedTheme, MsaaReader.RoleComboBox, "Theme:");
+        MsaaChecker.ShouldBe(page.ImportButton, MsaaReader.RolePushButton, "Import Theme...");
         page.LightTheme.StringSelection.Should().Be("Light+");
         page.DarkTheme.StringSelection.Should().Be("Dark+");
         page.FixedTheme.StringSelection.Should().Be("Dark+");
@@ -340,17 +298,17 @@ public sealed class SettingsDialogTests: IDisposable {
         dialog.Pages.Selection = 3;
 
         page.ExcludesLabel.Label.Should().Be("&Hide in the explorer, one pattern per line, such as **/bin:");
-        ShouldBe(page.Excludes, MsaaReader.RoleText, "Hide in the explorer, one pattern per line, such as **/bin:");
+        MsaaChecker.ShouldBe(page.Excludes, MsaaReader.RoleText, "Hide in the explorer, one pattern per line, such as **/bin:");
         page.Excludes.IsMultiLine.Should().BeTrue();
         FilesSettingsPage.SplitPatterns(page.Excludes.Value).Should().Equal(FilesSettings.DefaultExcludes);
-        ShouldBe(page.ConfirmDelete, RoleCheckButton, "Ask before moving files and folders to the Recycle Bin");
+        MsaaChecker.ShouldBe(page.ConfirmDelete, MsaaReader.RoleCheckButton, "Ask before moving files and folders to the Recycle Bin");
         page.ConfirmDelete.IsChecked.Should().BeTrue();
         page.AutoSaveLabel.Label.Should().Be("&Save files automatically:");
-        ShouldBe(page.AutoSave, RoleComboBox, "Save files automatically:");
+        MsaaChecker.ShouldBe(page.AutoSave, MsaaReader.RoleComboBox, "Save files automatically:");
         page.AutoSave.Strings.Should().Equal("Off", "After a delay", "When the focus leaves the editor");
         page.AutoSave.Selection.Should().Be(0, "files don't save themselves by default");
         page.DelayLabel.Label.Should().Be("&Delay after the last change, in milliseconds, 100 to 60000:");
-        ShouldBe(page.Delay, MsaaReader.RoleText, "Delay after the last change, in milliseconds, 100 to 60000:");
+        MsaaChecker.ShouldBe(page.Delay, MsaaReader.RoleText, "Delay after the last change, in milliseconds, 100 to 60000:");
         page.Delay.Value.Should().Be("1000");
         page.Delay.IsEnabled.Should().BeFalse("the delay is used only after a delay");
     });
@@ -386,7 +344,7 @@ public sealed class SettingsDialogTests: IDisposable {
         Choose(dialog, dialog.Files.AutoSave, choice);
         dialog.Files.Delay.ChangeValue(" 3000 ");
 
-        Click(dialog, dialog.OkButton);
+        ButtonClicker.Click(dialog, dialog.OkButton);
 
         dialog.IsShown.Should().BeFalse();
         recorded.Settings.Current.Files.AutoSave.Should().Be(mode);
@@ -404,7 +362,7 @@ public sealed class SettingsDialogTests: IDisposable {
         Choose(dialog, dialog.Files.AutoSave, 1);
         dialog.Files.Delay.ChangeValue(delay);
 
-        Click(dialog, dialog.OkButton);
+        ButtonClicker.Click(dialog, dialog.OkButton);
 
         dialog.IsShown.Should().BeTrue();
         recorded.Problems.Should().Equal(problem);
@@ -418,7 +376,7 @@ public sealed class SettingsDialogTests: IDisposable {
         Choose(dialog, dialog.Files.AutoSave, 2);
         dialog.Files.Delay.ChangeValue("soon");
 
-        Click(dialog, dialog.OkButton);
+        ButtonClicker.Click(dialog, dialog.OkButton);
 
         dialog.IsShown.Should().BeFalse();
         recorded.Problems.Should().BeEmpty();
@@ -440,7 +398,7 @@ public sealed class SettingsDialogTests: IDisposable {
         dialog.Files.Excludes.ChangeValue("**/bin\n\n**/obj\n");
         dialog.Files.ConfirmDelete.IsChecked = false;
 
-        Click(dialog, dialog.OkButton);
+        ButtonClicker.Click(dialog, dialog.OkButton);
 
         dialog.IsShown.Should().BeFalse("OK closes the dialog");
         var current = recorded.Settings.Current;
@@ -465,7 +423,7 @@ public sealed class SettingsDialogTests: IDisposable {
     public Task OkWithNothingChangedChangesNoSection() => WithDialog((dialog, recorded) => {
         var before = Json(recorded.Settings.Current);
 
-        Click(dialog, dialog.OkButton);
+        ButtonClicker.Click(dialog, dialog.OkButton);
 
         dialog.IsShown.Should().BeFalse();
         recorded.Changed.Should().BeEmpty("no value changed");
@@ -492,7 +450,7 @@ public sealed class SettingsDialogTests: IDisposable {
     public Task ApplySavesStaysOpenAndSaysSo() => WithDialog((dialog, recorded) => {
         dialog.Editor.WordWrap.IsChecked = true;
 
-        Click(dialog, dialog.ApplyButton);
+        ButtonClicker.Click(dialog, dialog.ApplyButton);
 
         dialog.IsShown.Should().BeTrue("Apply leaves the dialog open");
         recorded.Settings.Current.Editor.WordWrap.Should().BeTrue();
@@ -541,7 +499,7 @@ public sealed class SettingsDialogTests: IDisposable {
         dialog.Pages.Selection = 3;
         dialog.Files.Excludes.SetFocus();
 
-        Click(dialog, dialog.OkButton);
+        ButtonClicker.Click(dialog, dialog.OkButton);
 
         dialog.IsShown.Should().BeTrue("the limit can't be saved");
         recorded.Problems.Should().Equal(problem);
@@ -550,7 +508,7 @@ public sealed class SettingsDialogTests: IDisposable {
         Json(recorded.Settings.Current).Should().Be(before, "no page is saved while one can't be");
         recorded.Changed.Should().BeEmpty();
 
-        Click(dialog, dialog.ApplyButton);
+        ButtonClicker.Click(dialog, dialog.ApplyButton);
         recorded.Problems.Should().HaveCount(2, "Apply checks too");
         recorded.Announcer.Messages.Should().BeEmpty();
     });
@@ -577,7 +535,7 @@ public sealed class SettingsDialogTests: IDisposable {
 
         offered.Should().Be(EditorFont.From(new EditorSettings()), "the font shown is offered");
         dialog.Editor.FontField.Value.Should().Be("Consolas, 14 points");
-        Click(dialog, dialog.OkButton);
+        ButtonClicker.Click(dialog, dialog.OkButton);
         recorded.Settings.Current.Editor.FontFace.Should().Be("Consolas");
         recorded.Settings.Current.Editor.FontSize.Should().Be(14);
     });
@@ -609,7 +567,7 @@ public sealed class SettingsDialogTests: IDisposable {
     public Task OneThemeEnablesItsFieldAndSavesTheModeAndTheThemes() => WithDialog((dialog, recorded) => {
         var page = dialog.Appearance;
 
-        Click(dialog, page.OneTheme);
+        ButtonClicker.Click(dialog, page.OneTheme);
 
         page.OneTheme.IsChecked.Should().BeTrue();
         page.FixedTheme.IsEnabled.Should().BeTrue("the one theme is used");
@@ -711,7 +669,7 @@ public sealed class SettingsDialogTests: IDisposable {
             dialog.Appearance.OneTheme.IsChecked = true;
             dialog.Appearance.FixedTheme.StringSelection = "Monokai";
             dialog.Files.Excludes.ChangeValue("*.tmp");
-            Click(dialog, dialog.OkButton);
+            ButtonClicker.Click(dialog, dialog.OkButton);
             return StandardId.Ok;
         };
 
@@ -735,7 +693,7 @@ public sealed class SettingsDialogTests: IDisposable {
             dialog.Appearance.Import();
             dialog.Appearance.OneTheme.IsChecked = true;
             dialog.Appearance.FixedTheme.StringSelection = "Night Owl";
-            Click(dialog, dialog.OkButton);
+            ButtonClicker.Click(dialog, dialog.OkButton);
             return StandardId.Ok;
         };
 

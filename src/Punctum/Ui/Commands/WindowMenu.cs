@@ -70,13 +70,7 @@ internal sealed class WindowMenu {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentNullException.ThrowIfNull(label);
 
-        // An ampersand in a file's name stands for itself.
-        var shown = label.Replace("&", "&&", StringComparison.Ordinal);
-        return index switch {
-            < ShortcutCount => $"&{index + 1} {shown}\t{ShortcutOf(index)}",
-            ShortcutCount => $"1&0 {shown}",
-            _ => shown,
-        };
+        return MenuText.Numbered(index, label, index < ShortcutCount ? ShortcutOf(index) : null);
     }
 
     /// <summary>The shortcut of the document at <paramref name="index"/>, from 0: Alt+1 to Alt+9.</summary>

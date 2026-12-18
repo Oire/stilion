@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using Oire.Punctum.Interop;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
 

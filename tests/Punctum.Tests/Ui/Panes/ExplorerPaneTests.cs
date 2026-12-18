@@ -388,6 +388,37 @@ public sealed class ExplorerPaneTests: IDisposable {
     });
 
     [Fact]
+    public Task OpeningAnotherFolderGivesTheTreeTheFocusWithoutPassingThroughEachEditor() => WithWindow(async (window, _) => {
+        var other = Path.Combine(top, "other");
+        Directory.CreateDirectory(other);
+        await window.OpenFolderAsync(project);
+        window.Tabs.AddUntitled();
+        window.Editor.WriteText("changed");
+        window.Tabs.AddUntitled();
+        window.Tabs.AddUntitled();
+        window.Tabs.FocusCurrent();
+        var focused = 0;
+        foreach (var page in window.Tabs.Pages) {
+            page.Editor.GotFocus += (_, e) => {
+                e.Skip();
+                focused++;
+            };
+        }
+
+        window.Tabs.EmptyArea.GotFocus += (_, e) => {
+            e.Skip();
+            focused++;
+        };
+        window.Tabs.AskToSave = _ => SaveChangesAnswer.DontSave;
+
+        (await window.OpenFolderAsync(other)).Should().BeTrue();
+
+        window.Tabs.Count.Should().Be(0);
+        focused.Should().Be(0, "no editor, nor the empty area, takes the focus as the tabs close");
+        Window.FindFocus().Should().BeSameAs(window.Explorer.Tree, "the folder asked for takes it");
+    });
+
+    [Fact]
     public Task OpeningAFolderThatIsntThereSaysSoAndTakesItOffTheList() => WithWindow(async (window, _) => {
         var gone = Path.Combine(top, "gone");
         List<string> errors = [];
@@ -701,7 +732,7 @@ public sealed class ExplorerPaneTests: IDisposable {
 
     [Fact]
     public Task WithTheSettingOffDeleteAsksNothing() {
-        SettingsService settings = new(AppFolders.ForCheckRun());
+        SettingsService settings = new(TestFolders.ForRun());
         var current = settings.Current;
         settings.Update(current with { Files = current.Files with { ConfirmDelete = false } });
         return WithWindow(async (window, _) => {
@@ -745,7 +776,7 @@ public sealed class ExplorerPaneTests: IDisposable {
         window.Tabs.Book.GetPageText(0).Should().Be("*a.txt (deleted)");
         window.Title.Should().Be("*a.txt (deleted) - project - Punctum");
 
-        (await window.SaveAsync(changed)).Should().BeTrue("saving writes the file again");
+        (await window.Documents.SaveAsync(changed)).Should().BeTrue("saving writes the file again");
         File.ReadAllText(a.Path).Should().Be("kept ");
         changed.Document.IsDeletedFromDisk.Should().BeFalse();
         window.Title.Should().Be("a.txt - project - Punctum");
@@ -891,6 +922,25 @@ public sealed class ExplorerPaneTests: IDisposable {
 
         copied.Should().Equal(Path.Combine(project, "src", "main.cs"), Path.Combine("src", "main.cs"));
         announcer.Messages.Should().Equal("Copied the path of main.cs.", "Copied the relative path of main.cs.");
+    });
+
+    [Fact]
+    public Task CopyPathSaysWhenTheClipboardCantBeUsedAndAnnouncesNothing() => WithWindow(async (window, announcer) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var src = Child(pane.RootNode!, "src");
+        await pane.ExpandAsync(src);
+        pane.SetClipboardText = _ => false;
+        List<string> errors = [];
+        window.ShowError = errors.Add;
+        var main = Child(src, "main.cs");
+        announcer.Clear();
+
+        pane.CopyPath(main, isRelative: false).Should().BeFalse();
+        pane.CopyPath(main, isRelative: true).Should().BeFalse();
+
+        errors.Should().Equal("Punctum couldn't use the clipboard. Try again.", "Punctum couldn't use the clipboard. Try again.");
+        announcer.Messages.Should().BeEmpty("nothing was copied");
     });
 
     [Fact]

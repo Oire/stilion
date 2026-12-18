@@ -1,4 +1,5 @@
 using Oire.Punctum.Coloring;
+using Oire.Punctum.Documents;
 using WxKit;
 using static WxKit.Gettext;
 using App = Oire.Punctum.Utils.Constants.App;
@@ -9,8 +10,10 @@ namespace Oire.Punctum.Ui.Dialogs;
 /// Asks for the language a document is colored as, for View, Change Language: a labeled filter box
 /// and a labeled list of the languages, Plain Text first, then the others by name, with the
 /// document's own selected, and OK and Cancel. Typing in the filter box keeps in the list the
-/// languages whose name or id holds what's typed, and selects the first; Enter, or a double click
-/// in the list, chooses; Escape cancels. A language imported from a VS Code extension is listed
+/// languages whose name or id holds what's typed, and selects the first; once typing pauses, how many
+/// are listed and which is selected is said, since the screen reader is in the filter box, not the
+/// list. Up and Down in the filter box move the list's selection, which is said too. Enter, or a
+/// double click in the list, chooses; Escape cancels. A language imported from a VS Code extension is listed
 /// with "(imported)" after its name, and Remove, enabled while one is selected, deletes it with
 /// everything its extension brought, once the user says yes.
 /// </summary>
@@ -19,10 +22,14 @@ internal sealed class LanguageDialog: Dialog {
     /// <summary>The list's smallest size, in device-independent pixels, so a dozen languages show at once.</summary>
     private static readonly Size ListSize = new(280, 260);
 
+    /// <summary>How long typing in the filter box pauses before what it left listed is said.</summary>
+    internal static readonly TimeSpan ResultDelay = TimeSpan.FromMilliseconds(400);
+
     private readonly IAnnouncer announcer;
     private readonly Func<CodeLanguage, IReadOnlyList<CodeLanguage>>? remove;
     private readonly List<CodeLanguage?> shown = [];
     private IReadOnlyList<CodeLanguage> languages;
+    private IDelayTimer resultTimer = new DelayTimer();
 
     /// <summary>
     /// Creates the dialog over <paramref name="parent"/>, listing <paramref name="languages"/> after
@@ -69,7 +76,13 @@ internal sealed class LanguageDialog: Dialog {
         RemoveButton = new Button(this, _("&Remove"));
         RemoveButton.Click += (_, _) => RemoveChosen();
         ShowMatching(String.Empty, current);
-        Filter.TextChanged += (_, _) => ShowMatching(Filter.Value, Chosen?.Language);
+        Filter.TextChanged += (_, _) => {
+            ShowMatching(Filter.Value, Chosen?.Language);
+            resultTimer.Start(ResultDelay);
+        };
+        Filter.KeyDown += OnFilterKeyDown;
+        resultTimer.Elapsed += OnResultTimerElapsed;
+        Disposed += (_, _) => resultTimer.Dispose();
 
         var border = FromDip(10);
         BoxSizer sizer = new(Orientation.Vertical);
@@ -119,6 +132,21 @@ internal sealed class LanguageDialog: Dialog {
 
     /// <summary>Tells the user a language couldn't be removed; tests replace it, since it waits for the user.</summary>
     internal Action<string> ShowError { get; set; }
+
+    /// <summary>
+    /// What says, once typing in the filter box pauses (<see cref="ResultDelay"/>), what it left
+    /// listed: WxKit's timer, or one tests fire themselves. Setting it disposes the one before.
+    /// </summary>
+    internal IDelayTimer ResultTimer {
+        get => resultTimer;
+        set {
+            ArgumentNullException.ThrowIfNull(value);
+            resultTimer.Elapsed -= OnResultTimerElapsed;
+            resultTimer.Dispose();
+            resultTimer = value;
+            resultTimer.Elapsed += OnResultTimerElapsed;
+        }
+    }
 
     /// <summary>The languages listed, in order, null for Plain Text.</summary>
     internal IReadOnlyList<CodeLanguage?> Shown => shown;
@@ -175,6 +203,49 @@ internal sealed class LanguageDialog: Dialog {
     /// <summary>Says that the filter left no language to choose.</summary>
     private void AnnounceNothingMatches() =>
         announcer.Announce(_("No language matches the filter."), AnnouncementPriority.High);
+
+    /// <summary>
+    /// Typing in the filter box paused: says how many languages are listed and which is selected, or
+    /// that none matches, queued behind the screen reader's echo of what was typed.
+    /// </summary>
+    private void OnResultTimerElapsed(object? sender, EventArgs e) {
+        if (IsDisposed) {
+            return;
+        }
+
+        var message = Chosen is { } chosen
+            ? _n("{0} language. {1} selected.", "{0} languages. {1} selected.", shown.Count, shown.Count, NameOf(chosen.Language))
+            : _("No language matches the filter.");
+        announcer.Announce(message, AnnouncementPriority.Medium);
+    }
+
+    /// <summary>
+    /// Up and Down in the filter box move the list's selection, which is said, as the focus stays in
+    /// the filter box; any other key goes on.
+    /// </summary>
+    private void OnFilterKeyDown(object? sender, KeyEventArgs e) {
+        var step = e.Modifiers == KeyModifiers.None
+            ? e.KeyCode switch {
+                KeyCode.Up or KeyCode.NumpadUp => -1,
+                KeyCode.Down or KeyCode.NumpadDown => 1,
+                _ => 0,
+            }
+            : 0;
+        if (step == 0 || shown.Count == 0) {
+            e.Skip();
+            return;
+        }
+
+        var index = Math.Clamp(List.Selection + step, 0, shown.Count - 1);
+        if (index != List.Selection) {
+            List.Selection = index;
+            List.EnsureVisible(index);
+            ShowCanRemove();
+        }
+
+        resultTimer.Stop();
+        announcer.Announce(NameOf(shown[index]), AnnouncementPriority.High);
+    }
 
     /// <summary>
     /// What the list shows for <paramref name="language"/>: its name, with "(imported)" after an

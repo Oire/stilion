@@ -3,6 +3,7 @@ using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Engine.Workspaces;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Ui.Dialogs;
+using Oire.Punctum.Utils;
 using Serilog;
 using WxKit;
 using static WxKit.Gettext;
@@ -59,7 +60,7 @@ internal sealed class DiskChangeWatcher: IDisposable {
     private readonly Dictionary<EditorPage, DiskNotice> notices = [];
 
     private readonly CancellationTokenSource stopping = new();
-    private Task checking = Task.CompletedTask;
+    private readonly SerialTasks checking = new();
     private IWorkspace? folder;
     private EditorPage? askingAbout;
     private bool isAsking;
@@ -124,34 +125,36 @@ internal sealed class DiskChangeWatcher: IDisposable {
 
     /// <summary>
     /// Checks on disk, after the checks before them, the files of the documents
-    /// <paramref name="changes"/>, from a watch of a workspace of <paramref name="kind"/>, touch: those
+    /// <paramref name="changes"/>, from a watch of <paramref name="workspace"/>, touch: those
     /// at a changed path, the old path of a rename included, or under one, a rescanned folder above all.
     /// </summary>
     /// <returns>A task that completes once they're checked.</returns>
-    internal Task ApplyChangesAsync(WorkspaceKind kind, IReadOnlyList<WorkspaceChange> changes) {
+    internal Task ApplyChangesAsync(IWorkspace workspace, IReadOnlyList<WorkspaceChange> changes) {
+        ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(changes);
 
-        return CheckInOrderAsync(PagesTouched(kind, changes));
+        return CheckInOrderAsync(PagesTouched(workspace, changes));
     }
 
     /// <summary>
     /// Checks on disk, after the checks before them, the files of the documents directly in
-    /// <paramref name="folder"/>, of a workspace of <paramref name="kind"/>, that
+    /// <paramref name="folder"/>, of <paramref name="workspace"/>, that
     /// <paramref name="changes"/> from a watch of that folder without its subfolders touch: a file
     /// at a changed path, or every one of them for a rescan. A subfolder's own change touches no file
     /// under it: those have a watch of their own folder.
     /// </summary>
     /// <returns>A task that completes once they're checked.</returns>
-    internal Task ApplyFolderChangesAsync(WorkspaceKind kind, string folder, IReadOnlyList<WorkspaceChange> changes) {
+    internal Task ApplyFolderChangesAsync(IWorkspace workspace, string folder, IReadOnlyList<WorkspaceChange> changes) {
+        ArgumentNullException.ThrowIfNull(workspace);
         ArgumentException.ThrowIfNullOrEmpty(folder);
         ArgumentNullException.ThrowIfNull(changes);
 
-        var key = KeyOf(kind, folder);
+        var key = KeyOf(workspace, folder);
         return CheckInOrderAsync([
-            .. PagesTouched(kind, changes).Where(page =>
-                page.Document is { Workspace: { } workspace, Path: { } path }
-                    && workspace.GetParent(path) is { } parent
-                    && KeyOf(kind, parent) == key
+            .. PagesTouched(workspace, changes).Where(page =>
+                page.Document is { Workspace: { } own, Path: { } path }
+                    && own.GetParent(path) is { } parent
+                    && KeyOf(workspace, parent) == key
             ),
         ]);
     }
@@ -174,13 +177,11 @@ internal sealed class DiskChangeWatcher: IDisposable {
             return Task.CompletedTask;
         }
 
-        var next = RunAfterAsync(checking, async () => {
+        return checking.Run(async () => {
             foreach (var page in pages) {
                 await CheckAsync(page);
             }
         });
-        checking = next;
-        return next;
     }
 
     /// <summary>
@@ -292,41 +293,36 @@ internal sealed class DiskChangeWatcher: IDisposable {
             : format.CodePage;
     }
 
-    private static async Task RunAfterAsync(Task previous, Func<Task> work) {
-        // What failed before failed there.
-        await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
-        await work();
-    }
-
     /// <summary>
-    /// The key of <paramref name="path"/>, a folder, in a workspace of <paramref name="kind"/>: letter
-    /// case left out where its file system ignores it, a local one on Windows.
+    /// The key of <paramref name="path"/>, a folder, in <paramref name="workspace"/>: letter case left
+    /// out where its file system ignores it (<see cref="IWorkspace.PathComparison"/>), a local one on
+    /// Windows.
     /// </summary>
-    private static string KeyOf(WorkspaceKind kind, string path) =>
-        $"{kind}|{(kind == WorkspaceKind.Local && OperatingSystem.IsWindows() ? path.ToUpperInvariant() : path)}";
+    private static string KeyOf(IWorkspace workspace, string path) =>
+        $"{workspace.Kind}|{(workspace.PathComparison == StringComparison.OrdinalIgnoreCase ? path.ToUpperInvariant() : path)}";
 
     /// <summary>
     /// The pages whose files <paramref name="changes"/> touch: at a changed path, or under one, each
     /// page once, in the order of the tabs.
     /// </summary>
-    private List<EditorPage> PagesTouched(WorkspaceKind kind, IReadOnlyList<WorkspaceChange> changes) {
+    private List<EditorPage> PagesTouched(IWorkspace watched, IReadOnlyList<WorkspaceChange> changes) {
         HashSet<string> changed = new(StringComparer.Ordinal);
         foreach (var change in changes) {
-            changed.Add(KeyOf(kind, change.Path));
+            changed.Add(KeyOf(watched, change.Path));
             if (change.OldPath is { } oldPath) {
-                changed.Add(KeyOf(kind, oldPath));
+                changed.Add(KeyOf(watched, oldPath));
             }
         }
 
         List<EditorPage> touched = [];
         foreach (var page in tabs.Pages) {
-            if (page.Document is not { Workspace: { } workspace, Path: { } path } || workspace.Kind != kind) {
+            if (page.Document is not { Workspace: { } workspace, Path: { } path } || workspace.Kind != watched.Kind) {
                 continue;
             }
 
             // The file itself, or a folder it's in, at any depth.
             for (string? at = path; at is not null; at = workspace.GetParent(at)) {
-                if (changed.Contains(KeyOf(kind, at))) {
+                if (changed.Contains(KeyOf(watched, at))) {
                     touched.Add(page);
                     break;
                 }
@@ -471,7 +467,7 @@ internal sealed class DiskChangeWatcher: IDisposable {
                 continue;
             }
 
-            needed.TryAdd(KeyOf(workspace.Kind, parent), (workspace, parent));
+            needed.TryAdd(KeyOf(workspace, parent), (workspace, parent));
         }
 
         foreach (var key in watches.Keys.Where(key => !needed.ContainsKey(key)).ToList()) {
@@ -488,8 +484,7 @@ internal sealed class DiskChangeWatcher: IDisposable {
             try {
                 // The folder's own entries alone: the files open there are all it's for.
                 var watch = workspace.Watch(parent, includeSubfolders: false);
-                var kind = workspace.Kind;
-                watch.Changed += (sender, e) => OnWatchChanged(watch, kind, parent, e);
+                watch.Changed += (sender, e) => OnWatchChanged(watch, workspace, parent, e);
                 watches.Add(key, watch);
             } catch (WorkspaceException error) {
                 unwatchable.Add(key);
@@ -503,13 +498,13 @@ internal sealed class DiskChangeWatcher: IDisposable {
     }
 
     /// <summary>A batch from a watch of this watcher's own, on a thread pool thread: checked on the GUI thread.</summary>
-    private void OnWatchChanged(IWorkspaceWatch watch, WorkspaceKind kind, string parent, WorkspaceChangesEventArgs e) {
+    private void OnWatchChanged(IWorkspaceWatch watch, IWorkspace workspace, string parent, WorkspaceChangesEventArgs e) {
         var changes = e.Changes;
         try {
             Application.Post(async () => {
                 // Stopped since the batch was raised.
                 if (!isDisposed && watches.ContainsValue(watch)) {
-                    await ApplyFolderChangesAsync(kind, parent, changes);
+                    await ApplyFolderChangesAsync(workspace, parent, changes);
                 }
             });
         } catch (InvalidOperationException) {

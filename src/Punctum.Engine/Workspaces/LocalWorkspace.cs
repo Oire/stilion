@@ -32,7 +32,7 @@ public sealed class LocalWorkspace: IWorkspace {
     /// <summary>How many random bytes name a temporary file, in hexadecimal.</summary>
     private const int TemporaryFileRandomBytes = 8;
 
-    private static readonly StringComparison PathComparison =
+    private static readonly StringComparison LocalPathComparison =
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
@@ -75,6 +75,9 @@ public sealed class LocalWorkspace: IWorkspace {
 
     /// <inheritdoc/>
     public WorkspaceKind Kind => WorkspaceKind.Local;
+
+    /// <summary>Letter case ignored on Windows and macOS, counted elsewhere.</summary>
+    public StringComparison PathComparison => LocalPathComparison;
 
     /// <inheritdoc/>
     public string DisplayName { get; }

@@ -165,6 +165,48 @@ public sealed class TabSwitcherTests: IDisposable {
             announcer.Messages.Should().BeEmpty();
         });
 
+    [Theory]
+    [InlineData("tree")]
+    [InlineData("strip")]
+    public Task CtrlReleasedOutsideAnEditorSwitchesToo(string where) =>
+        WithWindow(CtrlTabOrder.MostRecentlyUsed, (window, announcer) => {
+            Window focused = where == "tree" ? window.Explorer.Tree : window.Tabs.Book;
+            focused.SetFocus();
+
+            PressControlTab(window);
+            announcer.Announced.Should().Equal(("c", AnnouncementPriority.High));
+            KeyPresser.ReleaseControl(focused.NativeHandle);
+
+            window.Switcher.IsChoosing.Should().BeFalse();
+            CurrentName(window).Should().Be("c", "the release is heard wherever the focus is");
+        });
+
+    [Fact]
+    public Task EscapeInTheTreeWhileCtrlIsHeldStays() =>
+        WithWindow(CtrlTabOrder.MostRecentlyUsed, (window, announcer) => {
+            window.Explorer.Tree.SetFocus();
+            PressControlTab(window);
+
+            KeyPresser.PressEscapeWithControl(window.Explorer.Tree.NativeHandle);
+
+            window.Switcher.IsChoosing.Should().BeFalse();
+            announcer.Announced.Should().Equal(("c", AnnouncementPriority.High), ("d", AnnouncementPriority.High));
+            KeyPresser.ReleaseControl(window.Explorer.Tree.NativeHandle);
+            CurrentName(window).Should().Be("d");
+        });
+
+    [Fact]
+    public Task AReleaseNothingHeardSwitchesOnceTheWindowIsIdle() =>
+        WithWindow(CtrlTabOrder.MostRecentlyUsed, async (window, _) => {
+            PressControlTab(window);
+            window.Switcher.IsChoosing.Should().BeTrue();
+
+            // Ctrl is up in the thread's state now, as after a release that came to no watched control.
+            await Gui.WaitUntil(() => !window.Switcher.IsChoosing);
+
+            CurrentName(window).Should().Be("c", "the choice announced is the one switched to, at once");
+        });
+
     // Window, Next Tab from the menu, with no Ctrl held: nothing would end the choice.
     [Fact]
     public Task SwitchesAtOnceWithoutCtrlHeld() => WithWindow(CtrlTabOrder.MostRecentlyUsed, (window, announcer) => {

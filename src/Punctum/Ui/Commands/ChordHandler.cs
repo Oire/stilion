@@ -5,8 +5,9 @@ namespace Oire.Punctum.Ui.Commands;
 
 /// <summary>
 /// Runs the commands whose shortcut is a chord of two keystrokes, such as Save All's "Ctrl+K S":
-/// after the first keystroke, the status bar says the second is awaited, and the next key runs the
-/// chord's command, or says that the chord is no command. Escape, as the second key, cancels it.
+/// after the first keystroke, the status bar says the second is awaited, and so does the screen
+/// reader, which reads no status bar by itself; the next key runs the chord's command, or says that
+/// the chord is no command. Escape, as the second key, cancels it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,7 +25,7 @@ internal sealed class ChordHandler {
     /// <summary>Waits for the chords of <paramref name="catalog"/>'s commands.</summary>
     /// <param name="catalog">The commands, which say what starts a chord.</param>
     /// <param name="showMessage">Puts a message in the status bar; an empty one clears it.</param>
-    /// <param name="announcer">Says when a chord is no command.</param>
+    /// <param name="announcer">Says that a chord's second key is awaited, and when a chord is no command.</param>
     public ChordHandler(CommandCatalog catalog, Action<string> showMessage, IAnnouncer announcer) {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(showMessage);
@@ -55,7 +56,10 @@ internal sealed class ChordHandler {
             }
 
             Pending = keystroke;
-            showMessage(_("{0} was pressed. Waiting for the second key.", keystroke));
+            var waiting = _("{0} was pressed. Waiting for the second key.", keystroke);
+            showMessage(waiting);
+            // Queued, not interrupting: the second key's own message cuts it short.
+            announcer.Announce(waiting, AnnouncementPriority.Medium);
             return true;
         }
 

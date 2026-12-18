@@ -93,7 +93,8 @@ public sealed class SettingsServiceTests: IDisposable {
 
     [Fact]
     public void WritesCamelCaseNamesEnumNamesAndPlusSignsAsTheyAre() {
-        Loaded().Save().Should().BeTrue();
+        var settings = Loaded();
+        settings.Update(settings.Current).Should().BeTrue();
 
         var text = File.ReadAllText(SettingsFile);
         text.Should().Contain("\"Light+\"", "the readable encoder doesn't escape the plus sign")

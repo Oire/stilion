@@ -290,16 +290,10 @@ these, the task that moves it removes the workaround named here.
   know (a debug message, not a failure), so Open Folder's item would take Open's accelerator. Until
   wxWidgets refuses such a string, or a menu item can show a shortcut it makes no accelerator of, a
   chord's text ends in a no-break space (`AppCommand.ChordEnd`, Task 22), which names no key.
-- **Knowing a line ran out of time**, TextMateSharp (being sent upstream): `ITokenizeLineResult` hides
-  `StoppedEarly`, so a line that ran out of its time limit (a cold grammar on a busy machine) keeps
+- **Knowing a line ran out of time**, danipen/TextMateSharp#160 (`ITokenizeLineStoppedEarly`):
+  `ITokenizeLineResult` hides `StoppedEarly`, so a line that ran out of its time limit (a cold grammar on a busy machine) keeps
   partial colors and a wrong end state. Once it's public, `LineTokenizer` tokenizes such a line again.
-- **The end of the session as an event**, WxKit (being sent upstream): `EventType.QueryEndSession`
-  and `EventType.EndSession` exist, but wxWidgets sends `wxEVT_QUERY_END_SESSION` and
-  `wxEVT_END_SESSION` to the application object, and WxKit's `Application` isn't an `EvtHandler`
-  handlers can bind to. Until it is, `EndSessionListener` (Task 27) subclasses each main window for
-  `WM_QUERYENDSESSION` and `WM_ENDSESSION`, which the session hears before wxWidgets closes every
-  window.
-- **Ctrl+Tab in a list book**, wxWidgets (being sent upstream): `wxListbook`, `wxTreebook`,
+- **Ctrl+Tab in a list book**, wxWidgets/wxWidgets#27581: `wxListbook`, `wxTreebook`,
   `wxChoicebook` and `wxToolbook` don't change pages with Ctrl+Tab, Ctrl+Shift+Tab or Ctrl+Page
   Down and Up, as `wxNotebook` and Windows' property sheets do: `wxControlContainer` hands the
   window-change navigation event to the book, and only the notebooks handle it. Until then
@@ -311,15 +305,26 @@ these, the task that moves it removes the workaround named here.
   single-line field again that calls it (Task 26a), nothing left to remove.
 - **A tree item's children**, trypsynth/wxkit#59 (`TreeCtrl.GetChildren`): until then `ExplorerPane`
   keeps its own nodes as item data to find an item's children (Task 22).
-- **Session end events**, trypsynth/wxkit#61 (`Application.SessionEnding` and `SessionEnded`): until a
-  release has them, `EndSessionListener` subclasses each main window for `WM_QUERYENDSESSION` and
-  `WM_ENDSESSION` (Task 27).
-- **A command line taken while the app exits**, WxKit (being sent upstream): `SingleInstance` answers
+- **Session end events**, trypsynth/wxkit#61 (`Application.SessionEnding` and `SessionEnded`):
+  `EventType.QueryEndSession` and `EventType.EndSession` exist, but wxWidgets sends
+  `wxEVT_QUERY_END_SESSION` and `wxEVT_END_SESSION` to the application object, and WxKit's
+  `Application` isn't an `EvtHandler` handlers can bind to. Until a release has them,
+  `EndSessionListener` (Task 27) subclasses each main window for `WM_QUERYENDSESSION` and
+  `WM_ENDSESSION`, which the session hears before wxWidgets closes every window.
+- **A command line taken while the app exits**, trypsynth/wxkit#63 (SingleInstance answers on the GUI
+  thread and refuses after Run ends): `SingleInstance` answers
   the copy started later as soon as its listener has read the message, before the app has handled it,
   so a message taken in the moment the last window goes is lost while the copy that sent it exits with
   success, and can't start on its own instead. Until WxKit answers only once a handler took the message,
   or lets the app stop taking messages before it exits, Punctum disposes the instance as its last
   window goes (Task 28), and the router logs what comes after it closed.
+- **A theme's include chain**, danipen/TextMateSharp#157: until a release follows every include,
+  `ThemeImporter` folds the includes into one file at import (Task 21).
+- **Injections from the registry options**, danipen/TextMateSharp#159: `RegistryOptions.GetInjections`
+  returns null, so until then `GrammarLocator.GetInjections` adds the imported grammars' `injectTo`
+  itself (Task 21a).
+- **Idle after posted work**, wxWidgets/wxWidgets#27576, carried by trypsynth/wxkit#58: until a WxKit
+  release has it, the tests' `Gui.WaitUntil` posts an empty message each turn so the loop goes idle.
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
 
@@ -336,9 +341,8 @@ these, the task that moves it removes the workaround named here.
 - GUI tests follow CLAUDE.md's rules: fixed frame sizes, a few hundred lines rather than 5,000,
   `Gui.WaitUntil` within `Gui.Timeout`, one colorer at a time. On the developer's machine they run
   with JAWS running.
-- Coloring changes keep `TomColorizerTests` (from Task 1a, the tests that replace them), the silence
-  tests and the controller tests passing; run
-  the measurements after a change that may make coloring slower.
+- Coloring changes keep `ColoringLeavesEditingAloneTests`, the silence tests and the controller tests
+  passing; run the measurements after a change that may make coloring slower.
 - Every dialog closes with Escape (Cancel, or No in a confirmation). Every mouse action has a keyboard
   equivalent. Focus moves only when the user asked, or the move is announced.
 - No menu holds a single item: it is awkward with JAWS, and the house conventions forbid it. A
@@ -2869,9 +2873,10 @@ The user's decisions (2026-12-18), after Tasks 25 and 27:
   Not yet: trypsynth/wxkit#45 is merged (2026-12-18) but no release carries it (the latest is
   0.2.0-preview.5), and wxWidgets/wxWidgets#27563 is still open. `AccessibleNamer` stays, as
   "Waiting upstream" says; Post-completion follows it.
-- [x] Tick Phase 1 in `docs/plans/000-master-plan.md`, and change later phases if this one changed
-  them: Phase 2 creates the Go menu and moves Go to Line into it; its search pane's Regular
-  expression uses ripgrep's syntax, beside the Find dialog's .NET syntax.
+- [x] Update the master plan's Phase 1 entry, and change later phases if this one changed them
+  (ticking Phase 1 itself is in Post-completion): Phase 2 creates the Go menu and moves Go to Line
+  into it; its search pane's Regular expression uses ripgrep's syntax, beside the Find dialog's .NET
+  syntax.
   Not ticked yet: the Done-when line on the budgets waits on a run on a quiet machine (Task 29), and
   the master plan's Phase 1 entry says so, with the user's manual check. The master plan and plans
   003 to 007 now say what this phase changed (the Go menu and Go to Line, ripgrep's syntax, the
@@ -2968,7 +2973,11 @@ through `SessionJsonContext`. A tab's state: `path` (null for untitled) and `unt
 `byteOrderMark`, `lineEnding`, `language` (only when chosen by hand), `selectionStart`,
 `selectionLength`, `firstVisibleLine` (a text line), `backup` (file name or null). A window's state:
 `folder`, `geometry` (WxKit's `WindowGeometry` as text: place, size, maximized), `explorerVisible`,
-`explorerWidth`, `tabs`, `activeTab`.
+`explorerWidth`, `tabs`, `activeTab`. A tab's state also has `diskContent` (the file's fingerprint
+when it was last read or written, so a restore can tell whether it changed since the backup); a
+window's has `recentlyUsed` (the tabs' indexes, most recently used first, for Ctrl+Tab); the file has
+`version` (1), which this build writes and doesn't check yet: a later format that reads differently
+decides what an older file means.
 
 ### Constants and interop to check against the SDK
 
@@ -3025,5 +3034,12 @@ as the item's shortcut text, or show it in the label.
   carries the fix, do what Task 30's step says, if Task 30 couldn't.
 - If JAWS or NVDA announce the status bar's line and column changes, decide with the user whether to
   update it less often.
+- Run `./scripts/Measure-Performance.ps1` on a quiet machine with JAWS running, record it in
+  `docs/spikes/coloring.md`, and tick the performance Done-when line. Then tick Phase 1 in
+  `docs/plans/000-master-plan.md` and move this plan to `docs/plans/completed/`, updating every path
+  that names it (CLAUDE.md's "Upstream gaps" paragraph allows for both).
+- Decide with the user whether View, Theme's theme items get mnemonics: numbers, as the Window and
+  Open Recent lists have, or none, as now, so Windows takes each by its first letter (`ThemeMenu`).
+  CLAUDE.md's menu rule asks every item for one, and records no exception for them yet.
 - Phase 2's plan (`003-navigation-and-search.md`) was written before this phase landed: check its
   names against what this phase built, and update it before it starts.

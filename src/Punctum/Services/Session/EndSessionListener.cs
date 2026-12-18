@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Oire.Punctum.Utils.Constants;
 using Serilog;
-using SubclassMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Services.Session;
 
@@ -60,7 +60,7 @@ internal sealed unsafe class EndSessionListener: IDisposable {
 
         EndSessionListener listener = new(handle, querying, ended);
         listener.self = GCHandle.Alloc(listener);
-        if (!SubclassMethods.SetWindowSubclass(handle, &SubclassProc, SubclassId, (nuint)GCHandle.ToIntPtr(listener.self))) {
+        if (!InteropMethods.SetWindowSubclass(handle, &SubclassProc, SubclassId, (nuint)GCHandle.ToIntPtr(listener.self))) {
             listener.self.Free();
             throw new InvalidOperationException("Listening for the end of the session: SetWindowSubclass failed.");
         }
@@ -78,7 +78,7 @@ internal sealed unsafe class EndSessionListener: IDisposable {
         }
 
         if (isSubclassed) {
-            SubclassMethods.RemoveWindowSubclass(handle, &SubclassProc, SubclassId);
+            InteropMethods.RemoveWindowSubclass(handle, &SubclassProc, SubclassId);
         }
 
         self.Free();
@@ -116,12 +116,12 @@ internal sealed unsafe class EndSessionListener: IDisposable {
                 if (listener is not null) {
                     listener.Detach(isSubclassed: true);
                 } else {
-                    SubclassMethods.RemoveWindowSubclass(window, &SubclassProc, subclassId);
+                    InteropMethods.RemoveWindowSubclass(window, &SubclassProc, subclassId);
                 }
 
                 break;
         }
 
-        return SubclassMethods.DefSubclassProc(window, message, wParam, lParam);
+        return InteropMethods.DefSubclassProc(window, message, wParam, lParam);
     }
 }

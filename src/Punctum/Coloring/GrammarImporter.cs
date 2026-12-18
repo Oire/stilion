@@ -1,5 +1,6 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Oire.Punctum.Utils;
 using Serilog;
 using static WxKit.Gettext;
 
@@ -61,13 +62,6 @@ internal sealed class GrammarImporter {
 
     /// <summary>How long the probe line may take: far more than any grammar needs.</summary>
     private static readonly TimeSpan ProbeTimeLimit = TimeSpan.FromSeconds(5);
-
-    /// <summary>Names Windows keeps for devices, which a folder can't take.</summary>
-    private static readonly string[] DeviceNames = [
-        "CON", "PRN", "AUX", "NUL",
-        "COM0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-    ];
 
     /// <summary>How a grammar's JSON is read: as VS Code allows, nested as deep as a grammar may.</summary>
     private static readonly JsonDocumentOptions GrammarJsonOptions = new() {
@@ -186,9 +180,7 @@ internal sealed class GrammarImporter {
             return "extension";
         }
 
-        var dot = safe.IndexOf('.', StringComparison.Ordinal);
-        var stem = dot < 0 ? safe : safe[..dot];
-        return DeviceNames.Contains(stem, StringComparer.OrdinalIgnoreCase) ? "_" + safe : safe;
+        return DeviceNames.Avoid(safe);
     }
 
     /// <summary>

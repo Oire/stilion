@@ -517,7 +517,9 @@ internal sealed class DocumentService {
     /// <summary>
     /// Save As itself: asks where, starting in the document's folder, and writes there in
     /// <paramref name="format"/>, or the document's format, or what the new file's
-    /// <c>.editorconfig</c> files give an untitled document.
+    /// <c>.editorconfig</c> files give an untitled document. A file open in another tab is one tab's
+    /// alone: unmodified, that tab closes, which is said; modified, nothing is saved, and the user is
+    /// told to save or close it first.
     /// </summary>
     private async Task<bool> SaveElsewhereAsync(EditorPage page, TextFileFormat? format) {
         var document = page.Document;
@@ -527,6 +529,18 @@ internal sealed class DocumentService {
         }
 
         var path = Path.GetFullPath(chosen);
+        if (tabs.Find(WorkspaceKind.Local, path) is { } other && !ReferenceEquals(other, page)) {
+            if (other.Document.IsModified) {
+                ShowError(_("{0} is open in another tab, with unsaved changes. Save or close it first.", other.DocumentName));
+                return false;
+            }
+
+            // Its tab would hold the same file as this one, and their saves would write over each other's.
+            var name = other.DocumentName;
+            tabs.CloseKeepingFocus(other);
+            Tell(_("The other tab of {0} closed: this one holds it now.", name));
+        }
+
         // A local workspace holds nothing to dispose; Task 22 gives files under the open folder its workspace.
         LocalWorkspace workspace = new(Path.GetDirectoryName(path) ?? path);
         var editorConfig = await ReadEditorConfigAsync(workspace, path);
@@ -817,7 +831,9 @@ internal sealed class DocumentService {
     /// Shows <paramref name="file"/>, what <paramref name="page"/>'s file holds now on disk, in place of
     /// its text (<see cref="EditorPage.ReloadText"/>): the caret stays on its text line and column, the
     /// view on its first line, and only what differs is replaced, as one edit Undo takes back. The
-    /// document takes the file's format and is unmodified, its file there.
+    /// document takes the file's format and is unmodified, its file there; it goes uncolored once the
+    /// file is over the large-file limit, or colored again once it's under it, and mixed line endings
+    /// are said, as opening it says them.
     /// </summary>
     /// <param name="page">The page whose file changed on disk.</param>
     /// <param name="file">The file as it's read and decoded now.</param>
@@ -834,13 +850,23 @@ internal sealed class DocumentService {
         document.DiskContent = content;
         document.IsDeletedFromDisk = false;
         var wasBinary = document.IsBinary;
+        var wasLarge = document.IsLargeFile;
         document.IsBinary = isBinary;
+        // A log that grew past the limit goes uncolored, as it would opened anew; one that shrank is colored.
+        document.IsLargeFile = content.Length > LargeFileLimitBytes;
         page.ReloadText(isBinary ? ShowNulCharacters(file.Text) : file.Text);
         if (isBinary != wasBinary) {
             // Binary now, or no longer: read-only, colored and saved as a file opened anew would be.
-            // Not through ShowText, which would give the editor the focus.
             document.IsReadOnly = isBinary;
+        }
+
+        if (isBinary != wasBinary || document.IsLargeFile != wasLarge) {
+            // Not through ShowText, which would give the editor the focus.
             page.SetLanguage(document.Name);
+        }
+
+        if (file.Has(TextFileProblem.MixedLineEndings)) {
+            Tell(_("{0} had mixed line endings. They're all LF now.", document.Name));
         }
 
         page.Editor.DiscardEdits();

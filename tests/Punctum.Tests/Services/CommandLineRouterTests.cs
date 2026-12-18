@@ -300,7 +300,7 @@ public sealed class CommandLineRouterTests: IDisposable {
         File.Exists(path).Should().BeFalse("nothing is written until the user saves");
         errors.Should().BeEmpty();
 
-        (await window.SaveAsync(page)).Should().BeTrue();
+        (await window.Documents.SaveAsync(page)).Should().BeTrue();
         File.Exists(path).Should().BeTrue();
     });
 

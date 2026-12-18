@@ -3,7 +3,7 @@ using System.Runtime.InteropServices.Marshalling;
 using Oire.Punctum.Editing.RichEditOle;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Editing;
 
@@ -76,7 +76,7 @@ internal sealed partial class RichEditOleCallback: IRichEditOleCallback {
 
             try {
                 // RichEdit takes a reference of its own, which keeps the callback alive.
-                if (TomNativeMethods.SendMessage(handle, RichEdit.EmSetOleCallback, 0, pointer) == 0) {
+                if (InteropMethods.SendMessage(handle, RichEdit.EmSetOleCallback, 0, pointer) == 0) {
                     throw new InvalidOperationException("Setting the editor's OLE callback: EM_SETOLECALLBACK failed.");
                 }
             } finally {

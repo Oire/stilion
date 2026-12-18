@@ -55,10 +55,10 @@ public sealed class IgnoreRules {
     /// <summary>The workspace's folder relative to the top of the repository; empty outside one, or at its top.</summary>
     private string rootFromTop = String.Empty;
 
-    private IgnoreRules(IWorkspace workspace, IEnumerable<string> excludePatterns, bool ignoreCase) {
+    private IgnoreRules(IWorkspace workspace, IEnumerable<string> excludePatterns) {
         this.workspace = workspace;
-        IgnoreCase = ignoreCase;
-        pathComparer = ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        IgnoreCase = workspace.PathComparison == StringComparison.OrdinalIgnoreCase;
+        pathComparer = IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         gitIgnores = new Dictionary<string, IgnoreFile?>(pathComparer);
         excludes = new IgnoreFile(
             workspace.Root,
@@ -66,7 +66,10 @@ public sealed class IgnoreRules {
         );
     }
 
-    /// <summary>Whether letter case is ignored in matching, as git does where <c>core.ignoreCase</c> is set.</summary>
+    /// <summary>
+    /// Whether letter case is ignored in matching, as git does where <c>core.ignoreCase</c> is set: where
+    /// the workspace's file system ignores it (<see cref="IWorkspace.PathComparison"/>), such as Windows'.
+    /// </summary>
     public bool IgnoreCase { get; }
 
     /// <summary>
@@ -82,20 +85,16 @@ public sealed class IgnoreRules {
     /// </summary>
     /// <param name="workspace">The workspace, which every file is read through.</param>
     /// <param name="excludePatterns">The exclude settings, git patterns relative to the workspace's folder.</param>
-    /// <param name="ignoreCase">
-    /// Whether letter case is ignored, as git does on a file system that ignores it, such as Windows'.
-    /// </param>
     /// <param name="cancellationToken">Cancels the reading.</param>
     public static async Task<IgnoreRules> LoadAsync(
         IWorkspace workspace,
         IEnumerable<string> excludePatterns,
-        bool ignoreCase,
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(excludePatterns);
 
-        IgnoreRules rules = new(workspace, excludePatterns, ignoreCase);
+        IgnoreRules rules = new(workspace, excludePatterns);
         await rules.FindRepositoryAsync(cancellationToken);
         foreach (var (folder, _) in rules.foldersAbove) {
             await rules.LoadFolderAsync(folder, cancellationToken);

@@ -219,6 +219,36 @@ public sealed class ThemeImporterTests: IDisposable {
     }
 
     [Fact]
+    public void WritesThemesWhoseNamesMakeTheSameFileNameToFilesOfTheirOwn() {
+        var path = WritePackage(
+            "slashes.vsix",
+            ("extension/package.json", """{ "contributes": { "themes": [ { "label": "A/B", "path": "one.json" }, { "label": "A:B", "path": "two.json" } ] } }"""),
+            ("extension/one.json", """{ "colors": { "editor.background": "#111111" } }"""),
+            ("extension/two.json", """{ "colors": { "editor.background": "#222222" } }""")
+        );
+        var catalog = NewCatalog();
+
+        catalog.Import(path).Should().Equal("A/B", "A:B");
+
+        Directory.EnumerateFiles(ThemesFolder).Select(Path.GetFileName).Should().BeEquivalentTo("A_B.json", "A_B-2.json");
+        Fixed(catalog, "A/B").DefaultBackground.Should().Be(0x111111);
+        Fixed(catalog, "A:B").DefaultBackground.Should().Be(0x222222);
+    }
+
+    [Fact]
+    public void RefusesAPackageWithTwoThemesOfOneName() {
+        var path = WritePackage(
+            "twice.vsix",
+            ("extension/package.json", """{ "contributes": { "themes": [ { "label": "Night", "path": "one.json" }, { "label": "night", "path": "two.json" } ] } }"""),
+            ("extension/one.json", """{ "colors": { "editor.background": "#111111" } }"""),
+            ("extension/two.json", """{ "colors": { "editor.background": "#222222" } }""")
+        );
+
+        ImportFailure(path).Should().Be("twice.vsix has two themes named Night.");
+        Directory.EnumerateFiles(ThemesFolder).Should().BeEmpty();
+    }
+
+    [Fact]
     public void RefusesAPackageWithNoThemes() {
         var path = WritePackage("grammar-only.vsix", ("extension/package.json", """{ "contributes": { "grammars": [] } }"""));
 
@@ -251,6 +281,10 @@ public sealed class ThemeImporterTests: IDisposable {
     [InlineData("Night Owl", "Night Owl.json")]
     [InlineData("A/B: C?", "A_B_ C_.json")]
     [InlineData("Dots...", "Dots.json")]
+    [InlineData("Con", "_Con.json")]
+    [InlineData("aux.dark", "_aux.dark.json")]
+    [InlineData("Console", "Console.json")]
+    [InlineData("...", "theme.json")]
     public void NamesEachThemeFileAfterItsTheme(string name, string fileName) =>
         ThemeImporter.FileNameOf(name).Should().Be(fileName);
 

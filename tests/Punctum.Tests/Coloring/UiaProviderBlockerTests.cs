@@ -6,7 +6,7 @@ using Oire.Punctum.Tests.Ui;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Coloring;
 
@@ -25,7 +25,7 @@ public sealed class UiaProviderBlockerTests {
     /// sign-extended in <c>lParam</c>, as UI Automation sends it.
     /// </summary>
     private static long AskForTheProvider(nint handle) =>
-        TomNativeMethods.SendMessage(handle, WindowMessage.WmGetObject, 0, ObjectId.UiaRoot);
+        InteropMethods.SendMessage(handle, WindowMessage.WmGetObject, 0, ObjectId.UiaRoot);
 
     [Fact]
     public Task TheMainWindowRefusesItsEditorsOwnProvider() => Gui.Run(() => {

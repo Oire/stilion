@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Oire.Punctum.Coloring.Tom;
+using Oire.Punctum.Interop;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
 using KeyboardMethods = Oire.Punctum.Ui.NativeMethods;

@@ -85,6 +85,26 @@ public sealed class LanguageImportTests: IDisposable {
     });
 
     [Fact]
+    public Task ImportingFromTheExplorerGivesTheFocusBackToTheTree() => WithWindow(async (window, _, _) => {
+        var project = Path.Combine(root, "project");
+        Directory.CreateDirectory(project);
+        (await window.OpenFolderAsync(project)).Should().BeTrue();
+        window.Explorer.Tree.SetFocus();
+
+        window.ChooseLanguageFile = () => null;
+        window.Commands.Run(CommandId.ImportLanguage).Should().BeTrue();
+        Window.FindFocus().Should().BeSameAs(window.Explorer.Tree, "canceled, the focus goes back where it was");
+
+        window.ChooseThemeFile = () => null;
+        window.Commands.Run(CommandId.ImportTheme).Should().BeTrue();
+        Window.FindFocus().Should().BeSameAs(window.Explorer.Tree);
+
+        window.ChooseLanguageFile = () => WritePunkPackage();
+        window.Commands.Run(CommandId.ImportLanguage).Should().BeTrue();
+        Window.FindFocus().Should().BeSameAs(window.Explorer.Tree, "imported, too");
+    });
+
+    [Fact]
     public Task ADocumentWhoseLanguageWasChosenKeepsIt() => WithWindow(async (window, _, _) => {
         await window.OpenAsync(WriteFile("song.punk", "riff loud"));
         var kotlin = window.Grammars.FindLanguageById("kotlin")!;

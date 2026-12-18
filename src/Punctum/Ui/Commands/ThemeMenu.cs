@@ -103,9 +103,7 @@ internal sealed class ThemeMenu {
         themeItems.Clear();
         listed = [.. themes.Themes.Take(MaxThemeCount)];
         for (var i = 0; i < listed.Count; i++) {
-            // An ampersand in a theme's name stands for itself.
-            var label = listed[i].DisplayName.Replace("&", "&&", StringComparison.Ordinal);
-            var item = submenu.Append(FirstThemeId + i, label, kind: MenuItemKind.Radio);
+            var item = submenu.Append(FirstThemeId + i, MenuText.Escape(listed[i].DisplayName), kind: MenuItemKind.Radio);
             var name = listed[i].Name;
             item.Click += (_, _) => chooseTheme(name);
             themeItems.Add(item);

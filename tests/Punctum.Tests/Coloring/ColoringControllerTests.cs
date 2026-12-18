@@ -104,7 +104,7 @@ public sealed class ColoringControllerTests {
 
     /// <summary>The lines the controller keeps colored now.</summary>
     private static LineRange ColoredLines(EditorPage page) =>
-        page.Viewport.GetLines(page.Lines.LineCount);
+        Viewport.WithMargin(page.Viewport.GetVisibleLines(page.Lines.LineCount), page.Lines.LineCount);
 
     /// <summary>The lines in view now, without the margin.</summary>
     private static LineRange VisibleLines(EditorPage page) =>

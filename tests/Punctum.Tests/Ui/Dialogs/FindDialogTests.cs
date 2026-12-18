@@ -4,7 +4,7 @@ using Oire.Punctum.Tests.Accessibility;
 using Oire.Punctum.Ui.Dialogs;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Ui.Dialogs;
 
@@ -13,15 +13,6 @@ namespace Oire.Punctum.Tests.Ui.Dialogs;
 /// and closing it. What it finds is <see cref="FindReplaceControllerTests"/>'.
 /// </summary>
 public sealed class FindDialogTests {
-    /// <summary><c>WM_COMMAND</c> (<c>WinUser.h</c>): a button's click, its window in <c>lParam</c>.</summary>
-    private const int WmCommand = 0x0111;
-
-    /// <summary>MSAA's role of a push button (<c>ROLE_SYSTEM_PUSHBUTTON</c>, <c>oleacc.h</c>).</summary>
-    private const int RolePushButton = 0x2B;
-
-    /// <summary>MSAA's role of a check box (<c>ROLE_SYSTEM_CHECKBUTTON</c>, <c>oleacc.h</c>).</summary>
-    private const int RoleCheckButton = 0x2C;
-
     /// <summary>The size the frame is shown at, in device-independent pixels.</summary>
     private static readonly Size FrameSize = new(800, 600);
 
@@ -58,11 +49,6 @@ public sealed class FindDialogTests {
         return Task.CompletedTask;
     });
 
-    /// <summary>Clicks <paramref name="button"/>, as Windows tells its dialog of a click.</summary>
-    private static void Click(FindDialog dialog, Button button) =>
-        // The id in the low word, BN_CLICKED (0) in the high word; wxWidgets' own ids are negative.
-        TomNativeMethods.SendMessage(dialog.NativeHandle, WmCommand, (ushort)button.Id, button.NativeHandle);
-
     /// <summary>Checks a field's name and role, from WxKit and from MSAA.</summary>
     private static void ShouldBeField(TextCtrl field, string name) {
         var info = AccessibilityInfo.Of(field);
@@ -73,27 +59,21 @@ public sealed class FindDialogTests {
         msaa.Role.Should().Be(MsaaReader.RoleText);
     }
 
-    /// <summary>Checks a control's MSAA name and role.</summary>
-    private static void ShouldBe(Window control, int role, string name) {
-        var msaa = MsaaReader.Read(control.NativeHandle, ObjectId.Client);
-        msaa.Role.Should().Be(role, name);
-        msaa.Name.Should().Be(name);
-    }
-
     [Fact]
     public Task NamesItsControlsInFindMode() => WithDialog((dialog, _) => {
         dialog.IsReplaceMode.Should().BeFalse();
         AccessibilityInfo.Of(dialog).Name.Should().Be("Find");
         dialog.FindLabel.Label.Should().Be("Fi&nd what:");
         ShouldBeField(dialog.FindField, "Find what:");
-        ShouldBe(dialog.MatchCaseBox, RoleCheckButton, "Match case");
-        ShouldBe(dialog.WholeWordBox, RoleCheckButton, "Whole word");
-        ShouldBe(dialog.RegularExpressionBox, RoleCheckButton, "Regular expression");
+        MsaaChecker.ShouldBe(dialog.MatchCaseBox, MsaaReader.RoleCheckButton, "Match case");
+        MsaaChecker.ShouldBe(dialog.WholeWordBox, MsaaReader.RoleCheckButton, "Whole word");
+        MsaaChecker.ShouldBe(dialog.RegularExpressionBox, MsaaReader.RoleCheckButton, "Regular expression");
         AccessibilityInfo.Of(dialog.MatchCaseBox).Role.Should().Be(AccessibleRole.CheckButton);
         AccessibilityInfo.Of(dialog.MatchCaseBox).IsChecked.Should().BeFalse();
-        ShouldBe(dialog.FindNextButton, RolePushButton, "Find Next");
-        ShouldBe(dialog.FindPreviousButton, RolePushButton, "Find Previous");
-        ShouldBe(dialog.CloseButton, RolePushButton, "Close");
+        MsaaChecker.ShouldBe(dialog.FindNextButton, MsaaReader.RolePushButton, "Find Next");
+        MsaaChecker.ShouldBe(dialog.FindPreviousButton, MsaaReader.RolePushButton, "Find Previous");
+        MsaaChecker.ShouldBe(dialog.CloseButton, MsaaReader.RolePushButton, "Close");
+        dialog.CloseButton.Label.Should().Be("C&lose", "every button has a mnemonic");
         dialog.DefaultItem.Should().BeSameAs(dialog.FindNextButton, "Enter in a field finds");
 
         dialog.ReplaceLabel.IsShown.Should().BeFalse();
@@ -112,8 +92,8 @@ public sealed class FindDialogTests {
         ShouldBeField(dialog.FindField, "Find what:");
         dialog.ReplaceLabel.Label.Should().Be("Re&place with:");
         ShouldBeField(dialog.ReplaceField, "Replace with:");
-        ShouldBe(dialog.ReplaceButton, RolePushButton, "Replace");
-        ShouldBe(dialog.ReplaceAllButton, RolePushButton, "Replace All");
+        MsaaChecker.ShouldBe(dialog.ReplaceButton, MsaaReader.RolePushButton, "Replace");
+        MsaaChecker.ShouldBe(dialog.ReplaceAllButton, MsaaReader.RolePushButton, "Replace All");
         dialog.ReplaceField.IsShown.Should().BeTrue();
         dialog.ReplaceAllButton.IsShown.Should().BeTrue();
 
@@ -161,10 +141,10 @@ public sealed class FindDialogTests {
     public Task RaisesAnEventForEachButton() => WithDialog((dialog, raised) => {
         dialog.SetMode(isReplace: true);
 
-        Click(dialog, dialog.FindNextButton);
-        Click(dialog, dialog.FindPreviousButton);
-        Click(dialog, dialog.ReplaceButton);
-        Click(dialog, dialog.ReplaceAllButton);
+        ButtonClicker.Click(dialog, dialog.FindNextButton);
+        ButtonClicker.Click(dialog, dialog.FindPreviousButton);
+        ButtonClicker.Click(dialog, dialog.ReplaceButton);
+        ButtonClicker.Click(dialog, dialog.ReplaceAllButton);
 
         raised.Should().Equal("next", "previous", "replace", "all");
         dialog.IsShown.Should().BeTrue("none of them closes it");
@@ -221,7 +201,7 @@ public sealed class FindDialogTests {
 
     [Fact]
     public Task CloseAndTheTitleBarsCloseButtonHideIt() => WithDialog((dialog, raised) => {
-        Click(dialog, dialog.CloseButton);
+        ButtonClicker.Click(dialog, dialog.CloseButton);
 
         dialog.IsShown.Should().BeFalse();
         raised.Should().Equal("closed");

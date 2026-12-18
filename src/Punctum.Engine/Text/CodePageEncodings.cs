@@ -8,7 +8,7 @@ namespace Oire.Punctum.Engine.Text;
 /// rest) come from <see cref="CodePagesEncodingProvider"/>, part of .NET, which this registers once,
 /// before the first encoding is looked up.
 /// </summary>
-internal static class CodePageEncodings {
+public static class CodePageEncodings {
     static CodePageEncodings() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
     /// <summary>

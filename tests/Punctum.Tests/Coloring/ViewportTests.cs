@@ -6,7 +6,7 @@ using Oire.Punctum.Ui;
 using Oire.Punctum.Utils.Constants;
 using TextMateSharp.Grammars;
 using WxKit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Coloring;
 
@@ -44,11 +44,11 @@ public sealed class ViewportTests {
 
     /// <summary>How many display lines RichEdit has (<c>EM_GETLINECOUNT</c>), wrapped lines and soft breaks counted.</summary>
     private static int DisplayLineCount(TextCtrl editor) =>
-        (int)TomNativeMethods.SendMessage(editor.NativeHandle, RichEdit.EmGetLineCount, 0, 0);
+        (int)InteropMethods.SendMessage(editor.NativeHandle, RichEdit.EmGetLineCount, 0, 0);
 
     /// <summary>The first display line in view (<c>EM_GETFIRSTVISIBLELINE</c>).</summary>
     private static int FirstVisibleDisplayLine(TextCtrl editor) =>
-        (int)TomNativeMethods.SendMessage(editor.NativeHandle, RichEdit.EmGetFirstVisibleLine, 0, 0);
+        (int)InteropMethods.SendMessage(editor.NativeHandle, RichEdit.EmGetFirstVisibleLine, 0, 0);
 
     /// <summary>
     /// Whether every run of the text lines from <paramref name="first"/> to <paramref name="last"/>
@@ -69,7 +69,7 @@ public sealed class ViewportTests {
             viewport.FirstVisibleLine.Should().Be(0);
             viewport.LastVisibleLine
                 .Should().BeInRange(10, LineCount - 2, "the window shows more than a few lines and fewer than all");
-            viewport.GetLines(LineCount).Should().Be(new LineRange(0, viewport.LastVisibleLine + Viewport.Margin));
+            Viewport.WithMargin(viewport.GetVisibleLines(LineCount), LineCount).Should().Be(new LineRange(0, viewport.LastVisibleLine + Viewport.Margin));
             return Task.CompletedTask;
         });
 
@@ -83,7 +83,7 @@ public sealed class ViewportTests {
             await Gui.WaitUntil(() => viewport.FirstVisibleLine == 150);
 
             viewport.LastVisibleLine.Should().BeCloseTo(150 + shown, 1, "as many lines are in view as before");
-            viewport.GetLines(LineCount).Should().Be(
+            Viewport.WithMargin(viewport.GetVisibleLines(LineCount), LineCount).Should().Be(
                 new LineRange(150 - Viewport.Margin, viewport.LastVisibleLine + Viewport.Margin)
             );
         });
@@ -95,7 +95,7 @@ public sealed class ViewportTests {
             await Gui.WaitUntil(() => viewport.LastVisibleLine == LineCount - 1);
 
             viewport.FirstVisibleLine.Should().BeGreaterThan(LineCount / 2);
-            viewport.GetLines(LineCount)
+            Viewport.WithMargin(viewport.GetVisibleLines(LineCount), LineCount)
                 .Should().Be(new LineRange(viewport.FirstVisibleLine - Viewport.Margin, LineCount - 1));
         });
 
@@ -129,7 +129,7 @@ public sealed class ViewportTests {
             FirstVisibleDisplayLine(page.Editor).Should().BeGreaterThan(150 + 25, "the lines above wrap too");
             var last = viewport.LastVisibleLine;
             last.Should().BeInRange(151, 150 + 40);
-            viewport.GetLines(LineCount).Should().Be(new LineRange(150 - Viewport.Margin, last + Viewport.Margin));
+            Viewport.WithMargin(viewport.GetVisibleLines(LineCount), LineCount).Should().Be(new LineRange(150 - Viewport.Margin, last + Viewport.Margin));
             await Gui.WaitUntil(() => AreColored(page, 150, last));
         });
 
@@ -151,7 +151,7 @@ public sealed class ViewportTests {
 
             FirstVisibleDisplayLine(page.Editor).Should().Be(270);
             var last = viewport.LastVisibleLine;
-            viewport.GetLines(LineCount).Should().Be(new LineRange(150 - Viewport.Margin, last + Viewport.Margin));
+            Viewport.WithMargin(viewport.GetVisibleLines(LineCount), LineCount).Should().Be(new LineRange(150 - Viewport.Margin, last + Viewport.Margin));
             await Gui.WaitUntil(() => AreColored(page, 150, last));
         });
     }
@@ -160,24 +160,24 @@ public sealed class ViewportTests {
     public Task AShortTextEndsAboveTheBottom() => WithViewport("one\ntwo\nthree", (_, viewport) => {
         viewport.FirstVisibleLine.Should().Be(0);
         viewport.LastVisibleLine.Should().Be(2);
-        viewport.GetLines(3).Should().Be(new LineRange(0, 2));
+        Viewport.WithMargin(viewport.GetVisibleLines(3), 3).Should().Be(new LineRange(0, 2));
         return Task.CompletedTask;
     });
 
     [Fact]
     public Task AnEmptyTextHasOneLine() => WithViewport("", (_, viewport) => {
         viewport.LastVisibleLine.Should().Be(0);
-        viewport.GetLines(1).Should().Be(new LineRange(0, 0));
+        Viewport.WithMargin(viewport.GetVisibleLines(1), 1).Should().Be(new LineRange(0, 0));
         return Task.CompletedTask;
     });
 
     [Fact]
-    public Task GetLinesStaysInsideTheDocument() =>
+    public Task TheLinesToColorStayInsideTheDocument() =>
         WithViewport(SampleSources.Build(SampleLanguage.CSharp, LineCount), (_, viewport) => {
             // As when the control holds more lines than the tokenizer knows of, briefly.
-            viewport.GetLines(5).Should().Be(new LineRange(0, 4));
+            Viewport.WithMargin(viewport.GetVisibleLines(5), 5).Should().Be(new LineRange(0, 4));
 
-            var noLines = () => viewport.GetLines(0);
+            var noLines = () => viewport.GetVisibleLines(0);
             noLines.Should().Throw<ArgumentOutOfRangeException>();
             return Task.CompletedTask;
         });

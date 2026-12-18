@@ -45,7 +45,7 @@ $sessionFiles = @(
     "src/Punctum/Coloring/LineTokenizer.cs",
     "README.md",
     "scripts/Test-Publish.ps1",
-    "docs/plans/002-local-editor-core.md"
+    "docs/spikes/coloring.md"
 )
 
 if (-not $NoPublish) {

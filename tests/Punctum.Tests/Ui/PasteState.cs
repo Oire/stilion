@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Ui;
 
@@ -45,9 +45,6 @@ internal sealed record PasteState(
     /// </summary>
     private const int EmCanPaste = RichEdit.WmUser + 50;
 
-    /// <summary><c>EM_GETLIMITTEXT</c> (<c>WinUser.h</c>): the most characters the control takes.</summary>
-    private const int EmGetLimitText = 0x00D5;
-
     /// <summary>
     /// Reads the clipboard and <paramref name="control"/>, a <c>MultiLine</c> <c>Rich2</c> text
     /// control.
@@ -61,10 +58,10 @@ internal sealed record PasteState(
             Clipboard.HasData(DataFormat.Named(RichTextFormat)),
             FindClipboardOpener(),
             control.CanPaste,
-            TomNativeMethods.SendMessage(handle, EmCanPaste, ClipboardFormat.UnicodeText, 0) != 0,
+            InteropMethods.SendMessage(handle, EmCanPaste, ClipboardFormat.UnicodeText, 0) != 0,
             control.IsEditable,
-            $"0x{TomNativeMethods.SendMessage(handle, RichEdit.EmGetEventMask, 0, 0):X8}",
-            (int)TomNativeMethods.SendMessage(handle, EmGetLimitText, 0, 0),
+            $"0x{InteropMethods.SendMessage(handle, RichEdit.EmGetEventMask, 0, 0):X8}",
+            (int)InteropMethods.SendMessage(handle, Win32Messages.EmGetLimitText, 0, 0),
             control.LastPosition,
             control.CanUndo
         );

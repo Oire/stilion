@@ -15,20 +15,18 @@ namespace Oire.Punctum.Services;
 /// and the defaults are used; the next save writes a new file. A file that exists but can't be read, or
 /// a broken one that can't be set aside, is never overwritten in that session. Saving goes through a
 /// temporary file in the same folder, renamed over the old one, so a crash while saving leaves the
-/// previous file whole. A section or value that's null or out of range is put back to its default.
+/// previous file whole (<see cref="SafeFileWriter"/>). A section or value that's null or out of range
+/// is put back to its default. Every member is called on the GUI thread, or before the application
+/// runs.
 /// </remarks>
 internal sealed class SettingsService {
     /// <summary>The settings file's name, in <see cref="AppFolders.Settings"/>.</summary>
     public const string FileName = "settings.json";
 
     /// <summary>What a file that doesn't parse is renamed with: <c>settings.json.bad</c>.</summary>
-    public const string BrokenFileSuffix = ".bad";
-
-    private const string TemporaryFileSuffix = ".tmp";
+    public const string BrokenFileSuffix = SafeFileWriter.BrokenSuffix;
 
     private readonly ILogger logger;
-    private readonly Lock gate = new();
-    private AppSettings current = new();
     private bool savesBlocked;
 
     /// <param name="folders">Where <c>settings.json</c> lives: <see cref="AppFolders.Settings"/>.</param>
@@ -42,7 +40,7 @@ internal sealed class SettingsService {
 
     /// <summary>
     /// Raised after <see cref="Update"/> put new values in force, once for each section whose values
-    /// changed, on the thread that called it.
+    /// changed.
     /// </summary>
     public event EventHandler<SettingsChangedEventArgs>? Changed;
 
@@ -50,13 +48,7 @@ internal sealed class SettingsService {
     public string FilePath { get; }
 
     /// <summary>The settings in force: the defaults until <see cref="Load"/> runs.</summary>
-    public AppSettings Current {
-        get {
-            lock (gate) {
-                return current;
-            }
-        }
-    }
+    public AppSettings Current { get; private set; } = new();
 
     /// <summary>
     /// Reads the settings file and puts what it holds in force; raises no <see cref="Changed"/>. A missing
@@ -64,20 +56,10 @@ internal sealed class SettingsService {
     /// </summary>
     /// <returns>The settings now in force.</returns>
     public AppSettings Load() {
-        lock (gate) {
-            savesBlocked = false;
-            current = Read();
+        savesBlocked = false;
+        Current = Read();
 
-            return current;
-        }
-    }
-
-    /// <summary>Writes <see cref="Current"/> to the settings file.</summary>
-    /// <returns>Whether it was written; a failure is logged.</returns>
-    public bool Save() {
-        lock (gate) {
-            return SaveLocked();
-        }
+        return Current;
     }
 
     /// <summary>
@@ -88,15 +70,10 @@ internal sealed class SettingsService {
     public bool Update(AppSettings settings) {
         ArgumentNullException.ThrowIfNull(settings);
 
-        AppSettings previous;
-        bool saved;
-
-        lock (gate) {
-            previous = current;
-            current = Normalize(settings, logger);
-            saved = SaveLocked();
-            settings = current;
-        }
+        var previous = Current;
+        Current = Normalize(settings, logger);
+        var saved = Save();
+        settings = Current;
 
         foreach (var section in ChangedSections(previous, settings)) {
             Changed?.Invoke(this, new SettingsChangedEventArgs(section));
@@ -271,43 +248,25 @@ internal sealed class SettingsService {
     }
 
     /// <summary>
-    /// Writes <see cref="current"/> to a temporary file beside the settings file, flushed to the disk,
-    /// then renames it over the settings file; a failure leaves the previous file whole and no
-    /// temporary file behind.
+    /// Writes <see cref="Current"/> to the settings file (<see cref="SafeFileWriter"/>); a failure
+    /// leaves the previous file whole.
     /// </summary>
-    private bool SaveLocked() {
+    /// <returns>Whether it was written; a failure is logged.</returns>
+    private bool Save() {
         if (savesBlocked) {
             logger.Warning("The settings weren't saved: {Path} couldn't be read, so it's left alone", FilePath);
 
             return false;
         }
 
-        var temporaryPath = $"{FilePath}.{Guid.NewGuid():N}{TemporaryFileSuffix}";
-
         try {
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(current, SettingsJsonContext.Readable.AppSettings);
-
-            using (FileStream stream = new(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
-                stream.Write(bytes);
-                stream.Flush(flushToDisk: true);
-            }
-
-            File.Move(temporaryPath, FilePath, overwrite: true);
+            SafeFileWriter.Write(FilePath, JsonSerializer.SerializeToUtf8Bytes(Current, SettingsJsonContext.Readable.AppSettings), logger);
 
             return true;
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
             logger.Error(ex, "Couldn't save the settings to {Path}", FilePath);
-            DeleteTemporaryFile(temporaryPath);
 
             return false;
-        }
-    }
-
-    private void DeleteTemporaryFile(string temporaryPath) {
-        try {
-            File.Delete(temporaryPath);
-        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-            logger.Warning(ex, "Couldn't delete the temporary settings file {Path}", temporaryPath);
         }
     }
 

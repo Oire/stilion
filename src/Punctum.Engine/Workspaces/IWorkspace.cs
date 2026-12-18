@@ -16,6 +16,14 @@ public interface IWorkspace: IAsyncDisposable {
     /// <summary>Where the workspace's files are.</summary>
     WorkspaceKind Kind { get; }
 
+    /// <summary>
+    /// How the workspace's file system compares paths and names: <see cref="StringComparison.OrdinalIgnoreCase"/>
+    /// where it ignores letter case, as Windows' does, and <see cref="StringComparison.Ordinal"/> where
+    /// it doesn't, as Linux's. Everything that compares the workspace's paths, its ignore rules among
+    /// them, goes by it.
+    /// </summary>
+    StringComparison PathComparison { get; }
+
     /// <summary>The name to show for the workspace: the folder's name.</summary>
     string DisplayName { get; }
 

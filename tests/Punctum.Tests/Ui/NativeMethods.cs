@@ -65,6 +65,61 @@ internal static partial class NativeMethods {
     internal static partial bool CloseClipboard();
 
     /// <summary>
+    /// <c>EnumClipboardFormats</c> (<c>WinUser.h</c>): the format after <paramref name="format"/> on
+    /// the open clipboard, the first after 0; 0 after the last.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial uint EnumClipboardFormats(uint format);
+
+    /// <summary>
+    /// <c>GetClipboardFormatNameW</c> (<c>WinUser.h</c>): a registered format's name, written to
+    /// <paramref name="name"/>; how many characters it has, 0 for a standard format.
+    /// </summary>
+    [LibraryImport("user32.dll", EntryPoint = "GetClipboardFormatNameW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial int GetClipboardFormatName(uint format, [Out] char[] name, int maxCount);
+
+    /// <summary><c>GetClipboardData</c> (<c>WinUser.h</c>): the open clipboard's data in <paramref name="format"/>, or 0.</summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint GetClipboardData(uint format);
+
+    /// <summary>
+    /// <c>SetClipboardData</c> (<c>WinUser.h</c>): puts <paramref name="memory"/> on the open clipboard
+    /// in <paramref name="format"/>, which owns it from then on; 0 when it refused.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint SetClipboardData(uint format, nint memory);
+
+    /// <summary><c>GlobalAlloc</c> (<c>WinBase.h</c>): global memory, as the clipboard takes it.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint GlobalAlloc(uint flags, nuint bytes);
+
+    /// <summary><c>GlobalLock</c> (<c>WinBase.h</c>): where global memory's bytes are, until <see cref="GlobalUnlock"/>.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint GlobalLock(nint memory);
+
+    /// <summary><c>GlobalUnlock</c> (<c>WinBase.h</c>).</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GlobalUnlock(nint memory);
+
+    /// <summary><c>GlobalSize</c> (<c>WinBase.h</c>): how many bytes global memory holds.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nuint GlobalSize(nint memory);
+
+    /// <summary><c>GlobalFree</c> (<c>WinBase.h</c>): frees global memory the clipboard didn't take.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint GlobalFree(nint memory);
+
+    /// <summary>
     /// <c>GetKeyboardState</c> (<c>WinUser.h</c>): the calling thread's state of every virtual key,
     /// as <c>GetKeyState</c> reads it.
     /// </summary>

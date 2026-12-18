@@ -654,6 +654,132 @@ public sealed class SessionServiceTests: IDisposable {
         );
     }
 
+    // Alt+F4 on the window just shown, while the tabs behind its current one still come back: the
+    // session written keeps them, at their places, with their backups.
+    [Fact]
+    public Task ExitingWhileTabsStillComeBackKeepsThemWithTheirBackups() => Gui.Run(async () => {
+        var a = WriteFile("a.txt", "first\n");
+        var b = WriteFile("b.txt", "second\n");
+        WriteSession(
+            new SessionState {
+                Windows = [
+                    new WindowState {
+                        Tabs = [
+                            new TabState { Path = a },
+                            new TabState { Path = b },
+                            new TabState { UntitledName = "Untitled 1", Backup = "w-u.txt" },
+                        ],
+                        ActiveTab = 1,
+                        RecentlyUsed = [1, 2, 0],
+                    },
+                ],
+            },
+            ("w-u.txt", "draft")
+        );
+        var session = CreateSession();
+        var window = CreateWindow();
+        SessionState? written = null;
+        try {
+            var loaded = session.Load()!;
+            session.IsRestoring = true;
+            session.Attach(window);
+            session.ExpectRestore(window, loaded.Windows[0]);
+            await window.RestoreAsync(loaded.Windows[0], () => {
+                // As closing the last window does.
+                session.Exit();
+                written = ReadSession();
+            });
+        } finally {
+            session.IsRestoring = false;
+            window.Destroy();
+            session.Dispose();
+        }
+
+        var kept = written!.Windows.Should().ContainSingle().Subject;
+        kept.Tabs.Select(tab => tab.Path ?? tab.UntitledName).Should().Equal(a, b, "Untitled 1");
+        kept.Tabs[2].Backup.Should().Be("w-u.txt", "the tab not back yet keeps its backup");
+        kept.ActiveTab.Should().Be(1);
+        kept.RecentlyUsed.Should().Equal(1, 2, 0);
+        File.ReadAllText(Path.Combine(BackupsFolder, "w-u.txt")).Should().Be("draft");
+    });
+
+    // File, Exit before the second window's restore has begun: it's written as the session kept it.
+    [Fact]
+    public Task AWindowNotRestoredYetIsWrittenAsTheSessionKeptIt() => Gui.Run(async () => {
+        var a = WriteFile("a.txt", "first\n");
+        var c = WriteFile("c.txt", "third\n");
+        WriteSession(
+            new SessionState {
+                Windows = [
+                    new WindowState { Tabs = [new TabState { Path = a }], ActiveTab = 0 },
+                    new WindowState {
+                        Folder = Path.Combine(folder, "files"),
+                        Tabs = [new TabState { Path = c }, new TabState { UntitledName = "Untitled 2", Backup = "w2-u.txt" }],
+                        ActiveTab = 1,
+                        RecentlyUsed = [1, 0],
+                    },
+                ],
+            },
+            ("w2-u.txt", "second draft")
+        );
+        var session = CreateSession();
+        var first = CreateWindow();
+        var second = CreateWindow();
+        try {
+            var loaded = session.Load()!;
+            session.IsRestoring = true;
+            session.Attach(first);
+            session.Attach(second);
+            session.ExpectRestore(first, loaded.Windows[0]);
+            session.ExpectRestore(second, loaded.Windows[1]);
+            await first.RestoreAsync(loaded.Windows[0]);
+
+            session.ExitAll();
+
+            await Gui.WaitUntil(() => first.IsDisposed && second.IsDisposed);
+            var windows = ReadSession().Windows;
+            windows.Should().HaveCount(2);
+            windows[0].Tabs.Select(tab => tab.Path).Should().Equal(a);
+            var kept = windows[1];
+            kept.Folder.Should().Be(Path.Combine(folder, "files"));
+            kept.Tabs.Select(tab => tab.Path ?? tab.UntitledName).Should().Equal(c, "Untitled 2");
+            kept.Tabs[1].Backup.Should().Be("w2-u.txt");
+            kept.ActiveTab.Should().Be(1);
+            kept.RecentlyUsed.Should().Equal(1, 0);
+            File.ReadAllText(Path.Combine(BackupsFolder, "w2-u.txt")).Should().Be("second draft");
+        } finally {
+            session.IsRestoring = false;
+            session.Dispose();
+        }
+    });
+
+    // Two tabs of one file in a session, as Save As over an open file once made: the first holds it
+    // with its own backup, and the second's backup is tied to nothing.
+    [Fact]
+    public Task AFileTheSessionNamesTwiceComesBackOnceWithTheFirstTabsBackup() {
+        var path = WriteFile("twice.txt", "on disk\n");
+        var fingerprint = ContentFingerprint.Of(File.ReadAllBytes(path));
+        WriteSession(
+            OneWindow(
+                new TabState { Path = path, Backup = "w-1.txt", DiskContent = fingerprint },
+                new TabState { Path = path, Backup = "w-2.txt", DiskContent = fingerprint }
+            ),
+            ("w-1.txt", "first text"),
+            ("w-2.txt", "second text")
+        );
+
+        return WithRestored(null, async (session, window) => {
+            var page = window.Tabs.Pages.Should().ContainSingle().Subject;
+            page.Text.Should().Be("first text");
+
+            await session.BackUpAsync();
+
+            var tab = ReadSession().Windows[0].Tabs.Should().ContainSingle().Subject;
+            tab.Backup.Should().Be("w-1.txt", "the page keeps the first tab's backup");
+            File.ReadAllText(Path.Combine(BackupsFolder, "w-1.txt")).Should().Be("first text");
+        });
+    }
+
     [Fact]
     public Task WhileRestoringNothingIsBackedUpAndNoBackupIsDeleted() => Gui.Run(async () => {
         WriteSession(OneWindow(new TabState { UntitledName = "Untitled 1", Backup = "w-a.txt" }), ("w-a.txt", "not yet restored"));

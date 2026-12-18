@@ -17,6 +17,9 @@ internal sealed class MemoryWorkspace: IWorkspace {
 
     public WorkspaceKind Kind => WorkspaceKind.Local;
 
+    /// <summary>How its paths compare: letter case counts, unless a test says otherwise.</summary>
+    public StringComparison PathComparison { get; init; } = StringComparison.Ordinal;
+
     public string DisplayName => "memory";
 
     public string Root => "/";

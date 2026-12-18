@@ -45,12 +45,10 @@ internal sealed class SessionService: IDisposable {
     public const string BackupsFolderName = "backups";
 
     /// <summary>What a session that doesn't parse, and its backups folder, are renamed with.</summary>
-    public const string BrokenSuffix = ".bad";
+    public const string BrokenSuffix = SafeFileWriter.BrokenSuffix;
 
     /// <summary>A backup's extension: it's plain UTF-8 text.</summary>
     public const string BackupExtension = ".txt";
-
-    private const string TemporarySuffix = ".tmp";
 
     /// <summary>How often the changed tabs are backed up, with the session.</summary>
     public static readonly TimeSpan BackupInterval = TimeSpan.FromSeconds(30);
@@ -62,6 +60,9 @@ internal sealed class SessionService: IDisposable {
     private readonly List<MainWindow> windows = [];
     private readonly Dictionary<MainWindow, string> windowIds = [];
     private readonly Dictionary<MainWindow, EndSessionListener> listeners = [];
+
+    /// <summary>The windows being restored, each with how far it has come. GUI thread only.</summary>
+    private readonly Dictionary<MainWindow, RestoreProgress> restoring = [];
 
     /// <summary>Each modified page's backup name, kept while it stays modified. GUI thread only.</summary>
     private readonly Dictionary<EditorPage, string> backupNames = [];
@@ -126,10 +127,20 @@ internal sealed class SessionService: IDisposable {
 
     /// <summary>
     /// Whether the windows are being restored from the session: nothing is backed up in the background
-    /// meanwhile, and a write, as when Windows ends the session, deletes no backup, since the tabs not
-    /// yet restored still need theirs. The app sets it around the restore.
+    /// meanwhile, and a write, as when the user exits or Windows ends the session, deletes no backup,
+    /// and keeps the tabs and windows not back yet as the session kept them (<see cref="ExpectRestore"/>),
+    /// since they still need their backups. The app sets it around the restore; set false, every
+    /// window's restore is over.
     /// </summary>
-    internal bool IsRestoring { get; set; }
+    internal bool IsRestoring {
+        get;
+        set {
+            field = value;
+            if (!value) {
+                restoring.Clear();
+            }
+        }
+    }
 
     /// <summary>How many backups were written, for tests to tell a backup written from one left alone.</summary>
     internal int BackupsWritten => Volatile.Read(ref backupsWritten);
@@ -244,6 +255,27 @@ internal sealed class SessionService: IDisposable {
             timer.Start(BackupInterval);
         }
     }
+
+    /// <summary>
+    /// <paramref name="window"/>, which the session keeps, is to be restored as <paramref name="state"/>:
+    /// until it's done (<see cref="FinishRestore"/>), the session written keeps what isn't back yet as
+    /// the session kept it, and a window whose tabs haven't begun coming back as it was.
+    /// </summary>
+    /// <returns>Where the window tells how far its restore has come.</returns>
+    internal RestoreProgress ExpectRestore(MainWindow window, WindowState state) {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(state);
+
+        RestoreProgress progress = new(state);
+        restoring[window] = progress;
+        return progress;
+    }
+
+    /// <summary>How far <paramref name="window"/>'s restore has come; null when it isn't being restored.</summary>
+    internal RestoreProgress? RestoreProgressOf(MainWindow window) => restoring.GetValueOrDefault(window);
+
+    /// <summary><paramref name="window"/> is restored: the session written keeps it as it shows.</summary>
+    internal void FinishRestore(MainWindow window) => restoring.Remove(window);
 
     /// <summary>
     /// <paramref name="page"/> holds the text of the backup <paramref name="name"/>, restored and still
@@ -470,7 +502,7 @@ internal sealed class SessionService: IDisposable {
             }
 
             var windowId = windowIds[window];
-            states.Add(window.CaptureState(page => {
+            states.Add(window.CaptureState(restoring.GetValueOrDefault(window), page => {
                 if (!page.Document.IsModified || !page.Document.CanSave) {
                     return null;
                 }
@@ -555,29 +587,16 @@ internal sealed class SessionService: IDisposable {
     }
 
     /// <summary>
-    /// Writes <paramref name="bytes"/> to a temporary file beside <paramref name="path"/>, flushed to
-    /// the disk, then renames it over <paramref name="path"/>; a failure leaves the file before whole,
-    /// and no temporary file behind.
+    /// Writes <paramref name="bytes"/> to <paramref name="path"/> through a temporary file
+    /// (<see cref="SafeFileWriter"/>); a failure leaves the file before whole.
     /// </summary>
     /// <returns>Whether it was written; a failure is logged.</returns>
     private bool WriteFile(string path, byte[] bytes) {
-        var temporaryPath = $"{path}.{Guid.NewGuid():N}{TemporarySuffix}";
         try {
-            using (FileStream stream = new(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
-                stream.Write(bytes);
-                stream.Flush(flushToDisk: true);
-            }
-
-            File.Move(temporaryPath, path, overwrite: true);
+            SafeFileWriter.Write(path, bytes, logger);
             return true;
         } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
             logger.Error(error, "Couldn't write {Path}; the one before stays", path);
-            try {
-                File.Delete(temporaryPath);
-            } catch (Exception deleteError) when (deleteError is IOException or UnauthorizedAccessException) {
-                logger.Warning(deleteError, "Couldn't delete the temporary file {Path}", temporaryPath);
-            }
-
             return false;
         }
     }
@@ -625,7 +644,7 @@ internal sealed class SessionService: IDisposable {
             }
 
             try {
-                foreach (var path in Directory.EnumerateFiles(folder, "*" + TemporarySuffix)) {
+                foreach (var path in Directory.EnumerateFiles(folder, "*" + SafeFileWriter.TemporarySuffix)) {
                     File.Delete(path);
                 }
             } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
@@ -655,6 +674,7 @@ internal sealed class SessionService: IDisposable {
         }
 
         windowIds.Remove(window);
+        restoring.Remove(window);
         if (listeners.Remove(window, out var listener)) {
             listener.Dispose();
         }

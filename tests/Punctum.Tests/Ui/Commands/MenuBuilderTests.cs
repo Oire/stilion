@@ -1,17 +1,11 @@
 using AwesomeAssertions;
 using Oire.Punctum.Ui.Commands;
 using WxKit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Ui.Commands;
 
 public sealed class MenuBuilderTests {
-    /// <summary><c>WM_INITMENUPOPUP</c> (<c>WinUser.h</c>): a menu is about to open.</summary>
-    private const int WmInitMenuPopup = 0x0117;
-
-    /// <summary><c>WM_UNINITMENUPOPUP</c> (<c>WinUser.h</c>): a menu has closed.</summary>
-    private const int WmUninitMenuPopup = 0x0125;
-
     private static AppCommand Command(
         CommandId id,
         CommandMenu menu,
@@ -200,8 +194,8 @@ public sealed class MenuBuilderTests {
             var nativeMenu = NativeMethods.GetSubMenu(NativeMethods.GetMenu(frame.NativeHandle), 0);
 
             isCrLf = true;
-            TomNativeMethods.SendMessage(frame.NativeHandle, WmInitMenuPopup, nativeMenu, 0);
-            TomNativeMethods.SendMessage(frame.NativeHandle, WmUninitMenuPopup, nativeMenu, 0);
+            InteropMethods.SendMessage(frame.NativeHandle, Win32Messages.WmInitMenuPopup, nativeMenu, 0);
+            InteropMethods.SendMessage(frame.NativeHandle, Win32Messages.WmUninitMenuPopup, nativeMenu, 0);
 
             crLf.IsChecked.Should().BeTrue();
             lf.IsChecked.Should().BeFalse("checking a radio item unchecks the others of its group");

@@ -5,6 +5,7 @@ using Oire.Punctum.Ui.Dialogs;
 using Serilog;
 using WxKit;
 using static WxKit.Gettext;
+using ControlText = Oire.Punctum.Engine.Utils.Constants.ControlText;
 
 namespace Oire.Punctum.Ui;
 
@@ -276,7 +277,7 @@ internal sealed class FindReplaceController {
         var length = Math.Clamp(page.Editor.SelectionLength, 0, lines.Length - start);
         if (length > 0) {
             var selected = page.GetText(start, length);
-            return selected.Contains('\n', StringComparison.Ordinal) ? null : selected;
+            return selected.Contains(ControlText.LineBreak, StringComparison.Ordinal) ? null : selected;
         }
 
         var line = lines.GetLine(start);

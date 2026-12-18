@@ -803,7 +803,8 @@ Task 29 renamed `Measure-Coloring.ps1` to `./scripts/Measure-Performance.ps1` an
 the published executable, started until its process has a visible main window, 10 times each, with
 an empty session (the budget's measure, the first run cold, just after publishing), with a session
 of eight tabs and a folder to restore (five C# files, two Markdown files, a PowerShell script, the
-longest about 2,900 lines), and as a second copy handing a file to the copy running, timed until
+longest about 2,900 lines: Phase 1's plan, since replaced by this document, which won't move when
+the plan does), and as a second copy handing a file to the copy running, timed until
 it exits and until the running window's title names the file. Each copy runs apart from the
 Punctum in use (`--instance`), its temporary folder, and so its settings, session and logs, a
 folder of the script's own. Coloring is measured as before, in a real `MainWindow`.

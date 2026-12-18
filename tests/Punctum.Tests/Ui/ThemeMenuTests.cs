@@ -6,7 +6,7 @@ using Oire.Punctum.Ui;
 using Oire.Punctum.Ui.Commands;
 using Oire.Punctum.Utils;
 using WxKit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Ui;
 
@@ -126,7 +126,7 @@ public sealed class ThemeMenuTests: IDisposable {
         var page = AddEditedPage(window);
         window.ReadSystemTheme = () => Dark;
 
-        TomNativeMethods.SendMessage(window.NativeHandle, WmSysColorChange, 0, 0);
+        InteropMethods.SendMessage(window.NativeHandle, WmSysColorChange, 0, 0);
 
         window.Tabs.Pages.Should().OnlyContain(each => ReferenceEquals(each.Theme, Colors(window, "Dark+")));
         ShouldBeAsEdited(page);

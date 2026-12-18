@@ -2,6 +2,9 @@ namespace Oire.Punctum.Utils.Constants;
 
 /// <summary>The virtual-key codes Punctum reads the state of, or watches for.</summary>
 internal static class VirtualKey {
+    /// <summary><c>VK_LBUTTON</c> (<c>WinUser.h</c>): the left mouse button.</summary>
+    public const int LeftButton = 0x01;
+
     /// <summary><c>VK_BACK</c> (<c>WinUser.h</c>): Backspace.</summary>
     public const int Back = 0x08;
 

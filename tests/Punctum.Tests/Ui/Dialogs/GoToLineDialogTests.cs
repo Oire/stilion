@@ -7,7 +7,7 @@ using Oire.Punctum.Ui.Dialogs;
 using Oire.Punctum.Utils.Constants;
 using TextMateSharp.Grammars;
 using WxKit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Ui.Dialogs;
 
@@ -17,12 +17,6 @@ namespace Oire.Punctum.Tests.Ui.Dialogs;
 /// </summary>
 public sealed class GoToLineDialogTests {
     private const int LineCount = 300;
-
-    /// <summary><c>WM_COMMAND</c> (<c>WinUser.h</c>): a button's click, its window in <c>lParam</c>.</summary>
-    private const int WmCommand = 0x0111;
-
-    /// <summary>MSAA's role of a push button (<c>ROLE_SYSTEM_PUSHBUTTON</c>, <c>oleacc.h</c>).</summary>
-    private const int RolePushButton = 0x2B;
 
     /// <summary>The dialog's title, which <see cref="DialogCloser"/> finds it by.</summary>
     private const string Title = "Go to Line";
@@ -92,7 +86,7 @@ public sealed class GoToLineDialogTests {
 
     /// <summary>Clicks the dialog's OK button, as Windows tells its dialog of a click.</summary>
     private static void ClickOk(GoToLineDialog dialog) =>
-        TomNativeMethods.SendMessage(dialog.NativeHandle, WmCommand, StandardId.Ok, dialog.OkButton.NativeHandle);
+        ButtonClicker.Click(dialog, dialog.OkButton);
 
     /// <summary>The position <paramref name="text"/> asks for in <paramref name="lines"/>, or the problem with it.</summary>
     private static (int Position, string? Problem) Find(string text, LineMap lines) {
@@ -171,10 +165,10 @@ public sealed class GoToLineDialogTests {
         msaa.Value.Should().Be("5", "the current line is filled in");
 
         var ok = MsaaReader.Read(dialog.OkButton.NativeHandle, ObjectId.Client);
-        ok.Role.Should().Be(RolePushButton);
+        ok.Role.Should().Be(MsaaReader.RolePushButton);
         ok.Name.Should().Be("OK");
         var cancel = (Button)dialog.FindWindow(StandardId.Cancel)!;
-        MsaaReader.Read(cancel.NativeHandle, ObjectId.Client).Role.Should().Be(RolePushButton);
+        MsaaReader.Read(cancel.NativeHandle, ObjectId.Client).Role.Should().Be(MsaaReader.RolePushButton);
         MsaaReader.Read(cancel.NativeHandle, ObjectId.Client).Name.Should().Be("Cancel");
     });
 
@@ -302,7 +296,7 @@ public sealed class GoToLineDialogTests {
                 index % 10 == 0 ? line + "\v" + comment : line + comment));
             page.ShowText(text, ".cs");
             page.IsWordWrapped = true;
-            var displayLines = (int)TomNativeMethods.SendMessage(page.Editor.NativeHandle, RichEdit.EmGetLineCount, 0, 0);
+            var displayLines = (int)InteropMethods.SendMessage(page.Editor.NativeHandle, RichEdit.EmGetLineCount, 0, 0);
             displayLines.Should().BeGreaterThan(LineCount * 2, "the lines wrap");
             List<int> wentTo = [];
             using GoToLineDialog dialog = new(frame, page.Lines, 1, new CapturingAnnouncer(), page.GoToPosition);

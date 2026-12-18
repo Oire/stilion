@@ -13,7 +13,7 @@ using Oire.Punctum.Ui.Dialogs;
 using Oire.Punctum.Utils;
 using WxKit;
 using App = Oire.Punctum.Utils.Constants.App;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 using UiNativeMethods = Oire.Punctum.Tests.Ui.NativeMethods;
 
 namespace Oire.Punctum.Tests.Documents;
@@ -26,12 +26,6 @@ namespace Oire.Punctum.Tests.Documents;
 public sealed class DocumentServiceTests: IDisposable {
     /// <summary>The size the window is shown at, in device-independent pixels.</summary>
     private static readonly Size WindowSize = new(800, 600);
-
-    /// <summary><c>WM_INITMENUPOPUP</c> (<c>WinUser.h</c>): a menu is about to open.</summary>
-    private const int WmInitMenuPopup = 0x0117;
-
-    /// <summary><c>WM_UNINITMENUPOPUP</c> (<c>WinUser.h</c>): a menu has closed.</summary>
-    private const int WmUninitMenuPopup = 0x0125;
 
     /// <summary>A megabyte, in bytes.</summary>
     private const int Megabyte = 1024 * 1024;
@@ -213,7 +207,7 @@ public sealed class DocumentServiceTests: IDisposable {
 
     [Fact]
     public Task OpensAFileOverTheLargeFileLimitWithoutColoring() {
-        SettingsService settings = new(AppFolders.ForCheckRun());
+        SettingsService settings = new(TestFolders.ForRun());
         settings.Current.Editor.LargeFileLimitMegabytes = 1;
         return WithWindow(async window => {
             StringBuilder text = new();
@@ -441,6 +435,51 @@ public sealed class DocumentServiceTests: IDisposable {
             [Path.Combine(folder, ".editorconfig"), path],
             "the temporary file is removed"
         );
+    });
+
+    [Fact]
+    public Task SaveAsOverAFileOpenInAnotherTabClosesThatTabWhenItHasNoChanges() {
+        CapturingAnnouncer announcer = new();
+        return WithWindow(async window => {
+            var taken = WriteFile("taken.txt", "taken\n"u8.ToArray());
+            await window.OpenAsync(taken);
+            var other = window.Page;
+            window.Tabs.AddUntitled();
+            var page = window.Page;
+            page.Editor.WriteText("mine\n");
+            window.ChooseSavePath = (_, _) => taken;
+            announcer.Clear();
+
+            (await window.Documents.SaveAsAsync(page)).Should().BeTrue();
+
+            window.Tabs.Pages.Should().Contain(page).And.NotContain(other);
+            other.IsDisposed.Should().BeTrue();
+            window.Tabs.Find(WorkspaceKind.Local, taken).Should().BeSameAs(page, "one tab holds a file");
+            File.ReadAllBytes(taken).Should().Equal("mine\n"u8.ToArray());
+            announcer.Messages.Should().Contain("The other tab of taken.txt closed: this one holds it now.");
+        }, announcer);
+    }
+
+    [Fact]
+    public Task SaveAsOverAFileOpenInAnotherTabWithChangesSavesNothing() => WithWindow(async window => {
+        var taken = WriteFile("taken.txt", "taken\n"u8.ToArray());
+        await window.OpenAsync(taken);
+        var other = window.Page;
+        other.Editor.WriteText("theirs ");
+        window.Tabs.AddUntitled();
+        var page = window.Page;
+        page.Editor.WriteText("mine\n");
+        window.ChooseSavePath = (_, _) => taken;
+        List<string> errors = [];
+        window.ShowError = errors.Add;
+
+        (await window.Documents.SaveAsAsync(page)).Should().BeFalse();
+
+        errors.Should().Equal("taken.txt is open in another tab, with unsaved changes. Save or close it first.");
+        window.Tabs.Pages.Should().Contain([other, page]);
+        File.ReadAllBytes(taken).Should().Equal("taken\n"u8.ToArray());
+        page.Document.IsUntitled.Should().BeTrue();
+        other.Document.IsModified.Should().BeTrue();
     });
 
     [Fact]
@@ -700,7 +739,7 @@ public sealed class DocumentServiceTests: IDisposable {
             window.Chords.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
             window.Chords.HandleKey((KeyCode)'X', KeyModifiers.None).Should().BeTrue();
 
-            announcer.Messages.Should().Equal("Ctrl+K X isn't a command.");
+            announcer.Messages.Should().Equal("Ctrl+K was pressed. Waiting for the second key.", "Ctrl+K X isn't a command.");
             window.GetStatusText(StatusBarField.Message).Should().Be("Ctrl+K X isn't a command.");
             window.Chords.Pending.Should().BeNull();
             return Task.CompletedTask;
@@ -709,10 +748,7 @@ public sealed class DocumentServiceTests: IDisposable {
 
     [Fact]
     public Task RaisesTheEditorsTextLimitBeforeAnyTextGoesIn() => WithWindow(window => {
-        // EM_GETLIMITTEXT (WinUser.h; richedit.h's WM_USER + 37 is used only where WinUser.h's isn't).
-        const int EmGetLimitText = 0x00D5;
-
-        var limit = TomNativeMethods.SendMessage(window.Editor.NativeHandle, EmGetLimitText, 0, 0);
+        var limit = InteropMethods.SendMessage(window.Editor.NativeHandle, Win32Messages.EmGetLimitText, 0, 0);
 
         limit.Should().Be(0x7FFFFFFF, "RichEdit holds 32,767 characters unless told otherwise");
         return Task.CompletedTask;
@@ -835,11 +871,11 @@ public sealed class DocumentServiceTests: IDisposable {
         var menu = UiNativeMethods.GetSubMenu(bar, 0);
         menu.Should().NotBe(0);
 
-        TomNativeMethods.SendMessage(window.NativeHandle, WmInitMenuPopup, menu, 0);
+        InteropMethods.SendMessage(window.NativeHandle, Win32Messages.WmInitMenuPopup, menu, 0);
         try {
             whileOpen();
         } finally {
-            TomNativeMethods.SendMessage(window.NativeHandle, WmUninitMenuPopup, menu, 0);
+            InteropMethods.SendMessage(window.NativeHandle, Win32Messages.WmUninitMenuPopup, menu, 0);
         }
     }
 }

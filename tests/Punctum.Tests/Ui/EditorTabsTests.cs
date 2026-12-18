@@ -78,6 +78,25 @@ public sealed class EditorTabsTests: IDisposable {
     }
 
     [Fact]
+    public Task AnArrowInTheTabStripLeavesTheFocusThereAndAClickGivesItToTheEditor() => WithWindow(window => {
+        var first = window.Tabs.Current!;
+        var second = window.Tabs.AddUntitled();
+        window.Tabs.Current.Should().BeSameAs(second);
+        window.Tabs.Book.SetFocus();
+
+        KeyPresser.PressKey(window.Tabs.Book.NativeHandle, KeyPresser.Left);
+
+        window.Tabs.Current.Should().BeSameAs(first, "the arrow chose the tab before");
+        Window.FindFocus().Should().BeSameAs(window.Tabs.Book, "the user goes on through the tabs");
+
+        // A click changes the tab with the left button down.
+        KeyPresser.PressKeyWithLeftButtonDown(window.Tabs.Book.NativeHandle, KeyPresser.Right);
+
+        window.Tabs.Current.Should().BeSameAs(second);
+        Window.FindFocus().Should().BeSameAs(second.Editor, "a tab clicked gives its editor the focus");
+    });
+
+    [Fact]
     public Task StartsWithOneUntitledDocument() => WithWindow(window => {
         window.Tabs.Count.Should().Be(1);
         window.Tabs.Current.Should().BeSameAs(window.Page);
@@ -249,7 +268,7 @@ public sealed class EditorTabsTests: IDisposable {
         window.ChooseSavePath = (_, _) => path;
         window.Editor.WriteText("class A {}\n");
 
-        (await window.SaveAsync(window.Page)).Should().BeTrue();
+        (await window.Documents.SaveAsync(window.Page)).Should().BeTrue();
 
         TabLabels(window).Should().Equal("named.cs");
         window.Title.Should().Be($"named.cs - {App.Name}");

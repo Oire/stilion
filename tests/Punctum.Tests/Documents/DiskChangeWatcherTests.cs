@@ -102,6 +102,43 @@ public sealed class DiskChangeWatcherTests: IDisposable {
     }
 
     [Fact]
+    public Task AFileThatGrowsPastTheLargeFileLimitReloadsUncoloredAndColoredAgainOnceItShrinks() => WithWindow(async (window, announcer, _) => {
+        window.Settings.Current.Editor.LargeFileLimitMegabytes = 1;
+        var small = "int x = 1;\n";
+        var path = Write("grows.cs", small);
+        var page = await OpenAsync(window, path);
+        page.HasGrammar.Should().BeTrue();
+
+        StringBuilder large = new();
+        while (large.Length <= 1024 * 1024) {
+            large.Append("int x = 1; // a comment\n");
+        }
+
+        File.WriteAllText(path, large.ToString());
+        await Gui.WaitUntil(() => page.Document.IsLargeFile);
+
+        page.HasGrammar.Should().BeFalse("a file over the limit goes uncolored");
+        window.GetStatusText(StatusBarField.Language).Should().Be("Plain text, large file");
+
+        File.WriteAllText(path, small);
+        await Gui.WaitUntil(() => !page.Document.IsLargeFile && page.Text == small);
+        page.HasGrammar.Should().BeTrue("back under the limit, it's colored again");
+        announcer.Messages.Should().BeEmpty("a reload is quiet");
+    });
+
+    [Fact]
+    public Task AReloadWithMixedLineEndingsSaysSo() => WithWindow(async (window, announcer, _) => {
+        var path = Write("mixed.txt", "one\n");
+        var page = await OpenAsync(window, path);
+        announcer.Clear();
+
+        File.WriteAllText(path, "one\r\ntwo\n");
+        await Gui.WaitUntil(() => page.Text == "one\ntwo\n");
+
+        announcer.Messages.Should().Equal("mixed.txt had mixed line endings. They're all LF now.");
+    });
+
+    [Fact]
     public Task AnUnmodifiedDocumentReloadsQuietlyKeepingTheCaretLineAndColumnAndTheFirstVisibleLine() => WithWindow(async (window, announcer, asked) => {
         var original = Lines(300, number => $"line {number}");
         var path = Write("notes.txt", original);
@@ -170,7 +207,7 @@ public sealed class DiskChangeWatcherTests: IDisposable {
         page.ReplaceRange(0, 0, "a ");
         var checks = window.DiskWatcher.ChecksDone;
 
-        (await window.SaveAsync(page)).Should().BeTrue();
+        (await window.Documents.SaveAsync(page)).Should().BeTrue();
         // Unsaved changes again before the watch reports the save: a change by someone else would ask.
         page.ReplaceRange(0, 0, "b ");
         await WaitForCheck(window, checks);
@@ -189,7 +226,7 @@ public sealed class DiskChangeWatcherTests: IDisposable {
         var page = await OpenAsync(window, path);
         page.ReplaceRange(0, 0, "a ");
 
-        (await window.SaveAsync(page)).Should().BeTrue();
+        (await window.Documents.SaveAsync(page)).Should().BeTrue();
         // Within the watch's batch: what tells the two apart is what the file holds.
         File.WriteAllText(path, "theirs\n");
         await Gui.WaitUntil(() => page.Text == "theirs\n");
@@ -236,7 +273,7 @@ public sealed class DiskChangeWatcherTests: IDisposable {
         await Gui.WaitUntil(() => asked.Count == 2);
         page.Text.Should().Be("edit first\n");
 
-        (await window.SaveAsync(page)).Should().BeTrue("a save writes the document's text over the file");
+        (await window.Documents.SaveAsync(page)).Should().BeTrue("a save writes the document's text over the file");
         File.ReadAllText(path).Should().Be("edit first\n");
     });
 
@@ -308,12 +345,12 @@ public sealed class DiskChangeWatcherTests: IDisposable {
         asked.Should().BeEmpty();
 
         await window.DiskWatcher.ApplyChangesAsync(
-            WorkspaceKind.Local,
+            new LocalWorkspace(folder),
             [new WorkspaceChange(WorkspaceChangeKind.Rescan, folder)]
         );
         announcer.Messages.Should().HaveCount(1, "it's said once");
 
-        (await window.SaveAsync(page)).Should().BeTrue();
+        (await window.Documents.SaveAsync(page)).Should().BeTrue();
         File.ReadAllText(path).Should().Be("first\n");
         page.Document.IsDeletedFromDisk.Should().BeFalse();
         EditorTabs.LabelOf(page).Should().Be("gone.txt");
@@ -439,21 +476,21 @@ public sealed class DiskChangeWatcherTests: IDisposable {
 
         var checks = window.DiskWatcher.ChecksDone;
         await window.DiskWatcher.ApplyFolderChangesAsync(
-            WorkspaceKind.Local,
+            new LocalWorkspace(folder),
             folder,
             [new WorkspaceChange(WorkspaceChangeKind.Rescan, folder)]
         );
         window.DiskWatcher.ChecksDone.Should().Be(checks + 1, "a rescan of the folder checks the file directly in it");
 
         await window.DiskWatcher.ApplyFolderChangesAsync(
-            WorkspaceKind.Local,
+            new LocalWorkspace(folder),
             folder,
             [new WorkspaceChange(WorkspaceChangeKind.Changed, sub)]
         );
         window.DiskWatcher.ChecksDone.Should().Be(checks + 1, "the subfolder's file has its own folder's watch");
 
         await window.DiskWatcher.ApplyFolderChangesAsync(
-            WorkspaceKind.Local,
+            new LocalWorkspace(folder),
             sub,
             [new WorkspaceChange(WorkspaceChangeKind.Changed, deeper)]
         );

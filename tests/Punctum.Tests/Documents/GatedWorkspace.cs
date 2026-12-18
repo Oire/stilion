@@ -37,6 +37,8 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
 
     public WorkspaceKind Kind => inner.Kind;
 
+    public StringComparison PathComparison => inner.PathComparison;
+
     public string DisplayName => inner.DisplayName;
 
     public string Root => inner.Root;

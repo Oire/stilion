@@ -14,7 +14,7 @@ using App = Oire.Punctum.Utils.Constants.App;
 using CommandLine = Oire.Punctum.Utils.Constants.CommandLine;
 using ControlText = Oire.Punctum.Engine.Utils.Constants.ControlText;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
-using NativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using NativeMethods = Oire.Punctum.Interop.NativeMethods;
 using RichEdit = Oire.Punctum.Utils.Constants.RichEdit;
 using WindowMessage = Oire.Punctum.Utils.Constants.WindowMessage;
 

@@ -11,7 +11,8 @@ using TextMateSharp.Grammars;
 using Indentation = Oire.Punctum.Engine.EditorConfig.Indentation;
 using WxKit;
 using static WxKit.Gettext;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
+using ControlText = Oire.Punctum.Engine.Utils.Constants.ControlText;
 
 namespace Oire.Punctum.Ui;
 
@@ -274,8 +275,8 @@ internal sealed class EditorPage: Panel {
             var firstLine = Viewport.FirstVisibleLine;
             isWordWrapped = value;
             var handle = Editor.NativeHandle;
-            TomNativeMethods.SendMessage(handle, RichEdit.EmSetTargetDevice, 0, value ? 0 : 1);
-            TomNativeMethods.SendMessage(handle, RichEdit.EmShowScrollBar, RichEdit.SbHorz, value ? 0 : 1);
+            InteropMethods.SendMessage(handle, RichEdit.EmSetTargetDevice, 0, value ? 0 : 1);
+            InteropMethods.SendMessage(handle, RichEdit.EmShowScrollBar, RichEdit.SbHorz, value ? 0 : 1);
             Viewport.ScrollToLine(firstLine);
             SidewaysScroller.IsOn = !value;
             // The first line and the selection stay, so the idle check would find nothing moved.
@@ -389,7 +390,7 @@ internal sealed class EditorPage: Panel {
         coloring = null;
         UseLanguage(catalog.FindLanguage(fileName));
         // The control knows only \n, which keeps its positions and Value's in step.
-        SetText(text.ReplaceLineEndings("\n"));
+        SetText(text.ReplaceLineEndings(ControlText.LineBreakText));
         Editor.EmptyUndoBuffer();
         // Nothing can come back in a font from before.
         hasFontChanged = false;
@@ -550,7 +551,7 @@ internal sealed class EditorPage: Panel {
         ArgumentNullException.ThrowIfNull(text);
 
         // The control knows only \n, as ShowText puts it in.
-        var newText = text.ReplaceLineEndings("\n");
+        var newText = text.ReplaceLineEndings(ControlText.LineBreakText);
         var oldText = Text;
         var prefix = oldText.AsSpan().CommonPrefixLength(newText);
         if (prefix == oldText.Length && prefix == newText.Length) {
@@ -833,14 +834,14 @@ internal sealed class EditorPage: Panel {
         int copied;
         fixed (char* text = buffer) {
             TextRangeW range = new(start, start + length, (nint)text);
-            copied = (int)TomNativeMethods.SendMessage(Editor.NativeHandle, RichEdit.EmGetTextRange, 0, (nint)(&range));
+            copied = (int)InteropMethods.SendMessage(Editor.NativeHandle, RichEdit.EmGetTextRange, 0, (nint)(&range));
         }
 
         if (copied != length) {
             return null;
         }
 
-        buffer.AsSpan(0, length).Replace('\r', '\n');
+        buffer.AsSpan(0, length).Replace('\r', ControlText.LineBreak);
         return new string(buffer, 0, length);
     }
 
@@ -1073,7 +1074,7 @@ internal sealed class EditorPage: Panel {
     internal static string ToPlainLines(string text) {
         ArgumentNullException.ThrowIfNull(text);
 
-        return text.ReplaceLineEndings("\n").Replace('\v', '\n');
+        return text.ReplaceLineEndings(ControlText.LineBreakText).Replace('\v', ControlText.LineBreak);
     }
 
     /// <summary>

@@ -5,12 +5,13 @@ using Oire.Punctum.Engine.Ignoring;
 using Oire.Punctum.Engine.Workspaces;
 using Oire.Punctum.Services;
 using Oire.Punctum.Ui.Dialogs;
+using Oire.Punctum.Utils;
 using Oire.Punctum.Utils.Constants;
 using Serilog;
 using WxKit;
 using static WxKit.Gettext;
 using App = Oire.Punctum.Utils.Constants.App;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Ui.Panes;
 
@@ -52,7 +53,7 @@ internal sealed class ExplorerPane: Panel {
     private IReadOnlyList<string> excludes = [];
 
     /// <summary>The changes on disk and the pane's own, each started once the one before it is done.</summary>
-    private Task applying = Task.CompletedTask;
+    private readonly SerialTasks applying = new();
 
     /// <summary>How many renames and moves to the Recycle Bin the workspace is carrying out now.</summary>
     private int movingItems;
@@ -196,13 +197,9 @@ internal sealed class ExplorerPane: Panel {
         shown = source;
         Workspace = workspace;
         this.excludes = [.. excludes];
-        // Windows' file systems ignore letter case, and git there too (core.ignoreCase).
-        var rules = await IgnoreRules.LoadAsync(
-            workspace,
-            this.excludes,
-            ignoreCase: IgnoresCase(workspace),
-            source.Token
-        );
+        // Windows' file systems ignore letter case, and git there too (core.ignoreCase): the
+        // workspace says which.
+        var rules = await IgnoreRules.LoadAsync(workspace, this.excludes, source.Token);
         if (source.IsCancellationRequested || IsDisposed) {
             return;
         }
@@ -709,7 +706,7 @@ internal sealed class ExplorerPane: Panel {
         // The tree made its field before asking, and focuses it once the handler returns; WxKit wraps
         // it only then. Dynamic Annotation, as the editor's name: wxWidgets' SetAccessibleName would
         // make its role a client area rather than editable text (wxWidgets/wxWidgets#27501).
-        var field = TomNativeMethods.SendMessage(Tree.NativeHandle, TreeView.GetEditControl, 0, 0);
+        var field = InteropMethods.SendMessage(Tree.NativeHandle, TreeView.GetEditControl, 0, 0);
         if (field == 0) {
             return;
         }
@@ -988,7 +985,7 @@ internal sealed class ExplorerPane: Panel {
 
         var token = source.Token;
         try {
-            var rules = await IgnoreRules.LoadAsync(workspace, excludes, IgnoresCase(workspace), token);
+            var rules = await IgnoreRules.LoadAsync(workspace, excludes, token);
             if (token.IsCancellationRequested || IsDisposed) {
                 return;
             }
@@ -1166,28 +1163,15 @@ internal sealed class ExplorerPane: Panel {
     /// Runs <paramref name="work"/> once the changes and operations started before it are done, and
     /// completes once it's done.
     /// </summary>
-    private Task RunInOrderAsync(Func<Task> work) {
-        var next = RunAfterAsync(applying, work);
-        applying = next;
-        return next;
-    }
-
-    private static async Task RunAfterAsync(Task previous, Func<Task> work) {
-        // What failed before failed there, and was logged.
-        await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
-        await work();
-    }
-
-    /// <summary>Whether <paramref name="workspace"/>'s names ignore letter case: a local one on Windows.</summary>
-    private static bool IgnoresCase(IWorkspace workspace) =>
-        workspace.Kind == WorkspaceKind.Local && OperatingSystem.IsWindows();
+    private Task RunInOrderAsync(Func<Task> work) => applying.Run(work);
 
     /// <summary>Whether Windows' rules for names apply in <paramref name="workspace"/>: a local one on Windows.</summary>
-    private static bool UsesWindowsNames(IWorkspace workspace) => IgnoresCase(workspace);
+    private static bool UsesWindowsNames(IWorkspace workspace) =>
+        workspace.Kind == WorkspaceKind.Local && OperatingSystem.IsWindows();
 
-    /// <summary>How <paramref name="workspace"/>'s file system compares names and paths.</summary>
+    /// <summary>How <paramref name="workspace"/>'s file system compares names and paths (<see cref="IWorkspace.PathComparison"/>).</summary>
     private static StringComparer NameComparer(IWorkspace workspace) =>
-        IgnoresCase(workspace) ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        StringComparer.FromComparison(workspace.PathComparison);
 
     /// <summary>Opens a File Explorer window with <paramref name="path"/> selected in its folder.</summary>
     private static bool ShowInFileExplorer(string path) {

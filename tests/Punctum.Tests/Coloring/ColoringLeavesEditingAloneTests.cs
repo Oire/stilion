@@ -3,7 +3,7 @@ using AwesomeAssertions;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Coloring;
 
@@ -23,9 +23,6 @@ public sealed class ColoringLeavesEditingAloneTests {
 
     // "public" 0-5, "class" 7-11, "Sample" 13-18; line 2 starts at 22, "int" 26-28, "42" 38-39.
     private const string Text = "public class Sample {\n    int value = 42;\n}";
-
-    /// <summary><c>EM_SETSEL</c> (<c>WinUser.h</c>): selects from the anchor in <c>wParam</c> to the active end in <c>lParam</c>.</summary>
-    private const int EmSetSel = 0x00B1;
 
     /// <summary>
     /// <c>EM_SETSCROLLPOS</c> (<c>richedit.h</c>, <c>WM_USER + 222</c>): scrolls to the <c>POINT</c>
@@ -280,7 +277,7 @@ public sealed class ColoringLeavesEditingAloneTests {
 
         editor.SetSelection(3, 30);
         NativeMethods.GetCaretPos(out var forwardCaret).Should().BeTrue();
-        TomNativeMethods.SendMessage(editor.NativeHandle, EmSetSel, 30, 3);
+        InteropMethods.SendMessage(editor.NativeHandle, Win32Messages.EmSetSel, 30, 3);
         NativeMethods.GetCaretPos(out var backwardCaret).Should().BeTrue();
         backwardCaret.Should().NotBe(forwardCaret, "the baseline is a selection with its caret at its start");
 

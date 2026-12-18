@@ -1,10 +1,11 @@
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Tests.Accessibility;
+using Oire.Punctum.Tests.Documents;
 using Oire.Punctum.Ui.Dialogs;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Ui.Dialogs;
 
@@ -13,15 +14,6 @@ namespace Oire.Punctum.Tests.Ui.Dialogs;
 /// and Escape, and removing an imported language.
 /// </summary>
 public sealed class LanguageDialogTests {
-    /// <summary>MSAA's role of a list (<c>ROLE_SYSTEM_LIST</c>, <c>oleacc.h</c>).</summary>
-    private const int RoleList = 0x21;
-
-    /// <summary>MSAA's role of a push button (<c>ROLE_SYSTEM_PUSHBUTTON</c>, <c>oleacc.h</c>).</summary>
-    private const int RolePushButton = 0x2B;
-
-    /// <summary><c>WM_COMMAND</c> (<c>WinUser.h</c>): a button's click, its window in <c>lParam</c>.</summary>
-    private const int WmCommand = 0x0111;
-
     /// <summary>The dialog's title, which <see cref="DialogCloser"/> finds it by.</summary>
     private const string Title = "Change Language";
 
@@ -81,16 +73,11 @@ public sealed class LanguageDialogTests {
         }
     });
 
-    /// <summary>
-    /// Clicks Remove as the button does: <c>WM_COMMAND</c> to the dialog, from the button, its id in
-    /// the low word (wxWidgets gives it a negative one) and <c>BN_CLICKED</c>, 0, in the high word.
-    /// </summary>
-    private static void ClickRemove(LanguageDialog dialog) =>
-        TomNativeMethods.SendMessage(dialog.NativeHandle, WmCommand, (ushort)dialog.RemoveButton.Id, dialog.RemoveButton.NativeHandle);
+    /// <summary>Clicks Remove as the button does (<see cref="ButtonClicker"/>).</summary>
+    private static void ClickRemove(LanguageDialog dialog) => ButtonClicker.Click(dialog, dialog.RemoveButton);
 
-    /// <summary>Clicks OK as the button does: <c>WM_COMMAND</c> to the dialog, from the button.</summary>
-    private static void ClickOk(LanguageDialog dialog) =>
-        TomNativeMethods.SendMessage(dialog.NativeHandle, WmCommand, StandardId.Ok, dialog.OkButton.NativeHandle);
+    /// <summary>Clicks OK as the button does (<see cref="ButtonClicker"/>).</summary>
+    private static void ClickOk(LanguageDialog dialog) => ButtonClicker.Click(dialog, dialog.OkButton);
 
     [Fact]
     public Task ListsPlainTextFirstThenEveryLanguageByName() => WithDialog(null, (dialog, _) => {
@@ -126,15 +113,15 @@ public sealed class LanguageDialogTests {
         list.Role.Should().Be(AccessibleRole.List, list.ToString());
         var listMsaa = MsaaReader.Read(dialog.List.NativeHandle, ObjectId.Client);
         listMsaa.Name.Should().Be("Language");
-        listMsaa.Role.Should().Be(RoleList);
+        listMsaa.Role.Should().Be(MsaaReader.RoleList);
 
         var ok = MsaaReader.Read(dialog.OkButton.NativeHandle, ObjectId.Client);
-        ok.Role.Should().Be(RolePushButton);
+        ok.Role.Should().Be(MsaaReader.RolePushButton);
         ok.Name.Should().Be("OK");
         var cancel = (Button)dialog.FindWindow(StandardId.Cancel)!;
         MsaaReader.Read(cancel.NativeHandle, ObjectId.Client).Name.Should().Be("Cancel");
         var remove = MsaaReader.Read(dialog.RemoveButton.NativeHandle, ObjectId.Client);
-        remove.Role.Should().Be(RolePushButton);
+        remove.Role.Should().Be(MsaaReader.RolePushButton);
         remove.Name.Should().Be("Remove");
         AccessibilityInfo.Of(dialog.RemoveButton).IsEnabled.Should().BeFalse("Plain Text is selected, which isn't imported");
     });
@@ -271,6 +258,54 @@ public sealed class LanguageDialogTests {
 
         dialog.Shown.Should().HaveCount(2);
         dialog.Chosen.Should().Be(new LanguageChoice(typeScriptReact));
+    });
+
+    [Fact]
+    public Task SaysWhatTheFilterLeftOnceTypingPauses() => WithDialog(null, (dialog, announcer) => {
+        ManualDelayTimer timer = new();
+        dialog.ResultTimer = timer;
+
+        dialog.Filter.Value = "script";
+        announcer.Messages.Should().BeEmpty("nothing is said while typing goes on");
+        timer.Fire().Should().BeTrue("the filter changing starts the wait");
+        dialog.Shown.Count.Should().BeGreaterThan(1);
+        announcer.Messages.Should().Equal($"{dialog.Shown.Count} languages. {LanguageDialog.NameOf(dialog.Chosen!.Language)} selected.");
+
+        announcer.Clear();
+        dialog.Filter.Value = "no such language";
+        timer.Fire().Should().BeTrue();
+        announcer.Messages.Should().Equal("No language matches the filter.");
+    });
+
+    [Fact]
+    public Task SaysOneLanguageInTheSingular() => WithDialog(null, (dialog, announcer) => {
+        ManualDelayTimer timer = new();
+        dialog.ResultTimer = timer;
+
+        dialog.Filter.Value = "KOT";
+        timer.Fire().Should().BeTrue();
+
+        dialog.Shown.Should().ContainSingle();
+        announcer.Messages.Should().Equal("1 language. Kotlin selected.");
+    });
+
+    [Fact]
+    public Task UpAndDownInTheFilterMoveTheListsSelectionAndSayIt() => WithDialog(null, (dialog, announcer) => {
+        dialog.ResultTimer = new ManualDelayTimer();
+        dialog.Filter.SetFocus();
+        dialog.Filter.Value = "script";
+        var first = dialog.Shown[0];
+        var second = dialog.Shown[1];
+
+        KeyPresser.PressKey(dialog.Filter.NativeHandle, KeyPresser.DownArrow);
+        dialog.Chosen.Should().Be(new LanguageChoice(second));
+        KeyPresser.PressKey(dialog.Filter.NativeHandle, KeyPresser.UpArrow);
+        KeyPresser.PressKey(dialog.Filter.NativeHandle, KeyPresser.UpArrow);
+
+        dialog.Chosen.Should().Be(new LanguageChoice(first), "the first stays selected at the top");
+        announcer.Messages.Should().Equal(LanguageDialog.NameOf(second), LanguageDialog.NameOf(first), LanguageDialog.NameOf(first));
+        Window.FindFocus().Should().BeSameAs(dialog.Filter, "the focus stays in the filter box");
+        dialog.Filter.Value.Should().Be("script");
     });
 
     [Fact]

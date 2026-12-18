@@ -29,8 +29,26 @@ internal static class MsaaReader {
     /// <summary><c>ROLE_SYSTEM_STATUSBAR</c> (<c>oleacc.h</c>).</summary>
     public const int RoleStatusBar = 0x17;
 
+    /// <summary><c>ROLE_SYSTEM_LIST</c> (<c>oleacc.h</c>): a list box.</summary>
+    public const int RoleList = 0x21;
+
+    /// <summary><c>ROLE_SYSTEM_LISTITEM</c> (<c>oleacc.h</c>): an item of a list.</summary>
+    public const int RoleListItem = 0x22;
+
     /// <summary><c>ROLE_SYSTEM_OUTLINEITEM</c> (<c>oleacc.h</c>): an item of a tree view.</summary>
     public const int RoleOutlineItem = 0x24;
+
+    /// <summary><c>ROLE_SYSTEM_PUSHBUTTON</c> (<c>oleacc.h</c>): a push button.</summary>
+    public const int RolePushButton = 0x2B;
+
+    /// <summary><c>ROLE_SYSTEM_CHECKBUTTON</c> (<c>oleacc.h</c>): a check box.</summary>
+    public const int RoleCheckButton = 0x2C;
+
+    /// <summary><c>ROLE_SYSTEM_RADIOBUTTON</c> (<c>oleacc.h</c>): a radio button.</summary>
+    public const int RoleRadioButton = 0x2D;
+
+    /// <summary><c>ROLE_SYSTEM_COMBOBOX</c> (<c>oleacc.h</c>): a combo box.</summary>
+    public const int RoleComboBox = 0x2E;
 
     /// <summary><c>STATE_SYSTEM_EXPANDED</c> (<c>oleacc.h</c>): a tree item whose children show.</summary>
     public const int StateExpanded = 0x200;

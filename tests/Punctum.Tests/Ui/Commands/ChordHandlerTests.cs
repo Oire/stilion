@@ -46,7 +46,7 @@ public sealed class ChordHandlerTests {
         runs().Should().Be(1);
         handler.Pending.Should().BeNull();
         shown.Should().Equal("Ctrl+K was pressed. Waiting for the second key.", "");
-        announcer.Messages.Should().BeEmpty();
+        announcer.Messages.Should().Equal(["Ctrl+K was pressed. Waiting for the second key."], "the screen reader reads no status bar");
     });
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed class ChordHandlerTests {
         handler.Pending.Should().BeNull();
         runs().Should().Be(0);
         shown[^1].Should().BeEmpty();
-        announcer.Messages.Should().BeEmpty();
+        announcer.Messages.Should().Equal(["Ctrl+K was pressed. Waiting for the second key."], "canceling says nothing more");
     });
 
     [Fact]
@@ -113,7 +113,7 @@ public sealed class ChordHandlerTests {
         handler.HandleKey((KeyCode)'S', KeyModifiers.Control).Should().BeTrue();
 
         runs().Should().Be(0, "Ctrl+K Ctrl+S isn't Ctrl+K S");
-        announcer.Messages.Should().Equal("Ctrl+K Ctrl+S isn't a command.");
+        announcer.Messages.Should().Equal("Ctrl+K was pressed. Waiting for the second key.", "Ctrl+K Ctrl+S isn't a command.");
         shown[^1].Should().Be("Ctrl+K Ctrl+S isn't a command.");
     });
 

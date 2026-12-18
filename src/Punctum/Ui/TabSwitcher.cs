@@ -17,7 +17,10 @@ namespace Oire.Punctum.Ui;
 /// In most-recently-used order, holding Ctrl and pressing Tab goes through the documents, the one
 /// used last first, without switching, and announces each one's name; releasing Ctrl switches to
 /// the one announced last, and Escape, with Ctrl still held, stays where it was and says so. The
-/// order stays as it was at the first press until Ctrl is released. The command run without Ctrl
+/// order stays as it was at the first press until Ctrl is released. The release is heard wherever
+/// the focus is in the window: in an editor, the explorer's tree, the tab strip or the empty area
+/// (<see cref="Watch(Window)"/>), and else when the window next goes idle
+/// (<see cref="ReleaseIfControlUp"/>), so a choice never waits to switch later, on another key. The command run without Ctrl
 /// held, from the Window menu, switches at once to the document used before the current one, or,
 /// for Previous Tab, to the one used longest ago.
 /// </para>
@@ -44,10 +47,10 @@ internal sealed class TabSwitcher {
         this.getOrder = getOrder;
 
         foreach (var page in tabs.Pages) {
-            Watch(page);
+            Watch(page.Editor);
         }
 
-        tabs.PageAdded += (_, page) => Watch(page);
+        tabs.PageAdded += (_, page) => Watch(page.Editor);
         // A page closed while Ctrl is held: the order is no longer the one announced.
         tabs.PagesChanged += (_, _) => {
             if (choices is not null && choices.Any(page => !tabs.Pages.Contains(page))) {
@@ -108,6 +111,54 @@ internal sealed class TabSwitcher {
     /// </summary>
     internal void Forget() => choices = null;
 
+    /// <summary>
+    /// The window went idle: when Ctrl is up while choosing, its release came to a control nothing
+    /// watches, and the switch happens now (<see cref="Release"/>), as it would have then.
+    /// </summary>
+    internal void ReleaseIfControlUp() {
+        if (choices is not null && !IsControlDown) {
+            Release();
+        }
+    }
+
+    /// <summary>
+    /// Takes Escape while choosing, from wherever the focus is in the window (its <c>CharHook</c>):
+    /// stays in the current document and says so (<see cref="Cancel"/>).
+    /// </summary>
+    /// <returns>Whether the key was taken.</returns>
+    internal bool HandleKey(KeyCode key) {
+        if (choices is null || key != KeyCode.Escape) {
+            return false;
+        }
+
+        Cancel();
+        return true;
+    }
+
+    /// <summary>
+    /// Listens to <paramref name="window"/>, a control of the window that can have the focus, for
+    /// Ctrl released and Escape while choosing.
+    /// </summary>
+    internal void Watch(Window window) {
+        ArgumentNullException.ThrowIfNull(window);
+
+        window.KeyUp += (_, e) => {
+            e.Skip();
+            if (e.KeyCode == KeyCode.Control) {
+                Release();
+            }
+        };
+        // Before the control's own handlers bound earlier: the one bound last runs first.
+        window.KeyDown += (_, e) => {
+            if (choices is not null && e.KeyCode == KeyCode.Escape) {
+                Cancel();
+                return;
+            }
+
+            e.Skip();
+        };
+    }
+
     /// <summary>Goes <paramref name="step"/> documents on, 1 forward or -1 back, in the setting's order.</summary>
     private void Move(int step) {
         if (!CanSwitch || tabs.Current is not { } current) {
@@ -120,6 +171,11 @@ internal sealed class TabSwitcher {
             var index = IndexOf(pages, current);
             tabs.Select(pages[Wrap(index + step, pages.Count)]);
             return;
+        }
+
+        // A choice whose release went unheard, with Ctrl up now: it's over, and this press starts anew.
+        if (choices is not null && !IsControlDown) {
+            choices = null;
         }
 
         if (choices is null) {
@@ -139,25 +195,6 @@ internal sealed class TabSwitcher {
 
         // Each name cuts off the one before, as the user presses Tab again before it ends.
         announcer.Announce(choices[chosen].DocumentName, AnnouncementPriority.High);
-    }
-
-    /// <summary>Listens to <paramref name="page"/>'s editor for Ctrl released and Escape while choosing.</summary>
-    private void Watch(EditorPage page) {
-        page.Editor.KeyUp += (_, e) => {
-            e.Skip();
-            if (e.KeyCode == KeyCode.Control) {
-                Release();
-            }
-        };
-        // Before the page's own handler, bound when it was made: the one bound last runs first.
-        page.Editor.KeyDown += (_, e) => {
-            if (choices is not null && e.KeyCode == KeyCode.Escape) {
-                Cancel();
-                return;
-            }
-
-            e.Skip();
-        };
     }
 
     private static int IndexOf(IReadOnlyList<EditorPage> pages, EditorPage page) {

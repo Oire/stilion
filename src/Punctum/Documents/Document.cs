@@ -173,8 +173,8 @@ internal sealed class Document {
 
     /// <summary>
     /// Whether the document's file is <paramref name="path"/> in a workspace of
-    /// <paramref name="kind"/>: compared without case on this machine, as Windows does, and with it
-    /// elsewhere.
+    /// <paramref name="kind"/>, compared as its workspace's file system compares paths
+    /// (<see cref="IWorkspace.PathComparison"/>): without letter case on Windows.
     /// </summary>
     public bool IsFile(WorkspaceKind kind, string path) {
         ArgumentNullException.ThrowIfNull(path);
@@ -183,9 +183,6 @@ internal sealed class Document {
             return false;
         }
 
-        var comparison = kind == WorkspaceKind.Local && OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        return String.Equals(own, path, comparison);
+        return String.Equals(own, path, workspace.PathComparison);
     }
 }
