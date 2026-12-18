@@ -43,6 +43,8 @@ namespace Oire.Punctum.Ui;
 /// every unsaved tab and the session, which the next start restores (<see cref="RestoreAsync"/>).
 /// Closing a window while another stays open asks first whether to save its modified tabs, with Save
 /// All, Don't Save and Cancel, since its session isn't kept; so does closing a window with no session.
+/// File, Close Window (Alt+F4), the title bar's close button and the system menu's Close all close it
+/// this way.
 /// </para>
 /// <para>
 /// The status bar changes a field only when its text changes, and the line and column only when
@@ -987,6 +989,17 @@ internal sealed class MainWindow: Frame {
             IsEnabled = () => Tabs.Current is not null,
         });
         Commands.Add(new AppCommand {
+            Id = CommandId.CloseWindow,
+            Menu = CommandMenu.File,
+            Group = 3,
+            Label = _("Close W&indow"),
+            // Windows' own key for closing a window, the user's decision. The accelerator takes it
+            // before Windows makes WM_SYSCOMMAND SC_CLOSE of it; either way it ends in Close, as the
+            // title bar's close button and the system menu's Close do (OnClosing).
+            Shortcut = "Alt+F4",
+            Run = () => Close(),
+        });
+        Commands.Add(new AppCommand {
             Id = CommandId.Settings,
             Menu = CommandMenu.File,
             Group = 8,
@@ -1000,7 +1013,7 @@ internal sealed class MainWindow: Frame {
             Menu = CommandMenu.File,
             Group = 9,
             Label = _("E&xit"),
-            Shortcut = "Alt+F4",
+            // No shortcut, as VS Code's on Windows: Alt+F4 is Close Window's, the user's decision.
             // Every window, none asking, once the session is kept; with no session, this one.
             Run = () => {
                 if (Session is { } session) {
@@ -1146,14 +1159,15 @@ internal sealed class MainWindow: Frame {
                 AnnouncementPriority.Medium
             ),
         });
-        // The sash's keys. Ctrl+Alt with an arrow is no letter AltGr types, and JAWS passes it on
-        // outside a table.
+        // The sash's keys, chords the chord handler waits for, the user's decision: some graphics
+        // drivers rotate the screen on Ctrl+Alt with an arrow, and NVDA and JAWS move through tables
+        // with it.
         Commands.Add(new AppCommand {
             Id = CommandId.WiderSideBar,
             Menu = CommandMenu.View,
             Group = -1,
             Label = _("Wi&der Side Bar"),
-            Shortcut = "Ctrl+Alt+Right",
+            Shortcut = "Ctrl+K Right",
             Run = () => ResizeSideBar(Splitter.Widen(), _("The side bar can't get any wider.")),
             IsEnabled = () => Splitter.IsSideBarShown,
             Refused = RefuseHiddenSideBar,
@@ -1163,7 +1177,7 @@ internal sealed class MainWindow: Frame {
             Menu = CommandMenu.View,
             Group = -1,
             Label = _("&Narrower Side Bar"),
-            Shortcut = "Ctrl+Alt+Left",
+            Shortcut = "Ctrl+K Left",
             Run = () => ResizeSideBar(Splitter.Narrow(), _("The side bar can't get any narrower.")),
             IsEnabled = () => Splitter.IsSideBarShown,
             Refused = RefuseHiddenSideBar,

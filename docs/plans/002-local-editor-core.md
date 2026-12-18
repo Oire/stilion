@@ -338,7 +338,9 @@ these, the task that moves it removes the workaround named here.
 - No menu holds a single item: it is awkward with JAWS, and the house conventions forbid it. A
   command waits in another menu until its own has company.
 - No shortcut uses Ctrl+Alt with a letter: on layouts with AltGr (Polish, among others), Ctrl+Alt is
-  AltGr, and the shortcut would swallow a letter the user types (AltGr+O is ó in Polish).
+  AltGr, and the shortcut would swallow a letter the user types (AltGr+O is ó in Polish). Nor with
+  an arrow (Task 27a): some graphics drivers rotate the screen on it, and NVDA and JAWS move through
+  tables with it.
 - When scope changes, update this plan: new tasks get a "➕" prefix, blockers a "⚠️" prefix.
 
 ## Implementation steps
@@ -2648,17 +2650,41 @@ The user's decisions (2026-12-18), after Tasks 25 and 27:
   graphics drivers rotate the screen on Ctrl+Alt+arrows, and NVDA and JAWS use them for tables.
 
 #### Steps
-- [ ] View, Close Window (or the window's own close command, whichever the catalog fits) takes Alt+F4;
+- [x] View, Close Window (or the window's own close command, whichever the catalog fits) takes Alt+F4;
   Exit loses its shortcut. The title bar's close button and the system menu's Close behave the same.
-- [ ] Wider and Narrower Side Bar take Ctrl+K Right and Ctrl+K Left through the `ChordHandler` (the
+  Done: File, Close W&indow (`CommandId.CloseWindow`), beside Close Tab in its group, where Windows
+  apps put Close and VS Code its Close Window; View keeps its panes and languages. Its Alt+F4 is the
+  frame's accelerator, which takes the key before Windows makes `WM_SYSCOMMAND SC_CLOSE` of it (with
+  the command doing nothing, Alt+F4 closed nothing), and it runs `Close`, so it ends in `OnClosing`
+  as the close button and the system menu's Close (`SC_CLOSE`, then `WM_CLOSE`) do: the last window
+  exits with hot exit, one of several asks Save All, Don't Save or Cancel. Exit has no shortcut and
+  still closes every window with hot exit.
+- [x] Wider and Narrower Side Bar take Ctrl+K Right and Ctrl+K Left through the `ChordHandler` (the
   menu text ends in `AppCommand.ChordEnd`, so wxWidgets makes no accelerator from it); Ctrl+Alt+Right
   and Ctrl+Alt+Left do nothing in Punctum.
-- [ ] Update the plan's Technical details (shortcuts and menus) and any README or CLAUDE.md line that
+  Done: the chords, and the keypad's arrows with Num Lock off as their second key, as the
+  accelerators took them before (`ChordHandler.KeystrokeOf`). Ctrl+Alt+arrows go on to the editor.
+  The catalog now refuses Ctrl+Alt with any arrow, as it refuses Ctrl+Alt with a letter, so none
+  comes back.
+- [x] Update the plan's Technical details (shortcuts and menus) and any README or CLAUDE.md line that
   names these keys.
-- [ ] tests: Alt+F4 with one window exits with hot exit; with two it asks and Escape keeps both;
+  Done: Shortcuts and Development approach here, and CLAUDE.md's "Commands and menus"; the README
+  names none of them.
+- [x] tests: Alt+F4 with one window exits with hot exit; with two it asks and Escape keeps both;
   Exit has no shortcut and closes both; the two chords move the sash and the old keys don't; the
   catalog has no Ctrl+Alt+arrow
-- [ ] validation commands pass
+  Done: `SessionServiceTests` (Alt+F4 posted as the keyboard's `WM_SYSKEYDOWN`, through
+  `KeyPresser.PostWithAlt`: the last window exiting with its backup; one of two asking with the real
+  question, Escape keeping both; `SC_CLOSE` asking, then closing the last with hot exit; Exit with
+  no shortcut closing both), `MainWindowTests` (the shortcuts, Close Window after Close Tab),
+  `PaneNavigatorTests` (the chords through the window's chord handler, since wxWidgets raises no
+  `CharHook` for keys posted to a window never active; Ctrl+Alt+Right and Left posted through the
+  message loop reaching the editor with the sash unmoved; no Ctrl+Alt+arrow in the catalog),
+  `CommandCatalogTests` (Ctrl+Alt with an arrow refused) and `ChordHandlerTests` (the arrows and the
+  keypad's).
+- [x] validation commands pass
+  Done: build, the app's tests (1,392, the one skip, with JAWS running), the Engine's, the format
+  check, and `./scripts/Test-Publish.ps1` (28.1 MB).
 
 ### Task 28: Open folders and files from the command line, in the running instance
 
@@ -2821,18 +2847,20 @@ through `SessionJsonContext`. A tab's state: `path` (null for untitled) and `unt
 ### Shortcuts
 
 File: New Ctrl+N, New Window Ctrl+Shift+N, Open Ctrl+O, Open Folder Ctrl+K Ctrl+O, Open Recent
-Ctrl+Shift+R, Save Ctrl+S, Save As Ctrl+Shift+S, Save All Ctrl+K S, Close Tab Ctrl+W, Settings
-Ctrl+Comma, Exit Alt+F4. Edit: Undo Ctrl+Z, Redo Ctrl+Y and Ctrl+Shift+Z, Cut, Copy, Paste, Select
-All, Find Ctrl+F, Replace Ctrl+H, Find Next F3, Find Previous Shift+F3, Go to Line Ctrl+G (until
+Ctrl+Shift+R, Save Ctrl+S, Save As Ctrl+Shift+S, Save All Ctrl+K S, Close Tab Ctrl+W, Close Window
+Alt+F4, Settings Ctrl+Comma, Exit with no shortcut (as VS Code's on Windows: Task 27a). Edit: Undo
+Ctrl+Z, Redo Ctrl+Y and Ctrl+Shift+Z, Cut, Copy, Paste, Select All, Find Ctrl+F, Replace Ctrl+H, Find Next F3, Find Previous Shift+F3, Go to Line Ctrl+G (until
 Phase 2's Go menu). View: Next Pane F6, Previous Pane Shift+F6, Explorer Ctrl+Shift+E, Wider Side
-Bar Ctrl+Alt+Right, Narrower Side Bar Ctrl+Alt+Left, Word Wrap Alt+Z, Change Language Ctrl+K M,
+Bar Ctrl+K Right, Narrower Side Bar Ctrl+K Left, Word Wrap Alt+Z, Change Language Ctrl+K M,
 Import Language, Theme submenu. Window: Next Tab Ctrl+Tab, Previous Tab
 Ctrl+Shift+Tab, the open files with Alt+1 to Alt+9. Help: About, Open Settings Folder, Open Log Folder. F1 is kept for
 Help, User Manual (Phase 6), never given to another command.
 
 Open Folder and Save All keep only VS Code's chords (the user's decision): Ctrl+Shift+O is Phase 3's
 Go to Symbol in File, and Ctrl+Alt with a letter clashes with AltGr (see Development approach). Each
-is also reached through the File menu. Two-key chords (Ctrl+K then a key) need a small chord handler
+is also reached through the File menu. Wider and Narrower Side Bar are chords too (Task 27a, the
+user's decision): Ctrl+Alt with an arrow rotates the screen with some graphics drivers, and NVDA and
+JAWS move through tables with it. Two-key chords (Ctrl+K then a key) need a small chord handler
 in the `CommandCatalog`: after Ctrl+K, the status bar says "Ctrl+K was pressed. Waiting for the
 second key." and the next key completes or cancels it; check that wxWidgets' menus can show a chord
 as the item's shortcut text, or show it in the label.

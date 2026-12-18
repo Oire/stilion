@@ -276,10 +276,10 @@ public sealed class MainWindowTests: IDisposable {
             [CommandId.SaveAs] = "Ctrl+Shift+S",
             [CommandId.SaveAll] = "Ctrl+K S",
             [CommandId.CloseTab] = "Ctrl+W",
+            [CommandId.CloseWindow] = "Alt+F4",
             [CommandId.Settings] = "Ctrl+,",
             [CommandId.NextTab] = "Ctrl+Tab",
             [CommandId.PreviousTab] = "Ctrl+Shift+Tab",
-            [CommandId.Exit] = "Alt+F4",
             [CommandId.Undo] = "Ctrl+Z",
             [CommandId.Redo] = "Ctrl+Y",
             [CommandId.Cut] = "Ctrl+X",
@@ -289,8 +289,8 @@ public sealed class MainWindowTests: IDisposable {
             [CommandId.Explorer] = "Ctrl+Shift+E",
             [CommandId.NextPane] = "F6",
             [CommandId.PreviousPane] = "Shift+F6",
-            [CommandId.WiderSideBar] = "Ctrl+Alt+Right",
-            [CommandId.NarrowerSideBar] = "Ctrl+Alt+Left",
+            [CommandId.WiderSideBar] = "Ctrl+K Right",
+            [CommandId.NarrowerSideBar] = "Ctrl+K Left",
             [CommandId.WordWrap] = "Alt+Z",
             [CommandId.ChangeLanguage] = "Ctrl+K M",
             [CommandId.GoToLine] = "Ctrl+G",
@@ -305,6 +305,7 @@ public sealed class MainWindowTests: IDisposable {
         }
 
         window.Commands.Find(CommandId.Delete)!.Shortcut.Should().BeNull("the Delete key stays the editor's own");
+        window.Commands.Find(CommandId.Exit)!.Shortcut.Should().BeNull("Alt+F4 closes the window, as VS Code's Exit has none on Windows");
         window.Commands.Find(CommandId.RenameItem)!.Shortcut.Should().Be("F2");
         window.Commands.Find(CommandId.DeleteItem)!.Shortcut.Should().Be("Delete");
         window.Accelerators.Select(accelerator => accelerator.Id).Should().NotContain(
@@ -375,6 +376,19 @@ public sealed class MainWindowTests: IDisposable {
         var settings = items.FindIndex(item => item.Id == (int)CommandId.Settings);
         items[settings - 1].IsSeparator.Should().BeTrue("Settings is a group of its own");
         items[settings + 1].IsSeparator.Should().BeTrue();
+    });
+
+    // Where Windows apps put Close, and VS Code its Close Window, beside Close Tab; Exit has no shortcut.
+    [Fact]
+    public Task PutsCloseWindowOnTheFileMenuAfterCloseTab() => WithWindow(window => {
+        var file = window.MenuBar!.GetMenu(0)!;
+        var items = file.Items.ToList();
+        var closeTab = items.FindIndex(item => item.Id == (int)CommandId.CloseTab);
+
+        items[closeTab + 1].Id.Should().Be((int)CommandId.CloseWindow);
+        items[closeTab + 2].IsSeparator.Should().BeTrue("closing is a group of its own");
+        ItemOf(window, CommandId.CloseWindow).Label.Should().Be("Close W&indow\tAlt+F4");
+        ItemOf(window, CommandId.Exit).Label.Should().Be("E&xit");
     });
 
     [Fact]

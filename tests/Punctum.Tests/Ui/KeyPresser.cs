@@ -149,6 +149,15 @@ internal static class KeyPresser {
     /// <summary><c>WM_SYSKEYDOWN</c> (<c>WinUser.h</c>): F10, or a key with Alt, pressed.</summary>
     private const int SystemKeyDown = 0x0104;
 
+    /// <summary><c>WM_SYSKEYUP</c> (<c>WinUser.h</c>): F10, or a key with Alt, released.</summary>
+    private const int SystemKeyUp = 0x0105;
+
+    /// <summary>A system key's context code (<c>KF_ALTDOWN</c>, <c>WinUser.h</c>, in the high word): Alt is down.</summary>
+    private const nint AltContext = 0x20000000;
+
+    /// <summary><c>VK_F4</c> (<c>WinUser.h</c>).</summary>
+    public const int F4 = 0x73;
+
     /// <summary>
     /// <c>WM_CONTEXTMENU</c> (<c>WinUser.h</c>): the window's context menu is asked for, with the
     /// window in <c>wParam</c> and, from the keyboard, -1 in <c>lParam</c>.
@@ -200,7 +209,29 @@ internal static class KeyPresser {
     /// <paramref name="condition"/> holds.
     /// </summary>
     public static Task PostWithControlAndAlt(nint window, int key, Func<bool> condition) =>
-        PostHolding(window, key, [.. ControlKeys, Alt, LeftAlt], condition);
+        PostHolding(window, key, [.. ControlKeys, .. AltKeys], condition);
+
+    /// <summary>
+    /// Presses <paramref name="key"/> with Alt held, in <paramref name="window"/>, through the GUI
+    /// thread's message loop, as a real key press comes: Alt alone makes a system key, so its key down
+    /// and key up are <c>WM_SYSKEYDOWN</c> and <c>WM_SYSKEYUP</c> with the context code (Alt down)
+    /// set, posted, so the loop gives them to the frame's accelerators first, and to
+    /// <c>DefWindowProc</c>, which makes <c>WM_SYSCOMMAND</c> <c>SC_CLOSE</c> of Alt+F4, when none
+    /// takes it. Then waits until <paramref name="condition"/> holds, with the keyboard state saying
+    /// Alt is down until then, or until <see cref="ReleaseAll"/>.
+    /// </summary>
+    public static async Task PostWithAlt(nint window, int key, Func<bool> condition) {
+        ArgumentNullException.ThrowIfNull(condition);
+
+        Hold(AltKeys);
+        try {
+            NativeMethods.PostMessage(window, SystemKeyDown, key, Press | AltContext);
+            NativeMethods.PostMessage(window, SystemKeyUp, key, Release | AltContext);
+            await Gui.WaitUntil(condition);
+        } finally {
+            ReleaseAll();
+        }
+    }
 
     /// <summary>
     /// Presses <paramref name="key"/> with Ctrl held, in <paramref name="window"/>, through the GUI
@@ -256,6 +287,9 @@ internal static class KeyPresser {
 
     /// <summary>The keys a held Ctrl sets down, as a real press of the left one does.</summary>
     private static readonly int[] ControlKeys = [Control, LeftControl];
+
+    /// <summary>The keys a held Alt sets down, as a real press of the left one does.</summary>
+    private static readonly int[] AltKeys = [Alt, LeftAlt];
 
     /// <summary>
     /// Runs <paramref name="action"/> with the GUI thread's keyboard state saying <paramref name="held"/>

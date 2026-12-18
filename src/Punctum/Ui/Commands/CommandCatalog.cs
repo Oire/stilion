@@ -9,8 +9,10 @@ namespace Oire.Punctum.Ui.Commands;
 /// It refuses what the house rules forbid, so a command that breaks one fails every test that
 /// builds the window: a label without a mnemonic, an id or a shortcut taken twice, Ctrl+Alt with a
 /// letter (on layouts with AltGr, Ctrl+Alt is AltGr, and the shortcut would swallow a letter the
-/// user types, as AltGr+O is ó in Polish), F1, which is kept for Help, User Manual (Phase 6), and
-/// Alt+1 to Alt+9, which are kept for the open documents on the Window menu (<see cref="WindowMenu"/>).
+/// user types, as AltGr+O is ó in Polish), Ctrl+Alt with an arrow (some graphics drivers rotate the
+/// screen with it, and NVDA and JAWS move through tables with it), F1, which is kept for Help, User
+/// Manual (Phase 6), and Alt+1 to Alt+9, which are kept for the open documents on the Window menu
+/// (<see cref="WindowMenu"/>).
 /// A shortcut may be a chord of two keystrokes, such as "Ctrl+K S", which <see cref="ChordHandler"/>
 /// waits for; a keystroke that starts a chord is no command's shortcut of its own. A command's extra
 /// shortcuts (<see cref="AppCommand.ExtraShortcuts"/>) follow the same rules, and are single
@@ -24,6 +26,9 @@ internal sealed class CommandCatalog {
     /// <summary>The key kept for Help, User Manual.</summary>
     private const string HelpKey = "F1";
 
+    /// <summary>The arrow keys, as <see cref="Normalize"/> writes them.</summary>
+    private static readonly string[] ArrowKeys = ["LEFT", "RIGHT", "UP", "DOWN"];
+
     private readonly List<AppCommand> commands = [];
     private readonly Dictionary<CommandId, AppCommand> byId = [];
     private readonly Dictionary<string, AppCommand> byShortcut = new(StringComparer.Ordinal);
@@ -35,7 +40,7 @@ internal sealed class CommandCatalog {
     /// <summary>Adds <paramref name="command"/>.</summary>
     /// <exception cref="ArgumentException">
     /// The command breaks a rule: its label has no mnemonic, its id or one of its shortcuts is taken,
-    /// a shortcut is Ctrl+Alt with a letter, F1, or Alt with a digit from 1 to 9, or an extra shortcut
+    /// a shortcut is Ctrl+Alt with a letter or an arrow, F1, or Alt with a digit from 1 to 9, or an extra shortcut
     /// is a chord.
     /// </exception>
     public void Add(AppCommand command) {
@@ -242,7 +247,9 @@ internal sealed class CommandCatalog {
         }
     }
 
-    /// <summary>Refuses Ctrl+Alt with a letter, F1, and Alt+1 to Alt+9, in a normalized shortcut.</summary>
+    /// <summary>
+    /// Refuses Ctrl+Alt with a letter or an arrow, F1, and Alt+1 to Alt+9, in a normalized shortcut.
+    /// </summary>
     private static void CheckShortcut(CommandId id, string shortcut) {
         foreach (var keystroke in shortcut.Split(' ')) {
             var parts = keystroke.Split('+');
@@ -251,6 +258,13 @@ internal sealed class CommandCatalog {
             if (isCtrlAlt && key is [var letter] && Char.IsLetter(letter)) {
                 throw new ArgumentException(
                     $"The shortcut {shortcut} of {id} is Ctrl+Alt with a letter, which AltGr types on some layouts.",
+                    nameof(shortcut)
+                );
+            }
+
+            if (isCtrlAlt && ArrowKeys.Contains(key)) {
+                throw new ArgumentException(
+                    $"The shortcut {shortcut} of {id} is Ctrl+Alt with an arrow, which screen readers and drivers take.",
                     nameof(shortcut)
                 );
             }

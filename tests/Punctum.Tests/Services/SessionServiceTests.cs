@@ -22,7 +22,7 @@ namespace Oire.Punctum.Tests.Services;
 /// <summary>
 /// Hot exit and session restore: the session round trip, backups written only for the tabs changed
 /// since and deleted once saved, the timer, exiting without asking, closing a window while another
-/// stays open asking, Windows ending the session, a restored unsaved tab modified with the backup's
+/// stays open asking (Alt+F4, the close button and the system menu's Close alike), Windows ending the session, a restored unsaved tab modified with the backup's
 /// text, a backup whose file went or changed since, a failed write keeping the backup before, and a
 /// corrupt session set aside.
 /// </summary>
@@ -33,6 +33,12 @@ namespace Oire.Punctum.Tests.Services;
 public sealed class SessionServiceTests: IDisposable {
     /// <summary>The size the windows are shown at, in device-independent pixels.</summary>
     private static readonly Size WindowSize = new(800, 600);
+
+    /// <summary><c>WM_SYSCOMMAND</c> (<c>WinUser.h</c>): a command of the window menu, or of the title bar's buttons.</summary>
+    private const int SystemCommand = 0x0112;
+
+    /// <summary><c>SC_CLOSE</c> (<c>WinUser.h</c>): the system menu's Close, the title bar's close button.</summary>
+    private const int CloseCommand = 0xF060;
 
     /// <summary>The test's own folder: its files, and under <c>Local</c> its session.</summary>
     private readonly string folder = Path.Combine(
@@ -633,6 +639,116 @@ public sealed class SessionServiceTests: IDisposable {
         }
     });
 
+    // Alt+F4 closes the window it's pressed in, as everywhere in Windows: the user's decision. Posted
+    // to the editor as the keyboard's, it reaches the frame's accelerators, File, Close Window's.
+    [Fact]
+    public Task AltF4InTheLastWindowExitsWithHotExit() => Gui.Run(async () => {
+        var session = CreateSession();
+        var window = CreateWindow();
+        try {
+            session.Attach(window);
+            window.Page.Editor.WriteText("kept by Alt+F4");
+
+            await KeyPresser.PostWithAlt(window.Page.Editor.NativeHandle, KeyPresser.F4, () => window.IsDisposed);
+
+            session.IsExiting.Should().BeTrue();
+            var tab = ReadSession().Windows.Should().ContainSingle().Subject.Tabs.Should().ContainSingle().Subject;
+            File.ReadAllText(Path.Combine(BackupsFolder, tab.Backup!)).Should().Be("kept by Alt+F4");
+        } finally {
+            if (!window.IsDisposed) {
+                window.Destroy();
+            }
+
+            session.Dispose();
+        }
+    });
+
+    // The real question, Windows' own dialog, which Escape closes as Cancel.
+    [Fact]
+    public Task AltF4InOneWindowOfTwoAsksAndEscapeKeepsBoth() => Gui.Run(async () => {
+        var session = CreateSession();
+        var staying = CreateWindow();
+        var closing = CreateWindow();
+        try {
+            session.Attach(staying);
+            session.Attach(closing);
+            closing.Page.Editor.WriteText("not saved");
+            var asked = 0;
+            closing.AskToSaveWindow = names => {
+                asked++;
+                // Alt is up by the time the user answers.
+                KeyPresser.ReleaseAll();
+                return SaveChangesDialog.AskForWindow(closing, names);
+            };
+            var escape = DialogCloser.PressWhenShown(KeyPresser.Escape, TimeSpan.FromSeconds(5));
+
+            await KeyPresser.PostWithAlt(closing.Page.Editor.NativeHandle, KeyPresser.F4, () => asked == 1);
+
+            (await escape).Should().BeTrue("the question was shown");
+            await FlushPosted();
+            closing.IsDisposed.Should().BeFalse("Escape is Cancel");
+            staying.IsDisposed.Should().BeFalse("Alt+F4 closes only the window it's pressed in");
+            session.IsExiting.Should().BeFalse();
+            closing.Page.Editor.Value.Should().Be("not saved");
+            asked.Should().Be(1);
+        } finally {
+            staying.Destroy();
+            if (!closing.IsDisposed) {
+                closing.Destroy();
+            }
+
+            session.Dispose();
+        }
+    });
+
+    // The title bar's close button and the system menu's Close both send WM_SYSCOMMAND SC_CLOSE,
+    // which closes as Alt+F4 does.
+    [Fact]
+    public Task TheCloseButtonAndTheSystemMenusCloseCloseAsAltF4Does() => Gui.Run(async () => {
+        var session = CreateSession();
+        var staying = CreateWindow();
+        var closing = CreateWindow();
+        try {
+            session.Attach(staying);
+            session.Attach(closing);
+            closing.Page.Editor.WriteText("not saved");
+            var asked = 0;
+            var answer = SaveChangesAnswer.Cancel;
+            closing.AskToSaveWindow = _ => {
+                asked++;
+                return answer;
+            };
+
+            NativeMethods.SendMessage(closing.NativeHandle, SystemCommand, CloseCommand, 0);
+            await Gui.WaitUntil(() => asked == 1);
+            await FlushPosted();
+            closing.IsDisposed.Should().BeFalse("Cancel keeps it open");
+
+            answer = SaveChangesAnswer.DontSave;
+            NativeMethods.SendMessage(closing.NativeHandle, SystemCommand, CloseCommand, 0);
+            await Gui.WaitUntil(() => closing.IsDisposed);
+            session.IsExiting.Should().BeFalse();
+            await Gui.WaitUntil(() => session.Windows.Count == 1);
+
+            staying.Page.Editor.WriteText("kept");
+            NativeMethods.SendMessage(staying.NativeHandle, SystemCommand, CloseCommand, 0);
+            await Gui.WaitUntil(() => staying.IsDisposed);
+            session.IsExiting.Should().BeTrue("the last window exits with hot exit");
+            var tab = ReadSession().Windows.Should().ContainSingle().Subject.Tabs.Should().ContainSingle().Subject;
+            File.ReadAllText(Path.Combine(BackupsFolder, tab.Backup!)).Should().Be("kept");
+        } finally {
+            if (!staying.IsDisposed) {
+                staying.Destroy();
+            }
+
+            if (!closing.IsDisposed) {
+                closing.Destroy();
+            }
+
+            session.Dispose();
+        }
+    });
+
     [Fact]
     public Task SaveAllSavesTheWindowsTabsBeforeItCloses() => Gui.Run(async () => {
         var path = WriteFile("save-me.txt", "a");
@@ -671,6 +787,8 @@ public sealed class SessionServiceTests: IDisposable {
             session.Attach(second);
             first.Page.Editor.WriteText("one");
             second.Page.Editor.WriteText("two");
+
+            first.Commands.Find(CommandId.Exit)!.Shortcut.Should().BeNull("Alt+F4 is Close Window's, the user's decision");
 
             first.ProcessCommand((int)CommandId.Exit).Should().BeTrue();
 

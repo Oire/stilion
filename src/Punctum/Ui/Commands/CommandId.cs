@@ -21,7 +21,7 @@ internal enum CommandId {
     /// <summary>Window, Previous Tab: in tab order, or most recently used first.</summary>
     PreviousTab,
 
-    /// <summary>File, Exit.</summary>
+    /// <summary>File, Exit: every window, with hot exit; no shortcut, as VS Code's on Windows.</summary>
     Exit,
 
     /// <summary>Edit, Cut.</summary>
@@ -162,12 +162,18 @@ internal enum CommandId {
     /// <summary>View, Previous Pane (Shift+F6): the focus to the previous pane shown.</summary>
     PreviousPane,
 
-    /// <summary>View, Wider Side Bar: the explorer wider by a tenth of the window.</summary>
+    /// <summary>View, Wider Side Bar (Ctrl+K Right): the explorer wider by a tenth of the window.</summary>
     WiderSideBar,
 
-    /// <summary>View, Narrower Side Bar: the explorer narrower by a tenth of the window.</summary>
+    /// <summary>View, Narrower Side Bar (Ctrl+K Left): the explorer narrower by a tenth of the window.</summary>
     NarrowerSideBar,
 
     /// <summary>File, Settings (Ctrl+Comma): the Settings dialog.</summary>
     Settings,
+
+    /// <summary>
+    /// File, Close Window (Alt+F4): this window, as its close button closes it: the last one exits
+    /// with hot exit, and one of several asks to save its modified tabs.
+    /// </summary>
+    CloseWindow,
 }

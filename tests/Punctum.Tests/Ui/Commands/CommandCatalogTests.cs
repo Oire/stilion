@@ -160,8 +160,30 @@ public sealed class CommandCatalogTests {
         add.Should().Throw<ArgumentException>().WithMessage("*Ctrl+Alt with a letter*");
     }
 
+    // Some graphics drivers rotate the screen on Ctrl+Alt with an arrow, and NVDA and JAWS move
+    // through tables with it: the user's decision (Task 27a).
     [Theory]
     [InlineData("Ctrl+Alt+Right")]
+    [InlineData("Alt+Ctrl+left")]
+    [InlineData("Ctrl+Alt+Up")]
+    [InlineData("Ctrl+Alt+Shift+Down")]
+    [InlineData("Ctrl+K Ctrl+Alt+Right")]
+    public void RefusesCtrlAltWithAnArrow(string shortcut) {
+        var add = () => new CommandCatalog().Add(Command(CommandId.Open, shortcut: shortcut));
+
+        add.Should().Throw<ArgumentException>().WithMessage("*Ctrl+Alt with an arrow*");
+    }
+
+    [Fact]
+    public void RefusesCtrlAltWithAnArrowAsAnExtraShortcut() {
+        var add = () => new CommandCatalog().Add(Command(CommandId.Open, shortcut: "Ctrl+O") with { ExtraShortcuts = ["Ctrl+Alt+Left"] });
+
+        add.Should().Throw<ArgumentException>().WithMessage("*Ctrl+Alt with an arrow*");
+    }
+
+    [Theory]
+    [InlineData("Ctrl+K Right")]
+    [InlineData("Alt+Right")]
     [InlineData("Ctrl+Alt+5")]
     [InlineData("Alt+O")]
     [InlineData("Ctrl+Shift+O")]

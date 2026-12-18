@@ -147,4 +147,37 @@ public sealed class ChordHandlerTests {
         ChordHandler.KeystrokeOf(KeyCode.Alt, KeyModifiers.Alt).Should().BeNull();
         ChordHandler.KeystrokeOf(KeyCode.None, KeyModifiers.None).Should().BeNull();
     });
+
+    // Wider and Narrower Side Bar's second keys: the keypad's arrows, with Num Lock off, too.
+    [Theory]
+    [InlineData(KeyCode.Right, "RIGHT")]
+    [InlineData(KeyCode.Left, "LEFT")]
+    [InlineData(KeyCode.NumpadRight, "RIGHT")]
+    [InlineData(KeyCode.NumpadLeft, "LEFT")]
+    [InlineData(KeyCode.NumpadUp, "UP")]
+    [InlineData(KeyCode.NumpadDown, "DOWN")]
+    public Task WritesTheArrowsAndTheKeypadsAsTheCatalogDoes(KeyCode key, string keystroke) => Gui.Run(() =>
+        ChordHandler.KeystrokeOf(key, KeyModifiers.None).Should().Be(keystroke)
+    );
+
+    [Fact]
+    public Task CtrlKAndAnArrowRunsItsCommand() => Gui.Run(() => {
+        CommandCatalog catalog = new();
+        var runs = 0;
+        catalog.Add(new AppCommand {
+            Id = CommandId.WiderSideBar,
+            Menu = CommandMenu.View,
+            Group = 0,
+            Label = "Wi&der Side Bar",
+            Shortcut = "Ctrl+K Right",
+            Run = () => runs++,
+        });
+        ChordHandler handler = new(catalog, _ => { }, new CapturingAnnouncer());
+
+        handler.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
+        handler.HandleKey(KeyCode.NumpadRight, KeyModifiers.None).Should().BeTrue();
+
+        runs.Should().Be(1);
+        catalog.Find(CommandId.WiderSideBar)!.MenuLabel.Should().Be("Wi&der Side Bar\tCtrl+K Right" + AppCommand.ChordEnd);
+    });
 }

@@ -36,8 +36,9 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
 - **Commands and menus:** every command is an `AppCommand` in the window's `CommandCatalog`, added
   once it works, and the menus are built from it (`MenuBuilder`). Every menu and item has a
   mnemonic and shows its shortcut. No menu holds a single item, no shortcut is Ctrl+Alt with a
-  letter (AltGr on Polish and other layouts), and F1 is kept for Help, User Manual: the catalog and
-  the builder refuse them. The explorer's commands (`CommandMenu.Explorer`) are on its context menu
+  letter (AltGr on Polish and other layouts) or with an arrow (graphics drivers rotate the screen
+  with it, NVDA and JAWS move through tables with it), and F1 is kept for Help, User Manual: the
+  catalog and the builder refuse them. Alt+F4 is File, Close Window, as everywhere in Windows. The explorer's commands (`CommandMenu.Explorer`) are on its context menu
   alone: their F2 and Delete are the tree's own keys, never accelerators, which would take them from
   the editor.
 - **Confirmations close with Escape, meaning No.**

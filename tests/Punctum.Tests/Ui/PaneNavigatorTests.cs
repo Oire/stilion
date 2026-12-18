@@ -12,7 +12,8 @@ namespace Oire.Punctum.Tests.Ui;
 /// Moving between the main window's panes and sizing them: F6 and Shift+F6 through the panes shown,
 /// each combination of them, the focused control's MSAA role and name, which the screen reader
 /// says; Escape back to the editor; View, Explorer hiding the explorer and the focus going to the
-/// editor; and View, Wider Side Bar and Narrower Side Bar moving the splitter's sash.
+/// editor; and View, Wider Side Bar and Narrower Side Bar (Ctrl+K Right and Ctrl+K Left) moving the
+/// splitter's sash, Ctrl+Alt with an arrow doing nothing.
 /// </summary>
 /// <remarks>
 /// The windows are shown in the background, never activated; keys are posted to them through the
@@ -231,22 +232,66 @@ public sealed class PaneNavigatorTests: IDisposable {
 
         splitter.SashPosition.Should().Be(before);
         announcer.Messages.Should().Equal($"The side bar takes {splitter.SideBarPercentage}% of the window.");
-        window.Commands.Find(CommandId.WiderSideBar)!.Shortcut.Should().Be("Ctrl+Alt+Right");
-        window.Commands.Find(CommandId.NarrowerSideBar)!.Shortcut.Should().Be("Ctrl+Alt+Left");
+        window.Commands.Find(CommandId.WiderSideBar)!.Shortcut.Should().Be("Ctrl+K Right");
+        window.Commands.Find(CommandId.NarrowerSideBar)!.Shortcut.Should().Be("Ctrl+K Left");
     });
 
+    // The user's decision: chords, as Save All's, since some graphics drivers rotate the screen on
+    // Ctrl+Alt with an arrow, and NVDA and JAWS move through tables with it. The keys go to the
+    // window's chord handler as its CharHook gives them: wxWidgets raises no CharHook for a key posted
+    // to a test's window, which is never the active one.
     [Fact]
-    public Task ControlAltRightAndLeftMoveTheSashFromTheKeyboard() => WithWindow(async (window, announcer) => {
+    public Task CtrlKRightAndCtrlKLeftMoveTheSashFromTheKeyboard() => WithWindow(async (window, announcer) => {
         var splitter = window.Splitter;
         await Gui.WaitUntil(() => splitter.SideBarPercentage == 25);
         var before = splitter.SashPosition;
 
-        await KeyPresser.PostWithControlAndAlt(window.Editor.NativeHandle, KeyPresser.Right, () => splitter.SashPosition > before);
-        await KeyPresser.PostWithControlAndAlt(window.Editor.NativeHandle, KeyPresser.Left, () => splitter.SashPosition == before);
+        window.Chords.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
+        window.Chords.Pending.Should().Be("Ctrl+K");
+        window.Chords.HandleKey(KeyCode.Right, KeyModifiers.None).Should().BeTrue();
+        splitter.SashPosition.Should().BeGreaterThan(before);
+        window.Chords.Pending.Should().BeNull();
+        window.Chords.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
+        window.Chords.HandleKey(KeyCode.Left, KeyModifiers.None).Should().BeTrue();
+        splitter.SashPosition.Should().Be(before);
 
-        announcer.Messages.Should().HaveCount(2);
+        announcer.Messages.Should().HaveCount(2, "each says the share, and the chord's first key says nothing");
+        announcer.Messages[^1].Should().Be($"The side bar takes {splitter.SideBarPercentage}% of the window.");
         Window.FindFocus().Should().BeSameAs(window.Editor, "the focus stays where it was");
+        ItemLabel(window, CommandId.WiderSideBar).Should().Be("Wi&der Side Bar\tCtrl+K Right" + AppCommand.ChordEnd);
+        ItemLabel(window, CommandId.NarrowerSideBar).Should().Be("&Narrower Side Bar\tCtrl+K Left" + AppCommand.ChordEnd);
     });
+
+    [Fact]
+    public Task CtrlAltRightAndCtrlAltLeftDoNothingInPunctum() => WithWindow(async (window, announcer) => {
+        var splitter = window.Splitter;
+        await Gui.WaitUntil(() => splitter.SideBarPercentage == 25);
+        var before = splitter.SashPosition;
+        List<KeyCode> reached = [];
+        window.Editor.KeyDown += (_, e) => {
+            e.Skip();
+            reached.Add(e.KeyCode);
+        };
+
+        // Each goes through the message loop, past the frame's accelerators, on to the editor: no
+        // command takes it. Posted without the extended-key flag, the arrow is the keypad's to wxWidgets.
+        var editor = window.Editor.NativeHandle;
+        await KeyPresser.PostWithControlAndAlt(editor, KeyPresser.Right, () => reached.Contains(KeyCode.NumpadRight));
+        await KeyPresser.PostWithControlAndAlt(editor, KeyPresser.Left, () => reached.Contains(KeyCode.NumpadLeft));
+        window.Chords.HandleKey(KeyCode.Right, KeyModifiers.Control | KeyModifiers.Alt).Should().BeFalse("it starts no chord");
+
+        splitter.SashPosition.Should().Be(before);
+        announcer.Messages.Should().BeEmpty();
+        string[] ctrlAltArrows = ["Ctrl+Alt+RIGHT", "Ctrl+Alt+LEFT", "Ctrl+Alt+UP", "Ctrl+Alt+DOWN"];
+        window.Commands.Commands
+            .SelectMany(command => command.ExtraShortcuts.Prepend(command.Shortcut ?? String.Empty))
+            .Where(shortcut => shortcut.Length > 0)
+            .SelectMany(shortcut => CommandCatalog.Normalize(shortcut).Split(' '))
+            .Should().NotIntersectWith(ctrlAltArrows, "the catalog has no Ctrl+Alt with an arrow");
+    });
+
+    /// <summary>The menu item's text of the command <paramref name="id"/>.</summary>
+    private static string ItemLabel(MainWindow window, CommandId id) => window.MenuBar!.FindItem((int)id)!.Label;
 
     [Fact]
     public Task TheSashStopsAtEachPanesNarrowestAndSaysSo() => WithWindow(async (window, announcer) => {

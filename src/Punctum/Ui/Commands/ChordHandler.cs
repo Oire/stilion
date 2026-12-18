@@ -105,6 +105,11 @@ internal sealed class ChordHandler {
             KeyCode.Return => "Enter",
             KeyCode.Escape => "Esc",
             >= KeyCode.F1 and <= KeyCode.F24 => "F" + (key - KeyCode.F1 + 1),
+            // The keypad's arrows, with Num Lock off, are the arrows, as Windows' accelerators take them.
+            KeyCode.NumpadLeft => "Left",
+            KeyCode.NumpadRight => "Right",
+            KeyCode.NumpadUp => "Up",
+            KeyCode.NumpadDown => "Down",
             // Letters, digits and punctuation: wxWidgets gives a letter's key as its capital.
             _ when code is > ' ' and < 0x7F => ((char)code).ToString(),
             _ => key.ToString(),
