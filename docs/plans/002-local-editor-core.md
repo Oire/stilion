@@ -56,9 +56,12 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - [x] logs go to `%LOCALAPPDATA%\Oire\Punctum\logs`, and Help, Open Log Folder opens it; Help, Open
   Settings Folder opens `%APPDATA%\Oire\Punctum`, with the settings, themes and grammars (the user's
   decision: those roam, logs and the session stay on the machine, and both are a command away)
-- [ ] typing `/*` or `*/` near the top of a 5,000-line file colors within the 16 ms keystroke budget
-  in the published build, and the window appears in under 300 ms
-- [ ] all validation commands pass
+- [x] typing `/*` or `*/` near the top of a 5,000-line file colors within the 16 ms keystroke budget
+  in the published build, and the window appears in under 300 ms (measured on a quiet machine with
+  JAWS running before the pull request: 4.6 to 9.1 ms at the 95th percentile; warm starts a median of
+  238 to 248 ms, the cold first start 314 to 419 ms, which the user decided doesn't count against the
+  budget; `docs/spikes/coloring.md`, "On a quiet machine, before the pull request")
+- [x] all validation commands pass
 
 ## Validation commands
 

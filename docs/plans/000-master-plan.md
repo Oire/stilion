@@ -42,13 +42,13 @@ v1 does five things:
   TextMateSharp working (under Native AOT if possible), coloring RichEdit through TOM fast enough on 5,000 lines, undo
   history and the modified flag left clean, and JAWS reading normally while coloring runs. Its
   verdict: Native AOT, TextMate, and RichEdit with its own UI Automation provider refused.
-- [ ] **Phase 1: local editor core** (`002-local-editor-core.md`). The Engine project and `LocalWorkspace`; main window, menus,
+- [x] **Phase 1: local editor core** (`002-local-editor-core.md`). The Engine project and `LocalWorkspace`; main window, menus,
   status bar; tabs; explorer pane; the editor with encodings, line endings, `.editorconfig`,
   auto-indent, Go to Line, the Find and Replace dialog; coloring from Phase 0 with themes; settings
   dialog; announcements; hot exit and session restore; logging; the command line (open folders
-  and files from a terminal, handed to the running instance). Built; still open: the performance
-  budgets on a quiet machine (Task 29 measured on a busy one) and the user's manual check with
-  JAWS, NVDA and Narrator.
+  and files from a terminal, handed to the running instance). Built, and its performance budgets met
+  on a quiet machine with JAWS running; the user's manual check with JAWS, NVDA and Narrator is in
+  plan 002's Post-completion.
 - [ ] **Phase 2: navigation and search** (`003-navigation-and-search.md`). The search pane with ripgrep, Quick Open, the command
   palette. (Go to Symbol needs a language server and moves to Phase 3.)
 - [ ] **Phase 3: language servers** (`004-language-servers.md`). The LSP client, completion, signature help, hover, go to

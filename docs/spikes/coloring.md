@@ -869,6 +869,27 @@ session (381 ms at the median) and some keystrokes missed 16 ms. The quieter run
 empty session's median (241 ms) but not its cold first run (439 ms). A run on a quiet machine
 decides it.
 
+#### On a quiet machine, before the pull request
+
+Measured on 19 December 2026 with `./scripts/Measure-Performance.ps1` on the published build
+(28.5 MB), with JAWS running and NVDA not, nothing else building, on the same i7-1270P, processor
+load mostly between 1 and 40% from OneDrive and audio:
+
+- **Startup, the window shown:** with an empty session, warm starts had a median of 238 to 248 ms
+  over two runs (13 starts), within the 300 ms budget; the first, cold start took 314 and 419 ms. The
+  user's decision: the budget is about the usual, warm start, so it counts as met; the cold start's
+  extra time is Windows loading the executable from disk. With a session of 8 tabs and a folder, the
+  window showed in 525 to 755 ms (median about 600), once its current tab was back. A second copy
+  handing over a file exited in 43 to 73 ms, and the running window showed the file 52 to 138 ms
+  after the second copy started.
+- **Coloring, keystrokes typed as `WM_CHAR`, 95th percentile:** typing `/*` near the top and closing
+  it with `*/`, to the next `*/` and to the end of the file, took 4.6 to 9.1 ms in C#, PHP, C++ and
+  JavaScript, within the 16 ms budget; ordinary typing near the start, the middle and the end took 8.2
+  to 12.1 ms. Tokenizing was 2.5 ms or less in every case; the rest was reading the text and
+  `SetStyles`.
+- **Opening a 5,000-line file to the lines in view colored:** C# 47.9 ms, JavaScript 64.4 ms, C++ 117.7
+  ms, PHP 145.1 ms, within the 300 ms budget.
+
 ### UI Automation makes every color expensive
 
 (This was with RichEdit's own UI Automation provider. Task 12 refused it, so a client can no
