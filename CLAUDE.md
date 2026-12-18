@@ -299,7 +299,13 @@ For both:
   `DialogCloser`), never through `SendInput`. A modal dialog's test starts `DialogCloser` just
   before showing it: it takes only a window that came after, since a dialog an earlier test
   destroyed can stay on screen until the next idle time, and it fails the test rather than wait
-  for ever.
+  for ever. A popup menu's test does the same with `PopupMenuCloser`, which ends a menu its key
+  left open (`WM_CANCELMODE` to the owner) and fails the test. The harness gives every top-level
+  window of the run `WS_EX_NOACTIVATE` (`ForegroundBlocker`), so the system never hands a test's
+  window the foreground when the user closes theirs. `KeyPresser` sets the GUI thread's keyboard
+  state whole for each key, the keys the test holds down and every other up, never added to what
+  the thread had, and `Gui.Run` sets every key up before each body: the thread keeps a key the user
+  held when it last had the foreground, and RichEdit reads it.
 - **With JAWS running.** On the developer's machine, GUI tests and measurements run with JAWS
   running: the maintainer always has it on, so that's the real case, and some findings only show
   with a screen reader there (it was JAWS that reached RichEdit's own UI Automation provider). Don't

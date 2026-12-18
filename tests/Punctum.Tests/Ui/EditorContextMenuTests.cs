@@ -45,6 +45,9 @@ public sealed class EditorContextMenuTests {
     /// <summary>The virtual key of the letter P, Paste's mnemonic (<c>WinUser.h</c>).</summary>
     private const int P = 'P';
 
+    /// <summary><c>VK_DOWN</c> (<c>WinUser.h</c>): the down arrow, which moves in a menu and leaves it open.</summary>
+    private const int Down = 0x28;
+
     /// <summary>A keyword, an operator, a comment and a string, on lines that all fit in view.</summary>
     private const string Sample = "class Sample {\n    int sum = a + b; // a comment\n    string text = \"hello\";\n}";
 
@@ -100,6 +103,19 @@ public sealed class EditorContextMenuTests {
     private static Dictionary<string, bool> EnabledItems(IReadOnlyList<MsaaMenuItem> items) =>
         items.Where(item => item.Role == MsaaReader.RoleMenuItem)
             .ToDictionary(item => item.Name!.Split('\t')[0], item => item.IsEnabled);
+
+    // The closer's bound: a key that leaves the menu open fails the read, and the closer ends the
+    // menu, so the GUI thread comes back from its loop instead of keeping every test after waiting.
+    [Fact]
+    public Task AMenuTheKeyLeavesOpenIsEndedAndTheReadFails() => WithWindow(async window => {
+        var read = PopupMenuCloser.ReadAndPressWhenShown(Down, MenuTimeout);
+
+        KeyPresser.OpenContextMenuFromTheKeyboard(window.Editor.NativeHandle);
+
+        var reading = async () => await read;
+        await reading.Should().ThrowAsync<TimeoutException>().WithMessage("*ended with WM_CANCELMODE*");
+        window.Editor.Value.Should().Be(Sample);
+    });
 
     [Fact]
     public Task OpensOnceFromTheApplicationsKeyBelowTheInsertionPoint() => WithWindow(async window => {

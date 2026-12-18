@@ -1882,6 +1882,48 @@ Follow-up, after Task 21a's three full runs, where two tests failed once each:
   tests keep no log). Task 21 saw a `DocumentServiceTests` case fail once too; it passed in 6 runs of
   its class since and is left for its own look. Run 2 2 min 25 s, 1,100 passed, 1 skipped.
 
+Follow-up, after Task 22's full runs, where keyboard-driven tests failed now and then:
+- What failed: one of Task 22's runs failed three `SidewaysScrollerTests` at once:
+  `ScrollsAboutFourTimesAlongTheLine` scrolled 12 times, not 3 to 6;
+  `RaisesNothingRichEditsOwnScrollingDoesNot` found the caret at 0 out of view after a Right; and
+  `ScrollsByThirdsWhileSelectingForwardAndBackward` ended its selection at 1, not 0. Eight full runs
+  with JAWS running before the fix had no keyboard failure, and logged no key down in the GUI
+  thread's keyboard state and no test window in the foreground at any test's start or end.
+- The cause: the GUI thread's keyboard state, which RichEdit, `SidewaysScroller` and wxWidgets read
+  with `GetKeyState`, is the keyboard's as of the last key the thread read. A test's window reads
+  real keys only while it has the foreground, which the system hands it when the user closes or
+  minimizes the foreground window and it's next in line; the user's keys then reach the test, and a
+  key the user held (Ctrl, which stops JAWS speaking, or Shift) stays down in the thread's state
+  after the foreground moves on. `KeyPresser` added its keys to that state, and
+  `SidewaysScrollerTests` sent its keys with no state at all, so a Right could go with Ctrl (a word,
+  with the scroller standing aside) or Alt. `KeyPresserTests.AKeySentAsItIsComesWithACtrlLeftDown`
+  shows RichEdit moving a word for a Right sent with Ctrl left in the state. Not caught on a failing
+  run: the failures didn't come back while looking.
+- `KeyPresser` now sets the state whole for each key, the keys the test holds down and every other
+  up, keeping the toggles, and sets every key up after; `Gui.Run` sets every key up before each body.
+  `SidewaysScrollerTests` and the Ctrl+X test press through it (`PressKeyWithShift`,
+  `PressKeyWithControl`, `Type`). A key sent this way reads no message between the state and the
+  key, so nothing of the user's comes between.
+- `ForegroundBlocker`, a `WH_CBT` hook on the GUI thread, gives every top-level window the run
+  creates, the tests' frames and Punctum's dialogs and message boxes, `WS_EX_NOACTIVATE`, so the
+  system never hands it the foreground and the user's keys never reach it. The style set in the
+  hook's `CREATESTRUCT` isn't taken; `SetWindowLongPtr` on `HCBT_CREATEWND` is. `SetFocus` still
+  gives a window in the background the focus, and `FocusesTheEditorWhenShown` still passes.
+- `PopupMenuCloser` waits for the GUI thread to be in a popup menu's loop (`GetGUIThreadInfo`,
+  `GUI_POPUPMENUMODE`) before it looks for a menu window, the GUI thread's only, so it can't take a
+  window an earlier menu left (a key posted to a window destroyed before it's read is lost, one way
+  Task 22's key could have gone). It presses its key once and waits, bounded, for the loop to end;
+  when it doesn't, it posts `WM_CANCELMODE` to the menu's owner (`hwndMenuOwner`), whose default
+  procedure ends the menu as `EndMenu` does, and fails the test. `EndMenu` itself ends the calling
+  thread's menu, so the test thread can't call it. `EditorContextMenuTests` checks the bound with
+  Down, which leaves the menu open.
+- `ColoringMeasurerTests` failed twice on time (three tests in one run, one in another), in runs
+  of 272 and 296 s against about 150, while other builds ran on the machine: a short run takes 3 to
+  4 s alone, all of it work (posting empty messages to bring idle times sooner changed nothing), so
+  a busy machine takes it past `Gui.Timeout`. Not a keyboard test, and left as it is.
+- With JAWS running, the whole app suite three times in a row after the fix: 3 min 37 s, 1 min 55 s
+  and 2 min 15 s, 1,141 passed and 1 skipped (the screen reader one) each time.
+
 ### ➕ Task 21c: Save even when another process holds the file for a moment
 
 A full test run after Task 21b failed `DocumentServiceTests.AsksBeforeSavingCharactersTheEncodingCannotHold`

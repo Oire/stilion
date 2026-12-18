@@ -3,13 +3,13 @@ using Oire.Punctum.Coloring;
 using Oire.Punctum.Coloring.Tom;
 using Oire.Punctum.Editing;
 using Oire.Punctum.Tests.Accessibility;
+using Oire.Punctum.Tests.Ui;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Utils.Constants;
 using TextMateSharp.Grammars;
 using WxKit;
 using Xunit;
 using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
-using UiNativeMethods = Oire.Punctum.Tests.Ui.NativeMethods;
 
 namespace Oire.Punctum.Tests.Editing;
 
@@ -21,31 +21,16 @@ namespace Oire.Punctum.Tests.Editing;
 /// </summary>
 /// <remarks>
 /// Keys are sent to the editor's window as the keyboard sends them, <c>WM_KEYDOWN</c> and
-/// <c>WM_KEYUP</c>, or <c>WM_CHAR</c> for a character typed, with the GUI thread's keyboard state
-/// saying Shift is down when it is. RichEdit scrolls to the caret only while it has the focus, so
+/// <c>WM_KEYUP</c>, or <c>WM_CHAR</c> for a character typed, through <see cref="KeyPresser"/>, with
+/// the GUI thread's keyboard state saying Shift is down when it is and every other key up. RichEdit scrolls to the caret only while it has the focus, so
 /// the tests of RichEdit's own scrolling, which the scroller's are measured against, wait for it or
 /// skip; the scroller scrolls either way.
 /// </remarks>
 public sealed class SidewaysScrollerTests {
     private const int LineLength = 300;
 
-    /// <summary>A key down's flags: a repeat count of 1.</summary>
-    private const nint Press = 1;
-
-    /// <summary><c>WM_KEYUP</c> (<c>WinUser.h</c>).</summary>
-    private const int KeyUp = 0x0101;
-
-    /// <summary><c>VK_LSHIFT</c> (<c>WinUser.h</c>): the left Shift, which a real press sets too.</summary>
-    private const int LeftShift = 0xA0;
-
-    /// <summary>The bit of a key's state that says it is down.</summary>
-    private const byte Down = 0x80;
-
     /// <summary><c>OBJID_HSCROLL</c> (<c>WinUser.h</c>, <c>0xFFFFFFFA</c>): the horizontal scroll bar.</summary>
     private const int HorizontalScrollBar = -6;
-
-    /// <summary>A key up's flags: a repeat count of 1, the previous state and the transition set.</summary>
-    private static readonly nint Release = unchecked((nint)0xC0000001);
 
     private static readonly GrammarCatalog Catalog = new();
     private static readonly ThemeColors LightPlus = Catalog.LoadTheme(ThemeName.LightPlus);
@@ -108,9 +93,9 @@ public sealed class SidewaysScrollerTests {
         var scrolled = ScrolledX(editor);
         for (var press = 0; press < count; press++) {
             if (withShift) {
-                WithShiftDown(() => PressKey(editor, key));
+                KeyPresser.PressKeyWithShift(editor.NativeHandle, key);
             } else {
-                PressKey(editor, key);
+                KeyPresser.PressKey(editor.NativeHandle, key);
             }
 
             var now = ScrolledX(editor);
@@ -133,7 +118,7 @@ public sealed class SidewaysScrollerTests {
         var scrolls = 0;
         var scrolled = ScrolledX(editor);
         for (var press = 0; press < count; press++) {
-            TomNativeMethods.SendMessage(editor.NativeHandle, WindowMessage.WmChar, character, Press);
+            KeyPresser.Type(editor.NativeHandle, character);
             var now = ScrolledX(editor);
             if (now != scrolled) {
                 scrolls++;
@@ -144,26 +129,6 @@ public sealed class SidewaysScrollerTests {
         }
 
         return scrolls;
-    }
-
-    private static void PressKey(TextCtrl editor, int key) {
-        TomNativeMethods.SendMessage(editor.NativeHandle, WindowMessage.WmKeyDown, key, Press);
-        TomNativeMethods.SendMessage(editor.NativeHandle, KeyUp, key, Release);
-    }
-
-    /// <summary>Runs <paramref name="action"/> while the GUI thread's keyboard state says Shift is down.</summary>
-    private static void WithShiftDown(Action action) {
-        var saved = new byte[256];
-        UiNativeMethods.GetKeyboardState(saved).Should().BeTrue();
-        var pressed = (byte[])saved.Clone();
-        pressed[VirtualKey.Shift] |= Down;
-        pressed[LeftShift] |= Down;
-        UiNativeMethods.SetKeyboardState(pressed).Should().BeTrue();
-        try {
-            action();
-        } finally {
-            UiNativeMethods.SetKeyboardState(saved);
-        }
     }
 
     /// <summary>

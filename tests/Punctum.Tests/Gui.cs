@@ -21,6 +21,9 @@ internal static class Gui {
     /// <summary><c>WM_NULL</c> (<c>WinUser.h</c>): a message that does nothing.</summary>
     private const int WmNull = 0x0000;
 
+    /// <summary>The GUI thread's ID, which any thread may read once <see cref="Start"/> has run.</summary>
+    public static uint ThreadId { get; private set; }
+
     /// <summary>How long a GUI body may take before the test fails.</summary>
     public static TimeSpan Timeout { get; } = TimeSpan.FromSeconds(10);
 
@@ -29,6 +32,8 @@ internal static class Gui {
     /// top-level window goes, so a hidden frame outlives every test.
     /// </summary>
     public static void Start() {
+        ThreadId = Ui.NativeMethods.GetCurrentThreadId();
+        Ui.ForegroundBlocker.Install();
         _keeper = new Frame(null, "Punctum tests");
         _keeperHandle = _keeper.NativeHandle;
         Application.UnhandledException += (_, e) => {
@@ -90,6 +95,9 @@ internal static class Gui {
             TakeAssertions();
             Task<T>? running = null;
             try {
+                // Every key up, whatever the user held when a window of the run last had the
+                // foreground: a test's keys come with only the keys it holds itself.
+                Ui.KeyPresser.ReleaseAll();
                 running = body();
                 var result = await running.WaitAsync(Timeout);
                 var unhandled = TakeUnhandled();

@@ -853,9 +853,7 @@ public sealed class EditorPageTests {
     public Task CuttingIsFoundAroundTheSelection() => WithPage(page => {
         page.ShowText(ManyLines, ".cs");
 
-        var found = CheckEdit(page, Middle, 12, () => KeyPresser.WithControlDown(
-            () => KeyPresser.PressKey(page.Editor.NativeHandle, KeyPresser.X)
-        ));
+        var found = CheckEdit(page, Middle, 12, () => KeyPresser.PressKeyWithControl(page.Editor.NativeHandle, KeyPresser.X));
 
         found.Should().Be(1);
     });

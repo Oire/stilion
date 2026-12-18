@@ -6,9 +6,10 @@ namespace Oire.Punctum.Tests.Ui;
 /// <summary>
 /// Presses keys in a window as the keyboard does, with no input sent to the system: the window
 /// gets <c>WM_KEYDOWN</c>, the <c>WM_CHAR</c> that <c>TranslateMessage</c> would make of it, and
-/// <c>WM_KEYUP</c>, while the GUI thread's keyboard state says Shift or Ctrl is down, as
-/// <c>GetKeyState</c> reads it for wxWidgets, RichEdit and Punctum. So it needs no focus and no foreground
-/// window, which a test run can't count on.
+/// <c>WM_KEYUP</c>, while the GUI thread's keyboard state says Shift or Ctrl is down, and every
+/// other key up, as <c>GetKeyState</c> reads it for wxWidgets, RichEdit and Punctum. So it needs no
+/// focus and no foreground window, which a test run can't count on, and doesn't depend on the keys
+/// the user holds or held while the run goes on.
 /// </summary>
 /// <remarks>
 /// wxWidgets raises <c>KeyDown</c> from <c>WM_KEYDOWN</c>, and drops the <c>WM_CHAR</c> after a
@@ -76,44 +77,56 @@ internal static class KeyPresser {
     /// <summary>The bit of a key's state that says it is down.</summary>
     private const byte Down = 0x80;
 
+    /// <summary>The bit of a key's state that says it is toggled, as Caps Lock is when it's on.</summary>
+    private const byte Toggled = 0x01;
+
     /// <summary>
     /// Presses <paramref name="key"/>, a virtual key, in <paramref name="window"/>: its key down,
-    /// the character it makes, if it makes one, and its key up.
+    /// the character it makes, if it makes one, and its key up, with every key up.
     /// </summary>
-    public static void PressKey(nint window, int key, char? character = null) {
+    public static void PressKey(nint window, int key, char? character = null) => WithHeld([], () => {
         TomNativeMethods.SendMessage(window, KeyDown, key, Press);
         if (character is { } typed) {
             TomNativeMethods.SendMessage(window, WindowMessage.WmChar, typed, Press);
         }
 
         TomNativeMethods.SendMessage(window, KeyUp, key, Release);
-    }
+    });
+
+    /// <summary>
+    /// Types <paramref name="character"/> in <paramref name="window"/>: the <c>WM_CHAR</c> alone,
+    /// with every key up.
+    /// </summary>
+    public static void Type(nint window, char character) =>
+        WithHeld([], () => TomNativeMethods.SendMessage(window, WindowMessage.WmChar, character, Press));
 
     /// <summary>
     /// Presses <paramref name="key"/>, a virtual key, with Shift held, in <paramref name="window"/>:
     /// the character it makes is <paramref name="character"/>.
     /// </summary>
-    public static void PressWithShift(nint window, int key, char character) {
-        var saved = new byte[256];
-        if (!NativeMethods.GetKeyboardState(saved)) {
-            throw new InvalidOperationException("GetKeyboardState failed.");
-        }
+    public static void PressWithShift(nint window, int key, char character) => WithHeld(ShiftKeys, () => {
+        TomNativeMethods.SendMessage(window, KeyDown, key, Press);
+        TomNativeMethods.SendMessage(window, WindowMessage.WmChar, character, Press);
+        TomNativeMethods.SendMessage(window, KeyUp, key, Release);
+    });
 
-        var pressed = (byte[])saved.Clone();
-        pressed[Shift] |= Down;
-        pressed[LeftShift] |= Down;
-        if (!NativeMethods.SetKeyboardState(pressed)) {
-            throw new InvalidOperationException("SetKeyboardState failed.");
-        }
+    /// <summary>
+    /// Presses <paramref name="key"/>, a virtual key, with Shift held, in <paramref name="window"/>:
+    /// its key down and key up, no character, as an arrow key makes none.
+    /// </summary>
+    public static void PressKeyWithShift(nint window, int key) => WithHeld(ShiftKeys, () => {
+        TomNativeMethods.SendMessage(window, KeyDown, key, Press);
+        TomNativeMethods.SendMessage(window, KeyUp, key, Release);
+    });
 
-        try {
-            TomNativeMethods.SendMessage(window, KeyDown, key, Press);
-            TomNativeMethods.SendMessage(window, WindowMessage.WmChar, character, Press);
-            TomNativeMethods.SendMessage(window, KeyUp, key, Release);
-        } finally {
-            NativeMethods.SetKeyboardState(saved);
-        }
-    }
+    /// <summary>
+    /// Presses <paramref name="key"/>, a virtual key, with Ctrl held, in <paramref name="window"/>:
+    /// its key down and key up, no character, as Ctrl with a letter makes none.
+    /// </summary>
+    public static void PressKeyWithControl(nint window, int key) => WithHeld(ControlKeys, () => {
+        TomNativeMethods.SendMessage(window, KeyDown, key, Press);
+        TomNativeMethods.SendMessage(window, KeyUp, key, Release);
+    });
 
     /// <summary><c>VK_F10</c> (<c>WinUser.h</c>).</summary>
     private const int F10 = 0x79;
@@ -133,7 +146,7 @@ internal static class KeyPresser {
     /// window, opens nothing: Windows makes the message only of a key that came through its input.
     /// </summary>
     public static void OpenContextMenuFromTheKeyboard(nint window) =>
-        TomNativeMethods.SendMessage(window, ContextMenu, window, -1);
+        WithHeld([], () => TomNativeMethods.SendMessage(window, ContextMenu, window, -1));
 
     /// <summary>
     /// Presses F10 with Shift held, in <paramref name="window"/>: F10 comes as a system key,
@@ -141,50 +154,18 @@ internal static class KeyPresser {
     /// context menu on the key down, and the menu's loop takes the key up, which reaching the window
     /// would open its menu bar.
     /// </summary>
-    public static void PressF10WithShift(nint window) {
-        var saved = new byte[256];
-        if (!NativeMethods.GetKeyboardState(saved)) {
-            throw new InvalidOperationException("GetKeyboardState failed.");
-        }
-
-        var pressed = (byte[])saved.Clone();
-        pressed[Shift] |= Down;
-        pressed[LeftShift] |= Down;
-        if (!NativeMethods.SetKeyboardState(pressed)) {
-            throw new InvalidOperationException("SetKeyboardState failed.");
-        }
-
-        try {
-            TomNativeMethods.SendMessage(window, SystemKeyDown, F10, Press);
-        } finally {
-            NativeMethods.SetKeyboardState(saved);
-        }
-    }
+    public static void PressF10WithShift(nint window) =>
+        WithHeld(ShiftKeys, () => TomNativeMethods.SendMessage(window, SystemKeyDown, F10, Press));
 
     /// <summary>
-    /// Runs <paramref name="action"/> while the GUI thread's keyboard state says Ctrl is down, as it
-    /// does while the user holds it and a shortcut such as Ctrl+Tab runs its command.
+    /// Runs <paramref name="action"/> while the GUI thread's keyboard state says Ctrl is down, and
+    /// every other key up, as it does while the user holds Ctrl alone and a shortcut such as
+    /// Ctrl+Tab runs its command.
     /// </summary>
     public static void WithControlDown(Action action) {
         ArgumentNullException.ThrowIfNull(action);
 
-        var saved = new byte[256];
-        if (!NativeMethods.GetKeyboardState(saved)) {
-            throw new InvalidOperationException("GetKeyboardState failed.");
-        }
-
-        var pressed = (byte[])saved.Clone();
-        pressed[Control] |= Down;
-        pressed[LeftControl] |= Down;
-        if (!NativeMethods.SetKeyboardState(pressed)) {
-            throw new InvalidOperationException("SetKeyboardState failed.");
-        }
-
-        try {
-            action();
-        } finally {
-            NativeMethods.SetKeyboardState(saved);
-        }
+        WithHeld(ControlKeys, action);
     }
 
     /// <summary>
@@ -194,60 +175,16 @@ internal static class KeyPresser {
     /// <paramref name="condition"/> holds, with the keyboard state saying Ctrl and Shift are down
     /// until then. Ctrl with a letter makes no character.
     /// </summary>
-    public static async Task PostWithControlAndShift(nint window, int key, Func<bool> condition) {
-        ArgumentNullException.ThrowIfNull(condition);
-
-        var saved = new byte[256];
-        if (!NativeMethods.GetKeyboardState(saved)) {
-            throw new InvalidOperationException("GetKeyboardState failed.");
-        }
-
-        var pressed = (byte[])saved.Clone();
-        pressed[Control] |= Down;
-        pressed[LeftControl] |= Down;
-        pressed[Shift] |= Down;
-        pressed[LeftShift] |= Down;
-        if (!NativeMethods.SetKeyboardState(pressed)) {
-            throw new InvalidOperationException("SetKeyboardState failed.");
-        }
-
-        try {
-            NativeMethods.PostMessage(window, KeyDown, key, Press);
-            NativeMethods.PostMessage(window, KeyUp, key, Release);
-            await Gui.WaitUntil(condition);
-        } finally {
-            NativeMethods.SetKeyboardState(saved);
-        }
-    }
+    public static Task PostWithControlAndShift(nint window, int key, Func<bool> condition) =>
+        PostHolding(window, key, [.. ControlKeys, .. ShiftKeys], condition);
 
     /// <summary>
     /// Presses <paramref name="key"/> with Ctrl held, in <paramref name="window"/>, through the GUI
     /// thread's message loop, as <see cref="PostWithControlAndShift"/> does with Shift too, then waits
     /// until <paramref name="condition"/> holds.
     /// </summary>
-    public static async Task PostWithControl(nint window, int key, Func<bool> condition) {
-        ArgumentNullException.ThrowIfNull(condition);
-
-        var saved = new byte[256];
-        if (!NativeMethods.GetKeyboardState(saved)) {
-            throw new InvalidOperationException("GetKeyboardState failed.");
-        }
-
-        var pressed = (byte[])saved.Clone();
-        pressed[Control] |= Down;
-        pressed[LeftControl] |= Down;
-        if (!NativeMethods.SetKeyboardState(pressed)) {
-            throw new InvalidOperationException("SetKeyboardState failed.");
-        }
-
-        try {
-            NativeMethods.PostMessage(window, KeyDown, key, Press);
-            NativeMethods.PostMessage(window, KeyUp, key, Release);
-            await Gui.WaitUntil(condition);
-        } finally {
-            NativeMethods.SetKeyboardState(saved);
-        }
-    }
+    public static Task PostWithControl(nint window, int key, Func<bool> condition) =>
+        PostHolding(window, key, ControlKeys, condition);
 
     /// <summary>
     /// Presses <paramref name="key"/> in <paramref name="window"/> through the GUI thread's message
@@ -262,35 +199,23 @@ internal static class KeyPresser {
     /// thread's message loop, as <see cref="Post"/> does, then waits until <paramref name="condition"/> holds.
     /// </summary>
     public static Task PostWithShift(nint window, int key, Func<bool> condition) =>
-        PostHolding(window, key, [Shift, LeftShift], condition);
+        PostHolding(window, key, ShiftKeys, condition);
 
     /// <summary>
     /// Posts <paramref name="key"/>'s key down and key up to <paramref name="window"/> with the keyboard
-    /// state saying <paramref name="held"/> are down until <paramref name="condition"/> holds.
+    /// state saying <paramref name="held"/> are down, and every other key up, until
+    /// <paramref name="condition"/> holds.
     /// </summary>
     private static async Task PostHolding(nint window, int key, int[] held, Func<bool> condition) {
         ArgumentNullException.ThrowIfNull(condition);
 
-        var saved = new byte[256];
-        if (!NativeMethods.GetKeyboardState(saved)) {
-            throw new InvalidOperationException("GetKeyboardState failed.");
-        }
-
-        var pressed = (byte[])saved.Clone();
-        foreach (var heldKey in held) {
-            pressed[heldKey] |= Down;
-        }
-
-        if (!NativeMethods.SetKeyboardState(pressed)) {
-            throw new InvalidOperationException("SetKeyboardState failed.");
-        }
-
+        Hold(held);
         try {
             NativeMethods.PostMessage(window, KeyDown, key, Press);
             NativeMethods.PostMessage(window, KeyUp, key, Release);
             await Gui.WaitUntil(condition);
         } finally {
-            NativeMethods.SetKeyboardState(saved);
+            ReleaseAll();
         }
     }
 
@@ -298,6 +223,60 @@ internal static class KeyPresser {
     public static void PressEscapeWithControl(nint window) =>
         WithControlDown(() => TomNativeMethods.SendMessage(window, KeyDown, Escape, Press));
 
-    /// <summary>Releases Ctrl in <paramref name="window"/>: its key up, with the keyboard state saying it's up.</summary>
-    public static void ReleaseControl(nint window) => TomNativeMethods.SendMessage(window, KeyUp, Control, Release);
+    /// <summary>Releases Ctrl in <paramref name="window"/>: its key up, with the keyboard state saying every key is up.</summary>
+    public static void ReleaseControl(nint window) =>
+        WithHeld([], () => TomNativeMethods.SendMessage(window, KeyUp, Control, Release));
+
+    /// <summary>The keys a held Shift sets down, as a real press of the left one does.</summary>
+    private static readonly int[] ShiftKeys = [Shift, LeftShift];
+
+    /// <summary>The keys a held Ctrl sets down, as a real press of the left one does.</summary>
+    private static readonly int[] ControlKeys = [Control, LeftControl];
+
+    /// <summary>
+    /// Runs <paramref name="action"/> with the GUI thread's keyboard state saying <paramref name="held"/>
+    /// are down and every other key up, then every key up.
+    /// </summary>
+    /// <remarks>
+    /// The state is set whole, never added to what the thread had: the thread's state is the
+    /// keyboard's as of the last key it read, and a key the user held when one of the test's windows
+    /// last had the foreground would stay down in it, so a key pressed here would come with Ctrl,
+    /// say, and RichEdit would move a word rather than a character. Nothing between setting the
+    /// state and sending the keys reads a message, so no key of the user's can come between.
+    /// </remarks>
+    private static void WithHeld(int[] held, Action action) {
+        Hold(held);
+        try {
+            action();
+        } finally {
+            ReleaseAll();
+        }
+    }
+
+    /// <summary>Sets every key up in the GUI thread's keyboard state, keeping Caps Lock's and Num Lock's toggles.</summary>
+    /// <remarks>Call it on the GUI thread; <see cref="Gui.Run(Action)"/> does before each test's body.</remarks>
+    public static void ReleaseAll() => Hold([]);
+
+    /// <summary>
+    /// Sets the GUI thread's keyboard state to <paramref name="held"/> down and every other key up,
+    /// keeping each key's toggle as it was.
+    /// </summary>
+    private static void Hold(int[] held) {
+        var state = new byte[256];
+        if (!NativeMethods.GetKeyboardState(state)) {
+            throw new InvalidOperationException("GetKeyboardState failed.");
+        }
+
+        for (var key = 0; key < state.Length; key++) {
+            state[key] &= Toggled;
+        }
+
+        foreach (var heldKey in held) {
+            state[heldKey] |= Down;
+        }
+
+        if (!NativeMethods.SetKeyboardState(state)) {
+            throw new InvalidOperationException("SetKeyboardState failed.");
+        }
+    }
 }
