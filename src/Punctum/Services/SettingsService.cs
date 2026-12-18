@@ -121,6 +121,7 @@ internal sealed class SettingsService {
         var editor = settings.Editor ?? Fixed(defaultEditor, "editor", fixes);
         var appearance = settings.Appearance ?? Fixed(defaultAppearance, "appearance", fixes);
         var files = settings.Files ?? Fixed(defaultFiles, "files", fixes);
+        var recent = settings.Recent ?? Fixed(new RecentSettings(), "recent", fixes);
 
         var normalized = settings with {
             General = general with {
@@ -162,6 +163,10 @@ internal sealed class SettingsService {
                     fixes
                 ),
             },
+            Recent = recent with {
+                Folders = NormalizePaths(recent.Folders, "recent.folders", fixes),
+                Files = NormalizePaths(recent.Files, "recent.files", fixes),
+            },
         };
 
         if (fixes.Count > 0) {
@@ -194,6 +199,10 @@ internal sealed class SettingsService {
 
         if (!SameJson(before.Files, after.Files, json.FilesSettings)) {
             changed.Add(SettingsSection.Files);
+        }
+
+        if (!SameJson(before.Recent, after.Recent, json.RecentSettings)) {
+            changed.Add(SettingsSection.Recent);
         }
 
         return changed;
@@ -315,6 +324,21 @@ internal sealed class SettingsService {
         fixes.Add("files.excludes");
 
         return excludes.Where(static pattern => !String.IsNullOrWhiteSpace(pattern)).ToList();
+    }
+
+    /// <summary>The paths, without null or empty ones; none when there's no list at all.</summary>
+    private static IReadOnlyList<string> NormalizePaths(IReadOnlyList<string>? paths, string name, List<string> fixes) {
+        if (paths is null) {
+            return Fixed<IReadOnlyList<string>>([], name, fixes);
+        }
+
+        if (paths.All(static path => !String.IsNullOrWhiteSpace(path))) {
+            return paths;
+        }
+
+        fixes.Add(name);
+
+        return paths.Where(static path => !String.IsNullOrWhiteSpace(path)).ToList();
     }
 
     private static string Named(string? value, string defaultValue, string name, List<string> fixes) =>

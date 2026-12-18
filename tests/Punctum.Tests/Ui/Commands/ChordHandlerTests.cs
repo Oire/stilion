@@ -50,6 +50,38 @@ public sealed class ChordHandlerTests {
     });
 
     [Fact]
+    public Task RunsAChordWhoseSecondKeyHasControlInsteadOfThatKeysOwnCommand() => Gui.Run(() => {
+        var openFolderRuns = 0;
+        var openRuns = 0;
+        CommandCatalog catalog = new();
+        catalog.Add(new AppCommand {
+            Id = CommandId.Open,
+            Menu = CommandMenu.File,
+            Group = 0,
+            Label = "&Open...",
+            Shortcut = "Ctrl+O",
+            Run = () => openRuns++,
+        });
+        catalog.Add(new AppCommand {
+            Id = CommandId.OpenFolder,
+            Menu = CommandMenu.File,
+            Group = 0,
+            Label = "Open &Folder...",
+            Shortcut = "Ctrl+K Ctrl+O",
+            Run = () => openFolderRuns++,
+        });
+        ChordHandler handler = new(catalog, _ => { }, new CapturingAnnouncer());
+
+        handler.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
+        handler.HandleKey(KeyCode.Control, KeyModifiers.Control).Should().BeFalse("Ctrl pressed again waits on");
+        handler.HandleKey((KeyCode)'O', KeyModifiers.Control).Should().BeTrue("the chord takes Ctrl+O, which goes no further");
+        openFolderRuns.Should().Be(1);
+        openRuns.Should().Be(0);
+
+        handler.HandleKey((KeyCode)'O', KeyModifiers.Control).Should().BeFalse("alone, Ctrl+O goes on to its menu item");
+    });
+
+    [Fact]
     public Task LetsOtherKeysGoOn() => Gui.Run(() => {
         var (handler, shown, _, _) = Create();
 

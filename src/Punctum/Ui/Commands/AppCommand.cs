@@ -74,6 +74,25 @@ internal sealed record AppCommand {
     /// <summary>Whether the command can be done now.</summary>
     public bool CanRun => IsEnabled?.Invoke() ?? true;
 
-    /// <summary>The menu item's text: the label, then a tab and the shortcut when it has one.</summary>
-    public string MenuLabel => Shortcut is null ? Label : $"{Label}\t{Shortcut}";
+    /// <summary>
+    /// The menu item's text: the label, then a tab and the shortcut when it has one, a chord's ending
+    /// in a no-break space (<see cref="ChordEnd"/>).
+    /// </summary>
+    public string MenuLabel => Shortcut switch {
+        null => Label,
+        _ when IsChord => $"{Label}\t{Shortcut}{ChordEnd}",
+        _ => $"{Label}\t{Shortcut}",
+    };
+
+    /// <summary>Whether the shortcut is a chord of two keystrokes, such as "Ctrl+K S".</summary>
+    public bool IsChord => Shortcut?.Trim().Contains(' ', StringComparison.Ordinal) == true;
+
+    /// <summary>
+    /// What ends a chord's shortcut on its menu item: a no-break space. wxWidgets makes an item's
+    /// accelerator of the text after the tab, and reads "Ctrl+K Ctrl+O" as Ctrl+O, taking "K Ctrl"
+    /// for a modifier it doesn't know; ending on a key it can't name, it makes none, and the chord
+    /// stays <see cref="ChordHandler"/>'s. Windows shows the space as a space, and screen readers say
+    /// nothing of it; wxWidgets trims only spaces below 127.
+    /// </summary>
+    internal const char ChordEnd = '\u00A0';
 }

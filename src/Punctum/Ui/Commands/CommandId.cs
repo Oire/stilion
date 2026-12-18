@@ -116,4 +116,19 @@ internal enum CommandId {
     /// grammars folder.
     /// </summary>
     ImportLanguage,
+
+    /// <summary>
+    /// File, Open Folder: the folder the user chooses, in the explorer; one folder per window, so the
+    /// tabs of a window that has one close first.
+    /// </summary>
+    OpenFolder,
+
+    /// <summary>File, New Window: another main window, with one new untitled document.</summary>
+    NewWindow,
+
+    /// <summary>File, Open Recent: the folders and files opened lately, in a menu to choose from.</summary>
+    OpenRecent,
+
+    /// <summary>View, Explorer: shows the explorer and gives it the focus.</summary>
+    Explorer,
 }

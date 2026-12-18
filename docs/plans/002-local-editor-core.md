@@ -276,6 +276,11 @@ these, the task that moves it removes the workaround named here.
   file names itself (Task 20).
 - **Showing and hiding a sizer item**, trypsynth/wxkit#56: until then `FindDialog` hides the Replace
   row's windows and lays out again (Task 19).
+- **A chord as a menu item's shortcut**, wxWidgets (being sent upstream): `wxAcceleratorEntry::ParseAccel`
+  reads "Ctrl+K Ctrl+O" after a menu item's tab as Ctrl+O, taking "K Ctrl" for a modifier it doesn't
+  know (a debug message, not a failure), so Open Folder's item would take Open's accelerator. Until
+  wxWidgets refuses such a string, or a menu item can show a shortcut it makes no accelerator of, a
+  chord's text ends in a no-break space (`AppCommand.ChordEnd`, Task 22), which names no key.
 - **Knowing a line ran out of time**, TextMateSharp (being sent upstream): `ITokenizeLineResult` hides
   `StoppedEarly`, so a line that ran out of its time limit (a cold grammar on a busy machine) keeps
   partial colors and a wrong end state. Once it's public, `LineTokenizer` tokenizes such a line again.
@@ -1980,24 +1985,85 @@ the same: editors such as VS Code retry such a rename briefly.
 - Create: `tests/Punctum.Engine.Tests/Ignoring/IgnoreRulesTests.cs`, `tests/Punctum.Tests/Ui/Panes/ExplorerPaneTests.cs`
 
 #### Steps
-- [ ] `IgnoreRules`: `.gitignore` files (the folder's own and every parent's up to the root, plus
+- [x] `IgnoreRules`: `.gitignore` files (the folder's own and every parent's up to the root, plus
   `.git/info/exclude`) and the exclude settings, matched as git does: `*`, `**`, `?`, ranges, a
   leading `/` anchoring, a trailing `/` for folders only, `!` negation, escapes; a file inside an
   ignored folder stays ignored. Read through the workspace.
-- [ ] File, Open Folder (Ctrl+K Ctrl+O): the native folder dialog; one folder per window, so a window
+  Done: `IgnorePattern` ports git's `wildmatch` (`*` and `?` never match a slash; sets with ranges,
+  `!` or `^`, and POSIX classes; `**` across folders only between slashes or at an end, any other run
+  of stars one star; a backslash escapes), and `GitIgnoreParser` reads lines as git's `dir.c` does
+  (comments, trailing spaces dropped unless escaped, `\r\n` and a byte order mark, `!`, a trailing
+  `/`; a pattern with no slash but a trailing one matches a name at any depth, any other is relative
+  to its file's folder). `IgnoreRules` finds the top of the repository (the nearest folder from the
+  workspace's up with `.git`), reads the `.gitignore` of every folder from there down to the
+  workspace's and `.git/info/exclude`, and each folder's own as it's listed (`FilterAsync`): a deeper
+  file overrides a higher one, `.git/info/exclude` comes last, and within a file the last line that
+  matches decides. Outside a repository the workspace's own `.gitignore` files still count. The
+  exclude settings are a list of their own, relative to the folder, that hides whatever `.gitignore`
+  says, as VS Code's `files.exclude` (a `!` among them keeps what an earlier one excluded). A path
+  inside a hidden folder below the workspace's is hidden; the workspace's folder itself never is.
+  Letter case is ignored for a local workspace on Windows, as git's `core.ignoreCase` there. A
+  `.gitignore` that can't be read counts as empty. Also `IgnoreFile` (a source's patterns and folder).
+- [x] File, Open Folder (Ctrl+K Ctrl+O): the native folder dialog; one folder per window, so a window
   that has one asks to save its modified tabs and closes them first, or File, New Window (Ctrl+Shift+N)
   opens another. File, Open Recent lists recent folders and files (WxKit `FileHistory`, kept in
   settings through `FileHistory.Files`), Ctrl+Shift+R for the list (the user's choice over VS Code's
   Ctrl+R).
-- [ ] `ExplorerPane` on the left (Ctrl+Shift+E shows and focuses it): a `TreeCtrl` labeled "Explorer"
+  Done: Open Folder is a `DirDialog` starting in the open folder, existing folders only; the folder's
+  `LocalWorkspace` gets the `WindowsRecycleBin` (Task 23). A window with a folder closes its tabs
+  first, the changed ones first, each asking (Cancel keeps the folder and every tab left). A folder
+  that isn't there says "The folder X isn't there anymore." The title is "file - folder - Punctum",
+  and "folder - Punctum" with no tab open; a file under the open folder opens through its workspace.
+  New Window makes another `MainWindow` with the same settings and announcer, one untitled tab;
+  `Program` follows every window (`WindowOpened`) and disposes the shared `PrismAnnouncer` with the
+  last. Open Recent... (`RecentHistory`: two `FileHistory`s, folders and files, nine each, in the
+  new `recent` section through `FileHistory.Files`, which every window follows) pops up
+  `RecentMenu`: the folders, a separator, the files, each "&1 punctum in C:\repos"; with both empty it's
+  refused with "No folder or file was opened lately."; one no longer there says so and leaves the
+  list. The chord's second key with Ctrl already worked in `ChordHandler`; but wxWidgets reads the
+  menu item's "Ctrl+K Ctrl+O" as Ctrl+O, Open's accelerator, so a chord's shortcut text ends in a
+  no-break space (`AppCommand.ChordEnd`), which names no key (Waiting upstream).
+- [x] `ExplorerPane` on the left (Ctrl+Shift+E shows and focuses it): a `TreeCtrl` labeled "Explorer"
   (a `StaticText` before it, and `SetAccessibleName`), the folder as the root, folders first then
   files, case-insensitive order; a folder loads its children on expand, never earlier, through
   `IWorkspace.ListAsync`, hiding what `IgnoreRules` ignores. Enter on a file opens it and moves focus
   to its editor; Enter on a folder expands or collapses it.
-- [ ] tests: `IgnoreRules` against git's documented examples, negation, anchors, folder-only patterns,
+  Done: hidden until a folder opens, then a quarter of the width in a horizontal sizer (Task 25's
+  splitter takes its place), created before the tabs so Tab goes from it to them; the tree takes the
+  focus once the folder is shown. The root is expanded as it opens. A folder not loaded vetoes its
+  expansion, lists, filters (`IgnoreRules.FilterAsync`), appends its children, then expands: the
+  selection and the focus stay, and nothing is said. Names compare in the user's language with
+  `CompareOptions.IgnoreCase | NumericOrdering`, so `file2` comes before `file10`, as Windows Explorer
+  and VS Code sort. An empty folder loses its button and says "X is empty."; one that can't be
+  listed says why ("You don't have permission to open X.") and expanding it again tries again. Enter
+  and a double click come as `ItemActivated`; a file opened from the tree goes on Open Recent. With
+  no folder open, View, Explorer is refused: "No folder is open. Open Folder, on the File menu, opens
+  one." WxKit's `TreeCtrl` has no `GetFirstChild` or `GetNextChild`; the pane keeps its own nodes
+  (`ExplorerNode`) as each item's data.
+- [x] tests: `IgnoreRules` against git's documented examples, negation, anchors, folder-only patterns,
   nested `.gitignore`; the tree loads lazily (the workspace is asked for a folder only when it's
   expanded); ignored entries are hidden; Enter opens; MSAA role outline and name "Explorer"
-- [ ] validation commands pass
+  Done: `IgnorePatternTests` (gitignore's documented examples, and wildmatch cases from git's own
+  `t3070-wildmatch.sh`), `GitIgnoreParserTests`, `IgnoreRulesTests` (git's examples of
+  `.git/info/exclude` with `Documentation/.gitignore`, of `vmlinux*` re-included below, and of
+  everything but `foo/bar`; a parent folder excluded; the `.gitignore` files above the workspace;
+  the exclude settings; letter case; an unreadable file), run on Windows and on Linux (WSL).
+  `ExplorerPaneTests`: the order, lazy listing through a `ListingWorkspace`, the Right arrow
+  expanding with the selection and focus kept and nothing said, an empty folder, a listing that fails
+  and its retry, Enter on a file and on a folder through the message loop, the tree's role outline and
+  name "Explorer", each item's role, name, state and level (`MsaaReader.ReadSelectedChild`),
+  Ctrl+Shift+E, Open Folder and its chord with Ctrl on both keys, one folder per window, a folder
+  that isn't there, New Window, Open Recent's menu read through MSAA and chosen by its mnemonic, a
+  recent file that isn't there. Also `RecentHistoryTests`, `ChordHandlerTests`,
+  `SettingsServiceTests` (`recent`), and `MainWindowTests` (the shortcuts, no accelerator made of a
+  chord).
+- [x] validation commands pass
+  Done: build, the app's tests (1,134, one skip, with JAWS running), the Engine's on Windows and on
+  Linux (WSL), the format check, and `./scripts/Test-Publish.ps1` (27.1 MB). An Open Recent test
+  that drove the popped-up menu through `PopupMenuCloser` once lost its key under a full run and left
+  the menu open, blocking the GUI thread; it checks `RecentMenu`'s items and `OpenRecentAsync` instead.
+  Keyboard-driven tests of other classes (`EditorPageTests`, `SidewaysScrollerTests`) failed now and
+  then in full runs, and passed alone and in the next full run.
 
 ### Task 23: Change files from the explorer, and follow changes on disk
 

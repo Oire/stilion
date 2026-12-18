@@ -28,6 +28,9 @@ internal sealed record AppSettings {
     /// <summary>What the explorer hides, deleting, and saving automatically.</summary>
     public FilesSettings Files { get; set; } = new();
 
+    /// <summary>The folders and files opened lately.</summary>
+    public RecentSettings Recent { get; set; } = new();
+
     /// <summary>The sections this version doesn't know, written back as they were.</summary>
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? UnknownProperties { get; set; }

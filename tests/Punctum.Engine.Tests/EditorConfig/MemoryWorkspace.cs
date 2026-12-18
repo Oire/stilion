@@ -5,7 +5,8 @@ namespace Oire.Punctum.Engine.Tests.EditorConfig;
 
 /// <summary>
 /// A workspace of files held in memory, with Linux-style paths from <c>/</c>, for the
-/// <c>.editorconfig</c> search: it reads files and splits paths, and nothing else.
+/// <c>.editorconfig</c> search and the ignore rules: it reads files, says what a path is, and splits
+/// paths, and nothing else.
 /// </summary>
 internal sealed class MemoryWorkspace: IWorkspace {
     private readonly Dictionary<string, byte[]> files = new(StringComparer.Ordinal);
@@ -70,8 +71,22 @@ internal sealed class MemoryWorkspace: IWorkspace {
     public Task WriteFileAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
-    public Task<WorkspaceFileInfo?> GetInfoAsync(string path, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
+    /// <summary>A file it holds, a folder one of its files is in, or null.</summary>
+    public Task<WorkspaceFileInfo?> GetInfoAsync(string path, CancellationToken cancellationToken) {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (files.TryGetValue(path, out var bytes)) {
+            return Task.FromResult<WorkspaceFileInfo?>(
+                new WorkspaceFileInfo(path, WorkspaceEntryKind.File, bytes.Length, DateTimeOffset.UnixEpoch)
+            );
+        }
+
+        var folder = path.EndsWith('/') ? path : path + "/";
+        return Task.FromResult(
+            files.Keys.Any(file => file.StartsWith(folder, StringComparison.Ordinal))
+                ? new WorkspaceFileInfo(path, WorkspaceEntryKind.Folder, 0, DateTimeOffset.UnixEpoch)
+                : null
+        );
+    }
 
     public Task<IReadOnlyList<WorkspaceEntry>> ListAsync(string folder, CancellationToken cancellationToken) =>
         throw new NotSupportedException();

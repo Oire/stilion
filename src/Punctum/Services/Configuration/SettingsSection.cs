@@ -13,4 +13,7 @@ internal enum SettingsSection {
 
     /// <summary><see cref="AppSettings.Files"/>.</summary>
     Files,
+
+    /// <summary><see cref="AppSettings.Recent"/>.</summary>
+    Recent,
 }

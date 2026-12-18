@@ -126,13 +126,25 @@ internal static class Program {
 
     /// <summary>
     /// Opens the main window with the focus in its editor, announcing through the app's one
-    /// <see cref="PrismAnnouncer"/>, which goes with the window. Must be called on the GUI thread.
+    /// <see cref="PrismAnnouncer"/>, which every window File, New Window opens shares, and which goes
+    /// with the last of them. Must be called on the GUI thread.
     /// </summary>
     private static void OpenMainWindow(AppFolders folders, SettingsService settings) {
         PrismAnnouncer prism = new();
         try {
             MainWindow window = new(folders, settings, prism);
-            window.Disposed += (_, _) => prism.Dispose();
+            var openWindows = 0;
+            void Follow(MainWindow opened) {
+                openWindows++;
+                opened.WindowOpened += (_, another) => Follow(another);
+                opened.Disposed += (_, _) => {
+                    if (--openWindows == 0) {
+                        prism.Dispose();
+                    }
+                };
+            }
+
+            Follow(window);
             window.ShowWithEditorFocused();
         } catch {
             prism.Dispose();

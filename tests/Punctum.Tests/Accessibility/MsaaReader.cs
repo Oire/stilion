@@ -28,6 +28,15 @@ internal static class MsaaReader {
     /// <summary><c>ROLE_SYSTEM_STATUSBAR</c> (<c>oleacc.h</c>).</summary>
     public const int RoleStatusBar = 0x17;
 
+    /// <summary><c>ROLE_SYSTEM_OUTLINEITEM</c> (<c>oleacc.h</c>): an item of a tree view.</summary>
+    public const int RoleOutlineItem = 0x24;
+
+    /// <summary><c>STATE_SYSTEM_EXPANDED</c> (<c>oleacc.h</c>): a tree item whose children show.</summary>
+    public const int StateExpanded = 0x200;
+
+    /// <summary><c>STATE_SYSTEM_COLLAPSED</c> (<c>oleacc.h</c>): a tree item whose children are hidden.</summary>
+    public const int StateCollapsed = 0x400;
+
     /// <summary><c>ROLE_SYSTEM_TEXT</c> (<c>oleacc.h</c>): editable text.</summary>
     public const int RoleText = 0x2A;
 
@@ -87,6 +96,27 @@ internal static class MsaaReader {
             }
 
             return ((int)accessible.accRole[ChildIdSelf], (IReadOnlyList<MsaaMenuItem>)items);
+        });
+
+    /// <summary>
+    /// Reads the selected child of the object <paramref name="objectId"/> of <paramref name="window"/>,
+    /// such as a tree view's selected item, by the child ID its <c>accSelection</c> gives, as a screen
+    /// reader reads the item a tree's selection is on; null when nothing is selected.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">MSAA had no such object.</exception>
+    public static MsaaTreeItem? ReadSelectedChild(nint window, int objectId) =>
+        WithObject(window, objectId, accessible => {
+            object? selection = accessible.accSelection;
+            if (selection is not int child) {
+                return null;
+            }
+
+            return new MsaaTreeItem(
+                (int)accessible.accRole[child],
+                accessible.accName[child],
+                accessible.accValue[child],
+                (int)accessible.accState[child]
+            );
         });
 
     /// <summary>

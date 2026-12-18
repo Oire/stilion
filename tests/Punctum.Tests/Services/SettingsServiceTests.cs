@@ -280,6 +280,34 @@ public sealed class SettingsServiceTests: IDisposable {
     }
 
     [Fact]
+    public void KeepsTheRecentFoldersAndFiles() {
+        var service = Loaded();
+        List<SettingsSection> changed = [];
+        service.Changed += (_, e) => changed.Add(e.Section);
+
+        service.Update(service.Current with {
+            Recent = new RecentSettings { Folders = [@"C:\repos\punctum"], Files = [@"C:\notes.txt", @"C:\todo.md"] },
+        });
+
+        changed.Should().Equal(SettingsSection.Recent);
+        var reloaded = Loaded().Current.Recent;
+        reloaded.Folders.Should().Equal(@"C:\repos\punctum");
+        reloaded.Files.Should().Equal(@"C:\notes.txt", @"C:\todo.md");
+        ReadFileAsJson()["recent"]!["files"]!.AsArray().Count.Should().Be(2);
+    }
+
+    [Fact]
+    public void StartsWithNothingRecentAndDropsEmptyPaths() {
+        CreateService().Current.Recent.Folders.Should().BeEmpty();
+        File.WriteAllText(SettingsFile, """{ "recent": { "folders": null, "files": ["", "C:\\a.txt", "  "] } }""");
+
+        var recent = Loaded().Current.Recent;
+
+        recent.Folders.Should().BeEmpty();
+        recent.Files.Should().Equal(@"C:\a.txt");
+    }
+
+    [Fact]
     public void RaisesNothingWhenNothingChanged() {
         var service = Loaded();
         List<SettingsSection> changed = [];

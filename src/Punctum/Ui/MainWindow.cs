@@ -2,12 +2,14 @@ using System.Reflection;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Documents;
 using Oire.Punctum.Editing;
+using Oire.Punctum.Engine.Ignoring;
 using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Engine.Workspaces;
 using Oire.Punctum.Services;
 using Oire.Punctum.Services.Configuration;
 using Oire.Punctum.Ui.Commands;
 using Oire.Punctum.Ui.Dialogs;
+using Oire.Punctum.Ui.Panes;
 using Oire.Punctum.Utils;
 using Oire.Punctum.Utils.Constants;
 using Serilog;
@@ -18,16 +20,21 @@ using App = Oire.Punctum.Utils.Constants.App;
 namespace Oire.Punctum.Ui;
 
 /// <summary>
-/// Punctum's main window: the menus built from its <see cref="CommandCatalog"/>, the open documents
-/// in <see cref="EditorTabs"/> filling the client area, and the native status bar with the fields of
+/// Punctum's main window: the menus built from its <see cref="CommandCatalog"/>, the
+/// <see cref="ExplorerPane"/> on the left once a folder is open, the open documents in
+/// <see cref="EditorTabs"/> filling the rest, and the native status bar with the fields of
 /// <see cref="StatusBarField"/>, for the current document. Its title is <c>&lt;file&gt; - Punctum</c>,
-/// with <c>*</c> before a modified file's name, as Notepad shows it, and Punctum alone with no
-/// document open.
+/// with <c>*</c> before a modified file's name, as Notepad shows it, the folder's name between them
+/// once one is open, and Punctum alone with no document open.
 /// </summary>
 /// <remarks>
 /// <para>
 /// It announces through <see cref="Announcer"/>: the app's one <see cref="PrismAnnouncer"/> first,
 /// then a <see cref="LiveRegionAnnouncer"/> over a <see cref="LiveRegion"/> of its own.
+/// </para>
+/// <para>
+/// A window shows one folder at most: opening another closes its tabs first, asking to save those
+/// with changes, and File, New Window opens another window for a second folder.
 /// </para>
 /// <para>
 /// The status bar changes a field only when its text changes, and the line and column only when
@@ -51,6 +58,7 @@ internal sealed class MainWindow: Frame {
 
     private readonly AppFolders folders;
     private readonly SettingsService settings;
+    private readonly Func<LiveRegion, IAnnouncer> createAnnouncer;
     private readonly GrammarCatalog catalog;
     private readonly ThemeCatalog themes;
     private readonly ILogger logger = Log.ForContext<MainWindow>();
@@ -79,15 +87,23 @@ internal sealed class MainWindow: Frame {
 
         this.folders = folders;
         this.settings = settings;
+        this.createAnnouncer = createAnnouncer;
         ShowAboutBox = info => AboutBox.Show(info, this);
         ChooseThemeFile = AskForThemeFile;
         ChooseLanguageFile = AskForLanguageFile;
+        ChooseFolder = AskForFolder;
         Size = FromDip(InitialSize);
 
         // Filled once the tabs and the switcher its commands run are there (AddCommands).
         Commands = new CommandCatalog();
         catalog = new GrammarCatalog(GrammarsFolder(folders));
         themes = new ThemeCatalog(catalog, ThemesFolder(folders));
+        // It shows nothing, so it stays out of the sizer.
+        Announcer = createAnnouncer(new LiveRegion(this));
+        // Before the tabs, so Tab goes from it to them, as it's on their left. Hidden until a folder opens.
+        Explorer = new ExplorerPane(this, Announcer) { OpenFile = async (workspace, path) => await OpenFileAsync(workspace, path) };
+        Explorer.Hide();
+        Recent = new RecentHistory(settings);
         Tabs = new EditorTabs(this, catalog, themes.Choose(settings.Current.Appearance, ReadSystemTheme())) {
             TextFont = EditorFont.From(settings.Current.Editor),
         };
@@ -97,14 +113,14 @@ internal sealed class MainWindow: Frame {
             // Pages are added once the catalog is filled, from the first untitled one on.
             page.EditorContextMenu = new EditorContextMenu(page.Editor, Commands);
         };
-        // It shows nothing, so it stays out of the sizer.
-        Announcer = createAnnouncer(new LiveRegion(this));
         ChooseLanguage = current => LanguageDialog.Ask(this, catalog, current, Announcer, RemoveLanguage);
         UndoAnnouncer = new UndoAnnouncer(Announcer);
         Documents = new DocumentService(this, Tabs, Announcer, settings) { ShowMessage = ShowMessage };
         Tabs.Save = Documents.SaveAsync;
-        BoxSizer sizer = new(Orientation.Vertical);
-        sizer.Add(Tabs, new SizerFlags(1).Expand());
+        // The explorer takes a quarter of the width; a hidden one takes none. Task 25 makes it a splitter.
+        BoxSizer sizer = new(Orientation.Horizontal);
+        sizer.Add(Explorer, new SizerFlags(1).Expand());
+        sizer.Add(Tabs, new SizerFlags(3).Expand());
         Sizer = sizer;
         Switcher = new TabSwitcher(Tabs, Announcer, () => this.settings.Current.General.CtrlTabOrder);
         FindReplace = new FindReplaceController(this, Tabs, Announcer) { ShowMessage = ShowMessage };
@@ -135,7 +151,10 @@ internal sealed class MainWindow: Frame {
         };
         settings.Changed += OnSettingsChanged;
         // The settings outlive the window.
-        Disposed += (_, _) => this.settings.Changed -= OnSettingsChanged;
+        Disposed += (_, _) => {
+            this.settings.Changed -= OnSettingsChanged;
+            Recent.Dispose();
+        };
         Tabs.CurrentChanged += (_, _) => {
             // A message, or a chord waiting, was about the document before.
             Chords.Cancel();
@@ -173,6 +192,33 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>The open documents, each on a tab.</summary>
     internal EditorTabs Tabs { get; }
+
+    /// <summary>The open folder's tree, on the left; hidden while no folder is open.</summary>
+    internal ExplorerPane Explorer { get; }
+
+    /// <summary>The open folder; null while none is.</summary>
+    internal IWorkspace? Workspace { get; private set; }
+
+    /// <summary>The folders and files opened lately, which File, Open Recent lists.</summary>
+    internal RecentHistory Recent { get; }
+
+    /// <summary>
+    /// Raised when File, New Window made another window, before it's shown, so the app can follow
+    /// every window it has.
+    /// </summary>
+    internal event EventHandler<MainWindow>? WindowOpened;
+
+    /// <summary>
+    /// Shows a window File, New Window made, with the focus in its editor; tests replace it, so a
+    /// test's window never takes the foreground. The new window takes it on.
+    /// </summary>
+    internal Action<MainWindow> ShowNewWindow { get; set; } = static window => window.ShowWithEditorFocused();
+
+    /// <summary>
+    /// Asks for a folder to open, and gives its path, or null when the user canceled; tests replace
+    /// it, since the dialog waits for the user.
+    /// </summary>
+    internal Func<string?> ChooseFolder { get; set; }
 
     /// <summary>Ctrl+Tab and Ctrl+Shift+Tab.</summary>
     internal TabSwitcher Switcher { get; }
@@ -299,16 +345,80 @@ internal sealed class MainWindow: Frame {
     }
 
     /// <summary>
-    /// Opens the file at <paramref name="path"/> through a <see cref="LocalWorkspace"/> on its
-    /// folder (<see cref="DocumentService.OpenAsync"/>), or switches to its tab when it's open.
+    /// Opens the file at <paramref name="path"/> through the open folder's workspace when it's in it,
+    /// or else a <see cref="LocalWorkspace"/> on its own folder (<see cref="DocumentService.OpenAsync"/>),
+    /// or switches to its tab when it's open.
     /// </summary>
     internal async Task OpenAsync(string path) {
         ArgumentException.ThrowIfNullOrEmpty(path);
 
         var fullPath = Path.GetFullPath(path);
         // The document keeps it, to save through; a local workspace holds nothing to dispose.
-        LocalWorkspace workspace = new(Path.GetDirectoryName(fullPath) ?? fullPath);
-        await Documents.OpenAsync(workspace, fullPath);
+        var workspace = Workspace is { Kind: WorkspaceKind.Local } open && open.IsUnder(fullPath, open.Root)
+            ? open
+            : new LocalWorkspace(Path.GetDirectoryName(fullPath) ?? fullPath);
+        await OpenFileAsync(workspace, fullPath);
+    }
+
+    /// <summary>
+    /// Opens the file <paramref name="path"/> of <paramref name="workspace"/> in a tab, with the focus
+    /// in its editor (<see cref="DocumentService.OpenAsync"/>), and puts it first on File, Open Recent.
+    /// </summary>
+    /// <returns>The file's page, or null when it didn't open.</returns>
+    internal async Task<EditorPage?> OpenFileAsync(IWorkspace workspace, string path) {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        var page = await Documents.OpenAsync(workspace, path);
+        // Only local paths can be opened again from the list.
+        if (page is not null && workspace.Kind == WorkspaceKind.Local && !IsDisposed) {
+            Recent.AddFile(path);
+        }
+
+        return page;
+    }
+
+    /// <summary>
+    /// Opens <paramref name="folder"/> in the explorer, which takes the focus, and puts it first on
+    /// File, Open Recent. A window that has a folder closes its tabs first, asking to save those with
+    /// changes: a window shows one folder. A folder that isn't there says so, and leaves the list.
+    /// </summary>
+    /// <returns>Whether it opened: false when it isn't there, or the user kept a tab open.</returns>
+    internal async Task<bool> OpenFolderAsync(string folder) {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+
+        LocalWorkspace workspace = new(folder, new WindowsRecycleBin());
+        WorkspaceFileInfo? info;
+        try {
+            info = await workspace.GetInfoAsync(workspace.Root, CancellationToken.None);
+        } catch (WorkspaceException error) {
+            logger.Warning(error, "Unable to open the folder {Folder}", workspace.Root);
+            info = null;
+        }
+
+        if (info is null || !IgnoreRules.IsFolder(info.Kind)) {
+            Recent.Remove(workspace.Root);
+            ShowError(_("The folder {0} isn't there anymore.", workspace.Root));
+            return false;
+        }
+
+        if (Workspace is not null && !await CloseAllTabsAsync()) {
+            return false;
+        }
+
+        Workspace = workspace;
+        Explorer.Show();
+        Layout();
+        ShowTitle();
+        Recent.AddFolder(workspace.Root);
+        await Explorer.ShowFolderAsync(workspace, settings.Current.Files.Excludes);
+        logger.Information("Opened the folder {Folder}", workspace.Root);
+        // The user asked for the folder: its tree takes the focus, which the screen reader reads.
+        if (!IsDisposed && ReferenceEquals(Workspace, workspace)) {
+            Explorer.Tree.SetFocus();
+        }
+
+        return true;
     }
 
     /// <summary>Saves <paramref name="page"/>'s document (<see cref="DocumentService.SaveAsync"/>).</summary>
@@ -317,7 +427,7 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>
     /// The window's title: the document's name, with <c>*</c> before it when it's modified, then the
-    /// folder's when one is open (Task 22), then Punctum.
+    /// folder's when one is open, then Punctum.
     /// </summary>
     internal static string FormatTitle(string documentName, bool isModified, string? folderName) {
         ArgumentException.ThrowIfNullOrEmpty(documentName);
@@ -377,6 +487,34 @@ internal sealed class MainWindow: Frame {
             Label = _("&Open..."),
             Shortcut = "Ctrl+O",
             Run = async () => await ChooseAndOpenAsync(),
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.OpenFolder,
+            Menu = CommandMenu.File,
+            Group = 0,
+            Label = _("Open &Folder..."),
+            // VS Code's chord, the user's decision: Ctrl+Shift+O is Phase 3's Go to Symbol in File.
+            Shortcut = "Ctrl+K Ctrl+O",
+            Run = async () => await ChooseAndOpenFolderAsync(),
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.OpenRecent,
+            Menu = CommandMenu.File,
+            Group = 0,
+            Label = _("Open Recen&t..."),
+            // The user's choice over VS Code's Ctrl+R.
+            Shortcut = "Ctrl+Shift+R",
+            Run = ShowRecentMenu,
+            IsEnabled = () => !Recent.IsEmpty,
+            Refused = () => Announcer.Announce(_("No folder or file was opened lately."), AnnouncementPriority.Medium),
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.NewWindow,
+            Menu = CommandMenu.File,
+            Group = 0,
+            Label = _("New Win&dow"),
+            Shortcut = "Ctrl+Shift+N",
+            Run = OpenNewWindow,
         });
         Commands.Add(new AppCommand {
             Id = CommandId.Save,
@@ -581,6 +719,20 @@ internal sealed class MainWindow: Frame {
             IsEnabled = () => Tabs.Current?.Editor.LastPosition > 0,
         });
 
+        Commands.Add(new AppCommand {
+            Id = CommandId.Explorer,
+            Menu = CommandMenu.View,
+            // The panes first, as VS Code's View menu has them.
+            Group = -1,
+            Label = _("&Explorer"),
+            Shortcut = "Ctrl+Shift+E",
+            Run = FocusExplorer,
+            IsEnabled = () => Workspace is not null,
+            Refused = () => Announcer.Announce(
+                _("No folder is open. Open Folder, on the File menu, opens one."),
+                AnnouncementPriority.Medium
+            ),
+        });
         Commands.Add(new AppCommand {
             Id = CommandId.WordWrap,
             // View, Word Wrap, as VS Code has it.
@@ -937,6 +1089,112 @@ internal sealed class MainWindow: Frame {
         SetField(StatusBarField.Message, message);
     }
 
+    /// <summary>File, Open Folder: asks for a folder and opens it in the explorer.</summary>
+    private async Task ChooseAndOpenFolderAsync() {
+        if (ChooseFolder() is { } folder) {
+            await OpenFolderAsync(folder);
+        }
+    }
+
+    /// <summary>Asks for a folder to open, starting in the open one.</summary>
+    private string? AskForFolder() {
+        using DirDialog dialog = new(
+            this,
+            _("Open Folder"),
+            Workspace?.Root ?? String.Empty,
+            DirDialogStyle.Default | DirDialogStyle.DirectoryMustExist
+        );
+        return dialog.ShowModal() == StandardId.Ok ? dialog.Path : null;
+    }
+
+    /// <summary>
+    /// Closes every tab, those with changes first, each asking whether to save them.
+    /// </summary>
+    /// <returns>Whether every tab closed: false when the user canceled, or a save didn't happen.</returns>
+    private async Task<bool> CloseAllTabsAsync() {
+        foreach (var page in Tabs.Pages.Where(page => page.Document.IsModified).ToList()) {
+            if (Tabs.Pages.Contains(page) && !await Tabs.CloseAsync(page)) {
+                return false;
+            }
+        }
+
+        foreach (var page in Tabs.Pages.ToList()) {
+            if (Tabs.Pages.Contains(page) && !await Tabs.CloseAsync(page)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// File, Open Recent: pops up the folders and files opened lately (<see cref="RecentMenu"/>), at
+    /// the top left of the window; the one chosen opens.
+    /// </summary>
+    private void ShowRecentMenu() {
+        using var menu = RecentMenu.Build(
+            Recent.Folders,
+            Recent.Files,
+            async (path, isFolder) => await OpenRecentAsync(path, isFolder)
+        );
+        // Modal: the item chosen starts opening before it returns.
+        PopupMenu(menu, new Point(0, 0));
+    }
+
+    /// <summary>
+    /// Opens a folder or file of File, Open Recent; one that isn't there anymore says so, and leaves
+    /// the list.
+    /// </summary>
+    internal async Task OpenRecentAsync(string path, bool isFolder) {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        if (isFolder) {
+            await OpenFolderAsync(path);
+            return;
+        }
+
+        LocalWorkspace workspace = new(Path.GetDirectoryName(path) ?? path);
+        WorkspaceFileInfo? info;
+        try {
+            info = await workspace.GetInfoAsync(path, CancellationToken.None);
+        } catch (WorkspaceException error) {
+            logger.Warning(error, "Unable to find the recent file {Path}", path);
+            info = null;
+        }
+
+        if (info is null || IgnoreRules.IsFolder(info.Kind)) {
+            Recent.Remove(path);
+            ShowError(_("The file {0} isn't there anymore.", path));
+            return;
+        }
+
+        await OpenAsync(path);
+    }
+
+    /// <summary>
+    /// File, New Window: another main window, with the same settings and one new untitled document,
+    /// shown with the focus in its editor.
+    /// </summary>
+    private void OpenNewWindow() {
+        MainWindow window = new(folders, settings, createAnnouncer) { ShowNewWindow = ShowNewWindow };
+        WindowOpened?.Invoke(this, window);
+        ShowNewWindow(window);
+    }
+
+    /// <summary>View, Explorer: shows the explorer, if it's hidden, and gives its tree the focus.</summary>
+    private void FocusExplorer() {
+        if (Workspace is null) {
+            return;
+        }
+
+        if (!Explorer.IsShown) {
+            Explorer.Show();
+            Layout();
+        }
+
+        Explorer.Tree.SetFocus();
+    }
+
     /// <summary>File, Open: asks for a file and opens it.</summary>
     private async Task ChooseAndOpenAsync() {
         string path;
@@ -981,9 +1239,10 @@ internal sealed class MainWindow: Frame {
     /// Puts the document's name, and whether it's modified, in the title, unless it says that already.
     /// </summary>
     private void ShowTitle() {
+        var folderName = Workspace?.DisplayName;
         var title = Tabs.Current is { } page
-            ? FormatTitle(page.DocumentName, page.Document.IsModified, folderName: null)
-            : App.Name;
+            ? FormatTitle(page.DocumentName, page.Document.IsModified, folderName)
+            : folderName is null ? App.Name : _("{0} - {1}", folderName, App.Name);
         if (!String.Equals(title, Title, StringComparison.Ordinal)) {
             Title = title;
         }

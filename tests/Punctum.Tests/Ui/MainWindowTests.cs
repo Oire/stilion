@@ -170,14 +170,18 @@ public sealed class MainWindowTests: IDisposable {
 
     // Word Wrap waited on the Edit menu until Change Language gave View a second command.
     [Fact]
-    public Task PutsWordWrapAndTheLanguageCommandsOnTheViewMenu() => WithWindow(window => {
+    public Task PutsTheExplorerWordWrapAndTheLanguageCommandsOnTheViewMenu() => WithWindow(window => {
         var view = window.MenuBar!.GetMenu(2)!;
 
         var items = view.Items.Where(item => !item.IsSeparator).ToList();
-        items.Take(3).Select(item => item.Id)
-            .Should().Equal((int)CommandId.WordWrap, (int)CommandId.ChangeLanguage, (int)CommandId.ImportLanguage);
-        items.Should().HaveCount(4);
-        items[3].SubMenu.Should().BeSameAs(window.ThemeMenu.Submenu, "View, Theme comes last");
+        items.Take(4).Select(item => item.Id).Should().Equal(
+            (int)CommandId.Explorer,
+            (int)CommandId.WordWrap,
+            (int)CommandId.ChangeLanguage,
+            (int)CommandId.ImportLanguage
+        );
+        items.Should().HaveCount(5);
+        items[4].SubMenu.Should().BeSameAs(window.ThemeMenu.Submenu, "View, Theme comes last");
         window.MenuBar!.GetMenu(1)!.Items.Select(item => item.Id).Should().NotContain((int)CommandId.WordWrap);
     });
 
@@ -233,7 +237,9 @@ public sealed class MainWindowTests: IDisposable {
             item.Label.Should().MatchRegex("^[^\t]*&[^&\t]", "an item is chosen with its letter");
             itemMnemonics.Add(MnemonicOf(item.Label));
             if (command!.Shortcut is { } shortcut) {
-                item.Label.Should().EndWith("\t" + shortcut, "an item shows its shortcut");
+                // A chord's ends in a no-break space, so wxWidgets makes no accelerator of it.
+                var shown = command.IsChord ? shortcut + AppCommand.ChordEnd : shortcut;
+                item.Label.Should().EndWith("\t" + shown, "an item shows its shortcut");
             } else {
                 item.Label.Should().NotContain("\t");
             }
@@ -252,7 +258,10 @@ public sealed class MainWindowTests: IDisposable {
     public Task GivesTheCommandsTheirShortcuts() => WithWindow(window => {
         Dictionary<CommandId, string> expected = new() {
             [CommandId.New] = "Ctrl+N",
+            [CommandId.NewWindow] = "Ctrl+Shift+N",
             [CommandId.Open] = "Ctrl+O",
+            [CommandId.OpenFolder] = "Ctrl+K Ctrl+O",
+            [CommandId.OpenRecent] = "Ctrl+Shift+R",
             [CommandId.Save] = "Ctrl+S",
             [CommandId.SaveAs] = "Ctrl+Shift+S",
             [CommandId.SaveAll] = "Ctrl+K S",
@@ -266,6 +275,7 @@ public sealed class MainWindowTests: IDisposable {
             [CommandId.Copy] = "Ctrl+C",
             [CommandId.Paste] = "Ctrl+V",
             [CommandId.SelectAll] = "Ctrl+A",
+            [CommandId.Explorer] = "Ctrl+Shift+E",
             [CommandId.WordWrap] = "Alt+Z",
             [CommandId.ChangeLanguage] = "Ctrl+K M",
             [CommandId.GoToLine] = "Ctrl+G",
@@ -283,6 +293,20 @@ public sealed class MainWindowTests: IDisposable {
         window.Commands.Find(CommandId.OpenSettingsFolder)!.Shortcut.Should().BeNull();
         window.Commands.Find(CommandId.OpenLogFolder)!.Shortcut.Should().BeNull();
         window.Commands.Find(CommandId.About)!.Shortcut.Should().BeNull();
+    });
+
+    [Fact]
+    public Task MakesAnAcceleratorOfEveryShortcutButAChord() => WithWindow(window => {
+        // A menu item's chord, such as Open Folder's "Ctrl+K Ctrl+O", which wxWidgets' menus would
+        // read as Ctrl+O, Open's, ends in a no-break space (AppCommand.ChordEnd).
+        foreach (var command in window.Commands.Commands.Where(command => command.Shortcut is not null)) {
+            var item = window.MenuBar!.FindItem((int)command.Id)!;
+            var shown = item.Label[(item.Label.IndexOf('\t', StringComparison.Ordinal) + 1)..];
+            Accelerator.TryParse(shown, (int)command.Id, out _).Should().Be(
+                !command.IsChord,
+                $"{command.Id}'s {command.Shortcut} is a chord, which the chord handler waits for, or a keystroke"
+            );
+        }
     });
 
     [Fact]
