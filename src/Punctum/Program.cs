@@ -22,20 +22,48 @@ internal static class Program {
     /// <c>--measure-coloring --out &lt;file&gt;</c> measures coloring (see
     /// <see cref="ColoringMeasurer"/>), writes the measurements to the file and exits, writing a
     /// failure to <c>%TEMP%\punctum-measure-coloring.txt</c>. Both log to
-    /// <c>%TEMP%\Oire\Punctum\logs</c> rather than the user's logs folder.
+    /// <c>%TEMP%\Oire\Punctum\logs</c> rather than the user's logs folder. Any other argument is a
+    /// folder or a file to open, <c>&lt;file&gt;[:line[:column]]</c> (<see cref="StartupOptions.ResolvePath"/>),
+    /// in the copy already running if there's one (<see cref="CommandLineRouter"/>): this copy then
+    /// hands it the command line and exits with <see cref="ExitCode.Success"/> at once.
+    /// <c>--instance &lt;name&gt;</c> runs a Punctum apart from the one in use, its files in the
+    /// temporary folder.
     /// </param>
     [STAThread]
     private static int Main(string[] args) {
         var options = StartupOptions.Parse(args);
 
-        // Logging first, so everything after it can be logged. A check run logs to the temporary
-        // folder, never to the user's logs.
-        var folders = options.IsCheckRun ? AppFolders.ForCheckRun() : AppFolders.ForUser();
+        // Before anything else, so a copy started while another runs hands over its command line, with
+        // the current folder its paths resolve against, and exits at once: no log, no settings, no
+        // window, no prism. A check run never claims.
+        var commandLine = CommandLineRouter.CreateMessage(Environment.CurrentDirectory, options.Paths);
+        SingleInstance? instance = null;
+        Exception? claimFailure = null;
+        if (!options.IsCheckRun) {
+            try {
+                instance = SingleInstance.Claim(options.InstanceName ?? App.InstanceName, commandLine);
+                if (instance is null) {
+                    Debug.WriteLine("App startup: the running copy took the command line");
+                    return ExitCode.Success;
+                }
+            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) {
+                // Another copy runs, but didn't answer: this one runs on its own, keeping no session.
+                claimFailure = ex;
+            }
+        }
+
+        // Logging first, so everything after it can be logged. A check run, and a Punctum apart from
+        // the one in use, log to the temporary folder, never to the user's logs.
+        var folders = options.IsCheckRun || options.IsSeparateInstance ? AppFolders.ForCheckRun() : AppFolders.ForUser();
         try {
             LoggingService.Start(folders);
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
             // The app runs on without a log rather than not at all.
             Debug.WriteLine($"App startup: unable to start logging: {ex}");
+        }
+
+        if (claimFailure is not null) {
+            Log.Warning(claimFailure, "App startup: another copy is running but didn't answer; this one keeps no session");
         }
 
         // Exceptions on a background thread or in a dropped Task do not reach the try/catch
@@ -66,17 +94,6 @@ internal static class Program {
             Log.Error(e.Exception, "Unhandled exception on the GUI thread");
             e.Handled = true;
         };
-
-        // One copy of the app keeps the session: a second one started meanwhile restores nothing and
-        // backs up nothing, rather than open the same tabs and write over the first one's backups.
-        SingleInstanceChecker? sessionLock = null;
-        if (!options.IsCheckRun) {
-            try {
-                sessionLock = new SingleInstanceChecker(App.SessionLockName, null);
-            } catch (IOException ex) {
-                Log.Warning(ex, "App startup: unable to tell whether another copy keeps the session");
-            }
-        }
 
         var runResult = ExitCode.Error;
         try {
@@ -123,7 +140,17 @@ internal static class Program {
                 // Menus, dialogs and the frame follow Windows' light or dark setting, as the editor's
                 // theme does; Windows applications don't unless they ask.
                 Application.SetAppearance(Appearance.System);
-                OpenMainWindows(folders, settings, CreateSession(folders, sessionLock));
+                // Only the copy that holds the instance keeps the session: it alone hears the copies
+                // started after it, so no other writes over its backups.
+                var session = instance is null ? null : CreateSession(folders);
+                StartWindows(
+                    folders,
+                    settings,
+                    session,
+                    options.Paths.Count > 0 ? commandLine : null,
+                    instance,
+                    () => instance = null
+                );
             });
 
             var exitCode = options.GetExitCode(loopResult, runResult);
@@ -135,22 +162,17 @@ internal static class Program {
 
             return ExitCode.Error;
         } finally {
-            sessionLock?.Dispose();
+            instance?.Dispose();
             LoggingService.Stop();
         }
     }
 
     /// <summary>
-    /// What keeps the session for hot exit and restore, in the local folder; null when another copy
-    /// of the app keeps it, or its folder can't be made, which is logged: then closing a window asks
-    /// to save, as before hot exit. Must be called on the GUI thread.
+    /// What keeps the session for hot exit and restore, in the local folder; null when its folder can't
+    /// be made, which is logged: then closing a window asks to save, as before hot exit. Must be called
+    /// on the GUI thread.
     /// </summary>
-    private static SessionService? CreateSession(AppFolders folders, SingleInstanceChecker? sessionLock) {
-        if (sessionLock is { IsAnotherRunning: true }) {
-            Log.Information("App startup: another copy keeps the session; this one restores and keeps none");
-            return null;
-        }
-
+    private static SessionService? CreateSession(AppFolders folders) {
         try {
             SessionService session = new(folders);
             // Windows ends the process once WM_ENDSESSION is handled, past the end of Main.
@@ -164,56 +186,119 @@ internal static class Program {
 
     /// <summary>
     /// Opens the main windows: those the session kept, each restored before it's shown, with the focus
-    /// in its editor, or else one new window. They announce through the app's one
-    /// <see cref="PrismAnnouncer"/>, which every window File, New Window opens shares, and which goes,
-    /// with the session, with the last of them. Must be called on the GUI thread.
+    /// in its editor, or else one new window; then what the command line asks for
+    /// (<paramref name="commandLine"/>), and what each copy started later hands over through
+    /// <paramref name="instance"/> (<see cref="CommandLineRouter"/>). The windows announce through the
+    /// app's one <see cref="PrismAnnouncer"/>, which every window File, New Window or the command line
+    /// opens shares, and which goes, with the session and the instance, with the last of them. Must be
+    /// called on the GUI thread.
     /// </summary>
-    private static void OpenMainWindows(AppFolders folders, SettingsService settings, SessionService? session) {
+    /// <param name="folders">The app's folders.</param>
+    /// <param name="settings">The settings, which every window shares.</param>
+    /// <param name="session">What keeps the session; null when none is kept.</param>
+    /// <param name="commandLine">
+    /// This copy's command line as <see cref="CommandLineRouter.CreateMessage"/> makes it; null when it
+    /// asks to open nothing.
+    /// </param>
+    /// <param name="instance">What hears the copies started later; null when this copy doesn't.</param>
+    /// <param name="released">Called once <paramref name="instance"/> is disposed, with the last window.</param>
+    private static void StartWindows(
+        AppFolders folders,
+        SettingsService settings,
+        SessionService? session,
+        IReadOnlyList<string>? commandLine,
+        SingleInstance? instance,
+        Action released
+    ) {
         PrismAnnouncer prism = new();
         try {
+            TaskCompletionSource restored = new();
             var openWindows = 0;
+            CommandLineRouter? router = null;
             void Follow(MainWindow opened) {
                 openWindows++;
                 session?.Attach(opened);
+                router?.Add(opened);
                 opened.WindowOpened += (_, another) => Follow(another);
                 opened.Disposed += (_, _) => {
                     if (--openWindows == 0) {
+                        // Exiting: what a copy hands over from now on would be lost, so the next copy
+                        // started is the first, once the session is written.
+                        router?.Close();
                         session?.Dispose();
+                        instance?.Dispose();
+                        released();
                         prism.Dispose();
                     }
                 };
             }
 
-            var state = session?.Load();
-            if (state is not { Windows.Count: > 0 }) {
-                MainWindow window = new(folders, settings, prism);
-                Follow(window);
-                window.ShowWithEditorFocused();
-                return;
+            router = new CommandLineRouter(
+                () => {
+                    MainWindow window = new(folders, settings, prism);
+                    Follow(window);
+                    window.ShowWithEditorFocused();
+                    return window;
+                },
+                restored.Task
+            );
+            if (instance is not null) {
+                // Messages that came while the app was starting wait for this; they're routed after
+                // the restore, as the command line of this copy is.
+                instance.MessageReceived += (_, e) => _ = router.RouteAsync(e.Message);
             }
 
-            List<(MainWindow Window, WindowState State)> restoring = [];
-            foreach (var windowState in state.Windows) {
-                MainWindow window = new(folders, settings, prism);
-                Follow(window);
-                restoring.Add((window, windowState));
+            OpenMainWindows(folders, settings, session, prism, Follow, restored);
+            if (commandLine is not null) {
+                _ = router.RouteAsync(commandLine);
             }
-
-            // Nothing is backed up until every window is back: the tabs not yet restored need their backups.
-            session!.IsRestoring = true;
-            Application.Post(async () => {
-                try {
-                    foreach (var (window, windowState) in restoring) {
-                        await RestoreAsync(window, windowState);
-                    }
-                } finally {
-                    session.IsRestoring = false;
-                }
-            });
         } catch {
             prism.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Opens the main windows the session kept, each restored before it's shown, or else one new window,
+    /// each given to <paramref name="follow"/>; sets <paramref name="restored"/> once every window is
+    /// back. Must be called on the GUI thread.
+    /// </summary>
+    private static void OpenMainWindows(
+        AppFolders folders,
+        SettingsService settings,
+        SessionService? session,
+        PrismAnnouncer prism,
+        Action<MainWindow> follow,
+        TaskCompletionSource restored
+    ) {
+        var state = session?.Load();
+        if (state is not { Windows.Count: > 0 }) {
+            MainWindow window = new(folders, settings, prism);
+            follow(window);
+            window.ShowWithEditorFocused();
+            restored.SetResult();
+            return;
+        }
+
+        List<(MainWindow Window, WindowState State)> restoring = [];
+        foreach (var windowState in state.Windows) {
+            MainWindow window = new(folders, settings, prism);
+            follow(window);
+            restoring.Add((window, windowState));
+        }
+
+        // Nothing is backed up until every window is back: the tabs not yet restored need their backups.
+        session!.IsRestoring = true;
+        Application.Post(async () => {
+            try {
+                foreach (var (window, windowState) in restoring) {
+                    await RestoreAsync(window, windowState);
+                }
+            } finally {
+                session.IsRestoring = false;
+                restored.SetResult();
+            }
+        });
     }
 
     /// <summary>

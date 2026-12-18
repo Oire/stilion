@@ -51,7 +51,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   reader is running
 - [x] closing the app with unsaved tabs loses nothing: the next start restores the session and the
   unsaved text; tabs are backed up every 30 seconds
-- [ ] `punctum <folder>` and `punctum <file>[:line[:column]]` open in the running instance, as the
+- [x] `punctum <folder>` and `punctum <file>[:line[:column]]` open in the running instance, as the
   master plan's command line describes
 - [x] logs go to `%LOCALAPPDATA%\Oire\Punctum\logs`, and Help, Open Log Folder opens it; Help, Open
   Settings Folder opens `%APPDATA%\Oire\Punctum`, with the settings, themes and grammars (the user's
@@ -314,6 +314,12 @@ these, the task that moves it removes the workaround named here.
 - **Session end events**, trypsynth/wxkit#61 (`Application.SessionEnding` and `SessionEnded`): until a
   release has them, `EndSessionListener` subclasses each main window for `WM_QUERYENDSESSION` and
   `WM_ENDSESSION` (Task 27).
+- **A command line taken while the app exits**, WxKit (being sent upstream): `SingleInstance` answers
+  the copy started later as soon as its listener has read the message, before the app has handled it,
+  so a message taken in the moment the last window goes is lost while the copy that sent it exits with
+  success, and can't start on its own instead. Until WxKit answers only once a handler took the message,
+  or lets the app stop taking messages before it exits, Punctum disposes the instance as its last
+  window goes (Task 28), and the router logs what comes after it closed.
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
 
@@ -2689,28 +2695,84 @@ The user's decisions (2026-12-18), after Tasks 25 and 27:
 ### Task 28: Open folders and files from the command line, in the running instance
 
 #### Files
-- Create: `src/Punctum/Services/CommandLineRouter.cs`, `src/Punctum/OpenRequest.cs`
+- Create: `src/Punctum/Services/CommandLineRouter.cs`, `src/Punctum/OpenRequest.cs` (and `OpenRequestKind.cs`)
 - Modify: `src/Punctum/StartupOptions.cs`, `src/Punctum/Program.cs`, `src/Punctum/Utils/Constants/CommandLine.cs`
+  (and `Utils/Constants/App.cs`, `Ui/MainWindow.cs`, `Documents/DocumentService.cs`, `Smoke.cs`)
 - Create: `tests/Punctum.Tests/Services/CommandLineRouterTests.cs`
 - Modify: `tests/Punctum.Tests/StartupOptionsTests.cs`
 
 #### Steps
-- [ ] `StartupOptions` parses `punctum [<folder> | <file>[:line[:column]]]...`, resolving relative
+- [x] `StartupOptions` parses `punctum [<folder> | <file>[:line[:column]]]...`, resolving relative
   paths against the current folder; a path that doesn't exist is a new file if its folder exists, and
   an error otherwise. `--smoke` and `--measure-coloring` keep working and never claim the instance.
-- [ ] `Program` calls `SingleInstance.Claim(App.Name, message)` with the current folder and the paths;
+  Done: `Parse` keeps every argument that isn't an option (`--` first) nor an option's value as
+  `Paths`, as typed; `Resolve` and `ResolvePath` (off the GUI thread: a share may be slow) make an
+  `OpenRequest` of each, `Folder`, `File`, `NewFile` or `Missing`, with `Path.GetFullPath` against the
+  current folder the command was typed in. A path there as typed wins, even ending in `:12`; otherwise
+  `:line[:column]` at the end is split off (the shortest path, so `C:\a.cs:12:5` keeps its drive's
+  colon; a 0 is 1, a number too large `Int32.MaxValue`); a folder given with a line opens the folder;
+  a path ending in a separator that isn't a folder, or whose folder isn't there, is `Missing`. A new
+  file opens unmodified and empty, in its `.editorconfig`'s format, and saving creates it
+  (`DocumentService.OpenNewAsync`, `MainWindow.OpenNewFileAsync`); nothing is written before. A
+  missing path says "Punctum couldn't find X." in the last active window (its `ShowError`, as Open
+  Recent's missing file). `--instance <name>` (new) claims another name, its files in the temporary
+  folder, so tests never reach the Punctum in use. Check runs never claim.
+- [x] `Program` calls `SingleInstance.Claim(App.Name, message)` with the current folder and the paths;
   a second copy calls `AllowSetForegroundWindow(ASFW_ANY)` first, so the running copy can come to
   the front, hands over its message and exits with success. One process, any number of windows
   (File, New Window, or `punctum <folder>`), as VS Code: one process writes the session and the
   backups, routes the command line to the window that has the folder, and tells every window when
   settings change.
-- [ ] `CommandLineRouter` routes each request on the GUI thread: a folder brings forward the window
+  Done: the claim is the first thing `Main` does, before the log, the settings, any window or prism:
+  `SingleInstance.Claim(App.InstanceName, message)` (`Oire.Punctum`, WxKit adding the user's name),
+  the message being `CommandLineRouter.CreateMessage`: `CommandLine.HandOverFormat`
+  (`punctum-open-1`, so another version's message opens nothing), the current folder, the paths as
+  typed. A copy whose message was taken exits with `ExitCode.Success` at once. WxKit's `Claim` calls
+  `AllowSetForegroundWindow(ASFW_ANY)` itself before it hands the message over, so Punctum doesn't.
+  This replaces Task 27's stopgap (`SingleInstanceChecker` on `App.SessionLockName`, both gone): only
+  the copy that holds the instance keeps the session; one whose claim failed (another copy runs but
+  didn't answer in WxKit's few seconds) runs on its own, logged, keeping none, as the stopgap's second
+  copy did. A copy still starting when the message comes: WxKit queues it until the loop runs and
+  there's a handler, and the router waits for the restore. A copy exiting: the last window's going
+  closes the router, then the session, then disposes the instance, so a copy started after is the
+  first once the session is written (a message taken in the moment before is dropped: see Waiting
+  upstream). Settings changes already reach every window through the shared
+  `SettingsService.Changed`.
+- [x] `CommandLineRouter` routes each request on the GUI thread: a folder brings forward the window
   that has it, or opens a new window with it; a file opens in the window whose folder holds it, or in
   the last active window, at its line and column. The window that receives it comes to the front.
-- [ ] tests: parsing (`file:12`, `file:12:5`, a Windows drive letter's colon, relative paths, spaces,
+  Done: requests go one after the other, none before the session is restored (starting with
+  arguments restores, then opens them, as Task 27 has it), none once the app exits. A folder brings
+  forward the window that has it (saying "X is open." when that's the active window already, as
+  nothing changes then), or opens in a window with nothing in it (the app's first, so it doesn't stay
+  empty beside a new one), or a new window. A file goes to the window that has it open, else whose
+  folder holds it (the deepest), else the last active window (`Activated`), at its line and column
+  through `LineMap` (`PositionOf`: a line past the last is the last, a column past the end of its line
+  its end), never display lines; the focus goes to its editor before the window comes forward, so the
+  screen reader reads the window and that line; only when nothing moves the focus (the current tab of
+  the active window) is "Line 12, column 5." announced. An empty command line, as VS Code's `code`,
+  brings the last active window forward. Bringing forward is `Restore` when minimized, then `Raise`,
+  which wxWidgets does on Windows with `SetForegroundWindow`; tests replace it.
+- [x] tests: parsing (`file:12`, `file:12:5`, a Windows drive letter's colon, relative paths, spaces,
   a missing file in an existing folder, a missing folder); routing among several windows; a second
   start's message reaching the first (in one process, through two `SingleInstance` names)
-- [ ] validation commands pass
+  Done: `StartupOptionsTests` (options and their values, unknown options, paths kept as typed; each
+  case above, a folder with and without its separator or a line, a path there as typed winning over
+  a line (an NTFS stream, the only such path on Windows), numbers out of range, a single letter before
+  a line). `CommandLineRouterTests`: a folder into the empty window, a folder open already (in the
+  active window, said), a new window when none is empty; a file in the window whose folder holds it
+  at its line and column with CRLF and a wrapped line, again past the line's end; the deeper folder;
+  the last active window; the window that has it open; the active window's current tab saying where
+  the caret went; a new file, unmodified, written only by Save; a missing folder said and nothing
+  opened; an empty command line and another version's message; nothing before the restore, nor after
+  closing; requests in order; `PositionOf`; the message read back; a second start's message reaching
+  the first in this process, through a name of the test's own; and the real `punctum.exe` started as a
+  second copy (`--instance`, a name of the test's own) handing over its current folder and paths and
+  exiting with success. `SmokeTests`: the smoke run claims a name of its own twice, proving WxKit's
+  pipe and the command line's generated regex under Native AOT (`Smoke.CheckHandOver`).
+- [x] validation commands pass
+  Done: build, the app's tests (1,438, the one skip, with JAWS running), the Engine's, the format
+  check, and `./scripts/Test-Publish.ps1` (28.4 MB, the hand-over in the smoke run).
 
 ### Task 29: Measure startup and coloring in the published build
 

@@ -14,7 +14,9 @@ using AnnouncementPriority = WxKit.AnnouncementPriority;
 using BackendId = Refractor.BackendId;
 using CodePage = Oire.Punctum.Engine.Utils.Constants.CodePage;
 using ControlText = Oire.Punctum.Engine.Utils.Constants.ControlText;
+using App = Oire.Punctum.Utils.Constants.App;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
+using SingleInstance = WxKit.SingleInstance;
 
 namespace Oire.Punctum;
 
@@ -24,12 +26,13 @@ namespace Oire.Punctum;
 /// <see cref="MainWindow"/> builds its menus, colors code through WxKit's <c>SetStyles</c> and
 /// switches tabs in the order the settings chose, that prism (Refractor) starts, that a
 /// Windows-1251 file is guessed and read, that the grammars Punctum carries load and color Kotlin,
-/// that VS Code themes and languages import, and that a session with an unsaved tab is kept and
-/// restored, in whatever build runs it. The published build (Native AOT, if it's kept) is checked
+/// that VS Code themes and languages import, that a session with an unsaved tab is kept and
+/// restored, and that a copy started later hands its command line to the running one, in whatever
+/// build runs it. The published build (Native AOT, if it's kept) is checked
 /// this way, from a folder holding only the executable: it's what proves WxKit's native shim and its
 /// styling, the settings' and the session's generated serializers, prism, the legacy code pages and
 /// UTF.Unknown, the grammars embedded in the executable, the theme and zip readers, and grammars read
-/// from files, property lists among them, work there.
+/// from files, property lists among them, and WxKit's single instance and its named pipe, work there.
 /// </summary>
 internal static class Smoke {
     /// <summary>
@@ -259,6 +262,14 @@ internal static class Smoke {
             sessionFailure = $"The session check threw an exception: {ex}";
         }
 
+        string? handOverFailure;
+        try {
+            handOverFailure = CheckHandOver();
+        } catch (Exception ex) {
+            // WxKit's named pipe, its message frame or the command line's generated regex failing there throws here.
+            handOverFailure = $"The hand-over check threw an exception: {ex}";
+        }
+
         string?[] failures = [
             failure,
             windowFailure,
@@ -268,6 +279,7 @@ internal static class Smoke {
             themeFailure,
             languageFailure,
             sessionFailure,
+            handOverFailure,
         ];
         if (failures.All(text => text is null)) {
             return ExitCode.Success;
@@ -546,6 +558,38 @@ internal static class Smoke {
             } finally {
                 restored.Destroy();
             }
+        } finally {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Claims a single instance of a name of its own, never the app's, then claims it again as a copy
+    /// started later would, with a command line (<see cref="CommandLineRouter.CreateMessage"/>), which
+    /// returns only once the first took the message over WxKit's named pipe; and reads
+    /// <c>file:line:column</c> of a file in a folder of its own (<see cref="StartupOptions.ResolvePath"/>).
+    /// Proves the hand-over between two copies, and the command line's parsing, work in the build that
+    /// runs it.
+    /// </summary>
+    /// <returns>What failed, or null when the message was taken and the path read.</returns>
+    internal static string? CheckHandOver() {
+        var root = Path.Combine(Path.GetTempPath(), $"punctum-smoke-{Guid.NewGuid():N}");
+        try {
+            Directory.CreateDirectory(root);
+            File.WriteAllText(Path.Combine(root, "a.cs"), "class A {}\n");
+            var request = StartupOptions.ResolvePath("a.cs:12:5", root);
+            if (request != new OpenRequest(OpenRequestKind.File, Path.Combine(root, "a.cs"), 12, 5)) {
+                return $"Hand-over: a.cs:12:5 was read as {request}.";
+            }
+
+            var name = $"{App.InstanceName}.Smoke-{Guid.NewGuid():N}";
+            using var first = SingleInstance.Claim(name, CommandLineRouter.CreateMessage(root, []));
+            if (first is null) {
+                return "Hand-over: a name no copy held was taken already.";
+            }
+
+            using var second = SingleInstance.Claim(name, CommandLineRouter.CreateMessage(root, ["a.cs:12:5"]));
+            return second is null ? null : "Hand-over: a copy started later didn't reach the first, and became one itself.";
         } finally {
             Directory.Delete(root, recursive: true);
         }

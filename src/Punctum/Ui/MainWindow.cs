@@ -442,15 +442,26 @@ internal sealed class MainWindow: Frame {
     /// or else a <see cref="LocalWorkspace"/> on its own folder (<see cref="DocumentService.OpenAsync"/>),
     /// or switches to its tab when it's open.
     /// </summary>
-    internal async Task OpenAsync(string path) {
+    /// <returns>The file's page, or null when it didn't open.</returns>
+    internal async Task<EditorPage?> OpenAsync(string path) {
         ArgumentException.ThrowIfNullOrEmpty(path);
 
         var fullPath = Path.GetFullPath(path);
-        // The document keeps it, to save through; a local workspace holds nothing to dispose.
-        var workspace = Workspace is { Kind: WorkspaceKind.Local } open && open.IsUnder(fullPath, open.Root)
-            ? open
-            : new LocalWorkspace(Path.GetDirectoryName(fullPath) ?? fullPath);
-        await OpenFileAsync(workspace, fullPath);
+        return await OpenFileAsync(WorkspaceOf(fullPath), fullPath);
+    }
+
+    /// <summary>
+    /// Opens a new, empty document for <paramref name="path"/>, a file not there yet, which saving
+    /// creates (<see cref="DocumentService.OpenNewAsync"/>), through the open folder's workspace when
+    /// it's in it, or switches to its tab when it's open. It isn't put on File, Open Recent, since
+    /// there's no file to open again until it's saved.
+    /// </summary>
+    /// <returns>The document's page, or null when the window went away meanwhile.</returns>
+    internal async Task<EditorPage?> OpenNewFileAsync(string path) {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        var fullPath = Path.GetFullPath(path);
+        return await Documents.OpenNewAsync(WorkspaceOf(fullPath), fullPath);
     }
 
     /// <summary>
@@ -690,8 +701,9 @@ internal sealed class MainWindow: Frame {
     }
 
     /// <summary>
-    /// The workspace a restored file is read and saved through: the open folder's when it's in it, or
-    /// else a <see cref="LocalWorkspace"/> on its own folder, as <see cref="OpenAsync"/> takes.
+    /// The workspace a file opened or restored is read and saved through: the open folder's when it's
+    /// in it, or else a <see cref="LocalWorkspace"/> on its own folder. The document keeps it, to save
+    /// through; a local workspace holds nothing to dispose.
     /// </summary>
     private IWorkspace WorkspaceOf(string path) {
         var fullPath = Path.GetFullPath(path);

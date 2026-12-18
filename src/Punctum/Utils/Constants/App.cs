@@ -15,8 +15,9 @@ internal static class App {
     public const string ManufacturerNameShort = "Oire";
 
     /// <summary>
-    /// The name of the lock the copy of the app that keeps the session holds
-    /// (<c>WxKit.SingleInstanceChecker</c>): a second copy started meanwhile keeps none.
+    /// The name the running copy of the app claims (<c>WxKit.SingleInstance</c>): a copy started while
+    /// it runs hands it the command line and exits, so one process keeps the session and the backups.
+    /// WxKit adds the user's name to it, so each user has a running copy of their own.
     /// </summary>
-    public const string SessionLockName = "Oire.Punctum.Session";
+    public const string InstanceName = "Oire.Punctum";
 }

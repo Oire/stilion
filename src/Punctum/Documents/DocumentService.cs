@@ -247,6 +247,51 @@ internal sealed class DocumentService {
     }
 
     /// <summary>
+    /// Opens a new, empty document for the file <paramref name="path"/> of <paramref name="workspace"/>,
+    /// which isn't there yet, as the command line opens a file that doesn't exist, or switches to its
+    /// tab when it's open already. It's unmodified, in the format its <c>.editorconfig</c> gives a new
+    /// file, and saving creates the file; nothing is written before then. It goes on a tab as
+    /// <see cref="OpenAsync"/> does, with the focus in its editor.
+    /// </summary>
+    /// <returns>The document's page, or null when the window went away meanwhile.</returns>
+    public async Task<EditorPage?> OpenNewAsync(IWorkspace workspace, string path) {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        if (tabs.Find(workspace.Kind, path) is { } open) {
+            tabs.Select(open);
+            return open;
+        }
+
+        var editorConfig = await ReadEditorConfigAsync(workspace, path);
+        if (parent.IsDisposed) {
+            return null;
+        }
+
+        // Opened meanwhile.
+        if (tabs.Find(workspace.Kind, path) is { } opened) {
+            tabs.Select(opened);
+            return opened;
+        }
+
+        var name = workspace.GetName(path);
+        var page = tabs.Current is { } current && IsUntouched(current) ? current : tabs.Add();
+        var document = page.Document;
+        document.Format = editorConfig.ApplyToNewFile(Document.UntitledFormat);
+        // No file holds anything yet.
+        document.DiskContent = null;
+        page.SetFile(workspace, path);
+        tabs.ShowLabel(page);
+        tabs.Select(page);
+        page.ShowText(String.Empty, name);
+        page.ApplyEditorConfig(editorConfig);
+        ShowMessage(String.Empty);
+        DocumentChanged?.Invoke(this, page);
+        logger.Information("Opened {Path} as a new file", path);
+        return page;
+    }
+
+    /// <summary>
     /// Opens a tab of the session again (<see cref="SessionService"/>), on a tab of its own after the
     /// others, or in <paramref name="spare"/>'s place, an untitled page still empty and unchanged.
     /// Asks nothing and shows nothing: a file that was opened once opens as it did, binary or not.
