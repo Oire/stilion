@@ -229,7 +229,7 @@ v1 does five things:
 - A scripted fake language server tests the client; a nightly job smoke-tests the real servers.
 - WxKit's accessibility checks (`AccessibilityInfo`) and captured announcements test what screen
   readers get; each release gets a manual JAWS and NVDA checklist.
-- Performance budgets, measured on the published build by `./scripts/Measure-Coloring.ps1` (not in
+- Performance budgets, measured on the published build by `./scripts/Measure-Performance.ps1` (not in
   CI: the numbers depend on the machine; Phase 0): the window appears in under 300 ms; a
   keystroke reaches a colored screen in under 16 ms on a 5,000-line file; the first search result
   arrives in under 200 ms in a 10,000-file project.

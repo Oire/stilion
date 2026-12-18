@@ -535,6 +535,125 @@ public sealed class SessionServiceTests: IDisposable {
         }, announcer);
     }
 
+    /// <summary>
+    /// Restores <paramref name="state"/>'s first window into a new window kept by a new session, the
+    /// window to be shown once its current tab is back; <paramref name="currentRestored"/> runs then,
+    /// and <paramref name="body"/> after every tab is back.
+    /// </summary>
+    private Task WithRestoredInSteps(SessionState state, Action<MainWindow> currentRestored, Action<MainWindow> body) =>
+        Gui.Run(async () => {
+            WriteSession(state);
+            var session = CreateSession();
+            var window = CreateWindow();
+            try {
+                var loaded = session.Load()!;
+                session.Attach(window);
+                await window.RestoreAsync(loaded.Windows[0], () => currentRestored(window));
+                body(window);
+            } finally {
+                window.Destroy();
+                session.Dispose();
+            }
+        });
+
+    // The window shows once its current tab is back; each other tab, a file read and colored, comes
+    // back behind it, at its place, neither made current nor given the focus.
+    [Fact]
+    public Task RestoresTheCurrentTabFirstAndTheOthersBehindIt() {
+        var a = WriteFile("a.txt", "first\n");
+        var b = WriteFile("b.cs", "class B {}\n");
+        var c = WriteFile("c.txt", "third\n");
+        SessionState state = new() {
+            Windows = [
+                new WindowState {
+                    Tabs = [
+                        new TabState { Path = a },
+                        new TabState { Path = b },
+                        new TabState { UntitledName = "Untitled 1", Backup = "w-u.txt" },
+                        new TabState { Path = c },
+                    ],
+                    ActiveTab = 1,
+                    RecentlyUsed = [1, 3, 0, 2],
+                },
+            ],
+        };
+        Directory.CreateDirectory(BackupsFolder);
+        File.WriteAllText(Path.Combine(BackupsFolder, "w-u.txt"), "draft");
+        List<string[]> shown = [];
+
+        return WithRestoredInSteps(
+            state,
+            window => {
+                shown.Add([.. window.Tabs.Pages.Select(page => page.DocumentName)]);
+                window.Page.DocumentName.Should().Be("b.cs");
+                window.Page.Text.Should().Be("class B {}\n");
+                Window.FindFocus().Should().BeSameAs(window.Page.Editor);
+                window.Title.Should().StartWith("b.cs");
+            },
+            window => {
+                shown.Should().ContainSingle().Which.Should().Equal(["b.cs"], "the window showed with the current tab alone");
+                window.Tabs.Pages.Select(page => page.DocumentName).Should().Equal("a.txt", "b.cs", "Untitled 1", "c.txt");
+                Enumerable.Range(0, window.Tabs.Book.PageCount).Select(window.Tabs.Book.GetPageText)
+                    .Should().Equal("a.txt", "b.cs", "*Untitled 1", "c.txt");
+                window.Page.DocumentName.Should().Be("b.cs", "it stays current");
+                Window.FindFocus().Should().BeSameAs(window.Page.Editor, "no tab restored behind it took the focus");
+                window.Tabs.RecentlyUsed.Select(page => page.DocumentName).Should().Equal("b.cs", "c.txt", "a.txt", "Untitled 1");
+                window.Tabs.Pages[0].Text.Should().Be("first\n");
+                var draft = window.Tabs.Pages[2];
+                draft.Text.Should().Be("draft");
+                draft.Document.IsModified.Should().BeTrue();
+                window.Tabs.Pages[3].Text.Should().Be("third\n");
+            }
+        );
+    }
+
+    // Once the window is shown, the current tab is the user's: a tab opened meanwhile stays current,
+    // and the tabs still coming back go in at their places before it.
+    [Fact]
+    public Task ATabTheUserOpensWhileTheOthersComeBackStaysCurrent() {
+        var a = WriteFile("a.txt", "first\n");
+        var b = WriteFile("b.txt", "second\n");
+        var c = WriteFile("c.txt", "third\n");
+        EditorPage? opened = null;
+
+        return WithRestoredInSteps(
+            new SessionState {
+                Windows = [
+                    new WindowState { Tabs = [new TabState { Path = a }, new TabState { Path = b }, new TabState { Path = c }], ActiveTab = 1 },
+                ],
+            },
+            window => opened = window.Tabs.AddUntitled(),
+            window => {
+                window.Tabs.Pages.Select(page => page.DocumentName).Should().Equal("a.txt", "b.txt", "c.txt", "Untitled 1");
+                window.Tabs.Current.Should().BeSameAs(opened);
+                Window.FindFocus().Should().BeSameAs(opened!.Editor);
+            }
+        );
+    }
+
+    // A current tab that can't come back leaves the window to show once every other tab is back, as
+    // without steps.
+    [Fact]
+    public Task ACurrentTabThatCannotComeBackShowsTheWindowAfterTheOthers() {
+        var a = WriteFile("a.txt", "first\n");
+        var gone = Path.Combine(folder, "files", "gone.txt");
+        var c = WriteFile("c.txt", "third\n");
+        List<string[]> shown = [];
+
+        return WithRestoredInSteps(
+            new SessionState {
+                Windows = [
+                    new WindowState { Tabs = [new TabState { Path = a }, new TabState { Path = gone }, new TabState { Path = c }], ActiveTab = 1 },
+                ],
+            },
+            window => shown.Add([.. window.Tabs.Pages.Select(page => page.DocumentName)]),
+            window => {
+                shown.Should().ContainSingle().Which.Should().Equal(["a.txt", "c.txt"]);
+                window.Tabs.Pages.Select(page => page.DocumentName).Should().Equal("a.txt", "c.txt");
+            }
+        );
+    }
+
     [Fact]
     public Task WhileRestoringNothingIsBackedUpAndNoBackupIsDeleted() => Gui.Run(async () => {
         WriteSession(OneWindow(new TabState { UntitledName = "Untitled 1", Backup = "w-a.txt" }), ("w-a.txt", "not yet restored"));

@@ -67,8 +67,8 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - Engine tests (from Task 1): `dotnet test --project tests/Punctum.Engine.Tests`
 - format check: `dotnet format Punctum.slnx --verify-no-changes`
 - publish and smoke run: `./scripts/Test-Publish.ps1`
-- measurements (not in CI, with JAWS running): `./scripts/Measure-Coloring.ps1` until Task 29 renames
-  it `./scripts/Measure-Performance.ps1`
+- measurements (not in CI, with JAWS running): `./scripts/Measure-Performance.ps1` (named
+  `Measure-Coloring.ps1` until Task 29)
 
 ## Context
 
@@ -2780,19 +2780,57 @@ The user's decisions (2026-12-18), after Tasks 25 and 27:
 - Rename: `scripts/Measure-Coloring.ps1` to `scripts/Measure-Performance.ps1`
 - Modify: `src/Punctum/Measuring/ColoringMeasurer.cs`, `src/Punctum/Smoke.cs`, `scripts/Test-Publish.ps1`
   if needed, `README.md`, `CLAUDE.md`
+  (and `Measuring/MeasuringOptions.cs`, `Program.cs`, `Ui/MainWindow.cs`, `Ui/EditorTabs.cs`,
+  `Ui/EditorPage.cs`, `Documents/DocumentService.cs`, `docs/spikes/coloring.md`, the master plan;
+  `Test-Publish.ps1` needed nothing)
 
 #### Steps
-- [ ] `Measure-Performance.ps1` publishes as before, then measures startup (the published executable
+- [x] `Measure-Performance.ps1` publishes as before, then measures startup (the published executable
   started with an empty session folder, until its process has a main window, 10 runs, the first cold)
   against the 300 ms budget, then runs `--measure-coloring` as before, now against `MainWindow`.
-- [ ] The smoke run opens the main window with a sample in a tab, colors it, reads colors back (C# and
+  Done: each copy runs apart from the Punctum in use (`--instance`), its temporary folder, and so its
+  settings, session and logs, a folder of the script's own (`TEMP` and `TMP` for the child alone),
+  so a new folder each run is an empty session. Beside it: a session of
+  eight tabs and a folder, kept by a first copy whose window the script closes (`CloseMainWindow`,
+  as Alt+F4), restored 10 times; and a second copy handing a file over, timed until it exits and
+  until the running window's title names the file. The startup's JSON goes to
+  `artifacts/startup.json`; the script prints the machine, the screen readers running and the
+  processor's load. `-StartupOnly` skips coloring. The measurer already drove `MainWindow`
+  (Task 9). The session case took 1.0 to 2.3 s, a quarter of a second a tab restored before the
+  window showed, so **the window now shows once its place, folder and current tab are back**
+  (`MainWindow.RestoreAsync(state, currentRestored)`), and the other tabs come back behind it at their
+  places (`EditorTabs.Insert`, `DocumentService.RestoreAsync`'s `behindAt`), never made current nor
+  given the focus (`EditorPage.ShowText`'s `takeFocus`); a current tab that can't come back restores
+  every tab first, as before. Not deferred: the folder (the tabs in it read through its workspace),
+  prism (7 to 14 ms), grammars (no warm-up needed since 3.0.2). The empty session's time is
+  `MainWindow`'s controls themselves (`docs/spikes/coloring.md`, "Startup and coloring in the
+  published build (Phase 1)").
+- [x] The smoke run opens the main window with a sample in a tab, colors it, reads colors back (C# and
   Kotlin), checks the editor's MSAA name, and closes without writing a session to the user's folder.
-- [ ] Run it with JAWS running; record the numbers in `docs/spikes/coloring.md` (a "Phase 1" section
+  Done: `Smoke.CheckWindow` colors Kotlin in a second tab and reads `fun`'s color back, checks each
+  editor's name and role through `AccessibilityInfo` (MSAA) against its document, and checks the
+  window, which no session keeps, wrote nothing but the settings file into its folder; a check run
+  never claims the instance nor keeps a session (`Program`), and its folders are under `%TEMP%`.
+- [x] Run it with JAWS running; record the numbers in `docs/spikes/coloring.md` (a "Phase 1" section
   beside Phase 0's): startup, every coloring budget per language, and whether JAWS was running.
-- [ ] ➕ `ColoringMeasurerTests` (and the new measurer's tests) check that the measurer runs and writes
+  Done: "Startup and coloring in the published build (Phase 1)", JAWS running, NVDA not, on a busy
+  machine (a Zoom call and another build): the empty session 365 ms first, 381 ms median (missed;
+  241 ms median and 439 ms first in a quieter run before the change), the session of eight tabs 805
+  ms median (1,395 before), the hand-over 226 ms to exit; C# met every coloring budget, PHP, C++ and
+  JavaScript missed some, the tokenizing 4.0 ms or less in every comment case. The Done-when line
+  stays open until a run on a quiet machine.
+- [x] ➕ `ColoringMeasurerTests` (and the new measurer's tests) check that the measurer runs and writes
   what it should on a small input, never how fast: they timed out under `Gui.Timeout` on a busy machine
   (two of eight full runs after Task 22), since a real measurement run is 3 to 4 seconds of work.
-- [ ] validation commands pass, including `./scripts/Test-Publish.ps1` and `./scripts/Measure-Performance.ps1`
+  Done: the short run is 150 lines, 3 keystrokes, 1 comment and 2 screens, and waits a millisecond
+  between series (`MeasuringOptions.SettleTime`, 50 ms in a real run) rather than 50 ms; no
+  assertion is about time. The startup measurer is the script alone, which has no tests of its own.
+- [x] validation commands pass, including `./scripts/Test-Publish.ps1` and `./scripts/Measure-Performance.ps1`
+  Done: build, the app's tests (1,443, the one skip, with JAWS running; one earlier run of four
+  classes failed `EditorTabsTests.OpeningAFileAlreadyOpenSwitchesToItsTab` in its clean-up, another
+  process holding `b.txt` as the folder was deleted, and passed after), the Engine's, the format
+  check, `Test-Publish.ps1` (28.4 MB, the new smoke checks passing under Native AOT) and
+  `Measure-Performance.ps1` (ran to its end; budgets missed on the busy machine, above).
 
 ### Task 30: Update documentation
 

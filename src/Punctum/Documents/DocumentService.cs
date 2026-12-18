@@ -309,12 +309,33 @@ internal sealed class DocumentService {
     /// <param name="workspace">The workspace of the tab's file; null for an untitled tab.</param>
     /// <param name="tab">The tab as the session kept it.</param>
     /// <param name="backup">The backup's text; null when the tab had no backup, or it couldn't be read.</param>
+    /// <param name="behindAt">
+    /// Where to put the tab behind the current one, neither made current nor given the focus, with
+    /// <paramref name="spare"/> left alone: for the tabs restored with the window shown. Null puts it
+    /// after the others, or in <paramref name="spare"/>'s place, and makes it current.
+    /// </param>
     /// <returns>The tab's page, or null when it couldn't come back: its file, with no backup, is gone or unreadable.</returns>
-    internal async Task<EditorPage?> RestoreAsync(EditorPage? spare, IWorkspace? workspace, TabState tab, string? backup) {
+    internal async Task<EditorPage?> RestoreAsync(
+        EditorPage? spare,
+        IWorkspace? workspace,
+        TabState tab,
+        string? backup,
+        int? behindAt = null
+    ) {
         ArgumentNullException.ThrowIfNull(tab);
 
         var format = RestoredFormat(tab);
-        EditorPage TakePage() => spare is not null && tabs.Pages.Contains(spare) && IsUntouched(spare) ? spare : tabs.Add();
+        var isCurrent = behindAt is null;
+        EditorPage TakePage() => behindAt is { } index
+            ? tabs.Insert(Math.Clamp(index, 0, tabs.Count))
+            : spare is not null && tabs.Pages.Contains(spare) && IsUntouched(spare) ? spare : tabs.Add();
+        void Show(EditorPage page, string text, string name) {
+            if (isCurrent) {
+                tabs.Select(page);
+            }
+
+            page.ShowText(text, name, takeFocus: isCurrent);
+        }
 
         if (workspace is null || tab.Path is not { } path) {
             var untitled = TakePage();
@@ -325,8 +346,7 @@ internal sealed class DocumentService {
             }
 
             untitled.Document.Format = format;
-            tabs.Select(untitled);
-            untitled.ShowText(backup ?? String.Empty, untitled.UntitledName);
+            Show(untitled, backup ?? String.Empty, untitled.UntitledName);
             if (backup is not null) {
                 untitled.Editor.MarkDirty();
             }
@@ -389,8 +409,7 @@ internal sealed class DocumentService {
             document.IsLargeFile = bytes.Length > LargeFileLimitBytes;
             document.DiskContent = ContentFingerprint.Of(bytes);
             page.SetFile(workspace, path);
-            tabs.Select(page);
-            page.ShowText(isBinary ? ShowNulCharacters(file.Text) : file.Text, name);
+            Show(page, isBinary ? ShowNulCharacters(file.Text) : file.Text, name);
             page.ApplyEditorConfig(editorConfig);
             // Once its color is set: RichEdit's TOM styles no text of a read-only control.
             document.IsReadOnly = isBinary;
@@ -399,8 +418,7 @@ internal sealed class DocumentService {
             document.IsLargeFile = (bytes?.LongLength ?? Encoding.UTF8.GetByteCount(backup)) > LargeFileLimitBytes;
             document.DiskContent = tab.DiskContent;
             page.SetFile(workspace, path);
-            tabs.Select(page);
-            page.ShowText(backup, name);
+            Show(page, backup, name);
             page.ApplyEditorConfig(editorConfig);
             // A backup the file holds already, as when a save ended just as the app did, has no changes.
             if (bytes is not null && TextFileEncoder.TryEncodeExactly(page.Text, format) is { } encoded

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using Oire.Punctum.Coloring;
+using Oire.Punctum.Editing;
 using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Services;
 using Oire.Punctum.Services.Configuration;
@@ -10,6 +11,8 @@ using Oire.Punctum.Ui.Commands;
 using Oire.Punctum.Utils;
 using TextMateSharp.Grammars;
 using TextMateSharp.Registry;
+using AccessibilityInfo = WxKit.AccessibilityInfo;
+using AccessibleRole = WxKit.AccessibleRole;
 using AnnouncementPriority = WxKit.AnnouncementPriority;
 using BackendId = Refractor.BackendId;
 using CodePage = Oire.Punctum.Engine.Utils.Constants.CodePage;
@@ -23,8 +26,9 @@ namespace Oire.Punctum;
 /// <summary>
 /// The smoke check, run with <c>--smoke</c>: proves that TextMateSharp loads the C# grammar and the
 /// Light+ theme and tokenizes code as expected, then that the settings file is read, that a real
-/// <see cref="MainWindow"/> builds its menus, colors code through WxKit's <c>SetStyles</c> and
-/// switches tabs in the order the settings chose, that prism (Refractor) starts, that a
+/// <see cref="MainWindow"/> builds its menus, colors C# and Kotlin through WxKit's <c>SetStyles</c>,
+/// names its editors for screen readers, switches tabs in the order the settings chose and writes no
+/// session, that prism (Refractor) starts, that a
 /// Windows-1251 file is guessed and read, that the grammars Punctum carries load and color Kotlin,
 /// that VS Code themes and languages import, that a session with an unsaved tab is kept and
 /// restored, and that a copy started later hands its command line to the running one, in whatever
@@ -410,12 +414,14 @@ internal static class Smoke {
     /// <see cref="MainWindow"/> with those settings, announcing through prism's silent No Speech
     /// backend, with <see cref="Lines"/> as C#, lets its controller color them in Light+, reads
     /// colors back (<see cref="TextColorizer.GetColor"/>), checks them against what the theme gives
-    /// the tokens there, checks the window has its menus, opens a second tab and goes back to the
-    /// first with Ctrl+Tab's command, and closes the window. Must be called on the GUI thread.
+    /// the tokens there, checks the window has its menus and the editor's MSAA name, opens a second
+    /// tab and colors Kotlin in it likewise, goes back to the first with Ctrl+Tab's command, and
+    /// closes the window, which writes no session. Must be called on the GUI thread.
     /// </summary>
     /// <returns>
     /// What failed, or null when the settings were read, every color is the theme's, the menus are
-    /// there and the tabs switched.
+    /// there, each editor reads as its document, the tabs switched, and nothing but the settings
+    /// was written.
     /// </returns>
     internal static string? CheckWindow() {
         var text = String.Join(ControlText.LineBreak, Lines);
@@ -429,7 +435,15 @@ internal static class Smoke {
                 return $"Settings: the file asks for Ctrl+Tab in tab order, and {order} was read.";
             }
 
-            return CheckWindow(text, folders, settings);
+            var failure = CheckWindow(text, folders, settings);
+            // A window no session keeps, as in a check run, writes none: nothing but the settings file.
+            var written = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+                .Where(path => Path.GetFileName(path) != SettingsService.FileName)
+                .Select(path => Path.GetRelativePath(root, path))
+                .ToList();
+            return written.Count == 0
+                ? failure
+                : (failure ?? String.Empty) + $"Window: closing it wrote {String.Join(", ", written)}.";
         } finally {
             Directory.Delete(root, recursive: true);
         }
@@ -482,7 +496,9 @@ internal static class Smoke {
             }
 
             var first = window.Page;
+            CheckEditorName(first, failures);
             window.Commands.Run(CommandId.New);
+            CheckKotlinTab(window, failures);
             window.Commands.Run(CommandId.NextTab);
             if (window.Tabs.Count != 2 || !ReferenceEquals(window.Tabs.Current, first)) {
                 failures.AppendLine(
@@ -494,6 +510,51 @@ internal static class Smoke {
             return failures.Length == 0 ? null : failures.ToString();
         } finally {
             window.Close(force: true);
+        }
+    }
+
+    /// <summary>
+    /// Shows <see cref="KotlinLine"/> in the window's current tab as a <c>.kt</c> file's, lets its
+    /// controller color it, and checks <c>fun</c> shows the color the theme gives it: a grammar embedded
+    /// in the executable, colored in the editor.
+    /// </summary>
+    private static void CheckKotlinTab(MainWindow window, StringBuilder failures) {
+        var page = window.Page;
+        page.SetLanguage(".kt");
+        page.Coloring.Load(KotlinLine);
+        var grammar = window.Grammars.FindGrammar("Sample.kt");
+        if (grammar is null) {
+            failures.AppendLine("Window: no grammar colors a .kt file.");
+            return;
+        }
+
+        LineTokenizer expected = new(grammar, page.Theme);
+        expected.Load(KotlinLine);
+        var color = expected.GetRuns(0, 0).First(run => run.Start == 0).Color;
+        var shown = new TextColorizer(page.Editor).GetColor(0);
+        if (color == page.Theme.DefaultForeground) {
+            failures.AppendLine("Window, Kotlin, \"fun\": the theme gives it the default color, which proves nothing.");
+        } else if (shown != color) {
+            failures.AppendLine(
+                CultureInfo.InvariantCulture,
+                $"Window, Kotlin, \"fun\": the editor shows 0x{shown:X6}, the theme gives 0x{color:X6}."
+            );
+        }
+
+        CheckEditorName(page, failures);
+    }
+
+    /// <summary>
+    /// Checks the name screen readers read for <paramref name="page"/>'s editor through MSAA is its
+    /// document's (<see cref="AccessibleNamer"/>), and its role editable text.
+    /// </summary>
+    private static void CheckEditorName(EditorPage page, StringBuilder failures) {
+        var editor = AccessibilityInfo.Of(page.Editor);
+        if (editor.Name != page.DocumentName || editor.Role != AccessibleRole.Text) {
+            failures.AppendLine(
+                CultureInfo.InvariantCulture,
+                $"Window: the editor of {page.DocumentName} reads as \"{editor.Name}\", {editor.Role}, through MSAA."
+            );
         }
     }
 

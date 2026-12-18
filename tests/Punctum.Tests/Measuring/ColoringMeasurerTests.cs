@@ -11,19 +11,26 @@ namespace Oire.Punctum.Tests.Measuring;
 
 /// <summary>
 /// A short measurement run, on the GUI thread as inside <c>Application.Run</c> in the app: one
-/// language, every way of typing, a few hundred lines and a few keystrokes, so it fits in a test.
+/// language, every way of typing, a short sample and a few keystrokes, so it fits in a test.
 /// </summary>
+/// <remarks>
+/// The tests check that the measurer runs and writes what it should, never how fast anything is: a
+/// run's time is all work, and a busy machine took the earlier, longer short run past
+/// <see cref="Gui.Timeout"/>. The run waits a millisecond between series, not the 50 ms of a real one.
+/// </remarks>
 public sealed class ColoringMeasurerTests: IDisposable {
-    private const int LineCount = 300;
+    private const int LineCount = 150;
 
     private static readonly MeasuringOptions ShortRun = new(
         [SampleLanguage.CSharp],
         Enum.GetValues<KeystrokeMethod>(),
         LineCount,
-        KeystrokeCount: 5,
-        CommentCount: 2,
-        PageDownCount: 3
-    );
+        KeystrokeCount: 3,
+        CommentCount: 1,
+        PageDownCount: 2
+    ) {
+        SettleTime = TimeSpan.Zero,
+    };
 
     /// <summary>A folder of this test's own, so the real failure file in %TEMP% is never touched.</summary>
     private readonly string folder = Path.Combine(
@@ -99,6 +106,12 @@ public sealed class ColoringMeasurerTests: IDisposable {
         sample.PageDown.Count.Should().Be(ShortRun.PageDownCount);
         sample.PageDown.RunsSet.Max.Should().BePositive("scrolling brings lines to color into the margin");
         sample.PageDown.ReadingMs.Max.Should().Be(0, "scrolling reads no text");
+    }
+
+    [Fact]
+    public void ARealRunSettlesFiftyMillisecondsBetweenSeries() {
+        MeasuringOptions.Budgets.SettleTime.Should().Be(TimeSpan.FromMilliseconds(50));
+        MeasuringOptions.Budgets.LineCount.Should().Be(5_000);
     }
 
     [Fact]

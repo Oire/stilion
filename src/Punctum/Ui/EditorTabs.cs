@@ -167,13 +167,24 @@ internal sealed class EditorTabs: Panel {
     /// the others, without making it current, unless it's the only one: the caller gives it its
     /// document, then calls <see cref="Select"/>.
     /// </summary>
-    internal EditorPage Add() {
+    internal EditorPage Add() => Insert(pages.Count);
+
+    /// <summary>
+    /// Adds a page as <see cref="Add"/> does, on a tab at <paramref name="index"/>, the tabs from there
+    /// on moving one place along, without making it current, unless it's the only one: the session's
+    /// tabs restored behind the current one, with the window shown (<see cref="MainWindow.RestoreAsync"/>).
+    /// </summary>
+    /// <param name="index">Where the tab goes, from 0 to <see cref="Count"/>.</param>
+    internal EditorPage Insert(int index) {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, pages.Count);
+
         var untitledName = NextUntitledName();
         EditorPage page = new(Book, catalog, theme) { UntitledName = untitledName, TextFont = textFont };
         page.Edited += OnPageEdited;
-        pages.Add(page);
+        pages.Insert(index, page);
         labels[page] = LabelOf(page);
-        Book.AddPage(page, labels[page], false, -1);
+        Book.InsertPage(index, page, labels[page], false, -1);
         if (pages.Count == 1) {
             ShowEmptyArea(false);
         }

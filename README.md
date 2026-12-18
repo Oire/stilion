@@ -62,18 +62,23 @@ AOT or linker warning or on any file beside the executable but its symbols, and 
 executable with `--smoke` from an empty folder: it tokenizes a sample, colors it in a real window
 and reads a color back.
 
-## Measuring coloring
+## Measuring startup and coloring
 
 ```
-./scripts/Measure-Coloring.ps1
+./scripts/Measure-Performance.ps1
 ```
 
-This publishes as above, runs the published build with `--measure-coloring` on a 5,000-line sample
-in each language, writes the numbers to `artifacts/measurements.json`, and prints them against the
-budgets: the lines in view colored within 300 ms of opening, and a keystroke colored in under 16 ms
-at the 95th percentile. It takes about ten minutes, with a window opening and closing. Add
-`-NoPublish` to measure the build already in `artifacts/publish`. The numbers depend on the machine,
-so CI doesn't run it.
+This publishes as above, then measures the published build against the budgets. Startup first: the
+executable is started 10 times until its window appears, with an empty session (budget 300 ms, the
+first run cold), with a session of several tabs and a folder to restore, and as a second copy
+handing a file to the one running; each copy runs apart from the Punctum in use, with its settings
+and session in a temporary folder. Then coloring: the published build runs with
+`--measure-coloring` on a 5,000-line sample in each language, against the lines in view colored
+within 300 ms of opening and a keystroke colored in under 16 ms at the 95th percentile. The numbers
+go to `artifacts/startup.json` and `artifacts/measurements.json`. It takes about ten minutes, with
+windows opening, closing and taking the focus. Add `-NoPublish` to measure the build already in
+`artifacts/publish`, or `-StartupOnly` to skip coloring. The numbers depend on the machine, so CI
+doesn't run it.
 
 ## License
 

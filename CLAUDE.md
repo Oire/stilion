@@ -343,9 +343,10 @@ Before a change is done, these pass:
 - `./scripts/Test-Publish.ps1` (publish and smoke run), after a change to packages, interop or
   coloring
 
-`./scripts/Measure-Coloring.ps1` measures coloring against the budgets on the published build; it
-isn't in CI, since the numbers depend on the machine. Run it, with JAWS running, after a change
-that may make coloring slower.
+`./scripts/Measure-Performance.ps1` measures startup (the window appearing, with an empty session,
+a session of several tabs, and a second copy handing over) and coloring against the budgets on the
+published build; it isn't in CI, since the numbers depend on the machine. Run it, with JAWS running,
+after a change that may make startup or coloring slower, and say how busy the machine was.
 
 ## Public repository
 

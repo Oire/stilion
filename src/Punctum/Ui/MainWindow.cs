@@ -610,7 +610,14 @@ internal sealed class MainWindow: Frame {
     /// file changed or went since is said or asked about as a change on disk is
     /// (<see cref="DiskChangeWatcher"/>). Must be called on the GUI thread.
     /// </summary>
-    internal async Task RestoreAsync(WindowState state) {
+    /// <param name="state">The window as the session kept it.</param>
+    /// <param name="currentRestored">
+    /// Called once the window's place, its folder and its current tab are back, before the other tabs,
+    /// so the window can be shown with the current tab while they come back behind it, each on its tab
+    /// in order, none made current nor given the focus. Null restores every tab first, as does a
+    /// current tab that couldn't come back; it's then called after them.
+    /// </param>
+    internal async Task RestoreAsync(WindowState state, Action? currentRestored = null) {
         ArgumentNullException.ThrowIfNull(state);
 
         if (state.Geometry is { } text && WindowGeometry.TryParse(text, out var geometry) && geometry is not null) {
@@ -645,17 +652,27 @@ internal sealed class MainWindow: Frame {
             : null;
         var restored = new EditorPage?[state.Tabs.Count];
         List<EditorPage> fromBackups = [];
-        for (var index = 0; index < state.Tabs.Count; index++) {
+
+        // Restores the tab at index: behind the current one, at its place among the tabs back so far,
+        // once the window is shown; otherwise current, after the others or in the spare's place.
+        async Task<bool> RestoreTabAsync(int index, bool isBehind) {
             var tab = state.Tabs[index];
             var backup = tab.Backup is { } name ? Session?.ReadBackup(name) : null;
-            var page = await Documents.RestoreAsync(spare, tab.Path is { } path ? WorkspaceOf(path) : null, tab, backup);
+            int? behindAt = isBehind ? restored.Take(index).OfType<EditorPage>().Distinct().Count() : null;
+            var page = await Documents.RestoreAsync(
+                isBehind ? null : spare,
+                tab.Path is { } path ? WorkspaceOf(path) : null,
+                tab,
+                backup,
+                behindAt
+            );
             if (IsDisposed) {
-                return;
+                return false;
             }
 
             if (page is null) {
                 missing.Add(tab.Path ?? tab.UntitledName ?? String.Empty);
-                continue;
+                return true;
             }
 
             if (ReferenceEquals(page, spare)) {
@@ -672,6 +689,41 @@ internal sealed class MainWindow: Frame {
 
             RestoreLanguage(page, tab.Language);
             page.RestoreView(tab.SelectionStart, tab.SelectionLength, tab.FirstVisibleLine);
+            return true;
+        }
+
+        // The current tab first, alone, when the window is to be shown with it: the others, each a
+        // file read and colored, would keep the window from appearing a quarter of a second each.
+        var activeIndex = state.ActiveTab >= 0 && state.ActiveTab < restored.Length ? state.ActiveTab : -1;
+        var isShown = false;
+        if (currentRestored is not null && activeIndex >= 0) {
+            if (!await RestoreTabAsync(activeIndex, isBehind: false)) {
+                return;
+            }
+
+            if (restored[activeIndex] is { } current && ReferenceEquals(Tabs.Current, current)) {
+                // The untitled tab the window opened with went in its place, or goes now, before the
+                // window shows it.
+                if (spare is not null && Tabs.Pages.Contains(spare)) {
+                    Tabs.CloseKeepingFocus(spare);
+                    spare = null;
+                }
+
+                ShowTitle();
+                ShowStatus();
+                isShown = true;
+                currentRestored();
+            }
+        }
+
+        for (var index = 0; index < state.Tabs.Count; index++) {
+            if (isShown && index == activeIndex) {
+                continue;
+            }
+
+            if (!await RestoreTabAsync(index, isBehind: isShown)) {
+                return;
+            }
         }
 
         // The untitled tab the window opened with goes, unless no tab came back in its place; a window
@@ -680,7 +732,8 @@ internal sealed class MainWindow: Frame {
             Tabs.CloseKeepingFocus(spare);
         }
 
-        if (state.ActiveTab >= 0 && state.ActiveTab < restored.Length && restored[state.ActiveTab] is { } active) {
+        // Once shown, the current tab is the user's to change.
+        if (!isShown && activeIndex >= 0 && restored[activeIndex] is { } active) {
             Tabs.Select(active);
         }
 
@@ -694,6 +747,10 @@ internal sealed class MainWindow: Frame {
                 missing.Count,
                 String.Join(", ", missing)
             ));
+        }
+
+        if (!isShown) {
+            currentRestored?.Invoke();
         }
 
         // A file changed, or gone, since its backup was written: said, or asked about, as any change on disk.

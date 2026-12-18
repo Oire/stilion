@@ -18,6 +18,13 @@ internal sealed record MeasuringOptions(
     int PageDownCount
 ) {
     /// <summary>
+    /// How long the event loop runs between one series and the next, so the window repaints and
+    /// pending events are handled before the next is timed: 50 ms, unless a short run in a test asks
+    /// for less, down to the millisecond.
+    /// </summary>
+    public TimeSpan SettleTime { get; init; } = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>
     /// The measurements against the coloring spike's budgets: every language, every way of typing,
     /// 5,000 lines, 200 keystrokes in each place, 5 comments and 20 screens.
     /// </summary>

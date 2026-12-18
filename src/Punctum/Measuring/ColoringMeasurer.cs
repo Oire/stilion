@@ -202,7 +202,7 @@ internal static class ColoringMeasurer {
             // The grammar loads here, so every language is opened with its grammar loaded, as the
             // spike window loaded C#'s when it was created.
             window.ShowText(String.Empty, extension);
-            await LetTheWindowSettle();
+            await LetTheWindowSettle(options);
 
             var started = Stopwatch.GetTimestamp();
             window.ShowText(text, extension);
@@ -211,18 +211,18 @@ internal static class ColoringMeasurer {
             var tokenizedIn = await WaitUntilTokenized(window.Page);
 
             var pageDown = MeasurePageDown(window.Page, options.PageDownCount);
-            await LetTheWindowSettle();
+            await LetTheWindowSettle(options);
             var middle = anchorLines.FirstOrDefault(line => line >= options.LineCount / 2, anchorLines[^1]);
             List<(KeystrokeMethod Method, TimingSeries Opened, TimingSeries Closed, TimingSeries[] Typing)>
                 keystrokes = [];
             foreach (var method in options.KeystrokeMethods) {
                 var (commentOpened, commentClosed) =
                     await MeasureComments(window.Page, method, anchorLines[0], options.CommentCount);
-                await LetTheWindowSettle();
+                await LetTheWindowSettle(options);
                 List<TimingSeries> typing = [];
                 foreach (var line in new[] { anchorLines[0], middle, anchorLines[^1] }) {
                     typing.Add(MeasureTyping(window.Page, method, line, options.KeystrokeCount));
-                    await LetTheWindowSettle();
+                    await LetTheWindowSettle(options);
                 }
 
                 keystrokes.Add((method, commentOpened, commentClosed, [.. typing]));
@@ -236,7 +236,7 @@ internal static class ColoringMeasurer {
             foreach (var (method, opened, closed, typing) in keystrokes) {
                 var (openedToEnd, closedToEnd) =
                     await MeasureComments(window.Page, method, anchorToEnd, options.CommentCount);
-                await LetTheWindowSettle();
+                await LetTheWindowSettle(options);
                 measured.Add(new KeystrokeMeasurements(
                     method,
                     typing[0],
@@ -467,8 +467,12 @@ internal static class ColoringMeasurer {
         }
     }
 
-    /// <summary>Lets the event loop run for a moment, so the window repaints and pending events are handled.</summary>
-    private static Task LetTheWindowSettle() => Task.Delay(50);
+    /// <summary>
+    /// Lets the event loop run for <paramref name="options"/>' <see cref="MeasuringOptions.SettleTime"/>,
+    /// at least a millisecond, so the window repaints and pending events are handled.
+    /// </summary>
+    private static Task LetTheWindowSettle(MeasuringOptions options) =>
+        Task.Delay(options.SettleTime > TimeSpan.FromMilliseconds(1) ? options.SettleTime : TimeSpan.FromMilliseconds(1));
 
     /// <summary>
     /// The lines of <paramref name="text"/>, a <paramref name="language"/> sample, that start with

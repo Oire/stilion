@@ -482,7 +482,9 @@ does.
 
 ## How coloring is measured
 
-`./scripts/Measure-Coloring.ps1` publishes the app, runs the published executable with
+`./scripts/Measure-Performance.ps1` (`Measure-Coloring.ps1` until Phase 1's Task 29, which added
+startup to it; see "Startup and coloring in the published build (Phase 1)") publishes the app, runs
+the published executable with
 `--measure-coloring --out artifacts/measurements.json`, and prints the numbers against the
 budgets. `ColoringMeasurer` opens each language's 5,000-line sample in a real spike window (in
 Task 10, once with each `RangeMode`), and records:
@@ -781,6 +783,77 @@ them:
 - **Opening** to the lines in view colored: C# 153.7 ms, PHP 362.9 ms (missed by 62.9 ms), C++ 278.5
   ms (Task 14: 309.8 ms), JavaScript 99.2 ms. Tokenizing every line at once: C# 210.7 ms, PHP 146.1
   ms, C++ 533.3 ms, JavaScript 89.1 ms.
+
+### Startup and coloring in the published build (Phase 1)
+
+Task 29 renamed `Measure-Coloring.ps1` to `./scripts/Measure-Performance.ps1` and added startup to it:
+the published executable, started until its process has a visible main window, 10 times each, with
+an empty session (the budget's measure, the first run cold, just after publishing), with a session
+of eight tabs and a folder to restore (five C# files, two Markdown files, a PowerShell script, the
+longest about 2,900 lines), and as a second copy handing a file to the copy running, timed until
+it exits and until the running window's title names the file. Each copy runs apart from the
+Punctum in use (`--instance`), its temporary folder, and so its settings, session and logs, a
+folder of the script's own. Coloring is measured as before, in a real `MainWindow`.
+
+**The machine was busy.** The same machine as above, on 2026-12-18, the published build (28.4 MB),
+**with JAWS running** throughout and NVDA not. A Zoom call ran, and another build (nine MSBuild
+processes) ran on the machine for much of the day; the processor's load, sampled before the run,
+was 30 to 50%. The parts the tokenizer has nothing to do with were slower than in Task 14's quiet
+run (reading the text 0.6 to 1.1 ms at the median where it took 0.3 to 0.5, ordinary keystrokes
+up to 43 ms at the median), as in Task 16a's run.
+
+Startup, from starting the process until its window is shown (milliseconds; the first run, then
+the other nine's median and slowest):
+
+- **An empty session:** 365, then 381 and 778: the 300 ms budget missed. An earlier run the same
+  day, before the change below, with the load at about 30% and no call: 439, then 241 and 300.
+- **A session of eight tabs and a folder:** 719, then 805 and 930. Before the change, on the
+  quieter machine: 1,197, then 1,395 and 2,260.
+- **A second copy handing over a file:** it exits after 95, then 226 and 397, and the running window
+  shows the file after 128, then 306 and 1,109. On the quieter machine: 58, then 59 and 65, and 72,
+  then 68 and 100.
+
+Where startup goes, from timestamps a build written for the purpose sent to the standard error
+(not kept; it ran slower than the plain build, 450 to 600 ms to the window with an empty session, so
+these are shares, not budgets): the runtime and the executable's loading until `Main`, 50 to 60
+ms; claiming the single instance, about 10 ms; logging, the settings and the appearance, about 10
+ms; prism, 7 to 14 ms; then `MainWindow`'s constructor, most of the rest: the frame 35 to 50 ms, the
+grammar and theme catalogs 15 to 20 ms, the explorer pane 50 to 70 ms, the tabs 40 to 60 ms, the
+menus 25 to 45 ms, the status bar about 100 ms (a status bar of seven fields created in a test,
+after other controls, takes 18 to 26 ms, about 3 ms a field; the rest is the frame's first
+controls), and the first editor page 160 to 230 ms, of which creating its RichEdit control 50 to 70
+ms; showing the window 40 to 50 ms. None of it is one thing to defer: the window's controls are the
+window.
+
+Restoring a session cost about a quarter of a second a tab on the GUI thread (the page and its
+RichEdit control 25 to 60 ms, decoding the file and making it current 20 to 35 ms, putting the
+text in and coloring the view 100 to 340 ms, the first file of a language loading its grammar), and
+Task 27 restored every tab before showing the window. **Task 29 shows the window once its place, its
+folder and its current tab are back** (`MainWindow.RestoreAsync` with a callback, which `Program`
+gives): the other tabs come back behind it, each on its tab in order (`EditorTabs.Insert`), never
+made current nor given the focus (`EditorPage.ShowText` with `takeFocus` false), and once the
+window is shown its current tab is the user's: nothing selects the restored one again. A current tab
+that can't come back restores every tab first, as before. The folder stays before the window: the
+tabs of files in it are read and saved through its workspace. Not deferred: prism (7 to 14 ms), and
+the grammars, whose warm-up Task 16a found unneeded with TextMateSharp 3.0.2.
+
+Coloring, the 95th percentiles of keystrokes typed as `WM_CHAR`, in milliseconds: typing near the
+start, in the middle, near the end; `/*` to the next `*/` and closing it; `/*` to the end of the
+file and closing it:
+
+- **C#:** 13.3, 13.3, 13.6; 9.9, 10.6; 10.2, 11.0: every budget met. Opening 258.1 ms.
+- **PHP:** 23.3, 20.4, 20.1; 22.8, 21.8; 16.3, 17.2. Opening 151.3 ms.
+- **C++:** 16.3, 33.9, 40.0; 18.9, 20.0; 16.6, 11.4. Opening 301.1 ms, missed by 1.1 ms.
+- **JavaScript:** 15.4, 70.0, 74.4; 13.3, 13.1; 47.9, 44.4. Opening 72.7 ms.
+
+The tokenizing in every comment case was 4.0 ms or less at the 95th percentile (C++'s `/*` the
+most), and `SetStyles` 2.5 to 9.6 ms; the misses are RichEdit's, `SetStyles`' and the busy machine's,
+as in Task 16a's run, and C# met every budget in the same run.
+
+**The Done-when line stays open:** on this busy machine the window missed 300 ms with an empty
+session (381 ms at the median) and some keystrokes missed 16 ms. The quieter run before met the
+empty session's median (241 ms) but not its cold first run (439 ms). A run on a quiet machine
+decides it.
 
 ### UI Automation makes every color expensive
 

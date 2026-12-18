@@ -185,10 +185,11 @@ internal static class Program {
     }
 
     /// <summary>
-    /// Opens the main windows: those the session kept, each restored before it's shown, with the focus
-    /// in its editor, or else one new window; then what the command line asks for
-    /// (<paramref name="commandLine"/>), and what each copy started later hands over through
-    /// <paramref name="instance"/> (<see cref="CommandLineRouter"/>). The windows announce through the
+    /// Opens the main windows: those the session kept, each shown with the focus in its editor once its
+    /// place, folder and current tab are back, the other tabs coming back behind it, or else one new
+    /// window; then what the command line asks for (<paramref name="commandLine"/>), and what each copy
+    /// started later hands over through <paramref name="instance"/> (<see cref="CommandLineRouter"/>).
+    /// The windows announce through the
     /// app's one <see cref="PrismAnnouncer"/>, which every window File, New Window or the command line
     /// opens shares, and which goes, with the session and the instance, with the last of them. Must be
     /// called on the GUI thread.
@@ -259,9 +260,9 @@ internal static class Program {
     }
 
     /// <summary>
-    /// Opens the main windows the session kept, each restored before it's shown, or else one new window,
-    /// each given to <paramref name="follow"/>; sets <paramref name="restored"/> once every window is
-    /// back. Must be called on the GUI thread.
+    /// Opens the main windows the session kept, each shown once its current tab is back, or else one
+    /// new window, each given to <paramref name="follow"/>; sets <paramref name="restored"/> once every
+    /// window is back, every tab included. Must be called on the GUI thread.
     /// </summary>
     private static void OpenMainWindows(
         AppFolders folders,
@@ -302,18 +303,25 @@ internal static class Program {
     }
 
     /// <summary>
-    /// Restores <paramref name="window"/> as the session kept it, then shows it with the focus in its
-    /// editor; shown even when restoring failed, which is logged.
+    /// Restores <paramref name="window"/> as the session kept it, showing it with the focus in its
+    /// editor once its current tab is back, while the other tabs come back behind it; shown even when
+    /// restoring failed, which is logged.
     /// </summary>
     private static async Task RestoreAsync(MainWindow window, WindowState state) {
+        var isShown = false;
+        void Show() {
+            if (!isShown && !window.IsDisposed) {
+                isShown = true;
+                window.ShowWithEditorFocused();
+            }
+        }
+
         try {
-            await window.RestoreAsync(state);
+            await window.RestoreAsync(state, Show);
         } catch (Exception ex) when (ex is not OutOfMemoryException) {
             Log.Error(ex, "App startup: unable to restore a window of the session");
         } finally {
-            if (!window.IsDisposed) {
-                window.ShowWithEditorFocused();
-            }
+            Show();
         }
     }
 }

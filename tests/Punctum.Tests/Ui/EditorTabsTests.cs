@@ -104,6 +104,29 @@ public sealed class EditorTabsTests: IDisposable {
         TabLabels(window).Should().Equal("Untitled 1", "Untitled 3", "Untitled 2");
     });
 
+    // The session's tabs restored behind the current one, with the window shown, go in at their places.
+    [Fact]
+    public Task InsertsAPageAtItsPlaceWithoutMakingItCurrentOrTakingTheFocus() => WithWindow(window => {
+        var first = window.Page;
+        window.Tabs.Select(first);
+        List<int> currentChanges = [];
+        window.Tabs.CurrentChanged += (_, _) => currentChanges.Add(window.Tabs.Count);
+
+        var before = window.Tabs.Insert(0);
+        var after = window.Tabs.Insert(2);
+        var between = window.Tabs.Insert(1);
+
+        window.Tabs.Pages.Should().Equal(before, between, first, after);
+        TabLabels(window).Should().Equal("Untitled 2", "Untitled 4", "Untitled 1", "Untitled 3");
+        window.Tabs.Current.Should().BeSameAs(first);
+        window.Tabs.Book.Selection.Should().Be(2, "the notebook shows the same page, now third");
+        Window.FindFocus().Should().BeSameAs(first.Editor);
+        currentChanges.Should().BeEmpty();
+        window.Tabs.RecentlyUsed[0].Should().BeSameAs(first);
+        ((Action)(() => window.Tabs.Insert(-1))).Should().Throw<ArgumentOutOfRangeException>();
+        ((Action)(() => window.Tabs.Insert(5))).Should().Throw<ArgumentOutOfRangeException>();
+    });
+
     [Fact]
     public Task PutsAnAsteriskOnAModifiedDocumentsTab() => WithWindow(window => {
         List<int> changes = [];

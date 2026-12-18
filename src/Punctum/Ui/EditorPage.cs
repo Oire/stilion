@@ -377,7 +377,11 @@ internal sealed class EditorPage: Panel {
     /// The file's name, or an extension with its dot, such as <c>.cs</c>
     /// (<see cref="GrammarCatalog.FindLanguage"/>).
     /// </param>
-    internal void ShowText(string text, string fileName) {
+    /// <param name="takeFocus">
+    /// Whether the editor takes the focus; false for a page filled behind the current one, such as a
+    /// tab of the session restored with the window shown.
+    /// </param>
+    internal void ShowText(string text, string fileName, bool takeFocus = true) {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(fileName);
 
@@ -394,7 +398,9 @@ internal sealed class EditorPage: Panel {
         RememberSelection();
         canRedo = false;
         Restart();
-        Editor.SetFocus();
+        if (takeFocus) {
+            Editor.SetFocus();
+        }
     }
 
     /// <summary>
