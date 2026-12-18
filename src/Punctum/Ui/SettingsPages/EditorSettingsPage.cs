@@ -33,13 +33,10 @@ internal sealed class EditorSettingsPage: SettingsPanel {
         // The font the editor shows, the fallback face when the settings' isn't installed.
         ShownFont = EditorFont.From(settings);
         FontLabel = AddLabel(_("&Font:"));
-        // Multi-line, one line high: wxWidgets leaves a read-only single-line field out of Tab's
-        // order (wxTextCtrl::AcceptsFocusFromKeyboard), and a screen reader user must reach it.
-        FontField = new TextCtrl(
-            this,
-            Describe(ShownFont),
-            style: TextCtrlStyle.ReadOnly | TextCtrlStyle.MultiLine | TextCtrlStyle.NoVerticalScrollBar
-        );
+        FontField = new TextCtrl(this, Describe(ShownFont), style: TextCtrlStyle.ReadOnly);
+        // wxWidgets leaves a read-only single-line field out of Tab's order unless it's asked in
+        // (wxTextCtrl::AcceptsFocusFromKeyboard), and a screen reader user must reach the value.
+        FontField.EnableFocusFromKeyboard();
         // After the field, so the field is read before the button that changes it.
         FontButton = new Button(this, _("C&hange Font..."));
         FontButton.Click += (_, _) => ChangeFont();
@@ -55,8 +52,7 @@ internal sealed class EditorSettingsPage: SettingsPanel {
         LimitLabel = AddLabel(_("&Color files up to this size, in megabytes, 1 to {0}:", MaximumLargeFileLimit));
         Limit = new TextCtrl(this, settings.LargeFileLimitMegabytes.ToString(CultureInfo.CurrentCulture));
         AddField(Limit);
-        // As high as a single-line field.
-        FontField.MinSize = new Size(FromDip(FontFieldWidth), Limit.BestSize.Height);
+        FontField.MinSize = new Size(FromDip(FontFieldWidth), -1);
         ChooseFont = AskForFont;
         Finish();
     }

@@ -126,6 +126,27 @@ public sealed class SettingsDialogTests: IDisposable {
         // The id in the low word, BN_CLICKED (0) in the high word; wxWidgets' own ids are negative.
         TomNativeMethods.SendMessage(dialog.NativeHandle, WmCommand, (ushort)button.Id, button.NativeHandle);
 
+    /// <summary><c>CBN_SELCHANGE</c> (<c>WinUser.h</c>): the user chose another item of a combo box.</summary>
+    private const int CbnSelChange = 1;
+
+    /// <summary><c>CBN_SELENDOK</c> (<c>WinUser.h</c>): the user's choice of an item stands.</summary>
+    private const int CbnSelEndOk = 9;
+
+    /// <summary><c>CB_SETCURSEL</c> (<c>WinUser.h</c>): selects an item of a combo box, telling nobody.</summary>
+    private const int CbSetCurSel = 0x014E;
+
+    /// <summary>
+    /// Chooses item <paramref name="index"/> of <paramref name="choice"/>, as Windows does it and tells
+    /// its dialog the user did. Not through <see cref="ControlWithItems.Selection"/>: wxWidgets takes
+    /// the item it set for the one already chosen, and raises nothing for it.
+    /// </summary>
+    private static void Choose(Dialog dialog, Choice choice, int index) {
+        TomNativeMethods.SendMessage(choice.NativeHandle, CbSetCurSel, index, 0);
+        foreach (var notification in new[] { CbnSelChange, CbnSelEndOk }) {
+            TomNativeMethods.SendMessage(dialog.NativeHandle, WmCommand, (notification << 16) | (ushort)choice.Id, choice.NativeHandle);
+        }
+    }
+
     /// <summary>Clicks Cancel.</summary>
     private static void ClickCancel(SettingsDialog dialog) => Click(dialog, dialog.FindWindow(StandardId.Cancel)!);
 
@@ -274,8 +295,11 @@ public sealed class SettingsDialogTests: IDisposable {
 
         page.FontLabel.Label.Should().Be("&Font:");
         ShouldBe(page.FontField, MsaaReader.RoleText, "Font:");
+        (MsaaReader.ReadState(page.FontField.NativeHandle, ObjectId.Client) & MsaaReader.StateReadOnly)
+            .Should().Be(MsaaReader.StateReadOnly, "the field reads the font; the button changes it");
         page.FontField.Value.Should().Be(EditorSettingsPage.Describe(EditorFont.From(new EditorSettings())));
         page.FontField.IsEditable.Should().BeFalse("the button changes the font");
+        page.FontField.IsMultiLine.Should().BeFalse("a single-line field, which Tab reaches all the same");
         ShouldBe(page.FontButton, RolePushButton, "Change Font...");
         ShouldBe(page.WordWrap, RoleCheckButton, "Wrap long lines in new tabs");
         page.WordWrap.IsChecked.Should().BeFalse();
@@ -321,6 +345,85 @@ public sealed class SettingsDialogTests: IDisposable {
         FilesSettingsPage.SplitPatterns(page.Excludes.Value).Should().Equal(FilesSettings.DefaultExcludes);
         ShouldBe(page.ConfirmDelete, RoleCheckButton, "Ask before moving files and folders to the Recycle Bin");
         page.ConfirmDelete.IsChecked.Should().BeTrue();
+        page.AutoSaveLabel.Label.Should().Be("&Save files automatically:");
+        ShouldBe(page.AutoSave, RoleComboBox, "Save files automatically:");
+        page.AutoSave.Strings.Should().Equal("Off", "After a delay", "When the focus leaves the editor");
+        page.AutoSave.Selection.Should().Be(0, "files don't save themselves by default");
+        page.DelayLabel.Label.Should().Be("&Delay after the last change, in milliseconds, 100 to 60000:");
+        ShouldBe(page.Delay, MsaaReader.RoleText, "Delay after the last change, in milliseconds, 100 to 60000:");
+        page.Delay.Value.Should().Be("1000");
+        page.Delay.IsEnabled.Should().BeFalse("the delay is used only after a delay");
+    });
+
+    [Fact]
+    public Task EnablesTheDelayOnlyForSavingAfterADelay() => WithDialog((dialog, _) => {
+        var page = dialog.Files;
+        dialog.Pages.Selection = 3;
+
+        Choose(dialog, page.AutoSave, 1);
+        page.Delay.IsEnabled.Should().BeTrue();
+        Choose(dialog, page.AutoSave, 2);
+        page.Delay.IsEnabled.Should().BeFalse();
+        Choose(dialog, page.AutoSave, 0);
+        page.Delay.IsEnabled.Should().BeFalse();
+    });
+
+    [Fact]
+    public Task ShowsTheAutoSaveTheSettingsHold() => WithDialog((dialog, _) => {
+        dialog.Files.AutoSave.Selection.Should().Be(1);
+        dialog.Files.Delay.Value.Should().Be("2500");
+        dialog.Files.Delay.IsEnabled.Should().BeTrue();
+    }, settings => settings with {
+        Files = settings.Files with { AutoSave = AutoSaveMode.AfterDelay, AutoSaveDelayMilliseconds = 2500 },
+    });
+
+    [Theory]
+    [InlineData(1, "AfterDelay", 3000)]
+    [InlineData(2, "OnFocusChange", 1000)]
+    [InlineData(0, "Off", 1000)]
+    public Task OkSavesTheAutoSaveAndItsDelayWhenUsed(int choice, string modeName, int delay) => WithDialog((dialog, recorded) => {
+        var mode = Enum.Parse<AutoSaveMode>(modeName);
+        Choose(dialog, dialog.Files.AutoSave, choice);
+        dialog.Files.Delay.ChangeValue(" 3000 ");
+
+        Click(dialog, dialog.OkButton);
+
+        dialog.IsShown.Should().BeFalse();
+        recorded.Settings.Current.Files.AutoSave.Should().Be(mode);
+        recorded.Settings.Current.Files.AutoSaveDelayMilliseconds.Should().Be(delay, "a delay not used stays as it was");
+        recorded.Problems.Should().BeEmpty();
+    });
+
+    [Theory]
+    [InlineData("soon", "Type the delay as a whole number of milliseconds, from 100 to 60000.")]
+    [InlineData("", "Type the delay as a whole number of milliseconds, from 100 to 60000.")]
+    [InlineData("99", "A delay of 99 milliseconds can't be used. Type a delay from 100 to 60000.")]
+    [InlineData("60001", "A delay of 60001 milliseconds can't be used. Type a delay from 100 to 60000.")]
+    public Task ABadDelaySaysWhyAndKeepsTheDialogOpen(string delay, string problem) => WithDialog((dialog, recorded) => {
+        var before = Json(recorded.Settings.Current);
+        Choose(dialog, dialog.Files.AutoSave, 1);
+        dialog.Files.Delay.ChangeValue(delay);
+
+        Click(dialog, dialog.OkButton);
+
+        dialog.IsShown.Should().BeTrue();
+        recorded.Problems.Should().Equal(problem);
+        dialog.Pages.Selection.Should().Be(3, "the Files page, which has the field, is chosen");
+        HasFocus(dialog.Files.Delay).Should().BeTrue();
+        Json(recorded.Settings.Current).Should().Be(before);
+    });
+
+    [Fact]
+    public Task ABadDelayIsNoProblemWhenItIsntUsed() => WithDialog((dialog, recorded) => {
+        Choose(dialog, dialog.Files.AutoSave, 2);
+        dialog.Files.Delay.ChangeValue("soon");
+
+        Click(dialog, dialog.OkButton);
+
+        dialog.IsShown.Should().BeFalse();
+        recorded.Problems.Should().BeEmpty();
+        recorded.Settings.Current.Files.AutoSave.Should().Be(AutoSaveMode.OnFocusChange);
+        recorded.Settings.Current.Files.AutoSaveDelayMilliseconds.Should().Be(FilesSettings.DefaultAutoSaveDelayMilliseconds);
     });
 
     [Fact]

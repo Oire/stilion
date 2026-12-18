@@ -42,7 +42,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   soft line breaks in the text; word wrap toggles from the View menu
 - [x] `.editorconfig` sets indentation; Enter auto-indents; Ctrl+G goes to a line; the modeless Find
   and Replace dialog finds plain text and regular expressions, with F3 and Shift+F3
-- [ ] files can save themselves (off by default): after a delay, or when the focus leaves the editor
+- [x] files can save themselves (off by default): after a delay, or when the focus leaves the editor
 - [x] every language TextMateSharp bundles colors, plus Kotlin and a list of extra grammars, and a
   VS Code extension's grammars can be imported
 - [x] the theme follows Windows (light, dark, high contrast with system colors), any bundled theme can
@@ -298,10 +298,11 @@ these, the task that moves it removes the workaround named here.
   Down and Up, as `wxNotebook` and Windows' property sheets do: `wxControlContainer` hands the
   window-change navigation event to the book, and only the notebooks handle it. Until then
   `SettingsDialog` has accelerators of its own for the four keys (Task 26).
-- **A read-only field in Tab's order**, wxWidgets (being sent upstream):
-  `wxTextCtrl::AcceptsFocusFromKeyboard` leaves a read-only single-line field out of Tab's order, so
-  a screen reader user never reaches the value it shows, as Windows' own read-only fields allow. Until
-  then the Editor page's font field is a one-line multi-line field (Task 26).
+- **A read-only field in Tab's order**, wxWidgets/wxWidgets#27582 (kept opt-in on purpose):
+  `wxTextCtrl::AcceptsFocusFromKeyboard` leaves a read-only single-line field out of Tab's order.
+  wxWidgets 3.3.4's per-control opt-in, `wxWindow::EnableFocusFromKeyboard()` (WxKit's
+  `Window.EnableFocusFromKeyboard`), brings it back: the Editor page's font field is a read-only
+  single-line field again that calls it (Task 26a), nothing left to remove.
 - **A tree item's children**, trypsynth/wxkit#59 (`TreeCtrl.GetChildren`): until then `ExplorerPane`
   keeps its own nodes as item data to find an item's children (Task 22).
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
@@ -2465,30 +2466,75 @@ watches all of Downloads: a flood of changes to filter, and buffer overflows tha
 ### ➕ Task 26a: Save automatically
 
 #### Files
-- Create: `src/Punctum/Documents/AutoSaver.cs`
+- Create: `src/Punctum/Documents/AutoSaver.cs` (done with `IDelayTimer`, `DelayTimer` and `SaveOutcome`)
 - Modify: `src/Punctum/Documents/DocumentService.cs`, `src/Punctum/Ui/EditorTabs.cs`,
-  `src/Punctum/Ui/SettingsPages/FilesSettingsPage.cs`
-- Create: `tests/Punctum.Tests/Documents/AutoSaverTests.cs`
+  `src/Punctum/Ui/SettingsPages/FilesSettingsPage.cs` (and `EditorPage`, `DiskChangeWatcher`,
+  `ExplorerPane`, `MainWindow`, `FilesSettings`)
+- Create: `tests/Punctum.Tests/Documents/AutoSaverTests.cs` (and `ManualDelayTimer`)
 
 #### Steps
-- [ ] The setting, as VS Code's `files.autoSave`: Off (the default; hot exit already keeps unsaved
+- [x] The setting, as VS Code's `files.autoSave`: Off (the default; hot exit already keeps unsaved
   text), After a delay (`autoSaveDelayMilliseconds`, default 1,000), or When the focus leaves the
   editor (to another pane, a dialog or another application). On the Files settings page, a labeled
   choice and a labeled delay field, enabled only for After a delay.
-- [ ] `AutoSaver` saves through the same path as Save, only documents that have a file, are modified,
+  Done: the Files page adds "Save files automatically" (Off, After a delay, When the focus leaves the
+  editor) and "Delay after the last change, in milliseconds, 100 to 60000", enabled only for After a
+  delay and checked only then (not a whole number, or out of range, says why, chooses the page and
+  focuses the field); unused, the delay the settings hold stays. The range is this task's choice
+  (`FilesSettings.MinimumAutoSaveDelayMilliseconds` and `Maximum...`): shorter, a file would be
+  written at almost every key; past a minute, hot exit and saving on focus change serve better. A
+  value outside it in the file is taken as the nearest end. The focus leaving means the editor's
+  `wxEVT_KILL_FOCUS`, for another pane, another tab, a dialog, or another application (Windows takes
+  the focus from it then too), so it covers VS Code's `onFocusChange` and `onWindowChange` both.
+  ➕ The Editor page's font field is a read-only single-line field again, which calls
+  `EnableFocusFromKeyboard` so Tab reaches it (wxWidgets/wxWidgets#27582; see Waiting upstream).
+- [x] `AutoSaver` saves through the same path as Save, only documents that have a file, are modified,
   and aren't read-only or `Lossy`; untitled tabs are left to hot exit. A save after a delay leaves out
   `trim_trailing_whitespace` and `insert_final_newline`, so the text doesn't change under the caret
   while the user types; Save and a save on focus change apply them. If the user types while the write
   runs, the document stays modified (compare an edit counter taken before the write).
-- [ ] Silent when it works: no announcement, only the `*` gone from the tab and the title. Check by ear
+  Done: `DocumentService.SaveAutomaticallyAsync` goes through Save's own `WriteAsync`, which asks
+  nothing and shows nothing then: a binary, read-only, `Lossy` or deleted document, an untitled one,
+  and text its encoding can't hold are skipped, and a failure comes back (`SaveOutcome`). Every save
+  now clears the modified flag only when `EditorPage.EditCount` is what it was as the text was read.
+  Each edit starts the delay again (one `Timer` per window, through `IDelayTimer`, which tests fire
+  themselves), and the pages edited since are saved when it passes. Nothing saves while its answer is
+  the user's or another change runs: while closing the tab asks (`EditorTabs.IsClosing`), while Save,
+  Save As, Save with Encoding or Reopen with Encoding works or asks (`DocumentService.IsSaving`), while
+  a question about the file changed on disk waits or is asked (`DiskChangeWatcher.HasQuestion`), while
+  the explorer renames or deletes (`ExplorerPane.IsMovingItems`), or while an input method composes in
+  the editor (`EditorPage.IsComposing`, `ImmGetCompositionStringW`); a save after a delay held so is
+  tried after another delay, one on focus change waits for the next. Save waits for an automatic save
+  of the same document to end, so two writes of one file never run at once.
+- [x] Silent when it works: no announcement, only the `*` gone from the tab and the title. Check by ear
   that JAWS and NVDA don't read the title or tab label changing; if they do, record it and decide
   with the user. A failure never opens a dialog: the status bar says "Couldn't save X: reason." and
   it's announced once, until a save of that document succeeds; the text stays.
-- [ ] Our own saves are already ignored by `DiskChangeWatcher` (Task 24).
-- [ ] tests: each mode saves when it should and not otherwise; untitled, read-only and `Lossy`
+  Done: nothing is said on success. A failure shows Save's own sentence for it in the status bar and
+  announces it once ("X is open in another program. Close it there and try again.", "Punctum couldn't
+  save X: you may not write there.", never the Save As question), until a save of that document, by
+  hand or by itself, works, which clears the status bar; later failures meanwhile retry silently, the
+  text kept, modified. Checking by ear whether JAWS and NVDA read the title or tab label changing is
+  the user's (skipped: not automatable).
+- [x] Our own saves are already ignored by `DiskChangeWatcher` (Task 24).
+  Done: an automatic save sets `WritingContent` as Save does; a test checks the watcher's check after
+  one asks and reloads nothing.
+- [x] tests: each mode saves when it should and not otherwise; untitled, read-only and `Lossy`
   documents are skipped; typing during the write keeps the document modified; a delayed save doesn't
   trim the caret's line; a failure is announced once and the text kept
-- [ ] validation commands pass
+  Done in `AutoSaverTests`: after a delay (each edit restarting it, silent, the `*` gone), untidied,
+  ignoring the focus; on focus change to another tab (tidied) and to the explorer; off; turned off and
+  a new delay; untitled (both modes), read-only, `Lossy`, an encoding that can't hold the text, a
+  deleted file; typing during the write; a failure said once, retried, said again after a save
+  worked; nothing saved while closing asks, while Save As asks, while a question about the file
+  changed on disk waits or is asked, or while an input method composes; Save waiting for an automatic
+  save; our own save no change on disk; `DelayTimer` on WxKit's timer; the window disposing the timer.
+  `SettingsDialogTests`: the new fields' MSAA names and roles, the delay enabled only for After a
+  delay (through `CBN_SELENDOK`), what the settings hold shown, OK saving each mode, a bad delay
+  saying why, and ignored when unused; the font field's read-only state, single line, Tab reaching it.
+- [x] validation commands pass
+  Done: build, the app's tests (1,340, the one skip, with JAWS running), the Engine's, the format
+  check, and `./scripts/Test-Publish.ps1` (27.8 MB).
 
 ### Task 27: Hot exit and session restore
 

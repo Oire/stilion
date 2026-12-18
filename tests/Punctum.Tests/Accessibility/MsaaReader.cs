@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Oire.Punctum.Utils.Constants;
 
@@ -40,6 +41,9 @@ internal static class MsaaReader {
     /// <summary><c>ROLE_SYSTEM_TEXT</c> (<c>oleacc.h</c>): editable text.</summary>
     public const int RoleText = 0x2A;
 
+    /// <summary><c>STATE_SYSTEM_READONLY</c> (<c>oleacc.h</c>): an object whose value can't be changed.</summary>
+    public const int StateReadOnly = 0x40;
+
     /// <summary><c>CHILDID_SELF</c> (<c>oleacc.h</c>): the object itself, not one of its children.</summary>
     private const int ChildIdSelf = 0;
 
@@ -54,6 +58,11 @@ internal static class MsaaReader {
             accessible.accName[ChildIdSelf],
             accessible.accValue[ChildIdSelf]
         ));
+
+    /// <summary>Reads the state bits (<c>STATE_SYSTEM_*</c>) of the object <paramref name="objectId"/> of <paramref name="window"/>.</summary>
+    /// <exception cref="InvalidOperationException">MSAA had no such object.</exception>
+    public static int ReadState(nint window, int objectId) =>
+        WithObject(window, objectId, accessible => Convert.ToInt32(accessible.accState[ChildIdSelf], CultureInfo.InvariantCulture));
 
     /// <summary>
     /// Reads the children of the object <paramref name="objectId"/> of <paramref name="window"/>

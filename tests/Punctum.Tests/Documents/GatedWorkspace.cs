@@ -5,19 +5,32 @@ namespace Oire.Punctum.Tests.Documents;
 /// <summary>
 /// A <see cref="LocalWorkspace"/> whose reads wait for <see cref="Release"/>, so a test can see what
 /// happens while a file takes long to open, and whose writes can be made to fail with an error of
-/// its choosing.
+/// its choosing, or to wait (<see cref="HoldWrites"/>), so a test can see what happens while a file
+/// is written.
 /// </summary>
 internal sealed class GatedWorkspace(string root): IWorkspace {
     private readonly LocalWorkspace inner = new(root);
     private readonly TaskCompletionSource gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private int readCount;
+    private int writeCount;
+    private TaskCompletionSource? writeGate;
 
     /// <summary>How many reads have started.</summary>
     public int ReadCount => Volatile.Read(ref readCount);
 
+    /// <summary>How many writes have started.</summary>
+    public int WriteCount => Volatile.Read(ref writeCount);
+
     /// <summary>The error every write fails with, or null to write.</summary>
     public WorkspaceError? WriteError { get; set; }
+
+    /// <summary>Makes every write to come wait for <see cref="ReleaseWrites"/>.</summary>
+    public void HoldWrites() =>
+        Volatile.Write(ref writeGate, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+
+    /// <summary>Lets every write waiting go on, and the writes to come write at once.</summary>
+    public void ReleaseWrites() => Interlocked.Exchange(ref writeGate, null)?.TrySetResult();
 
     /// <summary>Lets every read waiting, and every read to come, go on.</summary>
     public void Release() => gate.TrySetResult();
@@ -44,10 +57,18 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
         return await inner.ReadFileAsync(path, cancellationToken);
     }
 
-    public Task WriteFileAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) =>
-        WriteError is { } error
-            ? Task.FromException(new WorkspaceException(error, path, $"Writing {path} fails in this test."))
-            : inner.WriteFileAsync(path, content, cancellationToken);
+    public async Task WriteFileAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) {
+        Interlocked.Increment(ref writeCount);
+        if (Volatile.Read(ref writeGate) is { } held) {
+            await held.Task.WaitAsync(cancellationToken);
+        }
+
+        if (WriteError is { } error) {
+            throw new WorkspaceException(error, path, $"Writing {path} fails in this test.");
+        }
+
+        await inner.WriteFileAsync(path, content, cancellationToken);
+    }
 
     public Task<WorkspaceFileInfo?> GetInfoAsync(string path, CancellationToken cancellationToken) =>
         inner.GetInfoAsync(path, cancellationToken);

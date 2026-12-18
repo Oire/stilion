@@ -54,6 +54,9 @@ internal sealed class ExplorerPane: Panel {
     /// <summary>The changes on disk and the pane's own, each started once the one before it is done.</summary>
     private Task applying = Task.CompletedTask;
 
+    /// <summary>How many renames and moves to the Recycle Bin the workspace is carrying out now.</summary>
+    private int movingItems;
+
     /// <summary>Creates the explorer in <paramref name="parent"/>, with no folder shown.</summary>
     /// <param name="parent">The window it's in.</param>
     /// <param name="announcer">Says what the tree itself doesn't: an empty folder, a folder that couldn't be read.</param>
@@ -122,6 +125,12 @@ internal sealed class ExplorerPane: Panel {
 
     /// <summary>Whether the pane watches its folder for changes on disk.</summary>
     internal bool IsWatching => watch is not null;
+
+    /// <summary>
+    /// Whether a rename, or a move to the Recycle Bin, is under way in the workspace: a document saved
+    /// meanwhile could write its file back where it no longer is, so none saves itself then.
+    /// </summary>
+    internal bool IsMovingItems => movingItems > 0;
 
     /// <summary>
     /// Opens a file of the workspace, from Enter or a double click on it, or once New File made it;
@@ -393,6 +402,7 @@ internal sealed class ExplorerPane: Panel {
         var newPath = workspace.Combine(folder.Path, name);
         string? taken = null;
         await RunInOrderAsync(async () => {
+            movingItems++;
             try {
                 await workspace.RenameAsync(oldPath, newPath, token);
             } catch (WorkspaceException error) when (error.Error == WorkspaceError.AlreadyExists) {
@@ -404,6 +414,8 @@ internal sealed class ExplorerPane: Panel {
                 return;
             } catch (OperationCanceledException) {
                 return;
+            } finally {
+                movingItems--;
             }
 
             logger.Information("Renamed {Path} to {NewPath}", oldPath, newPath);
@@ -456,6 +468,7 @@ internal sealed class ExplorerPane: Panel {
         var name = node.Name;
         var isDeleted = false;
         await RunInOrderAsync(async () => {
+            movingItems++;
             try {
                 await workspace.DeleteAsync(path, DeleteMode.RecycleBin, token);
             } catch (WorkspaceException error) {
@@ -464,6 +477,8 @@ internal sealed class ExplorerPane: Panel {
                 return;
             } catch (OperationCanceledException) {
                 return;
+            } finally {
+                movingItems--;
             }
 
             logger.Information("Moved {Path} to the Recycle Bin", path);

@@ -28,6 +28,9 @@ internal sealed class EditorTabs: Panel {
     private readonly List<EditorPage> pages = [];
     private readonly List<EditorPage> recentlyUsed = [];
     private readonly Dictionary<EditorPage, string> labels = [];
+
+    /// <summary>The pages whose closing asks, or saves, now (<see cref="CloseAsync"/>).</summary>
+    private readonly HashSet<EditorPage> closing = [];
     private EditorPage? current;
 
     /// <summary>Creates the tabs in <paramref name="parent"/>, with no document open.</summary>
@@ -212,19 +215,24 @@ internal sealed class EditorTabs: Panel {
     internal async Task<bool> CloseAsync(EditorPage page) {
         IndexOf(page);
         if (page.Document.IsModified) {
-            switch (AskToSave(page.DocumentName)) {
-                case SaveChangesAnswer.Save:
-                    if (Save is null || !await Save(page)) {
+            closing.Add(page);
+            try {
+                switch (AskToSave(page.DocumentName)) {
+                    case SaveChangesAnswer.Save:
+                        if (Save is null || !await Save(page)) {
+                            FocusCurrent();
+                            return false;
+                        }
+
+                        break;
+                    case SaveChangesAnswer.DontSave:
+                        break;
+                    default:
                         FocusCurrent();
                         return false;
-                    }
-
-                    break;
-                case SaveChangesAnswer.DontSave:
-                    break;
-                default:
-                    FocusCurrent();
-                    return false;
+                }
+            } finally {
+                closing.Remove(page);
             }
 
             // The page may have closed while the dialog or the save waited.
@@ -236,6 +244,12 @@ internal sealed class EditorTabs: Panel {
         Remove(page);
         return true;
     }
+
+    /// <summary>
+    /// Whether closing <paramref name="page"/> is asking whether to save it, or saving it, now
+    /// (<see cref="CloseAsync"/>): the answer decides, so the document doesn't save itself meanwhile.
+    /// </summary>
+    internal bool IsClosing(EditorPage page) => closing.Contains(page);
 
     /// <summary>
     /// Closes <paramref name="page"/>'s tab without asking, its changes lost, and without moving the

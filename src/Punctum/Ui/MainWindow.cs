@@ -136,6 +136,12 @@ internal sealed class MainWindow: Frame {
         DiskWatcher = new DiskChangeWatcher(Tabs, Documents) { CanTellNow = () => IsActive };
         Explorer.ChangesOnDisk = async (workspace, changes) =>
             await DiskWatcher.ApplyChangesAsync(workspace.Kind, changes);
+        // Files save themselves as the settings say, never while a question about one waits, nor while
+        // the explorer moves files about.
+        AutoSaver = new AutoSaver(Tabs, Documents, settings, Announcer) {
+            ShowMessage = ShowMessage,
+            IsOnHold = page => DiskWatcher.HasQuestion(page) || Explorer.IsMovingItems,
+        };
         BoxSizer sizer = new(Orientation.Horizontal);
         sizer.Add(Splitter, new SizerFlags(1).Expand());
         Sizer = sizer;
@@ -173,6 +179,7 @@ internal sealed class MainWindow: Frame {
         Disposed += (_, _) => {
             this.settings.Changed -= OnSettingsChanged;
             Recent.Dispose();
+            AutoSaver.Dispose();
             DiskWatcher.Dispose();
         };
         Tabs.CurrentChanged += (_, _) => {
@@ -275,6 +282,9 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>Follows the open files on disk: reloads them, or asks, when another program changes them.</summary>
     internal DiskChangeWatcher DiskWatcher { get; }
+
+    /// <summary>Saves the documents by themselves, after a delay or when the focus leaves their editor, as the settings say.</summary>
+    internal AutoSaver AutoSaver { get; }
 
     /// <summary>Find and Replace in the current document, and the Find dialog.</summary>
     internal FindReplaceController FindReplace { get; }
@@ -1088,7 +1098,8 @@ internal sealed class MainWindow: Frame {
     /// When the settings change: the theme, the font, or what the explorer hides, takes the new
     /// values. A theme another window imported is listed first, on View, Theme too. The rest is read
     /// as it's needed: word wrap and the large-file limit as a file opens, Ctrl+Tab's order as it's
-    /// pressed, and asking before deleting as an item is deleted.
+    /// pressed, asking before deleting as an item is deleted, and saving by itself by the
+    /// <see cref="AutoSaver"/>, which follows the settings itself.
     /// </summary>
     private async void OnSettingsChanged(object? sender, SettingsChangedEventArgs e) {
         switch (e.Section) {

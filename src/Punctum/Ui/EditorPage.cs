@@ -157,6 +157,34 @@ internal sealed class EditorPage: Panel {
     internal TextCtrl Editor { get; }
 
     /// <summary>
+    /// How many times the text changed since the page was made: once for each <see cref="Edited"/>,
+    /// and for text put in with <see cref="SetText"/>. A save compares it before and after its write
+    /// to know whether the text it wrote is still the text shown.
+    /// </summary>
+    internal int EditCount { get; private set; }
+
+    /// <summary>
+    /// Whether an input method is composing text in the editor now (Windows' IME, for Chinese,
+    /// Japanese or Korean): the characters being composed are in the text, not yet chosen, so nothing
+    /// saves them meanwhile.
+    /// </summary>
+    internal bool IsComposing {
+        get {
+            var handle = Editor.NativeHandle;
+            var context = NativeMethods.ImmGetContext(handle);
+            if (context == 0) {
+                return false;
+            }
+
+            try {
+                return NativeMethods.ImmGetCompositionStringW(context, InputMethod.GcsCompStr, 0, 0) > 0;
+            } finally {
+                NativeMethods.ImmReleaseContext(handle, context);
+            }
+        }
+    }
+
+    /// <summary>
     /// Refuses the editor's own UI Automation provider, so UI Automation clients read it through UI
     /// Automation's own RichEdit proxy.
     /// </summary>
@@ -453,6 +481,7 @@ internal sealed class EditorPage: Panel {
         ArgumentNullException.ThrowIfNull(text);
 
         Editor.ChangeValue(text);
+        EditCount++;
         changes.Reset(Editor.Value);
         RememberSelection();
         canRedo = Editor.CanRedo;
@@ -712,6 +741,7 @@ internal sealed class EditorPage: Panel {
         var edited = value is null
             ? new EditedEventArgs(change, kind, isUndoOrRedo, () => changes.Text, started)
             : new EditedEventArgs(change, kind, isUndoOrRedo, value, started);
+        EditCount++;
         Edited?.Invoke(this, edited);
         edited.EndRaising();
         if (coloring is null) {

@@ -3,8 +3,8 @@ using System.Runtime.InteropServices;
 namespace Oire.Punctum.Ui;
 
 /// <summary>
-/// The Win32 functions the interface reads the keyboard, the high contrast setting, the system's
-/// colors and the installed fonts through.
+/// The Win32 functions the interface reads the keyboard, the input method, the high contrast
+/// setting, the system's colors and the installed fonts through.
 /// </summary>
 internal static unsafe partial class NativeMethods {
     /// <summary>
@@ -53,4 +53,27 @@ internal static unsafe partial class NativeMethods {
         nint parameter,
         uint flags
     );
+
+    /// <summary>
+    /// <c>ImmGetContext</c> (<c>imm.h</c>): the input method context of <paramref name="window"/>, or 0
+    /// when it has none; give it back with <see cref="ImmReleaseContext"/>.
+    /// </summary>
+    [LibraryImport("imm32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint ImmGetContext(nint window);
+
+    /// <summary><c>ImmReleaseContext</c> (<c>imm.h</c>): gives back what <see cref="ImmGetContext"/> took.</summary>
+    [LibraryImport("imm32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool ImmReleaseContext(nint window, nint context);
+
+    /// <summary>
+    /// <c>ImmGetCompositionStringW</c> (<c>imm.h</c>): with no buffer (<paramref name="buffer"/> 0,
+    /// <paramref name="length"/> 0), the size in bytes of the composition string
+    /// <paramref name="index"/> names, such as <c>GCS_COMPSTR</c>; 0 when nothing is being composed.
+    /// </summary>
+    [LibraryImport("imm32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial int ImmGetCompositionStringW(nint context, uint index, nint buffer, uint length);
 }

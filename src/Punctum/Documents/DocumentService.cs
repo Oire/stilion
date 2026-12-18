@@ -35,6 +35,14 @@ namespace Oire.Punctum.Documents;
 /// their line ending and encoding.
 /// </para>
 /// <para>
+/// A save of its own, from <see cref="AutoSaver"/> (<see cref="SaveAutomaticallyAsync"/>), never asks
+/// and never shows a message: it skips what would need a question, and gives back what failed. One
+/// save of a document writes at a time: Save waits for an automatic save of the same document to
+/// end, and an automatic save doesn't start while Save, Save As or a question of theirs is under way
+/// (<see cref="IsSaving"/>). The modified flag is cleared only when no edit came while the file was
+/// written (<see cref="EditorPage.EditCount"/>).
+/// </para>
+/// <para>
 /// The questions, the messages and the file dialogs go through delegates tests replace, since the
 /// dialogs wait for the user. Every member must be called on the GUI thread.
 /// </para>
@@ -56,6 +64,16 @@ internal sealed class DocumentService {
     private readonly EditorTabs tabs;
     private readonly IAnnouncer announcer;
     private readonly SettingsService settings;
+
+    /// <summary>
+    /// The pages Save, Save As, Save with Encoding or Reopen with Encoding is working on, with how
+    /// many of them are (Save As runs inside Save), from their first question to their end.
+    /// </summary>
+    private readonly Dictionary<EditorPage, int> busy = [];
+
+    /// <summary>The pages an automatic save is writing, each with the task that ends with it.</summary>
+    private readonly Dictionary<EditorPage, Task> automaticWrites = [];
+
     private ILogger logger = Log.ForContext<DocumentService>();
 
     /// <summary>Opens and saves the documents of <paramref name="tabs"/>, asking over <paramref name="parent"/>.</summary>
@@ -90,6 +108,9 @@ internal sealed class DocumentService {
     /// edit, with its page: after it opened, was saved, reopened, or given other line endings.
     /// </summary>
     public event EventHandler<EditorPage>? DocumentChanged;
+
+    /// <summary>Raised after a document's file was written, by any save, with its page.</summary>
+    public event EventHandler<EditorPage>? Saved;
 
     /// <summary>Tells the user something went wrong; tests replace it, since it waits for the user.</summary>
     internal Action<string> ShowError { get; set; }
@@ -227,17 +248,26 @@ internal sealed class DocumentService {
     /// untitled, where the user chooses (<see cref="SaveAsAsync"/>).
     /// </summary>
     /// <returns>Whether it was saved: false when the user canceled or said no, or the write failed.</returns>
-    public Task<bool> SaveAsync(EditorPage page) {
+    public async Task<bool> SaveAsync(EditorPage page) {
         ArgumentNullException.ThrowIfNull(page);
 
         var document = page.Document;
         if (!document.CanSave) {
-            return Task.FromResult(false);
+            return false;
         }
 
-        return document.Workspace is { } workspace && document.Path is { } path
-            ? WriteAsync(page, workspace, path, document.Format)
-            : SaveAsAsync(page);
+        Hold(page);
+        try {
+            if (!await WaitForAutomaticWriteAsync(page)) {
+                return false;
+            }
+
+            return document.Workspace is { } workspace && document.Path is { } path
+                ? (await WriteAsync(page, workspace, path, document.Format)).IsSaved
+                : await SaveAsAsync(page);
+        } finally {
+            Release(page);
+        }
     }
 
     /// <summary>
@@ -254,6 +284,21 @@ internal sealed class DocumentService {
             return false;
         }
 
+        Hold(page);
+        try {
+            return await WaitForAutomaticWriteAsync(page) && await SaveElsewhereAsync(page, format);
+        } finally {
+            Release(page);
+        }
+    }
+
+    /// <summary>
+    /// Save As itself: asks where, starting in the document's folder, and writes there in
+    /// <paramref name="format"/>, or the document's format, or what the new file's
+    /// <c>.editorconfig</c> files give an untitled document.
+    /// </summary>
+    private async Task<bool> SaveElsewhereAsync(EditorPage page, TextFileFormat? format) {
+        var document = page.Document;
         var folder = document.Workspace is { } own && document.Path is { } ownPath ? own.GetParent(ownPath) : null;
         if (ChooseSavePath(folder, document.Name) is not { } chosen) {
             return false;
@@ -267,7 +312,7 @@ internal sealed class DocumentService {
         // others: an encoding to save with, or line endings from the File menu.
         var isNewFormat = format is null && document.IsUntitled && document.Format == Document.UntitledFormat;
         var chosenFormat = isNewFormat ? editorConfig.ApplyToNewFile(document.Format) : format ?? document.Format;
-        return await WriteAsync(page, workspace, path, chosenFormat, editorConfig);
+        return (await WriteAsync(page, workspace, path, chosenFormat, editorConfig)).IsSaved;
     }
 
     /// <summary>
@@ -301,6 +346,16 @@ internal sealed class DocumentService {
     public async Task<bool> ReopenWithEncodingAsync(EditorPage page) {
         ArgumentNullException.ThrowIfNull(page);
 
+        Hold(page);
+        try {
+            return await WaitForAutomaticWriteAsync(page) && await ReopenAsync(page);
+        } finally {
+            Release(page);
+        }
+    }
+
+    /// <summary>Reopen with Encoding itself: asks for the encoding, and whether to discard the changes, then reads the file.</summary>
+    private async Task<bool> ReopenAsync(EditorPage page) {
         var document = page.Document;
         if (document.Workspace is not { } workspace || document.Path is not { } path) {
             return false;
@@ -358,15 +413,99 @@ internal sealed class DocumentService {
         ArgumentNullException.ThrowIfNull(page);
 
         var document = page.Document;
-        if (!document.CanSave
-            || ChooseEncoding(_("Save with Encoding"), true, document.Format) is not { } choice) {
+        if (!document.CanSave) {
             return false;
         }
 
-        var format = document.Format with { CodePage = choice.CodePage, HasByteOrderMark = choice.HasByteOrderMark };
-        return document.Workspace is { } workspace && document.Path is { } path
-            ? await WriteAsync(page, workspace, path, format)
-            : await SaveAsAsync(page, format);
+        Hold(page);
+        try {
+            if (ChooseEncoding(_("Save with Encoding"), true, document.Format) is not { } choice
+                || !await WaitForAutomaticWriteAsync(page)) {
+                return false;
+            }
+
+            var format = document.Format with { CodePage = choice.CodePage, HasByteOrderMark = choice.HasByteOrderMark };
+            return document.Workspace is { } workspace && document.Path is { } path
+                ? (await WriteAsync(page, workspace, path, format)).IsSaved
+                : await SaveAsAsync(page, format);
+        } finally {
+            Release(page);
+        }
+    }
+
+    /// <summary>
+    /// Whether Save, Save As, Save with Encoding or Reopen with Encoding is working on
+    /// <paramref name="page"/>, a question or a file dialog of theirs included, or an automatic save
+    /// is writing it: then an automatic save of it doesn't start.
+    /// </summary>
+    internal bool IsSaving(EditorPage page) => busy.ContainsKey(page) || automaticWrites.ContainsKey(page);
+
+    /// <summary>
+    /// Whether <paramref name="page"/>'s document may save itself: it has a file, is modified, may be
+    /// saved and edited, its text encodes back into what was read (<see cref="Document.IsLossy"/>),
+    /// its file wasn't deleted, and no save is working on it (<see cref="IsSaving"/>). An untitled
+    /// document is left to hot exit.
+    /// </summary>
+    internal bool CanSaveAutomatically(EditorPage page) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        return !page.IsDisposed
+            && page.Document is {
+                IsUntitled: false, IsModified: true, CanSave: true, IsReadOnly: false, IsLossy: false,
+                IsDeletedFromDisk: false,
+            }
+            && !IsSaving(page);
+    }
+
+    /// <summary>
+    /// Saves <paramref name="page"/>'s document to its file, in its format, through its workspace,
+    /// without a question or a message: a document that may not save itself
+    /// (<see cref="CanSaveAutomatically"/>), or whose text its encoding can't hold, is skipped. The
+    /// text is tidied as its <c>.editorconfig</c> files say only when <paramref name="tidies"/>: a
+    /// save after a delay leaves it alone, so the text doesn't change under the caret while the user
+    /// types.
+    /// </summary>
+    /// <returns>Whether it was saved, and, when the write failed, the sentence that says why.</returns>
+    internal async Task<SaveOutcome> SaveAutomaticallyAsync(EditorPage page, bool tidies) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        if (!CanSaveAutomatically(page) || page.Document is not { Workspace: { } workspace, Path: { } path } document) {
+            return SaveOutcome.NotSaved;
+        }
+
+        TaskCompletionSource done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        automaticWrites[page] = done.Task;
+        try {
+            return await WriteAsync(page, workspace, path, document.Format, isAutomatic: true, tidies: tidies);
+        } finally {
+            automaticWrites.Remove(page);
+            done.SetResult();
+        }
+    }
+
+    /// <summary>Marks <paramref name="page"/> as being saved by hand (<see cref="IsSaving"/>), until <see cref="Release"/>.</summary>
+    private void Hold(EditorPage page) => busy[page] = busy.GetValueOrDefault(page) + 1;
+
+    /// <summary>Takes back one <see cref="Hold"/> of <paramref name="page"/>.</summary>
+    private void Release(EditorPage page) {
+        if (busy.TryGetValue(page, out var count) && count > 1) {
+            busy[page] = count - 1;
+        } else {
+            busy.Remove(page);
+        }
+    }
+
+    /// <summary>
+    /// Waits for an automatic save writing <paramref name="page"/> to end, so two saves of one
+    /// document never write at once.
+    /// </summary>
+    /// <returns>Whether the page is still there to save.</returns>
+    private async Task<bool> WaitForAutomaticWriteAsync(EditorPage page) {
+        while (automaticWrites.TryGetValue(page, out var writing)) {
+            await writing;
+        }
+
+        return !page.IsDisposed;
     }
 
     /// <summary>
@@ -634,14 +773,18 @@ internal sealed class DocumentService {
     /// in <paramref name="format"/>, asking first when the save would change characters, after tidying
     /// it as the file's <c>.editorconfig</c> files say (read again unless
     /// <paramref name="editorConfig"/> gives them); then the document holds that file in that format,
-    /// unmodified unless the text changed meanwhile, indented as the files say.
+    /// unmodified unless the text changed meanwhile, indented as the files say. An automatic save
+    /// (<paramref name="isAutomatic"/>) asks nothing and shows nothing: what would ask is skipped, and
+    /// a failure is given back; and the text is tidied only when <paramref name="tidies"/>.
     /// </summary>
-    private async Task<bool> WriteAsync(
+    private async Task<SaveOutcome> WriteAsync(
         EditorPage page,
         IWorkspace workspace,
         string path,
         TextFileFormat format,
-        EditorConfigProperties? editorConfig = null
+        EditorConfigProperties? editorConfig = null,
+        bool isAutomatic = false,
+        bool tidies = true
     ) {
         var document = page.Document;
         var name = workspace.GetName(path);
@@ -649,28 +792,35 @@ internal sealed class DocumentService {
         var isOtherFile = !document.IsFile(workspace.Kind, path);
         var token = parent.DisposedToken;
 
-        if (document.IsLossy && !Ask(new Question(
+        if (document.IsLossy && (isAutomatic || !Ask(new Question(
             _("Saving {0} as {1} will change characters that couldn't be read. Save anyway?", name, encodingName),
             _("&Save"),
             _("Do&n't Save"),
             IsNoDefault: true
-        ))) {
-            return false;
+        )))) {
+            return SaveOutcome.NotSaved;
         }
 
         var original = page.Editor.Value;
+        // Any edit from here on, even one undone, leaves the document modified once it's written.
+        var editsBefore = page.EditCount;
         editorConfig ??= await ReadEditorConfigAsync(workspace, path);
         if (page.IsDisposed) {
-            return false;
+            return SaveOutcome.NotSaved;
         }
 
         // The file gets the text tidied; the editor, once it's written, as one edit Undo takes back.
-        var tidied = SaveTidier.Tidy(original, editorConfig);
+        var tidied = tidies ? SaveTidier.Tidy(original, editorConfig) : null;
         var text = tidied?.ApplyTo(original) ?? original;
         ContentFingerprint written;
 
         try {
             var bytes = await Task.Run(() => TextFileEncoder.TryEncodeExactly(text, format), token);
+            if (bytes is null && isAutomatic) {
+                logger.Information("Not saving {Path} automatically: {CodePage} can't hold its text", path, format.CodePage);
+                return SaveOutcome.NotSaved;
+            }
+
             if (bytes is null) {
                 if (!document.IsLossy && !Ask(new Question(
                     _("{0} has characters {1} can't hold. Saving will change them. Save anyway?", name, encodingName),
@@ -678,7 +828,7 @@ internal sealed class DocumentService {
                     _("Do&n't Save"),
                     IsNoDefault: true
                 ))) {
-                    return false;
+                    return SaveOutcome.NotSaved;
                 }
 
                 bytes = await Task.Run(() => TextFileEncoder.Encode(text, format), token);
@@ -689,29 +839,34 @@ internal sealed class DocumentService {
             document.WritingContent = written;
 
             await workspace.WriteFileAsync(path, bytes, token);
-        } catch (WorkspaceException error) when (error.Error == WorkspaceError.AccessDenied) {
+        } catch (WorkspaceException error) when (error.Error == WorkspaceError.AccessDenied && !isAutomatic) {
             logger.Warning(error, "Unable to save {Path}", path);
             if (page.IsDisposed || !Ask(new Question(
                 _("Punctum couldn't save {0}: you may not write there. Save it somewhere else?", name),
                 _("Save &As..."),
                 _("Cancel")
             ))) {
-                return false;
+                return SaveOutcome.NotSaved;
             }
 
-            return await SaveAsAsync(page, format);
+            return await SaveAsAsync(page, format) ? SaveOutcome.Saved : SaveOutcome.NotSaved;
         } catch (WorkspaceException error) {
-            logger.Warning(error, "Unable to save {Path}", path);
-            ShowError(SaveFailureMessage(name, error.Error));
-            return false;
+            logger.Warning(error, isAutomatic ? "Unable to save {Path} automatically" : "Unable to save {Path}", path);
+            var failure = SaveFailureMessage(name, error.Error);
+            if (isAutomatic) {
+                return SaveOutcome.Failed(failure);
+            }
+
+            ShowError(failure);
+            return SaveOutcome.NotSaved;
         } catch (OperationCanceledException) {
-            return false;
+            return SaveOutcome.NotSaved;
         } finally {
             document.WritingContent = null;
         }
 
         if (page.IsDisposed) {
-            return true;
+            return SaveOutcome.Saved;
         }
 
         if (isOtherFile) {
@@ -720,7 +875,8 @@ internal sealed class DocumentService {
         }
 
         // Unless the text changed while it was written, as it may meanwhile.
-        if (tidied is not null && String.Equals(page.Editor.Value, original, StringComparison.Ordinal)) {
+        var isUnchanged = page.EditCount == editsBefore;
+        if (tidied is not null && isUnchanged) {
             page.ApplyTidied(tidied);
         }
 
@@ -730,14 +886,21 @@ internal sealed class DocumentService {
         // The file is there again.
         document.IsDeletedFromDisk = false;
         page.ApplyEditorConfig(editorConfig);
-        if (String.Equals(page.Editor.Value, text, StringComparison.Ordinal)) {
+        // The editor shows what was written, tidied as the file is.
+        if (isUnchanged) {
             page.Editor.DiscardEdits();
         }
 
         tabs.ShowLabel(page);
         DocumentChanged?.Invoke(this, page);
-        logger.Information("Saved {Path}: code page {CodePage}, {LineEnding}", path, format.CodePage, format.LineEnding);
-        return true;
+        Saved?.Invoke(this, page);
+        logger.Information(
+            isAutomatic ? "Saved {Path} automatically: code page {CodePage}, {LineEnding}" : "Saved {Path}: code page {CodePage}, {LineEnding}",
+            path,
+            format.CodePage,
+            format.LineEnding
+        );
+        return SaveOutcome.Saved;
     }
 
     /// <summary>

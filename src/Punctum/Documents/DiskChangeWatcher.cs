@@ -61,6 +61,7 @@ internal sealed class DiskChangeWatcher: IDisposable {
     private readonly CancellationTokenSource stopping = new();
     private Task checking = Task.CompletedTask;
     private IWorkspace? folder;
+    private EditorPage? askingAbout;
     private bool isAsking;
     private bool isDisposed;
 
@@ -113,6 +114,13 @@ internal sealed class DiskChangeWatcher: IDisposable {
 
     /// <summary>Whether something waits to be told or asked about <paramref name="page"/>.</summary>
     internal bool HasNotice(EditorPage page) => notices.ContainsKey(page);
+
+    /// <summary>
+    /// Whether the user has a question about <paramref name="page"/>'s file changed on disk to answer,
+    /// waiting or asked now: the answer decides what its file holds, so it doesn't save itself meanwhile.
+    /// </summary>
+    internal bool HasQuestion(EditorPage page) =>
+        ReferenceEquals(askingAbout, page) || (notices.TryGetValue(page, out var notice) && !notice.IsDeleted);
 
     /// <summary>
     /// Checks on disk, after the checks before them, the files of the documents
@@ -196,6 +204,7 @@ internal sealed class DiskChangeWatcher: IDisposable {
 
         bool isYes;
         isAsking = true;
+        askingAbout = page;
         try {
             isYes = documents.Ask(new Question(
                 _("{0} changed on disk. Reload it and lose your changes?", document.Name),
@@ -205,6 +214,7 @@ internal sealed class DiskChangeWatcher: IDisposable {
             ));
         } finally {
             isAsking = false;
+            askingAbout = null;
         }
 
         // Closed, or saved, while the question waited.

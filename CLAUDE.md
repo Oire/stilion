@@ -30,6 +30,8 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   names set through Dynamic Annotation stop showing for every window in it, and screen readers lose
   the editor's name (found in WxKit's CI, trypsynth/wxkit#45). Show HTML, such as a manual or a
   preview, in the user's browser or in another process.
+- **Read-only fields** that show a value (the Settings font field) call `EnableFocusFromKeyboard()`,
+  so Tab reaches them: wxWidgets leaves a read-only single-line field out of Tab's order otherwise.
 - **Keyboard alternatives:** every mouse interaction has a keyboard equivalent. No exceptions.
 - **Commands and menus:** every command is an `AppCommand` in the window's `CommandCatalog`, added
   once it works, and the menus are built from it (`MenuBuilder`). Every menu and item has a
