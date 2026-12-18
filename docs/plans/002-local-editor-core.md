@@ -254,12 +254,12 @@ these, the task that moves it removes the workaround named here.
   on a rich control allocates a buffer as long as the whole text (`GetWindowTextLength`) for any
   range, so reading a few characters of a 100 MB text costs 200 MB. Until a WxKit release reads only
   the range, `EditorPage` sends `EM_GETTEXTRANGE` itself (Task 13a).
-- **A notebook taking the focus as its selection changes**, wxWidgets (being sent upstream):
+- **A notebook taking the focus as its selection changes**, wxWidgets/wxWidgets#27579:
   `wxNotebook::UpdateSelection` on Windows gives the notebook the focus whenever it's shown, wherever
   the focus was, so closing a tab from the explorer would move the focus into the next editor. Until
   wxWidgets leaves the focus alone when it isn't in the notebook, `EditorTabs.CloseKeepingFocus`
   hides the notebook while it changes the selection.
-- **A tree's label field during `wxEVT_TREE_BEGIN_LABEL_EDIT`**, wxWidgets (being sent upstream):
+- **A tree's label field during `wxEVT_TREE_BEGIN_LABEL_EDIT`**, wxWidgets/wxWidgets#27580:
   on Windows the tree has made its field when it asks, but wxWidgets wraps it only after the handler,
   so `GetEditControl` gives nothing there. Until then `ExplorerPane` names the field (Dynamic
   Annotation, as the editor's, wxWidgets/wxWidgets#27501) through `TVM_GETEDITCONTROL`.
@@ -2272,6 +2272,21 @@ the same: editors such as VS Code retry such a rename briefly.
 - [x] validation commands pass
   Done: build, the app's tests (1,227, the one skip, with JAWS running), the Engine's, the format
   check, and `./scripts/Test-Publish.ps1` (27.5 MB).
+
+### ➕ Task 24a: Watch only the folder of a file outside the open folder
+
+Task 24 watches a document outside the open folder through a watch of its folder that includes every
+subfolder, so a file opened from the root of a drive watches the whole drive, and one in Downloads
+watches all of Downloads: a flood of changes to filter, and buffer overflows that turn into rescans.
+
+#### Steps
+- [ ] `IWorkspace.Watch` takes whether to include subfolders (`LocalWorkspace` sets
+  `FileSystemWatcher.IncludeSubdirectories`); the explorer's watch keeps them, a document's own watch
+  doesn't, and it filters to the files open there.
+- [ ] tests (Engine, Windows and Linux): a watch without subfolders reports a change in the folder and
+  none in a subfolder; (app) a file opened from outside the folder reloads on a change and ignores a
+  change in a subfolder of its folder
+- [ ] validation commands pass
 
 ### Task 25: Move between panes, hide them and size them
 
