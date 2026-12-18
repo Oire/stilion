@@ -79,6 +79,7 @@ internal sealed class DiskChangeWatcher: IDisposable {
         // A page added or closed, or its file given, renamed or saved elsewhere, changes what's watched.
         tabs.PagesChanged += OnPagesChanged;
         documents.DocumentChanged += OnDocumentChanged;
+        documents.Saved += OnSaved;
         // A page with something to tell may have become current.
         tabs.CurrentChanged += OnCurrentChanged;
     }
@@ -270,6 +271,7 @@ internal sealed class DiskChangeWatcher: IDisposable {
         tabs.PagesChanged -= OnPagesChanged;
         tabs.CurrentChanged -= OnCurrentChanged;
         documents.DocumentChanged -= OnDocumentChanged;
+        documents.Saved -= OnSaved;
         stopping.Cancel();
         stopping.Dispose();
         foreach (var watch in watches.Values) {
@@ -539,4 +541,10 @@ internal sealed class DiskChangeWatcher: IDisposable {
     private void OnDocumentChanged(object? sender, EditorPage e) => Refresh();
 
     private void OnCurrentChanged(object? sender, EventArgs e) => ShowNoticeLater();
+
+    /// <summary>
+    /// A save wrote the document's text over its file: what waited to be told or asked about it, a
+    /// change on disk or a deletion, is over, and the file it read is older than the save.
+    /// </summary>
+    private void OnSaved(object? sender, EditorPage e) => notices.Remove(e);
 }

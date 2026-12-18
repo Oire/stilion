@@ -931,6 +931,137 @@ public sealed class DocumentServiceTests: IDisposable {
     });
 
     [Fact]
+    public Task ASaveWaitingForASaveAsWritesTheFileSaveAsGaveIt() => WithWindow(async window => {
+        var path = WriteFile("first.txt", "first\n"u8.ToArray());
+        var elsewhere = Path.Combine(folder, "elsewhere.txt");
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        page.GoToPosition(page.Editor.LastPosition);
+        page.Editor.WriteText("a");
+        workspace.HoldWrites();
+        var saving = window.Documents.SaveAsync(page);
+        await Gui.WaitUntil(() => workspace.WriteCount == 1);
+
+        window.Documents.ChooseSavePath = (_, _) => elsewhere;
+        var savingAs = window.Documents.SaveAsAsync(page);
+        await Gui.WaitUntil(() => window.Documents.WritesWaiting == 1);
+        page.Editor.WriteText("b");
+        // Pressed while Save As waits its turn: it saves where Save As puts the document.
+        var savingAgain = window.Documents.SaveAsync(page);
+        window.Documents.WritesWaiting.Should().Be(2);
+        workspace.ReleaseWrites();
+
+        (await saving.WaitAsync(Gui.Timeout)).Should().BeTrue();
+        (await savingAs.WaitAsync(Gui.Timeout)).Should().BeTrue();
+        (await savingAgain.WaitAsync(Gui.Timeout)).Should().BeTrue();
+        page.Document.Path.Should().Be(elsewhere);
+        File.ReadAllText(elsewhere).Should().Be("first\nab");
+        File.ReadAllText(path).Should().Be("first\na", "the first file isn't the document's any more");
+        page.Document.IsModified.Should().BeFalse();
+    });
+
+    [Fact]
+    public Task ASaveWaitingItsTurnWritesTheLineEndingChosenMeanwhile() => WithWindow(async window => {
+        var path = WriteFile("endings.txt", "first\n"u8.ToArray());
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        page.GoToPosition(page.Editor.LastPosition);
+        page.Editor.WriteText("a");
+        workspace.HoldWrites();
+        var saving = window.Documents.SaveAsync(page);
+        await Gui.WaitUntil(() => workspace.WriteCount == 1);
+
+        var savingAgain = window.Documents.SaveAsync(page);
+        window.Documents.SetLineEnding(page, LineEnding.CrLf);
+        workspace.ReleaseWrites();
+
+        (await saving.WaitAsync(Gui.Timeout)).Should().BeTrue();
+        (await savingAgain.WaitAsync(Gui.Timeout)).Should().BeTrue();
+        File.ReadAllBytes(path).Should().Equal("first\r\na"u8.ToArray());
+        page.Document.Format.LineEnding.Should().Be(LineEnding.CrLf);
+        page.Document.IsModified.Should().BeFalse();
+    });
+
+    [Fact]
+    public Task ASaveWhoseFileMovesWhileItIsWrittenLeavesTheDocumentModified() {
+        CapturingAnnouncer announcer = new();
+        return WithWindow(async window => {
+            var path = WriteFile("moving.txt", "first\n"u8.ToArray());
+            var moved = Path.Combine(folder, "moved.txt");
+            await using GatedWorkspace workspace = new(folder);
+            workspace.Release();
+            var page = (await window.Documents.OpenAsync(workspace, path))!;
+            page.GoToPosition(page.Editor.LastPosition);
+            page.Editor.WriteText("a");
+            announcer.Clear();
+            workspace.HoldWrites();
+            var saving = window.Documents.SaveAsync(page);
+            await Gui.WaitUntil(() => workspace.WriteCount == 1);
+
+            // As the explorer renaming it would.
+            File.Move(path, moved);
+            window.Documents.FollowRename(workspace, path, moved);
+            workspace.ReleaseWrites();
+
+            (await saving.WaitAsync(Gui.Timeout)).Should().BeFalse();
+            page.Document.Path.Should().Be(moved);
+            page.Document.IsModified.Should().BeTrue("moved.txt still holds the text from before");
+            File.ReadAllText(moved).Should().Be("first\n");
+            announcer.Messages.Should().Equal("moving.txt was moved or renamed while it was saved. Save it again.");
+        }, announcer);
+    }
+
+    [Fact]
+    public Task ReopeningAsksAgainWhenTheDocumentIsTypedIntoWhileItsFileIsRead() => WithWindow(async window => {
+        var path = WriteFile("reopen.txt", "first\n"u8.ToArray());
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        ChooseEncoding(window, 65001);
+        var asked = AnswerQuestions(window, false);
+        workspace.HoldReadsOf(path);
+
+        var reopening = window.Documents.ReopenWithEncodingAsync(page);
+        await Gui.WaitUntil(() => workspace.HeldReadCount == 1);
+        page.ReplaceRange(0, 0, "mine ");
+        workspace.ReleaseReads();
+
+        (await reopening.WaitAsync(Gui.Timeout)).Should().BeFalse("the user said no");
+        asked.Should().Equal("Reopening reopen.txt discards your changes. Reopen it anyway?");
+        page.Text.Should().Be("mine first\n");
+        page.Document.IsModified.Should().BeTrue();
+        page.Editor.CanUndo.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task ReopeningSaysSoAndReadsNothingWhenTheDocumentIsSavedWhileItsFileIsRead() {
+        CapturingAnnouncer announcer = new();
+        return WithWindow(async window => {
+            var path = WriteFile("reopen.txt", "first\n"u8.ToArray());
+            await using GatedWorkspace workspace = new(folder);
+            workspace.Release();
+            var page = (await window.Documents.OpenAsync(workspace, path))!;
+            ChooseEncoding(window, 65001);
+            announcer.Clear();
+            workspace.HoldReadsOf(path);
+
+            var reopening = window.Documents.ReopenWithEncodingAsync(page);
+            await Gui.WaitUntil(() => workspace.HeldReadCount == 1);
+            page.ReplaceRange(0, 0, "mine ");
+            (await window.Documents.SaveAsync(page)).Should().BeTrue();
+            workspace.ReleaseReads();
+
+            (await reopening.WaitAsync(Gui.Timeout)).Should().BeFalse();
+            announcer.Messages.Should().Equal("reopen.txt changed while it was read, so it wasn't reopened. Try again.");
+            page.Text.Should().Be("mine first\n", "what was read is older than the save");
+            page.Document.IsModified.Should().BeFalse();
+            File.ReadAllText(path).Should().Be("mine first\n");
+        }, announcer);
+    }
+
+    [Fact]
     public Task ASaveThatFailsLeavesTheTextUntidied() => WithWindow(async window => {
         WriteEditorConfig("[*]\ntrim_trailing_whitespace = true\ninsert_final_newline = true\n");
         var errors = CollectErrors(window);

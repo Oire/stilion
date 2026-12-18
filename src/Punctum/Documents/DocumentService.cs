@@ -509,9 +509,7 @@ internal sealed class DocumentService {
                 return false;
             }
 
-            return document.Workspace is { } workspace && document.Path is { } path
-                ? (await WriteAsync(page, workspace, path, document.Format)).IsSaved
-                : await SaveAsAsync(page);
+            return document.IsUntitled ? await SaveAsAsync(page) : (await WriteOwnFileAsync(page)).IsSaved;
         } finally {
             Release(page);
         }
@@ -627,17 +625,33 @@ internal sealed class DocumentService {
             return false;
         }
 
-        if (document.IsModified && !Ask(new Question(
+        bool IsDiscardingAllowed() => Ask(new Question(
             _("Reopening {0} discards your changes. Reopen it anyway?", name),
             _("&Reopen"),
             _("Do&n't Reopen"),
             IsNoDefault: true
-        ))) {
+        ));
+
+        if (document.IsModified && !IsDiscardingAllowed()) {
             return false;
         }
 
+        var editsBefore = page.EditCount;
+        var knownBefore = document.DiskContent;
         if (await ReadAsync(workspace, path, name, choice.CodePage) is not { File: var file, Content: var content }
             || page.IsDisposed) {
+            return false;
+        }
+
+        // The file was renamed, saved elsewhere, saved or reloaded while it was read: what was read
+        // may not be what the document's file holds now.
+        if (!document.IsFile(workspace.Kind, path) || document.DiskContent != knownBefore) {
+            Tell(_("{0} changed while it was read, so it wasn't reopened. Try again.", name));
+            return false;
+        }
+
+        // Typed into while it was read: those changes would go too.
+        if (page.EditCount != editsBefore && document.IsModified && !IsDiscardingAllowed()) {
             return false;
         }
 
@@ -689,10 +703,11 @@ internal sealed class DocumentService {
                 return false;
             }
 
-            var format = document.Format with { CodePage = choice.CodePage, HasByteOrderMark = choice.HasByteOrderMark };
-            return document.Workspace is { } workspace && document.Path is { } path
-                ? (await WriteAsync(page, workspace, path, format)).IsSaved
-                : await SaveAsAsync(page, format);
+            TextFileFormat InChoice(TextFileFormat format) =>
+                format with { CodePage = choice.CodePage, HasByteOrderMark = choice.HasByteOrderMark };
+            return document.IsUntitled
+                ? await SaveAsAsync(page, InChoice(document.Format))
+                : (await WriteOwnFileAsync(page, InChoice)).IsSaved;
         } finally {
             Release(page);
         }
@@ -1061,7 +1076,7 @@ internal sealed class DocumentService {
     /// edits and saves again before the first write ends, waits for it, so an older text never lands
     /// on disk after a newer one with the document marked unmodified.
     /// </remarks>
-    private async Task<SaveOutcome> WriteAsync(
+    private Task<SaveOutcome> WriteAsync(
         EditorPage page,
         IWorkspace workspace,
         string path,
@@ -1069,14 +1084,50 @@ internal sealed class DocumentService {
         EditorConfigProperties? editorConfig = null,
         bool isAutomatic = false,
         bool tidies = true
+    ) => WriteInTurnAsync(page, () => (workspace, path, format), editorConfig, isAutomatic, tidies);
+
+    /// <summary>
+    /// Saves <paramref name="page"/>'s document to its own file, as <see cref="WriteAsync"/> does, in
+    /// its format, or what <paramref name="formatOf"/> makes of it: both as they are once no other
+    /// write of the document runs, so a Save waiting for a Save As writes the file Save As gave it,
+    /// and a line ending chosen meanwhile is kept.
+    /// </summary>
+    private Task<SaveOutcome> WriteOwnFileAsync(EditorPage page, Func<TextFileFormat, TextFileFormat>? formatOf = null) =>
+        WriteInTurnAsync(
+            page,
+            () => page.Document is { Workspace: { } workspace, Path: { } path } document
+                ? (workspace, path, formatOf?.Invoke(document.Format) ?? document.Format)
+                : null,
+            editorConfig: null,
+            isAutomatic: false,
+            tidies: true
+        );
+
+    /// <summary>
+    /// <see cref="WriteAsync"/> once no other write of <paramref name="page"/> runs, to where and in the
+    /// format <paramref name="destination"/> gives then; nothing is written when it gives none.
+    /// </summary>
+    private async Task<SaveOutcome> WriteInTurnAsync(
+        EditorPage page,
+        Func<(IWorkspace Workspace, string Path, TextFileFormat Format)?> destination,
+        EditorConfigProperties? editorConfig,
+        bool isAutomatic,
+        bool tidies
     ) {
         while (writes.TryGetValue(page, out var writing)) {
-            await writing;
+            WritesWaiting++;
+            try {
+                await writing;
+            } finally {
+                WritesWaiting--;
+            }
         }
 
-        if (page.IsDisposed) {
+        if (page.IsDisposed || destination() is not { } target) {
             return SaveOutcome.NotSaved;
         }
+
+        var (workspace, path, format) = target;
 
         TaskCompletionSource done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         writes[page] = done.Task;
@@ -1086,6 +1137,9 @@ internal sealed class DocumentService {
             EndWrite(page, done);
         }
     }
+
+    /// <summary>How many writes wait for another write of their document to end, for tests to wait on.</summary>
+    internal int WritesWaiting { get; private set; }
 
     /// <summary>Ends the write <paramref name="done"/> stands for, of <paramref name="page"/>, unless it's ended already.</summary>
     private void EndWrite(EditorPage page, TaskCompletionSource done) {
@@ -1127,8 +1181,10 @@ internal sealed class DocumentService {
         }
 
         var original = page.Editor.Value;
-        // Any edit from here on, even one undone, leaves the document modified once it's written.
+        // Any edit from here on, even one undone, leaves the document modified once it's written, and
+        // so does a line ending chosen meanwhile.
         var editsBefore = page.EditCount;
+        var formatBefore = document.Format;
         editorConfig ??= await ReadEditorConfigAsync(workspace, path);
         if (page.IsDisposed) {
             return SaveOutcome.NotSaved;
@@ -1207,6 +1263,17 @@ internal sealed class DocumentService {
             return SaveOutcome.Saved;
         }
 
+        // The explorer renamed or moved its file while it was written: what was written isn't
+        // the document's file now, so the document keeps its changes for the next save.
+        if (!isOtherFile && !document.IsFile(workspace.Kind, path)) {
+            logger.Information("{Path} moved while it was saved; the document stays modified", path);
+            if (!isAutomatic) {
+                Tell(_("{0} was moved or renamed while it was saved. Save it again.", name));
+            }
+
+            return SaveOutcome.NotSaved;
+        }
+
         if (isOtherFile) {
             page.SetFile(workspace, path);
             page.SetLanguage(name);
@@ -1218,14 +1285,19 @@ internal sealed class DocumentService {
             page.ApplyTidied(tidied);
         }
 
-        document.Format = format;
+        // A line ending chosen while it was written is the document's, for its next save.
+        var isFormatKept = document.Format == formatBefore;
+        if (isFormatKept) {
+            document.Format = format;
+        }
+
         document.IsLossy = false;
         document.DiskContent = written;
         // The file is there again.
         document.IsDeletedFromDisk = false;
         page.ApplyEditorConfig(editorConfig);
         // The editor shows what was written, tidied as the file is.
-        if (isUnchanged) {
+        if (isUnchanged && isFormatKept) {
             page.Editor.DiscardEdits();
         }
 

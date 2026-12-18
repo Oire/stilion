@@ -244,6 +244,33 @@ public sealed class DiskChangeWatcherTests: IDisposable {
     });
 
     [Fact]
+    public Task ASaveForgetsTheQuestionWaitingAboutItsFile() => WithWindow(async (window, announcer, asked) => {
+        var path = Write("waiting.txt", "first\n");
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        // The question waits, as it does for a tab in the background.
+        window.DiskWatcher.CanTellNow = static () => false;
+        page.ReplaceRange(0, 0, "mine ");
+        File.WriteAllText(path, "theirs\n");
+        await Gui.WaitUntil(() => window.DiskWatcher.HasNotice(page));
+        // The check of the save's own change can't end before the tab is shown.
+        workspace.HoldReadsOf(path);
+
+        (await window.Documents.SaveAsync(page)).Should().BeTrue();
+        window.DiskWatcher.CanTellNow = static () => true;
+        window.DiskWatcher.ShowNotice();
+
+        window.DiskWatcher.HasNotice(page).Should().BeFalse("the save wrote the user's text over theirs");
+        page.Text.Should().Be("mine first\n");
+        page.Document.IsModified.Should().BeFalse();
+        File.ReadAllText(path).Should().Be("mine first\n");
+        asked.Should().BeEmpty();
+        announcer.Messages.Should().BeEmpty();
+        workspace.ReleaseReads();
+    });
+
+    [Fact]
     public Task AChangeRightAfterTheAppsOwnSaveIsNotMissed() => WithWindow(async (window, _, asked) => {
         var path = Write("raced.txt", "first\n");
         var page = await OpenAsync(window, path);
