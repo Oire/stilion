@@ -48,6 +48,9 @@ internal sealed class ExplorerPane: Panel {
     private CancellationTokenSource? shown;
     private IWorkspaceWatch? watch;
 
+    /// <summary>The exclude settings the folder shown is filtered with.</summary>
+    private IReadOnlyList<string> excludes = [];
+
     /// <summary>The changes on disk and the pane's own, each started once the one before it is done.</summary>
     private Task applying = Task.CompletedTask;
 
@@ -183,10 +186,11 @@ internal sealed class ExplorerPane: Panel {
         CancellationTokenSource source = new();
         shown = source;
         Workspace = workspace;
+        this.excludes = [.. excludes];
         // Windows' file systems ignore letter case, and git there too (core.ignoreCase).
         var rules = await IgnoreRules.LoadAsync(
             workspace,
-            excludes,
+            this.excludes,
             ignoreCase: IgnoresCase(workspace),
             source.Token
         );
@@ -202,6 +206,25 @@ internal sealed class ExplorerPane: Panel {
         Tree.SelectItem(root.Item.Value);
         StartWatching(workspace);
         await ExpandAsync(root);
+    }
+
+    /// <summary>
+    /// Filters the folder shown with <paramref name="newExcludes"/>, the exclude settings changed: reads
+    /// what it hides again, then lists every loaded folder again, in place, after the changes before
+    /// it, taking out what's hidden now and showing what isn't any more. The tree isn't rebuilt: the
+    /// expanded folders, the selection and the focus stay where they were. Does nothing with no folder
+    /// shown, or with the patterns it has.
+    /// </summary>
+    /// <param name="newExcludes">The exclude settings, git patterns relative to the folder.</param>
+    internal Task ApplyExcludesAsync(IReadOnlyList<string> newExcludes) {
+        ArgumentNullException.ThrowIfNull(newExcludes);
+
+        if (Workspace is null || excludes.SequenceEqual(newExcludes, StringComparer.Ordinal)) {
+            return Task.CompletedTask;
+        }
+
+        excludes = [.. newExcludes];
+        return RunInOrderAsync(ReloadRulesAsync);
     }
 
     /// <summary>Shows no folder: empties the tree, stops what was loading and stops watching.</summary>
@@ -940,11 +963,38 @@ internal sealed class ExplorerPane: Panel {
     }
 
     /// <summary>
+    /// Reads what the folder shown hides with <see cref="excludes"/>, then lists every loaded folder
+    /// again with it; a failure is logged, and the tree stays as it was.
+    /// </summary>
+    private async Task ReloadRulesAsync() {
+        if (shown is not { } source || Workspace is not { } workspace || RootNode is not { } root) {
+            return;
+        }
+
+        var token = source.Token;
+        try {
+            var rules = await IgnoreRules.LoadAsync(workspace, excludes, IgnoresCase(workspace), token);
+            if (token.IsCancellationRequested || IsDisposed) {
+                return;
+            }
+
+            Rules = rules;
+            await ReloadAsync(root, token, isHiding: true);
+        } catch (OperationCanceledException) {
+            // Another folder was shown, or the window closed.
+        } catch (WorkspaceException error) {
+            logger.Warning(error, "Unable to read what {Folder} hides again", workspace.Root);
+        }
+    }
+
+    /// <summary>
     /// After a rescan: lists every loaded folder again, from <paramref name="folder"/> down, and takes
     /// out of the tree what isn't there any more and shows what's new, in place, every other item
-    /// left as it is. A folder that isn't there any more leaves the tree.
+    /// left as it is. A folder that isn't there any more leaves the tree. With
+    /// <paramref name="isHiding"/>, the rules changed, and what leaves the tree is said to be hidden
+    /// rather than deleted.
     /// </summary>
-    private async Task ReloadAsync(ExplorerNode folder, CancellationToken token) {
+    private async Task ReloadAsync(ExplorerNode folder, CancellationToken token, bool isHiding = false) {
         if (Workspace is not { } workspace || Rules is not { } rules || !folder.IsLoaded || folder.Item is null) {
             return;
         }
@@ -976,7 +1026,7 @@ internal sealed class ExplorerPane: Panel {
 
         foreach (var child in folder.Children.ToList()) {
             if (!byName.TryGetValue(child.Name, out var entry) || IgnoreRules.IsFolder(entry.Kind) != child.IsFolder) {
-                RemoveNode(child, _("{0} was deleted.", child.Name));
+                RemoveNode(child, isHiding ? _("{0} is hidden now.", child.Name) : _("{0} was deleted.", child.Name));
             } else if (!String.Equals(entry.Name, child.Name, StringComparison.Ordinal)) {
                 // Its letter case changed.
                 RenameInPlace(child, entry.Path, entry.Name);
@@ -990,7 +1040,7 @@ internal sealed class ExplorerPane: Panel {
         }
 
         foreach (var child in folder.Children.Where(child => child.IsLoaded).ToList()) {
-            await ReloadAsync(child, token);
+            await ReloadAsync(child, token, isHiding);
         }
     }
 

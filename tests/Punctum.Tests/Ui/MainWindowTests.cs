@@ -276,6 +276,7 @@ public sealed class MainWindowTests: IDisposable {
             [CommandId.SaveAs] = "Ctrl+Shift+S",
             [CommandId.SaveAll] = "Ctrl+K S",
             [CommandId.CloseTab] = "Ctrl+W",
+            [CommandId.Settings] = "Ctrl+,",
             [CommandId.NextTab] = "Ctrl+Tab",
             [CommandId.PreviousTab] = "Ctrl+Shift+Tab",
             [CommandId.Exit] = "Alt+F4",
@@ -361,6 +362,19 @@ public sealed class MainWindowTests: IDisposable {
             _ => ItemOf(window, CommandId.SelectAll).IsEnabled.Should().BeFalse("there is no text")
         );
         ItemOf(window, CommandId.SelectAll).IsEnabled.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task PutsSettingsOnTheFileMenuJustBeforeExit() => WithWindow(window => {
+        var file = window.MenuBar!.GetMenu(0)!;
+        var ids = file.Items.Where(item => !item.IsSeparator).Select(item => item.Id).ToList();
+
+        ids.IndexOf((int)CommandId.Settings).Should().Be(ids.IndexOf((int)CommandId.Exit) - 1, "as VS Code has its settings");
+        ItemOf(window, CommandId.Settings).Label.Should().Be("Settin&gs...\tCtrl+,");
+        var items = file.Items.ToList();
+        var settings = items.FindIndex(item => item.Id == (int)CommandId.Settings);
+        items[settings - 1].IsSeparator.Should().BeTrue("Settings is a group of its own");
+        items[settings + 1].IsSeparator.Should().BeTrue();
     });
 
     [Fact]

@@ -153,6 +153,28 @@ public sealed class ExplorerPaneTests: IDisposable {
     });
 
     [Fact]
+    public Task NewExcludeSettingsHideAndShowItemsInPlace() => WithWindow(async (window, _) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var root = pane.RootNode!;
+        var src = Child(root, "src");
+        await pane.ExpandAsync(src);
+        pane.Tree.SelectItem(src.Item!.Value);
+
+        await pane.ApplyExcludesAsync(["**/.git", "*.txt"]);
+
+        ChildTexts(pane, root).Should().Equal("Docs", "empty", "src", ".gitignore", "Thumbs.db");
+        Child(root, "src").Should().BeSameAs(src, "the tree isn't rebuilt");
+        pane.Tree.IsExpanded(src.Item!.Value).Should().BeTrue("the expanded folders stay expanded");
+        pane.SelectedNode.Should().BeSameAs(src, "the selection stays");
+        src.Children.Select(child => child.Name).Should().Equal("Sub", ".gitignore", "main.cs", "util.cs");
+        pane.Rules!.IsIgnored(Path.Combine(project, "debug.log"), isFolder: false).Should().BeTrue(".gitignore still counts");
+
+        await pane.ApplyExcludesAsync(["**/.git", "*.txt"]);
+        ChildTexts(pane, root).Should().Equal("Docs", "empty", "src", ".gitignore", "Thumbs.db");
+    });
+
+    [Fact]
     public Task LoadsAFolderOnlyWhenItsExpanded() => WithWindow(async (window, _) => {
         ListingWorkspace workspace = new(project);
         var pane = window.Explorer;

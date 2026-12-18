@@ -167,4 +167,7 @@ internal enum CommandId {
 
     /// <summary>View, Narrower Side Bar: the explorer narrower by a tenth of the window.</summary>
     NarrowerSideBar,
+
+    /// <summary>File, Settings (Ctrl+Comma): the Settings dialog.</summary>
+    Settings,
 }

@@ -164,6 +164,16 @@ internal sealed class ThemeCatalog {
         return names;
     }
 
+    /// <summary>
+    /// Lists the themes folder again, for themes another window imported, and says whether the themes
+    /// listed changed. Each theme loaded stays loaded.
+    /// </summary>
+    public bool Refresh() {
+        var before = themes;
+        ListThemes();
+        return !before.SequenceEqual(themes);
+    }
+
     /// <summary>The name the theme menu shows for a bundled theme, translated where it says what the theme is.</summary>
     private static string DisplayNameOf(ThemeName theme, string name) => theme switch {
         ThemeName.Light => _("Light (Visual Studio)"),

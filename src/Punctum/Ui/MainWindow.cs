@@ -345,6 +345,12 @@ internal sealed class MainWindow: Frame {
     /// </summary>
     internal Func<string?> ChooseLanguageFile { get; set; }
 
+    /// <summary>
+    /// Shows the Settings dialog File, Settings made, and gives what closed it; tests replace it,
+    /// since the dialog waits for the user.
+    /// </summary>
+    internal Func<SettingsDialog, int> ShowSettingsDialog { get; set; } = static dialog => dialog.ShowModal();
+
     /// <summary>Shows the About box; tests replace it, since it waits for the user.</summary>
     internal Action<AboutDialogInfo> ShowAboutBox { get; set; }
 
@@ -643,6 +649,15 @@ internal sealed class MainWindow: Frame {
                 }
             },
             IsEnabled = () => Tabs.Current is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.Settings,
+            Menu = CommandMenu.File,
+            Group = 8,
+            Label = _("Settin&gs..."),
+            // VS Code's.
+            Shortcut = "Ctrl+,",
+            Run = ShowSettings,
         });
         Commands.Add(new AppCommand {
             Id = CommandId.Exit,
@@ -1069,15 +1084,42 @@ internal sealed class MainWindow: Frame {
         ThemeMenu.ShowChecks();
     }
 
-    /// <summary>When the settings change: the theme, or the font, takes the new values.</summary>
-    private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e) {
+    /// <summary>
+    /// When the settings change: the theme, the font, or what the explorer hides, takes the new
+    /// values. A theme another window imported is listed first, on View, Theme too. The rest is read
+    /// as it's needed: word wrap and the large-file limit as a file opens, Ctrl+Tab's order as it's
+    /// pressed, and asking before deleting as an item is deleted.
+    /// </summary>
+    private async void OnSettingsChanged(object? sender, SettingsChangedEventArgs e) {
         switch (e.Section) {
             case SettingsSection.Appearance:
+                if (themes.Refresh()) {
+                    ThemeMenu.Rebuild();
+                }
+
                 ApplyTheme();
                 break;
             case SettingsSection.Editor:
                 Tabs.TextFont = EditorFont.From(settings.Current.Editor);
                 break;
+            case SettingsSection.Files:
+                await Explorer.ApplyExcludesAsync(settings.Current.Files.Excludes);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// File, Settings: the Settings dialog (<see cref="SettingsDialog"/>), whose OK and Apply every
+    /// open window follows through <see cref="SettingsService.Changed"/>. A theme it imported is listed
+    /// on View, Theme. The focus goes back where it was as the dialog closes.
+    /// </summary>
+    private void ShowSettings() {
+        using SettingsDialog dialog = new(this, settings, themes, Announcer);
+        dialog.Appearance.ChooseThemeFile = ChooseThemeFile;
+        dialog.Appearance.ShowError = ShowError;
+        ShowSettingsDialog(dialog);
+        if (dialog.Appearance.HasImported && !IsDisposed) {
+            ThemeMenu.Rebuild();
         }
     }
 

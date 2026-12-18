@@ -59,6 +59,25 @@ public sealed class ThemeCatalogTests: IDisposable {
     }
 
     [Fact]
+    public void RefreshListsAThemeAnotherCatalogImportedAndSaysWhetherTheListChanged() {
+        var first = NewCatalog();
+        var second = NewCatalog();
+        var path = Path.Combine(folder, "..", Guid.NewGuid().ToString("N") + ".json");
+        File.WriteAllText(path, """{ "name": "Night Owl", "colors": { "editor.background": "#011627" } }""");
+        try {
+            first.Import(path);
+        } finally {
+            File.Delete(path);
+        }
+
+        second.Find("Night Owl").Should().BeNull("it was imported through the other catalog");
+        second.Refresh().Should().BeTrue();
+        second.Find("Night Owl").Should().NotBeNull();
+        second.Refresh().Should().BeFalse("nothing changed since");
+        first.Refresh().Should().BeFalse("it listed its own import");
+    }
+
+    [Fact]
     public void LoadsEveryBundledTheme() {
         var catalog = NewCatalog();
 

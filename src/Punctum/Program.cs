@@ -105,6 +105,8 @@ internal static class Program {
                     return;
                 }
 
+                // Before any window, whose text is translated as it's made: a new language takes a new start.
+                InterfaceLanguages.Apply(settings.Current.General.InterfaceLanguage);
                 // Menus, dialogs and the frame follow Windows' light or dark setting, as the editor's
                 // theme does; Windows applications don't unless they ask.
                 Application.SetAppearance(Appearance.System);

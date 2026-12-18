@@ -293,6 +293,15 @@ these, the task that moves it removes the workaround named here.
 - **Knowing a line ran out of time**, TextMateSharp (being sent upstream): `ITokenizeLineResult` hides
   `StoppedEarly`, so a line that ran out of its time limit (a cold grammar on a busy machine) keeps
   partial colors and a wrong end state. Once it's public, `LineTokenizer` tokenizes such a line again.
+- **Ctrl+Tab in a list book**, wxWidgets (being sent upstream): `wxListbook`, `wxTreebook`,
+  `wxChoicebook` and `wxToolbook` don't change pages with Ctrl+Tab, Ctrl+Shift+Tab or Ctrl+Page
+  Down and Up, as `wxNotebook` and Windows' property sheets do: `wxControlContainer` hands the
+  window-change navigation event to the book, and only the notebooks handle it. Until then
+  `SettingsDialog` has accelerators of its own for the four keys (Task 26).
+- **A read-only field in Tab's order**, wxWidgets (being sent upstream):
+  `wxTextCtrl::AcceptsFocusFromKeyboard` leaves a read-only single-line field out of Tab's order, so
+  a screen reader user never reaches the value it shows, as Windows' own read-only fields allow. Until
+  then the Editor page's font field is a one-line multi-line field (Task 26).
 - **A tree item's children**, trypsynth/wxkit#59 (`TreeCtrl.GetChildren`): until then `ExplorerPane`
   keeps its own nodes as item data to find an item's children (Task 22).
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
@@ -2376,22 +2385,82 @@ watches all of Downloads: a flood of changes to filter, and buffer overflows tha
 - Create: `tests/Punctum.Tests/Ui/Dialogs/SettingsDialogTests.cs`
 
 #### Steps
-- [ ] File, Settings (Ctrl+,): a dialog with a list of pages (a `Listbook` or `Treebook`, whichever
+- [x] File, Settings (Ctrl+,): a dialog with a list of pages (a `Listbook` or `Treebook`, whichever
   reads better with JAWS and NVDA; check by ear), OK, Cancel and Apply in a `StdDialogButtonSizer`;
   Escape cancels; every field has a label created before it. Follow Ondine's `SettingsDialog`.
-- [ ] Pages: General (interface language: "System" first and the default, following Windows' display
+  Done: File, Settin&gs (Ctrl+,, VS Code's), a group of its own before Exit, opens `SettingsDialog`:
+  a `Listbook`, its list labeled "Pages" (a `StaticText` before the book, and `SetAccessibleName` on
+  its list: MSAA list, its selected item the page's name), with the focus first; Tab goes from it
+  into the page chosen, then to OK, Cancel and Apply. The four pages are flat, so a list rather than
+  a tree, which would read levels and expansion for nothing; checking it by ear is the user's (skipped:
+  not automatable), the MSAA checks are in the tests. wxWidgets' list book, unlike its notebook,
+  doesn't change pages with Ctrl+Tab or Ctrl+Page Down (wxBookCtrlBase has no window-change
+  navigation; only the notebooks handle it), so the dialog has accelerators of its own: Ctrl+Tab and
+  Ctrl+Page Down choose the next page, Ctrl+Shift+Tab and Ctrl+Page Up the one before, from any field,
+  and the focus goes to the list, which says the page's name, as Windows' property sheets do. OK and
+  Apply check every page first: a field that can't be saved says why in a message box, its page is
+  chosen, the field gets the focus, its text selected, and nothing is saved. Cancel and Escape close it
+  and change nothing. Apply says "Settings applied.". The pages derive from `SettingsPanel` (labels
+  above their fields, one column, `FromDip` gaps), each with `Check` (a `FieldError`) and `WriteTo`,
+  which writes its own section with `with`, so unknown properties round-trip; the dialog writes onto
+  the settings in force at OK, so the recent lists stay.
+- [x] Pages: General (interface language: "System" first and the default, following Windows' display
   language, as in Ondine and SIC!, then English and every language whose catalog is embedded; Ctrl+Tab
   order); Editor (font, through the native font dialog with the current choice read in the field before
   the button; word wrap for new tabs; large-file limit in MB); Appearance (follow Windows or a fixed
   theme, the light and dark themes, Import); Files (exclude patterns, one per line, in a labeled
   multi-line field; Confirm before deleting; auto save, Task 26a).
-- [ ] Applying saves through `SettingsService`; open windows react to `Changed` (theme, font, word
+  Done: General: "Interface language", System then English and the languages with a catalog embedded
+  in `punctum.exe` (`InterfaceLanguages`, over WxKit's `EmbeddedTranslationsLoader`; none yet), each
+  named in itself, a note after it ("A new language applies the next time Punctum starts."), and
+  "Ctrl+Tab order" (the tab used last first, or the order the tabs stand in). `Program` now applies
+  the setting at startup (`InterfaceLanguages.Apply`: WxKit's `Translations`, wxWidgets' stock labels in
+  the same language as Punctum's, so English today whatever Windows' language). A language with no
+  catalog shows as System and is kept unless another is chosen. Editor: "Font", read-only, then Change
+  Font, Windows' font dialog listing fixed-width faces only (`FontRestriction.FixedPitch`, 6 to 72
+  points, no effects); the field shows the font the editor shows (`FontFaces` for the fallback), and a
+  face the settings name stays until another is chosen. wxWidgets leaves a read-only single-line field
+  out of Tab's order (`wxTextCtrl::AcceptsFocusFromKeyboard`), so the font field is a one-line
+  multi-line field, which Tab reaches. "Wrap long lines in new tabs"; "Color files up to this size, in
+  megabytes, 1 to 100" (100 being `DocumentService.MaximumFileMegabytes`). Appearance: two radio
+  buttons, Follow Windows and Always use one theme, then the light, dark and one theme fields, those
+  the choice doesn't use disabled, and Import Theme, which lists the themes it imported in the three
+  fields at once and says so; a theme name no theme has shows as the default and is kept unless another
+  is chosen (`ThemeField`). Files: "Hide in the explorer, one pattern per line" (empty lines left out)
+  and "Ask before moving files and folders to the Recycle Bin"; auto save is Task 26a's.
+- [x] Applying saves through `SettingsService`; open windows react to `Changed` (theme, font, word
   wrap for new tabs, excludes reload the explorer's loaded folders, the interface language says it
   applies after a restart).
-- [ ] tests: each field's MSAA name and role; "System" is the first language and selected with an
+  Done: `SettingsService.Update`, once per changed section. Every open window follows at once:
+  Appearance applies the theme (Task 21), after `ThemeCatalog.Refresh` lists a theme another window
+  imported, and View, Theme is built again then; Editor puts the font on every tab (Task 21); Files
+  has the explorer read its rules again and list its loaded folders again in place
+  (`ExplorerPane.ApplyExcludesAsync`: the tree isn't rebuilt, the expanded folders, the selection and
+  the focus stay; an item hidden is said as hidden, not deleted, when it was selected and the tree has
+  the focus). Word wrap for new tabs, the large-file limit, Ctrl+Tab's order and asking before deleting
+  are read as they're used. Only the interface language needs a restart: the General page says so,
+  and OK or Apply that changes it announces the same sentence.
+- [x] tests: each field's MSAA name and role; "System" is the first language and selected with an
   empty `interfaceLanguage`; Cancel and Escape change nothing; OK saves; a bad limit (not a number,
   zero) says why and keeps the dialog open
-- [ ] validation commands pass
+  Done in `SettingsDialogTests`: the list's MSAA name, role and selected item, the focus first in it;
+  Tab from the list into the page and from the font field to its button, and Ctrl+Tab, Ctrl+Page Down,
+  Ctrl+Shift+Tab and Ctrl+Page Up through the message loop (no tab typed into the exclude field); every
+  field's MSAA name and role on each page, and a letter of its own for every label and button on a
+  page; System first and selected for an empty language, English, a language with no catalog kept;
+  OK saves every page to the file and raises one `Changed` per section, OK with nothing changed none,
+  unknown properties kept; Apply saves, stays open and says so; Cancel and Escape (a key through the
+  message loop, and File, Settings's modal dialog through `DialogCloser`) change nothing and write no
+  file; "many", empty, 2.5, 0 and 101 for the limit each say why, choose the Editor page, focus the
+  field and save nothing, from OK and Apply; the restart sentence; Change Font, Windows' font dialog
+  closed with Escape, and canceled; one theme's fields; a missing theme kept; Import Theme and a file
+  that isn't a theme; two windows following OK at once (font, theme, excludes, word wrap for a new
+  tab) and a theme imported in one reaching the other. `ExplorerPaneTests`: new excludes hiding and
+  showing items in place. `ThemeCatalogTests`: `Refresh`. `InterfaceLanguagesTests`. `MainWindowTests`:
+  Settings's place and shortcut.
+- [x] validation commands pass
+  Done: build, the app's tests (1,305, the one skip, with JAWS running), the Engine's, the format
+  check, and `./scripts/Test-Publish.ps1` (27.7 MB).
 
 ### ➕ Task 26a: Save automatically
 
