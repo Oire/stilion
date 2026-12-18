@@ -1443,7 +1443,7 @@ What the check leaves for Phase 1:
 
 ## What Phase 1 did with what the spike left
 
-Each gap this document left for Phase 1, and where it went (`docs/plans/002-local-editor-core.md`
+Each gap this document left for Phase 1, and where it went (`docs/plans/completed/002-local-editor-core.md`
 has the details of each task):
 
 - **Coloring through WxKit** (Task 1a): `TextColorizer` over `TextCtrl.SetStyles`, which does in
