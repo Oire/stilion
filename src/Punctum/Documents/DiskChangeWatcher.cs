@@ -19,8 +19,10 @@ namespace Oire.Punctum.Documents;
 /// <para>
 /// A file in the open folder is followed through the explorer's watch of the folder, whose batches
 /// the window passes on (<see cref="ApplyChangesAsync"/>); any other file through a watch of its own
-/// folder, one for all the documents in it, started when the first opens and stopped when the last
-/// closes. A watch's <see cref="WorkspaceChangeKind.Changed"/> means only that something is at the
+/// folder without its subfolders, one for all the documents in it, started when the first opens and
+/// stopped when the last closes, whose changes touch only the files open there
+/// (<see cref="ApplyFolderChangesAsync"/>), so a file opened from the root of a drive, or from a busy
+/// folder such as Downloads, doesn't watch everything under it. A watch's <see cref="WorkspaceChangeKind.Changed"/> means only that something is at the
 /// path now, and a rename or a rescan may touch a file too, so a document whose file a change touches
 /// is checked on disk: nothing there is a deletion; anything else is read, and what the app last read
 /// or wrote (<see cref="Document.DiskContent"/>), its own save above all, is no change. Checks run one
@@ -103,6 +105,9 @@ internal sealed class DiskChangeWatcher: IDisposable {
     /// <summary>The folders watched for documents outside the open folder.</summary>
     internal IReadOnlyList<string> WatchedFolders => [.. watches.Values.Select(watch => watch.Folder)];
 
+    /// <summary>The watches of the folders of documents outside the open folder, for tests to listen to.</summary>
+    internal IReadOnlyList<IWorkspaceWatch> Watches => [.. watches.Values];
+
     /// <summary>How many times a document's file was checked on disk, for tests to wait on.</summary>
     internal int ChecksDone { get; private set; }
 
@@ -118,7 +123,33 @@ internal sealed class DiskChangeWatcher: IDisposable {
     internal Task ApplyChangesAsync(WorkspaceKind kind, IReadOnlyList<WorkspaceChange> changes) {
         ArgumentNullException.ThrowIfNull(changes);
 
-        var pages = PagesTouched(kind, changes);
+        return CheckInOrderAsync(PagesTouched(kind, changes));
+    }
+
+    /// <summary>
+    /// Checks on disk, after the checks before them, the files of the documents directly in
+    /// <paramref name="folder"/>, of a workspace of <paramref name="kind"/>, that
+    /// <paramref name="changes"/> from a watch of that folder without its subfolders touch: a file
+    /// at a changed path, or every one of them for a rescan. A subfolder's own change touches no file
+    /// under it: those have a watch of their own folder.
+    /// </summary>
+    /// <returns>A task that completes once they're checked.</returns>
+    internal Task ApplyFolderChangesAsync(WorkspaceKind kind, string folder, IReadOnlyList<WorkspaceChange> changes) {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        ArgumentNullException.ThrowIfNull(changes);
+
+        var key = KeyOf(kind, folder);
+        return CheckInOrderAsync([
+            .. PagesTouched(kind, changes).Where(page =>
+                page.Document is { Workspace: { } workspace, Path: { } path }
+                    && workspace.GetParent(path) is { } parent
+                    && KeyOf(kind, parent) == key
+            ),
+        ]);
+    }
+
+    /// <summary>Checks <paramref name="pages"/>' files on disk, one after the other, after the checks before them.</summary>
+    private Task CheckInOrderAsync(List<EditorPage> pages) {
         if (pages.Count == 0) {
             return Task.CompletedTask;
         }
@@ -433,9 +464,10 @@ internal sealed class DiskChangeWatcher: IDisposable {
             }
 
             try {
-                var watch = workspace.Watch(parent);
+                // The folder's own entries alone: the files open there are all it's for.
+                var watch = workspace.Watch(parent, includeSubfolders: false);
                 var kind = workspace.Kind;
-                watch.Changed += (sender, e) => OnWatchChanged(watch, kind, e);
+                watch.Changed += (sender, e) => OnWatchChanged(watch, kind, parent, e);
                 watches.Add(key, watch);
             } catch (WorkspaceException error) {
                 unwatchable.Add(key);
@@ -449,13 +481,13 @@ internal sealed class DiskChangeWatcher: IDisposable {
     }
 
     /// <summary>A batch from a watch of this watcher's own, on a thread pool thread: checked on the GUI thread.</summary>
-    private void OnWatchChanged(IWorkspaceWatch watch, WorkspaceKind kind, WorkspaceChangesEventArgs e) {
+    private void OnWatchChanged(IWorkspaceWatch watch, WorkspaceKind kind, string parent, WorkspaceChangesEventArgs e) {
         var changes = e.Changes;
         try {
             Application.Post(async () => {
                 // Stopped since the batch was raised.
                 if (!isDisposed && watches.ContainsValue(watch)) {
-                    await ApplyChangesAsync(kind, changes);
+                    await ApplyFolderChangesAsync(kind, parent, changes);
                 }
             });
         } catch (InvalidOperationException) {

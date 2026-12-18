@@ -3,8 +3,9 @@ using System.Diagnostics;
 namespace Oire.Punctum.Engine.Workspaces;
 
 /// <summary>
-/// A <see cref="LocalWorkspace"/>'s watch of a folder and everything under it, on
-/// <see cref="FileSystemWatcher"/>: through <c>ReadDirectoryChangesW</c> on Windows, inotify on Linux.
+/// A <see cref="LocalWorkspace"/>'s watch of a folder, and everything under it or its own entries
+/// alone, on <see cref="FileSystemWatcher"/>: through <c>ReadDirectoryChangesW</c> on Windows, inotify
+/// on Linux (one inotify watch for the folder alone, one more for each folder under it otherwise).
 /// </summary>
 /// <remarks>
 /// A batch closes once <see cref="QuietPeriod"/> passes with nothing heard, or
@@ -48,13 +49,15 @@ internal sealed class LocalWorkspaceWatch: IWorkspaceWatch {
 
     /// <summary>Starts watching <paramref name="folder"/>, which must be there.</summary>
     /// <param name="folder">The folder, a full path.</param>
+    /// <param name="includeSubfolders">Whether to watch everything under the folder, or its own entries alone.</param>
     /// <exception cref="IOException">The watcher couldn't start (on Linux, inotify's limits reached).</exception>
-    public LocalWorkspaceWatch(string folder) {
+    public LocalWorkspaceWatch(string folder, bool includeSubfolders) {
         Folder = folder;
+        IncludesSubfolders = includeSubfolders;
         batch = new WorkspaceChangeBatch(folder);
         timer = new Timer(OnTimer, state: null, Timeout.Infinite, Timeout.Infinite);
         watcher = new FileSystemWatcher(folder) {
-            IncludeSubdirectories = true,
+            IncludeSubdirectories = includeSubfolders,
             InternalBufferSize = BufferSize,
             NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite
                 | NotifyFilters.Size,
@@ -75,6 +78,9 @@ internal sealed class LocalWorkspaceWatch: IWorkspaceWatch {
 
     /// <inheritdoc/>
     public string Folder { get; }
+
+    /// <inheritdoc/>
+    public bool IncludesSubfolders { get; }
 
     /// <inheritdoc/>
     public event EventHandler<WorkspaceChangesEventArgs>? Changed;

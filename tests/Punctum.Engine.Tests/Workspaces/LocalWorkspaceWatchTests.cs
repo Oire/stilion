@@ -46,9 +46,11 @@ public sealed class LocalWorkspaceWatchTests: IAsyncDisposable {
         }
     }
 
-    [Fact]
-    public async Task ReportsACreatedFileOnce() {
-        var (_, recorder) = Watch();
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReportsACreatedFileOnce(bool includeSubfolders) {
+        var (_, recorder) = Watch(includeSubfolders);
         var file = Path.Combine(root, "a.txt");
 
         await File.WriteAllTextAsync(file, "one", Token);
@@ -56,23 +58,27 @@ public sealed class LocalWorkspaceWatchTests: IAsyncDisposable {
         (await recorder.WaitForAsync(file, Token)).Should().Equal(Created(file));
     }
 
-    [Fact]
-    public async Task ReportsAChangedFileOnce() {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReportsAChangedFileOnce(bool includeSubfolders) {
         var file = Path.Combine(root, "a.txt");
         await File.WriteAllTextAsync(file, "one", Token);
-        var (_, recorder) = Watch();
+        var (_, recorder) = Watch(includeSubfolders);
 
         await File.AppendAllTextAsync(file, "two", Token);
 
         (await recorder.WaitForAsync(file, Token)).Should().Equal(Changed(file));
     }
 
-    [Fact]
-    public async Task ReportsARenamedFileOnce() {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReportsARenamedFileOnce(bool includeSubfolders) {
         var file = Path.Combine(root, "a.txt");
         var renamed = Path.Combine(root, "b.txt");
         await File.WriteAllTextAsync(file, "one", Token);
-        var (_, recorder) = Watch();
+        var (_, recorder) = Watch(includeSubfolders);
 
         File.Move(file, renamed);
 
@@ -80,11 +86,13 @@ public sealed class LocalWorkspaceWatchTests: IAsyncDisposable {
             .Equal(Renamed(file, renamed));
     }
 
-    [Fact]
-    public async Task ReportsADeletedFileOnce() {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReportsADeletedFileOnce(bool includeSubfolders) {
         var file = Path.Combine(root, "a.txt");
         await File.WriteAllTextAsync(file, "one", Token);
-        var (_, recorder) = Watch();
+        var (_, recorder) = Watch(includeSubfolders);
 
         File.Delete(file);
 
@@ -132,6 +140,66 @@ public sealed class LocalWorkspaceWatchTests: IAsyncDisposable {
     }
 
     [Fact]
+    public async Task WithoutSubfoldersReportsNoChangeInASubfolder() {
+        var folder = Path.Combine(root, "sub");
+        Directory.CreateDirectory(folder);
+        var (_, recorder) = Watch(includeSubfolders: false);
+        var inside = Path.Combine(folder, "a.txt");
+        var file = Path.Combine(root, "b.txt");
+
+        await File.WriteAllTextAsync(inside, "one", Token);
+        await File.AppendAllTextAsync(inside, "two", Token);
+        // After them: a watch reports in order, so what it heard of them has come once this has.
+        await File.WriteAllTextAsync(file, "one", Token);
+
+        (await recorder.WaitForAsync(file, Token)).Should().Equal(Created(file));
+        recorder.Changes.Should().NotContain(
+            change => change.Path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                || (change.OldPath ?? "").StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal),
+            "nothing inside a subfolder is watched"
+        );
+    }
+
+    [Fact]
+    public async Task WithoutSubfoldersReportsAFileMovedInFromASubfolderAsCreated() {
+        var folder = Path.Combine(root, "sub");
+        Directory.CreateDirectory(folder);
+        var inside = Path.Combine(folder, "a.txt");
+        var file = Path.Combine(root, "a.txt");
+        await File.WriteAllTextAsync(inside, "one", Token);
+        var (_, recorder) = Watch(includeSubfolders: false);
+
+        File.Move(inside, file);
+
+        (await recorder.WaitForAsync(file, Token)).Should().Equal(Created(file));
+        recorder.Changes.Should().NotContain(change => change.Path == inside || change.OldPath == inside);
+    }
+
+    [Fact]
+    public async Task WithoutSubfoldersReportsAFileMovedOutToASubfolderAsDeleted() {
+        var folder = Path.Combine(root, "sub");
+        Directory.CreateDirectory(folder);
+        var file = Path.Combine(root, "a.txt");
+        var inside = Path.Combine(folder, "a.txt");
+        await File.WriteAllTextAsync(file, "one", Token);
+        var (_, recorder) = Watch(includeSubfolders: false);
+
+        File.Move(file, inside);
+
+        (await recorder.WaitForAsync(file, Token)).Should().Equal(Deleted(file));
+        recorder.Changes.Should().NotContain(change => change.Path == inside || change.OldPath == inside);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SaysWhetherItIncludesSubfolders(bool includeSubfolders) {
+        var (watch, _) = Watch(includeSubfolders);
+
+        watch.IncludesSubfolders.Should().Be(includeSubfolders);
+    }
+
+    [Fact]
     public async Task ReportsAChangeInAFolderMadeAfterTheWatchBegan() {
         var (_, recorder) = Watch();
         var folder = Path.Combine(root, "new");
@@ -144,13 +212,15 @@ public sealed class LocalWorkspaceWatchTests: IAsyncDisposable {
         (await recorder.WaitForAsync(file, Token)).Should().Equal(Created(file));
     }
 
-    [Fact]
-    public async Task ReportsARenamedFolderAsARename() {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReportsARenamedFolderAsARename(bool includeSubfolders) {
         var folder = Path.Combine(root, "sub");
         var renamed = Path.Combine(root, "sub2");
         Directory.CreateDirectory(folder);
         await File.WriteAllTextAsync(Path.Combine(folder, "a.txt"), "one", Token);
-        var (_, recorder) = Watch();
+        var (_, recorder) = Watch(includeSubfolders);
 
         Directory.Move(folder, renamed);
 
@@ -158,11 +228,13 @@ public sealed class LocalWorkspaceWatchTests: IAsyncDisposable {
             .Equal(Renamed(folder, renamed));
     }
 
-    [Fact]
-    public async Task ReportsASaveOverAFileAsAChangeToIt() {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReportsASaveOverAFileAsAChangeToIt(bool includeSubfolders) {
         var file = Path.Combine(root, "a.txt");
         await File.WriteAllTextAsync(file, "one", Token);
-        var (_, recorder) = Watch();
+        var (_, recorder) = Watch(includeSubfolders);
 
         await workspace.WriteFileAsync(file, "two"u8.ToArray(), Token);
 
@@ -173,10 +245,12 @@ public sealed class LocalWorkspaceWatchTests: IAsyncDisposable {
         );
     }
 
-    [Fact]
-    public async Task ReportsASaveOfANewFileAsAChangeToIt() {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReportsASaveOfANewFileAsAChangeToIt(bool includeSubfolders) {
         var file = Path.Combine(root, "a.txt");
-        var (_, recorder) = Watch();
+        var (_, recorder) = Watch(includeSubfolders);
 
         await workspace.WriteFileAsync(file, "one"u8.ToArray(), Token);
 
@@ -232,7 +306,7 @@ public sealed class LocalWorkspaceWatchTests: IAsyncDisposable {
 
     [Fact]
     public void WatchesTheFolderAsAFullPath() {
-        var watch = workspace.Watch(root + Path.DirectorySeparatorChar);
+        var watch = workspace.Watch(root + Path.DirectorySeparatorChar, includeSubfolders: true);
         disposables.Add(watch);
 
         watch.Folder.Should().Be(root);
@@ -240,7 +314,7 @@ public sealed class LocalWorkspaceWatchTests: IAsyncDisposable {
 
     [Fact]
     public void DisposesTwiceWithoutComplaint() {
-        var watch = workspace.Watch(root);
+        var watch = workspace.Watch(root, includeSubfolders: true);
 
         watch.Dispose();
 
@@ -251,7 +325,7 @@ public sealed class LocalWorkspaceWatchTests: IAsyncDisposable {
     public void RefusesAMissingFolder() {
         var missing = Path.Combine(root, "missing");
 
-        FluentActions.Invoking(() => workspace.Watch(missing)).Should().Throw<WorkspaceException>()
+        FluentActions.Invoking(() => workspace.Watch(missing, includeSubfolders: false)).Should().Throw<WorkspaceException>()
             .Which.Should().Match<WorkspaceException>(e => e.Error == WorkspaceError.NotFound && e.Path == missing);
     }
 
@@ -260,12 +334,12 @@ public sealed class LocalWorkspaceWatchTests: IAsyncDisposable {
         var file = Path.Combine(root, "a.txt");
         await File.WriteAllTextAsync(file, "one", Token);
 
-        FluentActions.Invoking(() => workspace.Watch(file)).Should().Throw<WorkspaceException>()
+        FluentActions.Invoking(() => workspace.Watch(file, includeSubfolders: false)).Should().Throw<WorkspaceException>()
             .Which.Error.Should().Be(WorkspaceError.Other);
     }
 
-    private (IWorkspaceWatch Watch, WatchRecorder Recorder) Watch() {
-        var watch = workspace.Watch(root);
+    private (IWorkspaceWatch Watch, WatchRecorder Recorder) Watch(bool includeSubfolders = true) {
+        var watch = workspace.Watch(root, includeSubfolders);
         WatchRecorder recorder = new(watch);
         disposables.Add(watch);
         disposables.Add(recorder);

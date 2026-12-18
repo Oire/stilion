@@ -773,7 +773,7 @@ internal sealed class ExplorerPane: Panel {
     /// <summary>Starts watching the shown folder; a watch that can't start is logged, and the tree then follows nothing.</summary>
     private void StartWatching(IWorkspace workspace) {
         try {
-            var started = workspace.Watch(workspace.Root);
+            var started = workspace.Watch(workspace.Root, includeSubfolders: true);
             started.Changed += OnWatchChanged;
             watch = started;
         } catch (WorkspaceException error) {

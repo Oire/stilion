@@ -87,8 +87,10 @@ public interface IWorkspace: IAsyncDisposable {
     Task DeleteAsync(string path, DeleteMode mode, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Watches <paramref name="folder"/> and everything under it for changes, until the watch is
-    /// disposed. The folder must be there (<see cref="WorkspaceError.NotFound"/>) and be a folder.
+    /// Watches <paramref name="folder"/> for changes, until the watch is disposed: everything under it
+    /// when <paramref name="includeSubfolders"/> is true, its own entries alone (its files, and its
+    /// subfolders as items, not what they hold) when false. The folder must be there
+    /// (<see cref="WorkspaceError.NotFound"/>) and be a folder.
     /// </summary>
-    IWorkspaceWatch Watch(string folder);
+    IWorkspaceWatch Watch(string folder, bool includeSubfolders);
 }

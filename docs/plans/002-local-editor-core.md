@@ -2280,13 +2280,29 @@ subfolder, so a file opened from the root of a drive watches the whole drive, an
 watches all of Downloads: a flood of changes to filter, and buffer overflows that turn into rescans.
 
 #### Steps
-- [ ] `IWorkspace.Watch` takes whether to include subfolders (`LocalWorkspace` sets
+- [x] `IWorkspace.Watch` takes whether to include subfolders (`LocalWorkspace` sets
   `FileSystemWatcher.IncludeSubdirectories`); the explorer's watch keeps them, a document's own watch
   doesn't, and it filters to the files open there.
-- [ ] tests (Engine, Windows and Linux): a watch without subfolders reports a change in the folder and
+  Done: `Watch(folder, includeSubfolders)` with no default, so each caller says which;
+  `IWorkspaceWatch.IncludesSubfolders` tells it back. Without subfolders, the folder's own entries
+  are reported (a subfolder itself created, renamed or deleted, not what it holds); a save through a
+  temporary file renamed over the original is still one change, and a file moved in from elsewhere
+  is created, one moved out deleted, on Windows and on Linux alike (one inotify watch). The document's
+  watch passes its batches to `DiskChangeWatcher.ApplyFolderChangesAsync`, which checks only the open
+  files directly in that folder: a rescan checks them all, and a subfolder's own change touches none
+  under it, since those have a watch of their own folder.
+- [x] tests (Engine, Windows and Linux): a watch without subfolders reports a change in the folder and
   none in a subfolder; (app) a file opened from outside the folder reloads on a change and ignores a
   change in a subfolder of its folder
-- [ ] validation commands pass
+  Done: in `LocalWorkspaceWatchTests`, created, changed, renamed, deleted, a renamed folder and both
+  saves run with and without subfolders; without them, nothing inside a subfolder is reported, a file
+  moved in from a subfolder is created and one moved out deleted, and the watch says which it is. In
+  `DiskChangeWatcherTests`, a file outside the open folder has a watch of its folder alone, which
+  hears nothing of a subfolder's file changed before the file itself, which reloads; a folder's own
+  watch checks only the files directly in it.
+- [x] validation commands pass
+  Done: build, the app's tests (1,229, the one skip, with JAWS running), the Engine's (on Windows, and
+  on Linux in WSL with a throwaway SDK), the format check, and `./scripts/Test-Publish.ps1` (27.5 MB).
 
 ### Task 25: Move between panes, hide them and size them
 
@@ -2485,7 +2501,7 @@ public interface IWorkspace: IAsyncDisposable {
     Task CreateDirectoryAsync(string path, CancellationToken cancellationToken);
     Task RenameAsync(string path, string newPath, CancellationToken cancellationToken);
     Task DeleteAsync(string path, DeleteMode mode, CancellationToken cancellationToken);
-    IWorkspaceWatch Watch(string folder);  // Task 7
+    IWorkspaceWatch Watch(string folder, bool includeSubfolders);  // Task 7, subfolders Task 24a
 }
 ```
 

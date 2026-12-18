@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using AwesomeAssertions;
 using Oire.Punctum.Documents;
@@ -389,6 +390,74 @@ public sealed class DiskChangeWatcherTests: IDisposable {
 
         (await window.Tabs.CloseAsync(second)).Should().BeTrue();
         window.DiskWatcher.WatchedFolders.Should().BeEmpty();
+    });
+
+    [Fact]
+    public Task AFileOutsideTheOpenFolderReloadsAndItsFoldersWatchIgnoresItsSubfolders() => WithWindow(async (window, _, asked) => {
+        var project = Path.Combine(folder, "project");
+        Directory.CreateDirectory(project);
+        var sub = Path.Combine(folder, "sub");
+        Directory.CreateDirectory(sub);
+        var path = Write("outside.txt", "first\n");
+        (await window.OpenFolderAsync(project)).Should().BeTrue();
+        var page = await OpenAsync(window, path);
+        var watch = window.DiskWatcher.Watches.Should().ContainSingle().Which;
+        watch.Folder.Should().Be(folder);
+        watch.IncludesSubfolders.Should().BeFalse("the file's folder alone is watched, not everything under it");
+        ConcurrentQueue<WorkspaceChange> heard = new();
+        watch.Changed += (_, e) => {
+            foreach (var change in e.Changes) {
+                heard.Enqueue(change);
+            }
+        };
+
+        var inside = Path.Combine(sub, "other.txt");
+        File.WriteAllText(inside, "one\n");
+        File.AppendAllText(inside, "two\n");
+        // After them: the watch reports in order, so what it heard of them has come once this has.
+        File.WriteAllText(path, "second\n");
+        await Gui.WaitUntil(() => page.Text == "second\n");
+        await Gui.WaitUntil(() => heard.Any(change => change.Path == path));
+
+        heard.Should().NotContain(
+            change => change.Path.StartsWith(sub + Path.DirectorySeparatorChar, StringComparison.Ordinal),
+            "a change in a subfolder of the file's folder isn't watched"
+        );
+        page.Document.IsModified.Should().BeFalse();
+        asked.Should().BeEmpty();
+    });
+
+    [Fact]
+    public Task AFoldersOwnWatchChecksOnlyTheFilesDirectlyInIt() => WithWindow(async (window, _, _) => {
+        var sub = Path.Combine(folder, "sub");
+        Directory.CreateDirectory(sub);
+        var deeper = Path.Combine(sub, "deeper.txt");
+        File.WriteAllText(deeper, "deeper\n");
+        await OpenAsync(window, Write("top.txt", "top\n"));
+        await OpenAsync(window, deeper);
+        window.DiskWatcher.WatchedFolders.Should().BeEquivalentTo([folder, sub]);
+
+        var checks = window.DiskWatcher.ChecksDone;
+        await window.DiskWatcher.ApplyFolderChangesAsync(
+            WorkspaceKind.Local,
+            folder,
+            [new WorkspaceChange(WorkspaceChangeKind.Rescan, folder)]
+        );
+        window.DiskWatcher.ChecksDone.Should().Be(checks + 1, "a rescan of the folder checks the file directly in it");
+
+        await window.DiskWatcher.ApplyFolderChangesAsync(
+            WorkspaceKind.Local,
+            folder,
+            [new WorkspaceChange(WorkspaceChangeKind.Changed, sub)]
+        );
+        window.DiskWatcher.ChecksDone.Should().Be(checks + 1, "the subfolder's file has its own folder's watch");
+
+        await window.DiskWatcher.ApplyFolderChangesAsync(
+            WorkspaceKind.Local,
+            sub,
+            [new WorkspaceChange(WorkspaceChangeKind.Changed, deeper)]
+        );
+        window.DiskWatcher.ChecksDone.Should().Be(checks + 2);
     });
 
     [Fact]

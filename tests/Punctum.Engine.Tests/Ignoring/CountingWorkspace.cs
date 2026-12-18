@@ -49,7 +49,7 @@ internal sealed class CountingWorkspace(IWorkspace inner): IWorkspace {
     public Task DeleteAsync(string path, DeleteMode mode, CancellationToken cancellationToken) =>
         inner.DeleteAsync(path, mode, cancellationToken);
 
-    public IWorkspaceWatch Watch(string folder) => inner.Watch(folder);
+    public IWorkspaceWatch Watch(string folder, bool includeSubfolders) => inner.Watch(folder, includeSubfolders);
 
     public ValueTask DisposeAsync() => inner.DisposeAsync();
 }

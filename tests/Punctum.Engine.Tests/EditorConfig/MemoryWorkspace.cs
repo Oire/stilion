@@ -102,7 +102,7 @@ internal sealed class MemoryWorkspace: IWorkspace {
     public Task DeleteAsync(string path, DeleteMode mode, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
-    public IWorkspaceWatch Watch(string folder) => throw new NotSupportedException();
+    public IWorkspaceWatch Watch(string folder, bool includeSubfolders) => throw new NotSupportedException();
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

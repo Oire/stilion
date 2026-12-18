@@ -379,7 +379,7 @@ public sealed class LocalWorkspace: IWorkspace {
     /// (<see cref="WorkspaceError.Other"/>), or from covering a folder made later, which then reports
     /// a rescan.
     /// </remarks>
-    public IWorkspaceWatch Watch(string folder) {
+    public IWorkspaceWatch Watch(string folder, bool includeSubfolders) {
         ArgumentException.ThrowIfNullOrEmpty(folder);
 
         try {
@@ -390,7 +390,7 @@ public sealed class LocalWorkspace: IWorkspace {
                     : new WorkspaceException(WorkspaceError.NotFound, folder, $"Watching {folder}: it isn't there.");
             }
 
-            return new LocalWorkspaceWatch(fullFolder);
+            return new LocalWorkspaceWatch(fullFolder, includeSubfolders);
         } catch (Exception exception) when (IsFileSystemFailure(exception)) {
             throw Translate(folder, exception);
         }
