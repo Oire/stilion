@@ -82,6 +82,12 @@ internal sealed class MainWindow: Frame {
 
     private (int Line, int Column) shownPosition = (-1, -1);
 
+    /// <summary>
+    /// The language each open document's name gave it as the languages started changing
+    /// (<see cref="OnLanguagesChanging"/>); null the rest of the time.
+    /// </summary>
+    private Dictionary<EditorPage, CodeLanguage?>? languagesBefore;
+
     /// <summary>Whether the user answered the question before the window closes, which mustn't come again.</summary>
     private bool isCloseConfirmed;
 
@@ -94,8 +100,12 @@ internal sealed class MainWindow: Frame {
     /// <param name="folders">The app's folders, which Help opens.</param>
     /// <param name="settings">The settings, read as they're needed, such as Ctrl+Tab's order.</param>
     /// <param name="prism">The app's one announcer through prism.</param>
-    public MainWindow(AppFolders folders, SettingsService settings, PrismAnnouncer prism)
-        : this(folders, settings, AnnouncerFor(prism)) { }
+    /// <param name="grammars">
+    /// The app's one catalog of languages (<see cref="CreateGrammars"/>), which every window shares; a
+    /// catalog of the window's own when null.
+    /// </param>
+    public MainWindow(AppFolders folders, SettingsService settings, PrismAnnouncer prism, GrammarCatalog? grammars = null)
+        : this(folders, settings, AnnouncerFor(prism), grammars) { }
 
     /// <summary>
     /// The app's announcer for a window, made of its live region: <paramref name="prism"/> first, and
@@ -113,11 +123,36 @@ internal sealed class MainWindow: Frame {
     }
 
     /// <summary>
+    /// The catalog of languages the app's windows share, over the grammars folder of
+    /// <paramref name="folders"/>, or over none when it couldn't be made, which is logged: then
+    /// nothing can be imported.
+    /// </summary>
+    internal static GrammarCatalog CreateGrammars(AppFolders folders) {
+        ArgumentNullException.ThrowIfNull(folders);
+
+        string? grammarsFolder;
+        try {
+            grammarsFolder = folders.Grammars;
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            Log.ForContext<MainWindow>().Warning(error, "Unable to create the grammars folder");
+            grammarsFolder = null;
+        }
+
+        return new GrammarCatalog(grammarsFolder);
+    }
+
+    /// <summary>
     /// Creates the window with one new untitled document, announcing through what
     /// <paramref name="createAnnouncer"/> makes of the window's live region, so tests capture the
-    /// announcements.
+    /// announcements, and coloring through <paramref name="grammars"/>, which the windows it opens
+    /// share, or a catalog of its own when null (<see cref="CreateGrammars"/>).
     /// </summary>
-    internal MainWindow(AppFolders folders, SettingsService settings, Func<LiveRegion, IAnnouncer> createAnnouncer)
+    internal MainWindow(
+        AppFolders folders,
+        SettingsService settings,
+        Func<LiveRegion, IAnnouncer> createAnnouncer,
+        GrammarCatalog? grammars = null
+    )
         : base(null, App.Name) {
         ArgumentNullException.ThrowIfNull(folders);
         ArgumentNullException.ThrowIfNull(settings);
@@ -135,7 +170,7 @@ internal sealed class MainWindow: Frame {
 
         // Filled once the tabs and the switcher its commands run are there (AddCommands).
         Commands = new CommandCatalog();
-        catalog = new GrammarCatalog(GrammarsFolder(folders));
+        catalog = grammars ?? CreateGrammars(folders);
         themes = new ThemeCatalog(catalog, ThemesFolder(folders));
         // It shows nothing, so it stays out of the sizer.
         Announcer = createAnnouncer(new LiveRegion(this));
@@ -223,10 +258,15 @@ internal sealed class MainWindow: Frame {
             ApplyTheme();
         };
         settings.Changed += OnSettingsChanged;
+        // A language another window imports or removes colors this window's documents too.
+        catalog.LanguagesChanging += OnLanguagesChanging;
+        catalog.LanguagesChanged += OnLanguagesChanged;
         Closing += OnClosing;
-        // The settings outlive the window.
+        // The settings and the languages outlive the window.
         Disposed += (_, _) => {
             this.settings.Changed -= OnSettingsChanged;
+            catalog.LanguagesChanging -= OnLanguagesChanging;
+            catalog.LanguagesChanged -= OnLanguagesChanged;
             Recent.Dispose();
             AutoSaver.Dispose();
             DiskWatcher.Dispose();
@@ -1761,18 +1801,16 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>
     /// View, Import Language: asks for a VS Code extension package, imports its languages and
-    /// grammars into the grammars folder, colors each open document as the language that now takes
-    /// it, and says which languages were imported, or why none was. The focus goes back where it
-    /// was, the explorer's tree among them.
+    /// grammars into the grammars folder, colors each open document, in every window, as the language
+    /// that now takes it (<see cref="OnLanguagesChanged"/>), and says which languages were imported,
+    /// or why none was. The focus goes back where it was, the explorer's tree among them.
     /// </summary>
     private void ImportLanguage() {
         var focused = Window.FindFocus();
         var path = ChooseLanguageFile();
         if (path is not null) {
-            var before = LanguagesByName();
             try {
                 var names = catalog.Import(path);
-                Recolor(before);
                 Announcer.Announce(_("Imported {0}.", String.Join(", ", names)), AnnouncementPriority.Medium);
             } catch (InvalidDataException error) {
                 logger.Warning(error, "Unable to import the languages of {Path}", path);
@@ -1788,13 +1826,12 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>
     /// Change Language's Remove: deletes the extension <paramref name="language"/> was imported from,
-    /// colors each open document of its languages as whatever now takes it, and gives the languages
-    /// left, for the dialog to list.
+    /// colors each open document of its languages, in every window, as whatever now takes it
+    /// (<see cref="OnLanguagesChanged"/>), and gives the languages left, for the dialog to list.
     /// </summary>
     /// <exception cref="IOException">The extension's folder couldn't be deleted.</exception>
     /// <exception cref="UnauthorizedAccessException">The extension's folder can't be deleted.</exception>
     internal IReadOnlyList<CodeLanguage> RemoveLanguage(CodeLanguage language) {
-        var before = LanguagesByName();
         try {
             catalog.Remove(language);
         } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
@@ -1802,8 +1839,23 @@ internal sealed class MainWindow: Frame {
             throw;
         }
 
-        Recolor(before);
         return catalog.Languages;
+    }
+
+    /// <summary>
+    /// Before the languages change, imported or removed in this window or another: keeps the language
+    /// each open document's name gives it, for <see cref="OnLanguagesChanged"/>.
+    /// </summary>
+    private void OnLanguagesChanging(object? sender, EventArgs e) =>
+        languagesBefore = IsDisposed ? null : LanguagesByName();
+
+    /// <summary>After the languages changed: colors the open documents as they now say (<see cref="Recolor"/>).</summary>
+    private void OnLanguagesChanged(object? sender, EventArgs e) {
+        var before = languagesBefore ?? [];
+        languagesBefore = null;
+        if (!IsDisposed) {
+            Recolor(before);
+        }
     }
 
     /// <summary>The language each open document's name gives it, before the languages change.</summary>
@@ -1848,16 +1900,6 @@ internal sealed class MainWindow: Frame {
             style: FileDialogStyle.Open | FileDialogStyle.FileMustExist
         );
         return dialog.ShowModal() == StandardId.Ok ? dialog.Path : null;
-    }
-
-    /// <summary>The grammars folder, or null when it couldn't be made, which is logged: then nothing can be imported.</summary>
-    private string? GrammarsFolder(AppFolders appFolders) {
-        try {
-            return appFolders.Grammars;
-        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
-            logger.Warning(error, "Unable to create the grammars folder");
-            return null;
-        }
     }
 
     /// <summary>The themes folder, or null when it couldn't be made, which is logged: then nothing can be imported.</summary>
@@ -1998,7 +2040,7 @@ internal sealed class MainWindow: Frame {
     /// shown with the focus in its editor.
     /// </summary>
     private void OpenNewWindow() {
-        MainWindow window = new(folders, settings, createAnnouncer) { ShowNewWindow = ShowNewWindow };
+        MainWindow window = new(folders, settings, createAnnouncer, catalog) { ShowNewWindow = ShowNewWindow };
         Session?.Attach(window);
         WindowOpened?.Invoke(this, window);
         ShowNewWindow(window);

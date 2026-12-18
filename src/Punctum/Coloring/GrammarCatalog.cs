@@ -16,6 +16,9 @@ namespace Oire.Punctum.Coloring;
 /// An imported language comes before the bundled ones: it takes over the extensions and file names
 /// of a bundled language that claims them, and a bundled language of its id, whose extensions and
 /// file names it gets too, as VS Code merges a language's contributions; the user chose it.
+/// The app's windows share one catalog, so a language one of them imports or removes reaches every
+/// other (<see cref="LanguagesChanging"/>, <see cref="LanguagesChanged"/>). Every member must be
+/// called on the GUI thread.
 /// </remarks>
 internal sealed class GrammarCatalog {
     /// <summary>
@@ -152,6 +155,18 @@ internal sealed class GrammarCatalog {
         registry = Reload();
     }
 
+    /// <summary>
+    /// Raised once an import or a removal changed the grammars folder, just before the languages are
+    /// read again: the catalog still finds every file's language as it did.
+    /// </summary>
+    public event EventHandler? LanguagesChanging;
+
+    /// <summary>
+    /// Raised once the languages were read again after an import or a removal (<see cref="LanguagesChanging"/>
+    /// came before), so each window colors its open documents as the languages now say.
+    /// </summary>
+    public event EventHandler? LanguagesChanged;
+
     /// <summary>Every language with a grammar, by name in alphabetical order.</summary>
     public IReadOnlyList<CodeLanguage> Languages { get; private set; } = [];
 
@@ -239,7 +254,7 @@ internal sealed class GrammarCatalog {
         }
 
         var names = new GrammarImporter(this, importedFolder).Import(path);
-        registry = Reload();
+        ReloadAndTell();
         return names;
     }
 
@@ -265,7 +280,7 @@ internal sealed class GrammarCatalog {
         }
 
         GrammarImporter.Delete(folder, logger);
-        registry = Reload();
+        ReloadAndTell();
     }
 
     /// <summary>
@@ -320,6 +335,16 @@ internal sealed class GrammarCatalog {
         var rawTheme = ThemeReader.ReadThemeSync(reader)
             ?? throw new InvalidDataException("The theme's JSON holds nothing.");
         return Theme.CreateFromRawTheme(rawTheme, options);
+    }
+
+    /// <summary>
+    /// After an import or a removal: reads the languages again (<see cref="Reload"/>), raising
+    /// <see cref="LanguagesChanging"/> before and <see cref="LanguagesChanged"/> after.
+    /// </summary>
+    private void ReloadAndTell() {
+        LanguagesChanging?.Invoke(this, EventArgs.Empty);
+        registry = Reload();
+        LanguagesChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>

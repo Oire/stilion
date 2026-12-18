@@ -1,3 +1,4 @@
+using Oire.Punctum.Coloring;
 using Oire.Punctum.Services;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Utils;
@@ -14,17 +15,19 @@ internal static class MainWindowBuilder {
     /// <summary>
     /// A main window, not shown, that announces into <paramref name="announcer"/> (a new one when
     /// null), opens <paramref name="folders"/> (the test run's when null), and reads
-    /// <paramref name="settings"/> (the defaults, never loaded nor saved, when null). Must be called
-    /// on the GUI thread.
+    /// <paramref name="settings"/> (the defaults, never loaded nor saved, when null), and colors
+    /// through <paramref name="grammars"/> (a catalog of its own when null). Must be called on the
+    /// GUI thread.
     /// </summary>
     public static MainWindow Build(
         CapturingAnnouncer? announcer = null,
         AppFolders? folders = null,
-        SettingsService? settings = null
+        SettingsService? settings = null,
+        GrammarCatalog? grammars = null
     ) {
         var captured = announcer ?? new CapturingAnnouncer();
         var shown = folders ?? TestFolders.ForRun();
-        return new MainWindow(shown, settings ?? new SettingsService(shown), _ => captured);
+        return new MainWindow(shown, settings ?? new SettingsService(shown), _ => captured, grammars);
     }
 
     /// <summary>

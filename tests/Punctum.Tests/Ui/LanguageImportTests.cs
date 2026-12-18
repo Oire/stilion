@@ -133,6 +133,63 @@ public sealed class LanguageImportTests: IDisposable {
     });
 
     [Fact]
+    public Task ALanguageImportedOrRemovedInOneWindowReachesTheOthers() => WithWindow(async (window, announcer, errors) => {
+        MainWindow? another = null;
+        window.ShowNewWindow = opened => {
+            another = opened;
+            opened.Size = opened.FromDip(WindowSize);
+            MainWindowBuilder.ShowInBackground(opened);
+        };
+        try {
+            window.Commands.Run(CommandId.NewWindow).Should().BeTrue();
+            another.Should().NotBeNull();
+            another!.Grammars.Should().BeSameAs(window.Grammars, "the windows share one catalog");
+            await another.OpenAsync(WriteFile("song.punk", "riff loud"));
+            another.Page.Language.Should().BeNull("no language takes .punk yet");
+            window.ChooseLanguageFile = () => WritePunkPackage();
+
+            window.Commands.Run(CommandId.ImportLanguage).Should().BeTrue();
+
+            errors.Should().BeEmpty();
+            another.Page.Language!.Id.Should().Be("punk", "the other window's file is colored as the new language");
+            another.GetStatusText(StatusBarField.Language).Should().Be("Punk");
+            (await FirstColorOf(another.Page, ControlPurple)).Should().Be(ControlPurple);
+            another.Grammars.Languages.Should().Contain(language => language.Id == "punk", "Change Language lists it");
+
+            window.RemoveLanguage(another.Page.Language);
+
+            another.Page.Language.Should().BeNull("the language went in every window");
+            another.Grammars.Languages.Should().NotContain(language => language.Id == "punk");
+        } finally {
+            if (another is { IsDisposed: false }) {
+                another.Destroy();
+            }
+        }
+    });
+
+    [Fact]
+    public Task WindowsBuiltWithOneCatalogEachHearItsChanges() => Gui.Run(async () => {
+        AppFolders folders = new(root, root);
+        SettingsService settings = new(folders);
+        var grammars = MainWindow.CreateGrammars(folders);
+        var first = MainWindowBuilder.Build(folders: folders, settings: settings, grammars: grammars);
+        var second = MainWindowBuilder.Build(folders: folders, settings: settings, grammars: grammars);
+        try {
+            MainWindowBuilder.ShowInBackground(first);
+            MainWindowBuilder.ShowInBackground(second);
+            await second.OpenAsync(WriteFile("song.punk", "riff loud"));
+            first.ChooseLanguageFile = () => WritePunkPackage();
+
+            first.Commands.Run(CommandId.ImportLanguage).Should().BeTrue();
+
+            second.Page.Language!.Id.Should().Be("punk");
+        } finally {
+            second.Destroy();
+            first.Destroy();
+        }
+    });
+
+    [Fact]
     public Task ImportingAFileThatIsNoExtensionSaysSo() => WithWindow((window, announcer, errors) => {
         var path = WriteFile("notes.vsix", "Not a zip archive.");
         window.ChooseLanguageFile = () => path;

@@ -255,6 +255,12 @@ public sealed class EditorConfigReaderTests {
         { "INDENT_STYLE = Tab\nIndent_Size = TAB\nTab_Width = 5", new Indentation(IndentStyle.Tab, 5, 5) },
         { "indent_style = wide\nindent_size = -2\ntab_width = many", new Indentation(IndentStyle.Space, 4, 4) },
         { "indent_size = 0", new Indentation(IndentStyle.Space, 4, 4) },
+        // Wider than Punctum takes: left unset, so the editor's own applies.
+        { "tab_width = 2000000000\nindent_size = 999999999", new Indentation(IndentStyle.Space, 4, 4) },
+        { "indent_style = tab\ntab_width = 99999999999", new Indentation(IndentStyle.Tab, 4, 4) },
+        { "indent_size = 65", new Indentation(IndentStyle.Space, 4, 4) },
+        { "indent_size = 2\ntab_width = 65", new Indentation(IndentStyle.Space, 2, 4) },
+        { "indent_size = 64", new Indentation(IndentStyle.Space, 64, 64) },
     };
 
     [Theory]

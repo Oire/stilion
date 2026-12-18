@@ -7,7 +7,8 @@ namespace Oire.Punctum.Engine.EditorConfig;
 /// <summary>
 /// What the <c>.editorconfig</c> files say about one file: every pair that applies to it, and the
 /// properties Punctum knows read from them. A property is null when no file sets it, it was
-/// <c>unset</c>, or its value isn't one the specification allows.
+/// <c>unset</c>, or its value isn't one the specification allows, or one Punctum can use: a width
+/// over <see cref="MaximumColumns"/> columns.
 /// </summary>
 /// <remarks>
 /// Values are read without regard to letter case. As the specification and its reference cores
@@ -16,6 +17,13 @@ namespace Oire.Punctum.Engine.EditorConfig;
 /// otherwise; and <c>indent_size = tab</c> takes <c>tab_width</c>, or the editor's own tab width.
 /// </remarks>
 public sealed record EditorConfigProperties {
+    /// <summary>
+    /// The widest <c>indent_size</c> and <c>tab_width</c> taken, in columns. A <c>.editorconfig</c>
+    /// comes with the folder opened, often a repository from anywhere, and the editor builds and
+    /// measures a string as wide as the tab; a wider one is left unset, so the editor's own applies.
+    /// </summary>
+    public const int MaximumColumns = 64;
+
     /// <summary>What a file no <c>.editorconfig</c> says anything about has: nothing.</summary>
     public static EditorConfigProperties None { get; } = new();
 
@@ -140,9 +148,10 @@ public sealed record EditorConfigProperties {
     private static string? Value(IReadOnlyDictionary<string, string> pairs, string key) =>
         pairs.TryGetValue(key, out var value) ? value.ToLowerInvariant() : null;
 
-    /// <summary>A whole number of columns, 1 or more, or null for anything else.</summary>
+    /// <summary>A whole number of columns, 1 to <see cref="MaximumColumns"/>, or null for anything else.</summary>
     private static int? Columns(string? value) =>
-        Int32.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var columns) && columns > 0
+        Int32.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var columns)
+            && columns is > 0 and <= MaximumColumns
             ? columns
             : null;
 

@@ -188,9 +188,10 @@ internal static class Program {
     /// Opens the main windows (<see cref="WindowStarter"/>): those the session kept, or else one new
     /// window; then what the command line asks for (<paramref name="commandLine"/>), and what each copy
     /// started later hands over through <paramref name="instance"/>. The windows announce through the
-    /// app's one <see cref="PrismAnnouncer"/>, which every window File, New Window or the command line
-    /// opens shares, and which goes, with the session and the instance, with the last of them. Must be
-    /// called on the GUI thread.
+    /// app's one <see cref="PrismAnnouncer"/> and color through its one
+    /// <see cref="Coloring.GrammarCatalog"/>, which every window File, New Window or the command line
+    /// opens shares; the announcer goes, with the session and the instance, with the last of them.
+    /// Must be called on the GUI thread.
     /// </summary>
     /// <param name="folders">The app's folders.</param>
     /// <param name="settings">The settings, which every window shares.</param>
@@ -209,10 +210,12 @@ internal static class Program {
         SingleInstance? instance,
         Action released
     ) {
+        // One catalog of languages, so one a window imports or removes reaches every window.
+        var grammars = MainWindow.CreateGrammars(folders);
         PrismAnnouncer prism = new();
         try {
             WindowStarter starter = new(
-                () => new MainWindow(folders, settings, prism),
+                () => new MainWindow(folders, settings, prism, grammars),
                 window => window.ShowWithEditorFocused(),
                 session,
                 () => {
