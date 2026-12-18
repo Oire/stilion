@@ -2300,6 +2300,9 @@ the same: editors such as VS Code retry such a rename briefly.
   Kotlin), checks the editor's MSAA name, and closes without writing a session to the user's folder.
 - [ ] Run it with JAWS running; record the numbers in `docs/spikes/coloring.md` (a "Phase 1" section
   beside Phase 0's): startup, every coloring budget per language, and whether JAWS was running.
+- [ ] ➕ `ColoringMeasurerTests` (and the new measurer's tests) check that the measurer runs and writes
+  what it should on a small input, never how fast: they timed out under `Gui.Timeout` on a busy machine
+  (two of eight full runs after Task 22), since a real measurement run is 3 to 4 seconds of work.
 - [ ] validation commands pass, including `./scripts/Test-Publish.ps1` and `./scripts/Measure-Performance.ps1`
 
 ### Task 30: Update documentation
