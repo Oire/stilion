@@ -183,8 +183,9 @@ needs for JAWS. Read it before changing how the editor is colored.
   (`tomSuspend`, then `tomResume`), keeps the modified flag, turns `ENM_CHANGE` off and draws the
   control once, when every color is set. The text, the selection (a backward one with its caret at
   its start too), the insertion point and the scroll position stay as they were, and an undo right
-  after coloring undoes only the user's last edit. A run outside the text colors nothing.
-  `ColoringLeavesEditingAloneTests` prove each of these in the editor as Punctum builds it; keep it
+  after coloring undoes only the user's last edit. A run outside the text colors nothing. Unfrozen,
+  RichEdit puts the first line in view at the top, dropping a scroll position part way into a line,
+  so `TextColorizer` scrolls back. `ColoringLeavesEditingAloneTests` prove each of these in the editor as Punctum builds it; keep it
   that way.
 - **`TextChanged` during coloring.** RichEdit sends `EN_CHANGE` for every color it sets, even with
   undo suspended; with `ENM_CHANGE` off while `SetStyles` colors, the control raises no

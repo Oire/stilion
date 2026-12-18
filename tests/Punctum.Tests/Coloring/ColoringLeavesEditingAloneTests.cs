@@ -300,7 +300,9 @@ public sealed class ColoringLeavesEditingAloneTests {
     });
 
     // Runs above, in and below the view, and the default color over all of it, which reaches far
-    // past the view: the control stays scrolled where it was, down and to the right.
+    // past the view: the control stays scrolled where it was, down and to the right, half a line into
+    // its first line in view, as dragging the scroll box leaves it. Unfrozen after coloring, RichEdit
+    // puts that line at the top; the colorizer scrolls back.
     [Fact]
     public Task LeavesTheScrollPositionWhereItWas() {
         StringBuilder text = new();
@@ -309,13 +311,20 @@ public sealed class ColoringLeavesEditingAloneTests {
         }
 
         return WithEditor(text.ToString(), (editor, colorizer) => {
-            // 200 pixels to the right, 2,000 down.
-            var target = Point(200, 2000);
+            // RichEdit lays lines out lazily, and scrolls no further than it has laid them out.
+            InteropMethods.SendMessage(editor.NativeHandle, RichEdit.EmGetLineCount, 0, 0);
+            // Lines are as tall as the font at the screen's DPI: 100 lines down tells how tall.
+            InteropMethods.SendMessage(editor.NativeHandle, RichEdit.EmLineScroll, 0, 100);
+            var lineHeight = ScrollPosition(editor).Y / 100;
+            lineHeight.Should().BeGreaterThan(1, "the control scrolled 100 lines down");
+            // 200 pixels to the right, 100 and a half lines down.
+            (int X, int Y) expected = (200, (100 * lineHeight) + (lineHeight / 2));
+            var target = Point(expected.X, expected.Y);
             NativeMethods.SendMessage(editor.NativeHandle, EmSetScrollPos, 0, ref target);
             var before = ScrollPosition(editor);
-            before.Should().Match<(int X, int Y)>(
-                position => position.X > 0 && position.Y > 0,
-                "the baseline is a control scrolled down and to the right"
+            before.Should().Be(
+                expected,
+                "the baseline is a control scrolled down and to the right, part way into a line"
             );
             var everySeventh = Enumerable.Range(0, editor.LastPosition / 7)
                 .Select(index => new ColorRun(index * 7, 3, index % 2 == 0 ? Blue : Green));
