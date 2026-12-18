@@ -35,7 +35,7 @@ search pane, WSL and SSH come later (see `docs/plans/000-master-plan.md`).
 - Never asks to save when you exit: the next start brings back your windows, folders and tabs,
   unsaved changes included, which are backed up every 30 seconds. Closing one window while others
   stay open asks whether to save its changes, since that window won't come back at the next start;
-  Alt+F4 on the last window exits as above.
+  Alt+F4 on the last window exits as above. If the backups can't be written, exiting asks too.
 
 ## Menus and shortcuts
 

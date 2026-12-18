@@ -390,7 +390,7 @@ internal sealed class EditorPage: Panel {
         coloring = null;
         UseLanguage(catalog.FindLanguage(fileName));
         // The control knows only \n, which keeps its positions and Value's in step.
-        SetText(text.ReplaceLineEndings(ControlText.LineBreakText));
+        SetText(ToControlLineBreaks(text));
         Editor.EmptyUndoBuffer();
         // Nothing can come back in a font from before.
         hasFontChanged = false;
@@ -551,7 +551,7 @@ internal sealed class EditorPage: Panel {
         ArgumentNullException.ThrowIfNull(text);
 
         // The control knows only \n, as ShowText puts it in.
-        var newText = text.ReplaceLineEndings(ControlText.LineBreakText);
+        var newText = ToControlLineBreaks(text);
         var oldText = Text;
         var prefix = oldText.AsSpan().CommonPrefixLength(newText);
         if (prefix == oldText.Length && prefix == newText.Length) {
@@ -1065,6 +1065,20 @@ internal sealed class EditorPage: Panel {
         RememberSelection();
         isEditExpected = true;
         Editor.WriteText(ToPlainLines(text));
+    }
+
+    /// <summary>
+    /// <paramref name="text"/> with the line breaks a file's text is read with, <c>\r\n</c> and
+    /// <c>\r</c>, as <c>\n</c>, as the decoder turns them: a form feed, NEL, LINE SEPARATOR and
+    /// PARAGRAPH SEPARATOR stay characters of the text, as VT does, so a file saved unchanged keeps
+    /// its bytes.
+    /// </summary>
+    internal static string ToControlLineBreaks(string text) {
+        ArgumentNullException.ThrowIfNull(text);
+
+        return text.Contains('\r', StringComparison.Ordinal)
+            ? text.Replace("\r\n", ControlText.LineBreakText, StringComparison.Ordinal).Replace('\r', ControlText.LineBreak)
+            : text;
     }
 
     /// <summary>

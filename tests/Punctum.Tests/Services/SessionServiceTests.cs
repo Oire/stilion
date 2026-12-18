@@ -4,6 +4,7 @@ using AwesomeAssertions;
 using Oire.Punctum.Documents;
 using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Services;
+using Oire.Punctum.Services.Configuration;
 using Oire.Punctum.Services.Session;
 using Oire.Punctum.Tests.Documents;
 using Oire.Punctum.Tests.Ui;
@@ -141,6 +142,18 @@ public sealed class SessionServiceTests: IDisposable {
     private static SessionState OneWindow(params TabState[] tabs) =>
         new() { Windows = [new WindowState { Tabs = tabs, ActiveTab = 0 }] };
 
+    /// <summary>
+    /// Has <paramref name="window"/>'s files save themselves after a delay, on a timer the test fires,
+    /// which it returns.
+    /// </summary>
+    private static ManualDelayTimer SaveAfterADelay(MainWindow window) {
+        ManualDelayTimer timer = new();
+        window.AutoSaver.Timer = timer;
+        var current = window.Settings.Current;
+        window.Settings.Update(current with { Files = current.Files with { AutoSave = AutoSaveMode.AfterDelay } });
+        return timer;
+    }
+
     /// <summary>Restores <paramref name="state"/>'s first window into a new window kept by a new session, runs <paramref name="body"/>.</summary>
     private Task WithRestored(SessionState? state, Func<SessionService, MainWindow, Task> body, CapturingAnnouncer? announcer = null) =>
         Gui.Run(async () => {
@@ -183,6 +196,7 @@ public sealed class SessionServiceTests: IDisposable {
                             FirstVisibleLine = 40,
                             Backup = "a-b.txt",
                             DiskContent = new ContentFingerprint(42, "ABCDEF"),
+                            Lossy = true,
                         },
                         new TabState { UntitledName = "Untitled 2", Language = "csharp" },
                     ],
@@ -506,6 +520,144 @@ public sealed class SessionServiceTests: IDisposable {
         });
     }
 
+    // Before its file is checked, it may have changed or gone since the backup: it saves itself only
+    // once the check is done.
+    [Fact]
+    public Task ATabRestoredFromItsBackupSavesItselfOnlyOnceItsFileIsChecked() {
+        var path = WriteFile("auto.txt", "on disk\n");
+        var other = WriteFile("other.txt", "other\n");
+        WriteSession(
+            OneWindow(
+                new TabState { Path = path, Backup = "w-auto.txt", DiskContent = ContentFingerprint.Of(File.ReadAllBytes(path)) },
+                new TabState { Path = other }
+            ),
+            ("w-auto.txt", "unsaved\n")
+        );
+
+        return Gui.Run(async () => {
+            var session = CreateSession();
+            var window = CreateWindow();
+            try {
+                var timer = SaveAfterADelay(window);
+                var state = session.Load()!;
+                session.Attach(window);
+                EditorPage? restored = null;
+
+                await window.RestoreAsync(state.Windows[0], () => {
+                    restored = window.Page;
+                    window.AutoSaver.Due.Should().Contain(restored, "the backup's text is unsaved");
+                    // As the delay passing before the other tabs and the check are done would.
+                    window.AutoSaver.SaveDueAsync();
+                });
+                await window.AutoSaver.Saving.WaitAsync(Gui.Timeout);
+
+                window.AutoSaver.SavesTried.Should().Be(0, "its file wasn't checked yet");
+                window.AutoSaver.Due.Should().Contain(restored!);
+                File.ReadAllText(path).Should().Be("on disk\n");
+
+                timer.Fire().Should().BeTrue("a save held is tried again after another delay");
+                await window.AutoSaver.Saving.WaitAsync(Gui.Timeout);
+                File.ReadAllText(path).Should().Be("unsaved\n", "the file was as the session left it");
+                restored!.Document.IsModified.Should().BeFalse();
+            } finally {
+                window.Destroy();
+                session.Dispose();
+            }
+        });
+    }
+
+    // The characters that couldn't be read are replacement characters in the backup too.
+    [Fact]
+    public Task ALossyTabRestoredFromItsBackupStillAsksBeforeSaveAndNeverSavesItself() {
+        var path = WriteFile("lossy.txt", "on disk\n");
+        WriteSession(
+            OneWindow(new TabState {
+                Path = path,
+                Backup = "w-lossy.txt",
+                DiskContent = ContentFingerprint.Of(File.ReadAllBytes(path)),
+                Lossy = true,
+            }),
+            ("w-lossy.txt", "unsaved \uFFFD\n")
+        );
+
+        return Gui.Run(async () => {
+            var session = CreateSession();
+            var window = CreateWindow();
+            try {
+                var timer = SaveAfterADelay(window);
+                List<string> asked = [];
+                window.Documents.Ask = question => {
+                    asked.Add(question.Text);
+                    return false;
+                };
+                var state = session.Load()!;
+                session.Attach(window);
+                await window.RestoreAsync(state.Windows[0]);
+                var page = window.Page;
+                page.Document.IsLossy.Should().BeTrue();
+                page.Document.IsModified.Should().BeTrue();
+
+                timer.Fire().Should().BeTrue("the restored text is due");
+                await window.AutoSaver.Saving.WaitAsync(Gui.Timeout);
+                File.ReadAllText(path).Should().Be("on disk\n", "a lossy document never saves itself");
+                asked.Should().BeEmpty();
+
+                (await window.Documents.SaveAsync(page)).Should().BeFalse();
+                asked.Should().ContainSingle().Which.Should().StartWith("Saving lossy.txt as ");
+                File.ReadAllText(path).Should().Be("on disk\n");
+
+                session.WriteNow().Should().BeTrue();
+                ReadSession().Windows[0].Tabs[0].Lossy.Should().BeTrue("the next start asks too");
+            } finally {
+                window.Destroy();
+                session.Dispose();
+            }
+        });
+    }
+
+    // Held by a scanner as the app starts: the tab comes back without it, and it's never deleted.
+    [Fact]
+    public Task ABackupThatCantBeReadAtRestoreIsKeptAndNamedAgain() {
+        var path = WriteFile("held.txt", "on disk\n");
+        WriteSession(
+            OneWindow(new TabState { Path = path, Backup = "w-held.txt", DiskContent = ContentFingerprint.Of(File.ReadAllBytes(path)) }),
+            ("w-held.txt", "unsaved text")
+        );
+        var backup = Path.Combine(BackupsFolder, "w-held.txt");
+        CapturingAnnouncer announcer = new();
+
+        return Gui.Run(async () => {
+            var session = CreateSession();
+            var window = CreateWindow(announcer);
+            try {
+                var state = session.Load()!;
+                session.Attach(window);
+                using (new FileStream(backup, FileMode.Open, FileAccess.Read, FileShare.None)) {
+                    await window.RestoreAsync(state.Windows[0]);
+                }
+
+                window.Page.Text.Should().Be("on disk\n");
+                window.Page.Document.IsModified.Should().BeFalse();
+                announcer.Messages.Should().Contain(
+                    "Punctum couldn't read the unsaved changes to held.txt. It will try again next time it starts."
+                );
+
+                await session.BackUpAsync();
+                File.ReadAllText(backup).Should().Be("unsaved text", "the unsaved text is still on disk");
+                ReadSession().Windows[0].Tabs[0].Backup.Should().Be("w-held.txt", "the next start tries it again");
+
+                // Changed since: its text gets a backup of its own, and the one unread stays.
+                window.Page.Editor.WriteText("new ");
+                await session.BackUpAsync();
+                ReadSession().Windows[0].Tabs[0].Backup.Should().NotBe("w-held.txt");
+                File.ReadAllText(backup).Should().Be("unsaved text");
+            } finally {
+                window.Destroy();
+                session.Dispose();
+            }
+        });
+    }
+
     [Fact]
     public Task AFileWithNoBackupIsReadAgainInTheCodePageKept() {
         var cyrillic = Encoding.GetEncoding(1251).GetBytes("Привет\n");
@@ -734,7 +886,7 @@ public sealed class SessionServiceTests: IDisposable {
             session.ExpectRestore(second, loaded.Windows[1]);
             await first.RestoreAsync(loaded.Windows[0]);
 
-            session.ExitAll();
+            await session.ExitAllAsync();
 
             await Gui.WaitUntil(() => first.IsDisposed && second.IsDisposed);
             var windows = ReadSession().Windows;
@@ -1141,6 +1293,128 @@ public sealed class SessionServiceTests: IDisposable {
         }
 
         File.ReadAllText(SessionFile).Should().Be("{}");
+    });
+
+    // Its unsaved tabs wouldn't come back: the last window asks, as a window with no session does.
+    [Fact]
+    public Task ClosingTheLastWindowAsksWhenItsSessionCantBeWritten() => Gui.Run(async () => {
+        Directory.CreateDirectory(folders.Session);
+        File.WriteAllText(SessionFile, "{}");
+        // A file where the backups folder goes: no backup can be written.
+        File.WriteAllText(BackupsFolder, "not a folder");
+        var session = CreateSession();
+        var window = CreateWindow();
+        try {
+            session.Attach(window);
+            window.Page.Editor.WriteText("only here");
+            List<IReadOnlyList<string>> asked = [];
+            var answer = SaveChangesAnswer.Cancel;
+            window.AskToSaveWindow = names => {
+                asked.Add(names);
+                return answer;
+            };
+
+            using (new FileStream(SessionFile, FileMode.Open, FileAccess.Read, FileShare.None)) {
+                window.Close();
+                await Gui.WaitUntil(() => asked.Count == 1);
+            }
+
+            await FlushPosted();
+            window.IsDisposed.Should().BeFalse("Cancel keeps it open");
+            session.IsExiting.Should().BeFalse();
+            window.Page.Editor.Value.Should().Be("only here");
+            File.ReadAllText(SessionFile).Should().Be("{}", "the session file was held");
+
+            answer = SaveChangesAnswer.DontSave;
+            window.Close();
+            await Gui.WaitUntil(() => window.IsDisposed);
+            asked.Should().HaveCount(2, "the backup still couldn't be written");
+        } finally {
+            if (!window.IsDisposed) {
+                window.Destroy();
+            }
+
+            session.Dispose();
+        }
+    });
+
+    [Fact]
+    public Task ClosingTheLastWindowAsksWhenItsSessionCouldntBeRead() => Gui.Run(async () => {
+        Directory.CreateDirectory(folders.Session);
+        File.WriteAllText(SessionFile, "{}");
+        var session = CreateSession();
+        using (new FileStream(SessionFile, FileMode.Open, FileAccess.Read, FileShare.None)) {
+            session.Load().Should().BeNull();
+        }
+
+        var window = CreateWindow();
+        try {
+            session.Attach(window);
+            window.Page.Editor.WriteText("unsaved");
+            List<IReadOnlyList<string>> asked = [];
+            window.AskToSaveWindow = names => {
+                asked.Add(names);
+                return SaveChangesAnswer.DontSave;
+            };
+
+            session.WriteNow().Should().BeFalse("a session that couldn't be read is never overwritten");
+            window.Close();
+
+            await Gui.WaitUntil(() => window.IsDisposed);
+            asked.Should().ContainSingle();
+            File.ReadAllText(SessionFile).Should().Be("{}");
+        } finally {
+            if (!window.IsDisposed) {
+                window.Destroy();
+            }
+
+            session.Dispose();
+        }
+    });
+
+    // Each window asks in turn, as closing it alone does; Cancel keeps it, and those after it, open.
+    [Fact]
+    public Task FileExitAsksEachWindowWhenTheSessionCantBeWritten() => Gui.Run(async () => {
+        Directory.CreateDirectory(folders.Session);
+        File.WriteAllText(BackupsFolder, "not a folder");
+        var session = CreateSession();
+        var first = CreateWindow();
+        var second = CreateWindow();
+        try {
+            session.Attach(first);
+            session.Attach(second);
+            first.Page.Editor.WriteText("one");
+            second.Page.Editor.WriteText("two");
+            List<string> asked = [];
+            first.AskToSaveWindow = names => {
+                asked.Add("first");
+                return SaveChangesAnswer.DontSave;
+            };
+            second.AskToSaveWindow = names => {
+                asked.Add("second");
+                return SaveChangesAnswer.Cancel;
+            };
+
+            first.ProcessCommand((int)CommandId.Exit).Should().BeTrue();
+
+            await Gui.WaitUntil(() => asked.Count == 2);
+            await FlushPosted();
+            asked.Should().Equal("first", "second");
+            await Gui.WaitUntil(() => first.IsDisposed);
+            second.IsDisposed.Should().BeFalse("Cancel keeps it open");
+            second.Page.Editor.Value.Should().Be("two");
+            session.IsExiting.Should().BeFalse();
+        } finally {
+            if (!first.IsDisposed) {
+                first.Destroy();
+            }
+
+            if (!second.IsDisposed) {
+                second.Destroy();
+            }
+
+            session.Dispose();
+        }
     });
 
     [Fact]

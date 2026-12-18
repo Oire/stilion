@@ -133,6 +133,13 @@ internal sealed class DocumentService {
     /// <summary>Puts a message in the status bar; the window sets it.</summary>
     internal Action<string> ShowMessage { get; set; } = static _ => { };
 
+    /// <summary>
+    /// Has a page's file checked on disk, as a change touching it would, so the user is told or
+    /// asked: an automatic save found it changed or gone since the app last read or wrote it, and
+    /// wrote nothing. The window sets it to its <see cref="DiskChangeWatcher"/>'s check.
+    /// </summary>
+    internal Action<EditorPage> CheckOnDisk { get; set; } = static _ => { };
+
     /// <summary>Asks a question, saying whether the answer was yes; tests replace it, since it waits for the user.</summary>
     internal Func<Question, bool> Ask { get; set; }
 
@@ -211,7 +218,9 @@ internal sealed class DocumentService {
         page.SetFile(workspace, path);
         tabs.ShowLabel(page);
         tabs.Select(page);
-        page.ShowText(isBinary ? ShowNulCharacters(file.Text) : file.Text, name);
+        var shown = isBinary ? ShowNulCharacters(file.Text) : file.Text;
+        page.ShowText(shown, name);
+        var isKept = KeepsShownText(page, shown);
         page.ApplyEditorConfig(editorConfig);
         // Once its color is set: RichEdit's TOM styles no text of a read-only control.
         document.IsReadOnly = isBinary;
@@ -237,6 +246,11 @@ internal sealed class DocumentService {
 
         if (file.Has(TextFileProblem.MixedLineEndings)) {
             notes.Add(_("{0} had mixed line endings. They're all LF now.", name));
+        }
+
+        // Bytes that couldn't be read are said already.
+        if (!isKept && !file.Has(TextFileProblem.Lossy)) {
+            notes.Add(ChangedByTheEditorNote(name));
         }
 
         if (notes.Count > 0) {
@@ -409,7 +423,9 @@ internal sealed class DocumentService {
             document.IsLargeFile = bytes.Length > LargeFileLimitBytes;
             document.DiskContent = ContentFingerprint.Of(bytes);
             page.SetFile(workspace, path);
-            Show(page, isBinary ? ShowNulCharacters(file.Text) : file.Text, name);
+            var shown = isBinary ? ShowNulCharacters(file.Text) : file.Text;
+            Show(page, shown, name);
+            KeepsShownText(page, shown);
             page.ApplyEditorConfig(editorConfig);
             // Once its color is set: RichEdit's TOM styles no text of a read-only control.
             document.IsReadOnly = isBinary;
@@ -417,6 +433,8 @@ internal sealed class DocumentService {
             document.Format = format;
             document.IsLargeFile = (bytes?.LongLength ?? Encoding.UTF8.GetByteCount(backup)) > LargeFileLimitBytes;
             document.DiskContent = tab.DiskContent;
+            // Characters that couldn't be read are in the backup too: Save still asks before writing them.
+            document.IsLossy = tab.Lossy;
             page.SetFile(workspace, path);
             Show(page, backup, name);
             page.ApplyEditorConfig(editorConfig);
@@ -424,6 +442,7 @@ internal sealed class DocumentService {
             if (bytes is not null && TextFileEncoder.TryEncodeExactly(page.Text, format) is { } encoded
                 && ContentFingerprint.Of(encoded) == ContentFingerprint.Of(bytes)) {
                 document.DiskContent = ContentFingerprint.Of(bytes);
+                document.IsLossy = false;
             } else {
                 page.Editor.MarkDirty();
             }
@@ -623,13 +642,17 @@ internal sealed class DocumentService {
         // Editable while its text goes in and its color is set, which TOM refuses a read-only control.
         document.IsReadOnly = false;
         tabs.Select(page);
-        page.ShowText(document.IsBinary ? ShowNulCharacters(file.Text) : file.Text, name);
+        var shown = document.IsBinary ? ShowNulCharacters(file.Text) : file.Text;
+        page.ShowText(shown, name);
+        var isKept = KeepsShownText(page, shown);
         document.IsReadOnly = document.IsBinary;
         ShowMessage(String.Empty);
         tabs.ShowLabel(page);
         DocumentChanged?.Invoke(this, page);
         logger.Information("Reopened {Path} with code page {CodePage}", path, file.Format.CodePage);
-        if (document.IsLossy) {
+        if (!isKept && !file.Has(TextFileProblem.Lossy)) {
+            Tell(ChangedByTheEditorNote(name));
+        } else if (document.IsLossy) {
             Tell(_(
                 "Some bytes of {0} aren't {1} characters. Saving will change them.",
                 name,
@@ -854,7 +877,9 @@ internal sealed class DocumentService {
         document.IsBinary = isBinary;
         // A log that grew past the limit goes uncolored, as it would opened anew; one that shrank is colored.
         document.IsLargeFile = content.Length > LargeFileLimitBytes;
-        page.ReloadText(isBinary ? ShowNulCharacters(file.Text) : file.Text);
+        var shown = isBinary ? ShowNulCharacters(file.Text) : file.Text;
+        page.ReloadText(shown);
+        KeepsShownText(page, shown);
         if (isBinary != wasBinary) {
             // Binary now, or no longer: read-only, colored and saved as a file opened anew would be.
             document.IsReadOnly = isBinary;
@@ -1082,6 +1107,17 @@ internal sealed class DocumentService {
                 bytes = await Task.Run(() => TextFileEncoder.Encode(text, format), token);
             }
 
+            // A save of its own never writes over what the user hasn't seen: a file changed or gone
+            // since the app last read or wrote it, which the watch hasn't reported yet, or never will.
+            if (isAutomatic && !await IsAsKnownOnDiskAsync(workspace, path, document.DiskContent, token)) {
+                logger.Information("Not saving {Path} automatically: it changed on disk, or went, since it was read", path);
+                if (!page.IsDisposed) {
+                    CheckOnDisk(page);
+                }
+
+                return SaveOutcome.NotSaved;
+            }
+
             written = ContentFingerprint.Of(bytes);
             // The watch may report the save before it's done; what it brings is the app's own.
             document.WritingContent = written;
@@ -1149,6 +1185,64 @@ internal sealed class DocumentService {
             format.LineEnding
         );
         return SaveOutcome.Saved;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="page"/>'s editor holds <paramref name="shown"/>, the file's text just
+    /// put in, as it is, its line breaks aside. RichEdit turns LINE SEPARATOR into VT and PARAGRAPH
+    /// SEPARATOR into a line break by itself, so a save would change them: when it doesn't, the
+    /// document is <see cref="Document.IsLossy"/>, and Save asks first, as for bytes that couldn't be read.
+    /// </summary>
+    private bool KeepsShownText(EditorPage page, string shown) {
+        if (String.Equals(page.Text, EditorPage.ToControlLineBreaks(shown), StringComparison.Ordinal)) {
+            return true;
+        }
+
+        page.Document.IsLossy = true;
+        logger.Information("The editor changed characters of {Path} as it took them; saving asks first", page.Document.Path);
+        return false;
+    }
+
+    /// <summary>What is said of a file whose characters the editor changed as it took them (<see cref="KeepsShownText"/>).</summary>
+    private static string ChangedByTheEditorNote(string name) =>
+        _("{0} has characters the editor can't keep as they are, such as line separators. Saving will change them.", name);
+
+    /// <summary>
+    /// Whether <paramref name="path"/> of <paramref name="workspace"/> holds what the app last read
+    /// from it or wrote to it (<paramref name="known"/>), read off the GUI thread: nothing there when
+    /// no file held anything yet (null), as for a new file. A file that can't be read can't be told
+    /// from one changed: it isn't.
+    /// </summary>
+    private async Task<bool> IsAsKnownOnDiskAsync(
+        IWorkspace workspace,
+        string path,
+        ContentFingerprint? known,
+        CancellationToken token
+    ) {
+        var maximum = MaximumFileBytes;
+        try {
+            return await Task.Run(
+                async () => {
+                    var info = await workspace.GetInfoAsync(path, token).ConfigureAwait(false);
+                    if (info is null || IgnoreRules.IsFolder(info.Kind)) {
+                        return known is null && info is null;
+                    }
+
+                    if (known is null || info.Size > maximum) {
+                        return false;
+                    }
+
+                    var bytes = await workspace.ReadFileAsync(path, token).ConfigureAwait(false);
+                    return ContentFingerprint.Of(bytes) == known;
+                },
+                token
+            );
+        } catch (WorkspaceException error) when (error.Error == WorkspaceError.NotFound) {
+            return known is null;
+        } catch (WorkspaceException error) {
+            logger.Debug(error, "Unable to read {Path} to check it before saving it automatically", path);
+            return false;
+        }
     }
 
     /// <summary>

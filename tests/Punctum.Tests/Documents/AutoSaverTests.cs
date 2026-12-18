@@ -341,6 +341,47 @@ public sealed class AutoSaverTests: IDisposable {
         page.Document.IsModified.Should().BeTrue();
     });
 
+    // A change the watch hasn't reported yet, or never will, as in a folder it couldn't watch: what
+    // the app read isn't what the file holds.
+    [Fact]
+    public Task NeverWritesOverAFileChangedOnDiskSinceItWasRead() => WithWindow(AutoSaveMode.AfterDelay, async context => {
+        var path = Write("notes.txt", "first\n");
+        var page = await OpenAsync(context.Window, path);
+        Type(page, "mine");
+        page.Document.DiskContent = new ContentFingerprint(6, "NOT WHAT THE FILE HOLDS");
+        List<string> asked = [];
+        context.Window.Documents.Ask = question => {
+            asked.Add(question.Text);
+            return false;
+        };
+
+        await FireAsync(context);
+
+        File.ReadAllText(path).Should().Be("first\n");
+        page.Document.IsModified.Should().BeTrue();
+        await Gui.WaitUntil(() => asked.Count == 1);
+        asked[0].Should().Be("notes.txt changed on disk. Reload it and lose your changes?", "the user is asked, as for any change on disk");
+
+        // Kept: the next save writes the user's text over it.
+        Type(page, "!");
+        await FireAsync(context);
+        File.ReadAllText(path).Should().Be("first\nmine!");
+    });
+
+    [Fact]
+    public Task NeverWritesAFileGoneFromDiskBack() => WithWindow(AutoSaveMode.AfterDelay, async context => {
+        var path = Write("notes.txt", "first\n");
+        var page = await OpenAsync(context.Window, path);
+        Type(page, "mine");
+        File.Delete(path);
+
+        await FireAsync(context);
+
+        File.Exists(path).Should().BeFalse();
+        await Gui.WaitUntil(() => page.Document.IsDeletedFromDisk);
+        page.Editor.Value.Should().Be("first\nmine");
+    });
+
     [Fact]
     public Task TypingDuringTheWriteKeepsTheDocumentModified() => WithWindow(AutoSaveMode.AfterDelay, async context => {
         var path = Write("notes.txt", "first\n");

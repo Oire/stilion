@@ -53,4 +53,10 @@ internal sealed record TabState {
     /// backup is told from one left alone; null for an untitled document.
     /// </summary>
     public ContentFingerprint? DiskContent { get; set; }
+
+    /// <summary>
+    /// Whether its text doesn't encode back into what its file held (<see cref="Document.IsLossy"/>):
+    /// restored from its backup, it still asks before Save writes it, and never saves itself.
+    /// </summary>
+    public bool Lossy { get; set; }
 }

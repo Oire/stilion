@@ -73,6 +73,13 @@ internal sealed class MainWindow: Frame {
     private readonly ThemeCatalog themes;
     private readonly ILogger logger = Log.ForContext<MainWindow>();
     private readonly string[] shownFields = new string[FieldWidths.Length];
+
+    /// <summary>
+    /// The tabs restored from their backups whose files haven't been checked on disk yet, which may
+    /// have changed, or gone, since: none saves itself until its check is done.
+    /// </summary>
+    private readonly HashSet<EditorPage> notCheckedYet = [];
+
     private (int Line, int Column) shownPosition = (-1, -1);
 
     /// <summary>Whether the user answered the question before the window closes, which mustn't come again.</summary>
@@ -167,13 +174,16 @@ internal sealed class MainWindow: Frame {
         // What the window must say or ask about a file changed on disk waits until it's the active
         // window, with no dialog of its own over it. The open folder's files follow its explorer's watch.
         DiskWatcher = new DiskChangeWatcher(Tabs, Documents) { CanTellNow = () => IsActive };
+        // An automatic save that found its file changed or gone wrote nothing: the user is told or asked.
+        Documents.CheckOnDisk = page => DiskWatcher.CheckFilesAsync([page]);
         Explorer.ChangesOnDisk = async (workspace, changes) =>
             await DiskWatcher.ApplyChangesAsync(workspace, changes);
         // Files save themselves as the settings say, never while a question about one waits, nor while
-        // the explorer moves files about.
+        // the explorer moves files about, nor before a tab restored from its backup has had its file
+        // checked on disk.
         AutoSaver = new AutoSaver(Tabs, Documents, settings, Announcer) {
             ShowMessage = ShowMessage,
-            IsOnHold = page => DiskWatcher.HasQuestion(page) || Explorer.IsMovingItems,
+            IsOnHold = page => DiskWatcher.HasQuestion(page) || Explorer.IsMovingItems || notCheckedYet.Contains(page),
         };
         BoxSizer sizer = new(Orientation.Horizontal);
         sizer.Add(Splitter, new SizerFlags(1).Expand());
@@ -683,6 +693,7 @@ internal sealed class MainWindow: Frame {
             FirstVisibleLine = page.Viewport.FirstVisibleLine,
             Backup = backup,
             DiskContent = document.DiskContent,
+            Lossy = document.IsLossy,
         };
     }
 
@@ -715,6 +726,7 @@ internal sealed class MainWindow: Frame {
         }
 
         List<string> missing = [];
+        List<string> unread = [];
         if (state.Folder is { } folderPath) {
             var (workspace, isThere) = await FindFolderAsync(folderPath);
             if (isThere) {
@@ -746,6 +758,8 @@ internal sealed class MainWindow: Frame {
         async Task<bool> RestoreTabAsync(int index, bool isBehind) {
             var tab = state.Tabs[index];
             var backup = tab.Backup is { } name ? Session?.ReadBackup(name) : null;
+            // There, but held by another program or barred: the tab comes back without it, and it's kept.
+            var unreadBackup = backup is null && tab.Backup is { } named && Session?.HasBackup(named) == true ? named : null;
             int? behindAt = isBehind ? restored.Take(index).OfType<EditorPage>().Distinct().Count() : null;
             var page = await Documents.RestoreAsync(
                 isBehind ? null : spare,
@@ -756,6 +770,16 @@ internal sealed class MainWindow: Frame {
             );
             if (IsDisposed) {
                 return false;
+            }
+
+            if (unreadBackup is not null) {
+                // Named again only by the tab's own page: not when none came back, nor when a tab
+                // before it holds the file.
+                var owner = page is not null && Array.IndexOf(restored, page) is var holder && (holder < 0 || holder == index)
+                    ? page
+                    : null;
+                Session?.KeepUnread(owner, unreadBackup);
+                unread.Add(tab.Path is { } unreadPath ? Path.GetFileName(unreadPath) : tab.UntitledName ?? unreadBackup);
             }
 
             if (page is null) {
@@ -779,6 +803,7 @@ internal sealed class MainWindow: Frame {
             restored[index] = page;
             if (backup is not null && tab.Backup is { } kept) {
                 fromBackups.Add(page);
+                notCheckedYet.Add(page);
                 if (page.Document.IsModified) {
                     Session?.Adopt(page, kept);
                 }
@@ -848,12 +873,23 @@ internal sealed class MainWindow: Frame {
             ));
         }
 
+        if (unread.Count > 0) {
+            Documents.Tell(_(
+                "Punctum couldn't read the unsaved changes to {0}. It will try again next time it starts.",
+                String.Join(", ", unread)
+            ));
+        }
+
         if (!isShown) {
             currentRestored?.Invoke();
         }
 
         // A file changed, or gone, since its backup was written: said, or asked about, as any change on disk.
-        await DiskWatcher.CheckFilesAsync(fromBackups.Where(page => !page.IsDisposed));
+        try {
+            await DiskWatcher.CheckFilesAsync(fromBackups.Where(page => !page.IsDisposed));
+        } finally {
+            notCheckedYet.ExceptWith(fromBackups);
+        }
     }
 
     /// <summary>
@@ -900,9 +936,9 @@ internal sealed class MainWindow: Frame {
     /// <summary>
     /// Before the window closes. Exiting, or Windows ending the session, asks nothing: the session is
     /// written already. The last window writes it, every unsaved tab backed up, and closes without
-    /// asking. Any other window, and a window with no session, asks first whether to save its modified
-    /// tabs (<see cref="ConfirmCloseAsync"/>), its close vetoed until the user answers, since its tabs
-    /// won't come back.
+    /// asking. Any other window, a window with no session, and the last window when the session
+    /// couldn't be written, asks first whether to save its modified tabs (<see cref="ConfirmCloseAsync"/>),
+    /// its close vetoed until the user answers, since its tabs won't come back.
     /// </summary>
     private void OnClosing(object? sender, CloseEventArgs e) {
         if (isCloseConfirmed || Session is { IsExiting: true }) {
@@ -910,8 +946,9 @@ internal sealed class MainWindow: Frame {
             return;
         }
 
-        if (Session is { } session && session.IsLastWindow(this)) {
-            session.Exit();
+        // Kept for the next start, unless it couldn't be written: then it asks as without a session,
+        // since its unsaved tabs wouldn't come back.
+        if (Session is { } session && session.IsLastWindow(this) && (session.Exit() || !e.CanVeto)) {
             e.Skip();
             return;
         }
@@ -1178,10 +1215,11 @@ internal sealed class MainWindow: Frame {
             Group = 9,
             Label = _("E&xit"),
             // No shortcut, as VS Code's on Windows: Alt+F4 is Close Window's, the user's decision.
-            // Every window, none asking, once the session is kept; with no session, this one.
-            Run = () => {
+            // Every window, none asking, once the session is kept, or each asking when it couldn't
+            // be; with no session, this one.
+            Run = async () => {
                 if (Session is { } session) {
-                    session.ExitAll();
+                    await session.ExitAllAsync();
                 } else {
                     Close();
                 }

@@ -138,7 +138,11 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   Windows ending the session (`EndSessionListener`) back up every unsaved tab and write the session,
   which the next start restores, still unsaved; tabs changed since are backed up every 30 seconds in
   the background. Closing a tab asks to save, and so does closing a window while another stays open,
-  since its session isn't kept. The window shows once its place, folder and current tab are back;
+  since its session isn't kept. When a backup or `session.json` can't be written, or the session
+  couldn't be read at startup, the last window and File, Exit ask instead, as without a session
+  (only Windows ending the session goes on regardless). A backup the restore can't read is never
+  deleted in that run, and stays named for its tab while the tab is unchanged. A tab keeps its
+  `Lossy` flag through the session. The window shows once its place, folder and current tab are back;
   the other tabs come back behind it, never taking the focus.
 - **The command line and the single instance.** `Program.Main` claims WxKit's `SingleInstance`
   before anything else; a copy started later hands over its current folder and paths
@@ -151,7 +155,9 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
 - **Auto save** (`AutoSaver`, off by default): after a delay or when the focus leaves the editor. It
   never asks and shows no dialog: it skips an untitled document (hot exit keeps it) and anything that
   would need a question, holds off while the user is asked something or an input method composes,
-  and a failure is said once, on the status bar and through the announcer.
+  and a failure is said once, on the status bar and through the announcer. It reads the file first
+  and never writes over one changed or gone since the app read or wrote it (the disk check then
+  asks), nor saves a tab restored from its backup before that tab's file is checked.
 - **Changes on disk.** The explorer (`ExplorerPane`) loads a folder on its first expansion
   (`IWorkspace.ListAsync`) and follows its watch item by item: never rebuilding the tree nor moving
   the expansion, the selection or the focus, except a selected item gone, whose neighbor is said.
@@ -234,7 +240,10 @@ needs for JAWS. Read it before changing how the editor is colored.
   format but can't change the text, so a dropped VT stays a VT.
 - **No soft line breaks.** RichEdit ends a line at a VT (U+000B) too, which the text's lines, the
   tokenizer's and the tracker's, don't: `EditorPage` types `\n` for Shift+Enter, as for Enter, and
-  pasted VT and `\r` become `\n`.
+  pasted VT and `\r` become `\n`. A file's text has only `\r\n` and `\r` turned into `\n`
+  (`EditorPage.ToControlLineBreaks`); a form feed, NEL and VT stay characters. RichEdit itself turns
+  LINE SEPARATOR into VT, PARAGRAPH SEPARATOR into a line break and U+FFFD into a space, so a file
+  the editor doesn't hold as read is `Lossy` (`DocumentService.KeepsShownText`): Save asks first.
 - **RichEdit's own UI Automation provider is refused.** `UiaProviderBlocker` subclasses the
   editor's window and answers `WM_GETOBJECT` for `UiaRootObjectId` with 0, so UI Automation
   clients read the editor through UI Automation's own RichEdit proxy. `EditorPage` attaches it

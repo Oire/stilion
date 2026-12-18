@@ -24,7 +24,7 @@ namespace Oire.Punctum.Services;
 /// </para>
 /// <para>
 /// Exiting writes it all at once, on the GUI thread, and writes nothing after: File, Exit
-/// (<see cref="ExitAll"/>), closing the last window (<see cref="Exit"/>), and Windows ending the
+/// (<see cref="ExitAllAsync"/>), closing the last window (<see cref="Exit"/>), and Windows ending the
 /// session (<see cref="EndSession"/>, which an <see cref="EndSessionListener"/> on each window hears),
 /// when nothing may be shown and little time is left.
 /// </para>
@@ -78,6 +78,18 @@ internal sealed class SessionService: IDisposable {
 
     /// <summary>The backups the session file on disk names: the ones a later write may delete.</summary>
     private readonly HashSet<string> lastReferenced = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The backups the restore couldn't read (<see cref="KeepUnread"/>): no write of this run deletes
+    /// them, so the unsaved text they hold is still there for a later start.
+    /// </summary>
+    private readonly HashSet<string> unreadKept = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Each page restored without the backup it had, which couldn't be read, while it stays unmodified:
+    /// the session written names that backup for its tab, so the next start tries it again. GUI thread only.
+    /// </summary>
+    private readonly Dictionary<EditorPage, string> unreadBackups = [];
 
     private IDelayTimer timer;
     private Task writing = Task.CompletedTask;
@@ -231,6 +243,13 @@ internal sealed class SessionService: IDisposable {
     }
 
     /// <summary>
+    /// Whether the backup <paramref name="name"/>, as the session names it, is on disk, read or not:
+    /// one that is there but couldn't be read (<see cref="ReadBackup"/>) is kept (<see cref="KeepUnread"/>).
+    /// </summary>
+    public bool HasBackup(string name) =>
+        IsBackupName(name) && File.Exists(Path.Combine(BackupsFolder, name));
+
+    /// <summary>
     /// Keeps the session of <paramref name="window"/>, until it's destroyed: its tabs are backed up
     /// with the others, File, New Window gives the new window to the session too, and Windows ending
     /// the session is heard on it. Starts the backups' timer.
@@ -291,6 +310,27 @@ internal sealed class SessionService: IDisposable {
         }
     }
 
+    /// <summary>
+    /// The backup <paramref name="name"/> of <paramref name="page"/>'s tab couldn't be read, and the tab
+    /// came back without its unsaved text: the backup is never deleted in this run, and while the page
+    /// stays unmodified, the session written names it for its tab, so the next start tries it again.
+    /// </summary>
+    /// <param name="page">The tab's page; null when the tab couldn't come back at all.</param>
+    /// <param name="name">The backup's name, as the session names it.</param>
+    internal void KeepUnread(EditorPage? page, string name) {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+
+        lock (gate) {
+            unreadKept.Add(name);
+        }
+
+        if (page is not null) {
+            unreadBackups[page] = name;
+        }
+
+        logger.Warning("Keeping the backup {Name}, which couldn't be read, for a later start", name);
+    }
+
     /// <summary>Whether <paramref name="window"/> is the only window left open.</summary>
     internal bool IsLastWindow(MainWindow window) =>
         windows.TrueForAll(other => ReferenceEquals(other, window) || other.IsDisposed || other.IsBeingDeleted);
@@ -318,37 +358,68 @@ internal sealed class SessionService: IDisposable {
     /// Writes the session now, on the GUI thread, once any write under way is done: what exiting
     /// needs, and nothing after it must wait.
     /// </summary>
-    internal void WriteNow() {
-        if (isEnded || isDisposed || writesBlocked) {
-            return;
+    /// <returns>
+    /// Whether every backup and the session file were written, or were already as exiting wrote them;
+    /// false when the session may not be written in this run (one that couldn't be read, or set
+    /// aside), or a file couldn't be written.
+    /// </returns>
+    internal bool WriteNow() {
+        if (isEnded) {
+            return true;
+        }
+
+        if (isDisposed || writesBlocked) {
+            return false;
         }
 
         WaitForWriting();
         var (state, backups) = Capture();
-        Write(state, backups, deletesStale: !IsRestoring);
+        return Write(state, backups, deletesStale: !IsRestoring);
     }
 
     /// <summary>
     /// Exiting, as the last window closes: writes every backup and the session at once, without
-    /// asking, and nothing after; the backups' timer stops.
+    /// asking, and nothing after; the backups' timer stops. When they couldn't all be written, nothing
+    /// ends: the window must ask about its unsaved tabs, which wouldn't come back.
     /// </summary>
-    internal void Exit() {
+    /// <returns>Whether the session, every unsaved tab's backup with it, is kept.</returns>
+    internal bool Exit() {
         if (isEnded) {
-            return;
+            return true;
         }
 
-        WriteNow();
+        if (!WriteNow()) {
+            logger.Warning("Couldn't keep the session on exiting; the windows ask about their unsaved tabs");
+            return false;
+        }
+
         isEnded = true;
         timer.Stop();
         logger.Information("Exiting: the session and {Backups} backups are kept", backupNames.Count);
+        return true;
     }
 
-    /// <summary>File, Exit: <see cref="Exit"/>, then closes every window, none asking.</summary>
-    internal void ExitAll() {
-        Exit();
+    /// <summary>
+    /// File, Exit: <see cref="Exit"/>, then closes every window, none asking. When the session couldn't
+    /// be kept, each window asks about its unsaved tabs instead, one after the other, as closing it
+    /// alone does (<see cref="MainWindow.ConfirmCloseAsync"/>); Cancel in one keeps it and every window
+    /// after it open.
+    /// </summary>
+    /// <returns>A task that completes once every window closed, or one stayed open.</returns>
+    internal async Task ExitAllAsync() {
+        if (Exit()) {
+            foreach (var window in windows.ToList()) {
+                if (!window.IsDisposed) {
+                    window.Close(force: true);
+                }
+            }
+
+            return;
+        }
+
         foreach (var window in windows.ToList()) {
-            if (!window.IsDisposed) {
-                window.Close(force: true);
+            if (!window.IsDisposed && !window.IsBeingDeleted && !await window.ConfirmCloseAsync()) {
+                return;
             }
         }
     }
@@ -491,6 +562,7 @@ internal sealed class SessionService: IDisposable {
         List<WindowState> states = [];
         List<BackupText> backups = [];
         HashSet<EditorPage> modified = [];
+        HashSet<EditorPage> seen = [];
         Dictionary<string, int> written;
         lock (gate) {
             written = new Dictionary<string, int>(writtenEditCounts, StringComparer.OrdinalIgnoreCase);
@@ -503,10 +575,14 @@ internal sealed class SessionService: IDisposable {
 
             var windowId = windowIds[window];
             states.Add(window.CaptureState(restoring.GetValueOrDefault(window), page => {
+                seen.Add(page);
                 if (!page.Document.IsModified || !page.Document.CanSave) {
-                    return null;
+                    // A backup the restore couldn't read stays named, for the next start to try again.
+                    return unreadBackups.GetValueOrDefault(page);
                 }
 
+                // Changed since: its text gets a backup of its own; the one unread stays on disk.
+                unreadBackups.Remove(page);
                 modified.Add(page);
                 if (!backupNames.TryGetValue(page, out var name)) {
                     name = $"{windowId}-{NewId()}{BackupExtension}";
@@ -526,6 +602,11 @@ internal sealed class SessionService: IDisposable {
             backupNames.Remove(page);
         }
 
+        // A page closed since no longer names its unread backup, which stays on disk all the same.
+        foreach (var page in unreadBackups.Keys.Where(page => !seen.Contains(page)).ToList()) {
+            unreadBackups.Remove(page);
+        }
+
         return (new SessionState { Windows = states }, backups);
     }
 
@@ -535,7 +616,8 @@ internal sealed class SessionService: IDisposable {
     /// this one doesn't. A backup that fails keeps the one before; a session file that fails keeps the
     /// one before, and every backup it names.
     /// </summary>
-    private void Write(SessionState state, List<BackupText> backups, bool deletesStale) {
+    /// <returns>Whether every backup and the session file were written.</returns>
+    private bool Write(SessionState state, List<BackupText> backups, bool deletesStale) {
         if (backups.Count > 0) {
             try {
                 Directory.CreateDirectory(BackupsFolder);
@@ -544,6 +626,7 @@ internal sealed class SessionService: IDisposable {
             }
         }
 
+        var isEveryBackupWritten = true;
         foreach (var backup in backups) {
             var path = Path.Combine(BackupsFolder, backup.FileName);
             if (WriteFile(path, BackupEncoding.GetBytes(backup.Text))) {
@@ -552,11 +635,13 @@ internal sealed class SessionService: IDisposable {
                 }
 
                 Interlocked.Increment(ref backupsWritten);
+            } else {
+                isEveryBackupWritten = false;
             }
         }
 
         if (!WriteFile(FilePath, JsonSerializer.SerializeToUtf8Bytes(state, SessionJsonContext.Readable.SessionState))) {
-            return;
+            return false;
         }
 
         HashSet<string> referenced = new(
@@ -565,7 +650,9 @@ internal sealed class SessionService: IDisposable {
         );
         List<string> stale;
         lock (gate) {
-            stale = deletesStale ? [.. lastReferenced.Where(name => !referenced.Contains(name))] : [];
+            stale = deletesStale
+                ? [.. lastReferenced.Where(name => !referenced.Contains(name) && !unreadKept.Contains(name))]
+                : [];
             if (deletesStale) {
                 lastReferenced.Clear();
             }
@@ -584,6 +671,8 @@ internal sealed class SessionService: IDisposable {
                 logger.Warning(error, "Couldn't delete the backup {Path}, no longer needed", path);
             }
         }
+
+        return isEveryBackupWritten;
     }
 
     /// <summary>

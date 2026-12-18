@@ -136,7 +136,12 @@ public sealed class DocumentServiceTests: IDisposable {
         },
         { "no final line break", "first\r\nsecond"u8.ToArray() },
         { "empty", [] },
+        // Neither is a line break of the file's: each stays a character, as VT does.
+        { "form feed and NEL", Encoding.UTF8.GetBytes(FormFeedAndNextLine) },
     };
+
+    /// <summary>A source with a form feed as a page break and NEL, its lines ending in CRLF.</summary>
+    private const string FormFeedAndNextLine = "int a;\r\n\f\r\nvar b = \"x\u0085y\";\r\nend\r\n";
 
     [Theory]
     [MemberData(nameof(Formats))]
@@ -150,6 +155,46 @@ public sealed class DocumentServiceTests: IDisposable {
             File.ReadAllBytes(path).Should().Equal(bytes, format);
             window.Page.Document.IsModified.Should().BeFalse();
         });
+
+    [Fact]
+    public Task FormFeedsAndNextLinesStayCharactersThroughAnEditAndASave() => WithWindow(async window => {
+        var path = WriteFile("page.c", Encoding.UTF8.GetBytes(FormFeedAndNextLine));
+        await window.OpenAsync(path);
+
+        window.Page.Text.Should().Be("int a;\n\f\nvar b = \"x\u0085y\";\nend\n");
+        window.Page.Document.IsModified.Should().BeFalse();
+        window.Page.Document.IsLossy.Should().BeFalse();
+        window.Editor.SetSelection(0, 0);
+        window.Editor.WriteText("// top\n");
+
+        (await window.Documents.SaveAsync(window.Page)).Should().BeTrue();
+
+        File.ReadAllBytes(path).Should().Equal(Encoding.UTF8.GetBytes("// top\r\n" + FormFeedAndNextLine));
+    });
+
+    // RichEdit turns LINE SEPARATOR into VT and PARAGRAPH SEPARATOR into a line break as it takes
+    // them: opening says so, and Save asks before writing what it shows.
+    [Fact]
+    public Task LineAndParagraphSeparatorsAreSaidAndSaveAsksBeforeChangingThem() {
+        CapturingAnnouncer announcer = new();
+        return WithWindow(async window => {
+            byte[] bytes = Encoding.UTF8.GetBytes("var b = \"x\u2028y\";\u2029end\n");
+            var path = WriteFile("separators.js", bytes);
+            var asked = AnswerQuestions(window, answer: false);
+
+            await window.OpenAsync(path);
+
+            window.Page.Document.IsModified.Should().BeFalse();
+            window.Page.Document.IsLossy.Should().BeTrue();
+            announcer.Messages.Should().Contain(
+                "separators.js has characters the editor can't keep as they are, such as line separators. Saving will change them."
+            );
+
+            (await window.Documents.SaveAsync(window.Page)).Should().BeFalse();
+            asked.Should().ContainSingle().Which.Should().StartWith("Saving separators.js as ");
+            File.ReadAllBytes(path).Should().Equal(bytes);
+        }, announcer);
+    }
 
     [Fact]
     public Task SavesAnEditInTheFilesEncodingAndLineEndings() => WithWindow(async window => {
