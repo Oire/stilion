@@ -677,6 +677,15 @@ public sealed class LocalWorkspace: IWorkspace {
                 exception.Message,
                 exception
             ),
+            // Left after a write's waits, or met at once by a read, rename or delete: another program
+            // holds the file, or ReplaceFile couldn't move it or its replacement for that reason.
+            IOException {
+                HResult: HResult.SharingViolation
+                or HResult.LockViolation
+                or HResult.UnableToRemoveReplaced
+                or HResult.UnableToMoveReplacement
+                or HResult.UnableToMoveReplacement2,
+            } => new WorkspaceException(WorkspaceError.InUse, path, exception.Message, exception),
             _ => new WorkspaceException(WorkspaceError.Other, path, exception.Message, exception),
         };
 }

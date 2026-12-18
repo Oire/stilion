@@ -17,6 +17,13 @@ public enum WorkspaceError {
     /// <summary>The workspace's connection is down (remote workspaces, Phases 4 and 5).</summary>
     NotConnected,
 
+    /// <summary>
+    /// Another program has the file or folder open and won't share it (a sharing or lock violation
+    /// on Windows), still after the workspace waited for it, where it does: closing it there and
+    /// trying again works.
+    /// </summary>
+    InUse,
+
     /// <summary>Anything else; the exception's message and inner exception say what.</summary>
     Other,
 }

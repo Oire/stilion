@@ -58,6 +58,18 @@ internal sealed class Document {
     /// <summary>The name shown and said for it: the file's name, or <see cref="UntitledName"/>.</summary>
     public string Name => Workspace is { } workspace && Path is { } path ? workspace.GetName(path) : untitledName;
 
+    /// <summary>
+    /// Whether its file was sent to the Recycle Bin from the explorer while its text had changes, which
+    /// the document keeps: saving writes the file again. A save, or another file, clears it.
+    /// </summary>
+    public bool IsDeletedFromDisk { get; set; }
+
+    /// <summary>
+    /// The name its tab and the window's title show: <see cref="Name"/>, and "(deleted)" after it
+    /// while <see cref="IsDeletedFromDisk"/>.
+    /// </summary>
+    public string ShownName => IsDeletedFromDisk ? _("{0} (deleted)", Name) : Name;
+
     /// <summary>How its file stores the text, which saving writes it back as.</summary>
     public TextFileFormat Format {
         get;
@@ -133,6 +145,7 @@ internal sealed class Document {
 
         Workspace = workspace;
         Path = path;
+        IsDeletedFromDisk = false;
     }
 
     /// <summary>

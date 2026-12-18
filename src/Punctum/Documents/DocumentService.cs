@@ -385,12 +385,78 @@ internal sealed class DocumentService {
     }
 
     /// <summary>
+    /// After the explorer renamed or moved <paramref name="oldPath"/> to <paramref name="newPath"/> in
+    /// <paramref name="workspace"/>: the document of that file, or of every file under that folder,
+    /// takes its new path and name, on its tab and in the title, and the language of its new name
+    /// when its old name gave it its language. Each keeps its text, selection, undo history and
+    /// modified flag.
+    /// </summary>
+    public void FollowRename(IWorkspace workspace, string oldPath, string newPath) {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentException.ThrowIfNullOrEmpty(oldPath);
+        ArgumentException.ThrowIfNullOrEmpty(newPath);
+
+        foreach (var page in tabs.Pages.ToList()) {
+            var document = page.Document;
+            if (document.Workspace is not { } own || document.Path is not { } path) {
+                continue;
+            }
+
+            string movedPath;
+            if (document.IsFile(workspace.Kind, oldPath)) {
+                movedPath = newPath;
+            } else if (own.Kind == workspace.Kind && workspace.IsUnder(path, oldPath)) {
+                // The part under the folder, without the separator after the folder's path.
+                movedPath = workspace.Combine(newPath, path[(oldPath.Length + 1)..]);
+            } else {
+                continue;
+            }
+
+            // Its own workspace: a file opened from outside the folder has one of its own.
+            page.FollowRename(own, movedPath);
+            tabs.ShowLabel(page);
+            DocumentChanged?.Invoke(this, page);
+            logger.Information("Document {Path} follows its file to {NewPath}", path, movedPath);
+        }
+    }
+
+    /// <summary>
+    /// After the explorer sent <paramref name="deletedPath"/> in <paramref name="workspace"/> to the
+    /// Recycle Bin: the tab of that file, or of every file under that folder, closes when its text has
+    /// no changes, without moving the focus; one with changes stays open, its text kept, marked
+    /// "(deleted)" on its tab and in the title (<see cref="Document.IsDeletedFromDisk"/>), until it's saved.
+    /// </summary>
+    public void FollowDelete(IWorkspace workspace, string deletedPath) {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentException.ThrowIfNullOrEmpty(deletedPath);
+
+        foreach (var page in tabs.Pages.ToList()) {
+            var document = page.Document;
+            if (document.Workspace is not { } own || document.Path is not { } path
+                || !(document.IsFile(workspace.Kind, deletedPath)
+                    || (own.Kind == workspace.Kind && workspace.IsUnder(path, deletedPath)))) {
+                continue;
+            }
+
+            if (!document.IsModified) {
+                tabs.CloseKeepingFocus(page);
+                continue;
+            }
+
+            document.IsDeletedFromDisk = true;
+            tabs.ShowLabel(page);
+            DocumentChanged?.Invoke(this, page);
+        }
+    }
+
+    /// <summary>
     /// What the user is told when a file isn't saved, for <paramref name="error"/>; access denied
     /// asks instead (<see cref="WriteAsync"/>).
     /// </summary>
     internal static string SaveFailureMessage(string name, WorkspaceError error) => error switch {
         WorkspaceError.NotFound => _("Punctum couldn't save {0}: its folder isn't there.", name),
         WorkspaceError.AccessDenied => _("Punctum couldn't save {0}: you may not write there.", name),
+        WorkspaceError.InUse => FailureMessages.InUse(name),
         _ => _("Punctum couldn't save {0}. The log has the details.", name),
     };
 
@@ -398,6 +464,7 @@ internal sealed class DocumentService {
     internal static string OpenFailureMessage(string name, WorkspaceError error) => error switch {
         WorkspaceError.NotFound => _("Punctum couldn't open {0}: the file isn't there.", name),
         WorkspaceError.AccessDenied => _("Punctum couldn't open {0}: you may not read it.", name),
+        WorkspaceError.InUse => FailureMessages.InUse(name),
         _ => _("Punctum couldn't open {0}. The log has the details.", name),
     };
 
@@ -567,6 +634,8 @@ internal sealed class DocumentService {
 
         document.Format = format;
         document.IsLossy = false;
+        // The file is there again.
+        document.IsDeletedFromDisk = false;
         page.ApplyEditorConfig(editorConfig);
         if (String.Equals(page.Editor.Value, text, StringComparison.Ordinal)) {
             page.Editor.DiscardEdits();

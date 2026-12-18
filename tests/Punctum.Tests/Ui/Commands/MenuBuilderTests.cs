@@ -124,13 +124,36 @@ public sealed class MenuBuilderTests {
 
     [Fact]
     public Task TitlesEveryMenuWithAMnemonic() => Gui.Run(() => {
-        foreach (var menu in Enum.GetValues<CommandMenu>()) {
+        // The explorer's context menu is on no menu of the bar, and has no title.
+        var onTheBar = Enum.GetValues<CommandMenu>().Where(menu => menu != CommandMenu.Explorer).ToList();
+        foreach (var menu in onTheBar) {
             CommandCatalog.HasMnemonic(MenuBuilder.TitleOf(menu)).Should().BeTrue();
         }
 
-        Enum.GetValues<CommandMenu>().Select(MenuBuilder.TitleOf)
-            .Should().Equal("&File", "&Edit", "&View", "&Window", "&Help");
+        onTheBar.Select(MenuBuilder.TitleOf).Should().Equal("&File", "&Edit", "&View", "&Window", "&Help");
     });
+
+    [Fact]
+    public Task PutsTheExplorersCommandsOnNoMenuOfTheBar() {
+        AppCommand[] commands = [
+            Command(CommandId.Open, CommandMenu.File, 0, "&Open...", "Ctrl+O"),
+            Command(CommandId.New, CommandMenu.File, 0, "&New", "Ctrl+N"),
+            Command(CommandId.RenameItem, CommandMenu.Explorer, 0, "Re&name", "F2"),
+            Command(CommandId.DeleteItem, CommandMenu.Explorer, 0, "&Delete", "Delete"),
+        ];
+        return WithBar(commands, bar => {
+            bar.MenuCount.Should().Be(1);
+            bar.FindItem((int)CommandId.RenameItem).Should().BeNull();
+
+            CommandCatalog catalog = new();
+            foreach (var command in commands) {
+                catalog.Add(command);
+            }
+
+            using var explorer = MenuBuilder.BuildMenu(catalog, CommandMenu.Explorer);
+            explorer!.Items.Select(item => item.Label).Should().Equal("Re&name\tF2", "&Delete\tDelete");
+        });
+    }
 
     private static AppCommand Radio(CommandId id, string label, Func<bool> isChecked) => new() {
         Id = id,

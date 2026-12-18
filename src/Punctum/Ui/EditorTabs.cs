@@ -237,6 +237,17 @@ internal sealed class EditorTabs: Panel {
         return true;
     }
 
+    /// <summary>
+    /// Closes <paramref name="page"/>'s tab without asking, its changes lost, and without moving the
+    /// focus, unless it's in the page: for a file the explorer deleted, while the explorer has the
+    /// focus. The page used before it becomes current, or the empty area shows when it was the last.
+    /// </summary>
+    internal void CloseKeepingFocus(EditorPage page) {
+        IndexOf(page);
+        var hasFocus = Window.FindFocus() is { } focused && (ReferenceEquals(focused, page) || ReferenceEquals(focused, page.Editor));
+        Remove(page, moveFocus: hasFocus);
+    }
+
     /// <summary>Gives the focus to the current page's editor, or to the empty area when no document is open.</summary>
     internal void FocusCurrent() {
         if (current is { } page) {
@@ -261,11 +272,15 @@ internal sealed class EditorTabs: Panel {
         PagesChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>The label of <paramref name="page"/>'s tab: its name, with <c>*</c> before it when it's modified.</summary>
+    /// <summary>
+    /// The label of <paramref name="page"/>'s tab: its name, with <c>*</c> before it when it's modified,
+    /// and "(deleted)" after it when its file was deleted from the explorer (<see cref="Document.ShownName"/>).
+    /// </summary>
     internal static string LabelOf(EditorPage page) {
         ArgumentNullException.ThrowIfNull(page);
 
-        return page.Document.IsModified ? "*" + page.DocumentName : page.DocumentName;
+        var name = page.Document.ShownName;
+        return page.Document.IsModified ? "*" + name : name;
     }
 
     /// <summary>"Untitled" and the lowest number from 1 that no open untitled document has.</summary>
@@ -313,17 +328,26 @@ internal sealed class EditorTabs: Panel {
 
     /// <summary>
     /// Takes <paramref name="page"/>'s tab away and destroys the page, after making the page used
-    /// before it current; shows the empty area when it was the last.
+    /// before it current, which takes the focus if <paramref name="moveFocus"/>; shows the empty area
+    /// when it was the last, which takes the focus likewise.
     /// </summary>
-    private void Remove(EditorPage page) {
+    private void Remove(EditorPage page, bool moveFocus = true) {
         recentlyUsed.Remove(page);
         if (ReferenceEquals(page, current)) {
-            if (recentlyUsed.Count > 0) {
+            if (recentlyUsed.Count > 0 && moveFocus) {
                 // First, so the focus goes from one editor to the other and never falls between.
                 Select(recentlyUsed[0]);
+            } else if (recentlyUsed.Count > 0) {
+                // wxNotebook takes the focus as its selection changes, wherever the focus was, unless
+                // it's hidden (wxNotebook::UpdateSelection on Windows); the focus is outside it.
+                Book.Show(false);
+                Book.Selection = IndexOf(recentlyUsed[0]);
+                Book.Show(true);
             } else {
                 ShowEmptyArea(true);
-                EmptyArea.SetFocus();
+                if (moveFocus) {
+                    EmptyArea.SetFocus();
+                }
             }
         }
 

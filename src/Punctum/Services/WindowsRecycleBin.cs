@@ -131,6 +131,10 @@ internal sealed class WindowsRecycleBin: IRecycleBin {
         var error = result switch {
             HResult.FileNotFound or HResult.PathNotFound => WorkspaceError.NotFound,
             HResult.AccessDenied or HResult.CopyEngineRequiresElevation => WorkspaceError.AccessDenied,
+            HResult.SharingViolation
+                or HResult.LockViolation
+                or HResult.CopyEngineSharingViolationSource
+                or HResult.CopyEngineSharingViolationDestination => WorkspaceError.InUse,
             _ => WorkspaceError.Other,
         };
         throw new WorkspaceException(

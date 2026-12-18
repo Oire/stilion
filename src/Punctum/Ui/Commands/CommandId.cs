@@ -131,4 +131,25 @@ internal enum CommandId {
 
     /// <summary>View, Explorer: shows the explorer and gives it the focus.</summary>
     Explorer,
+
+    /// <summary>The explorer's New File: a file the user names, in the selected folder, opened in a tab.</summary>
+    NewFile,
+
+    /// <summary>The explorer's New Folder: a folder the user names, in the selected folder.</summary>
+    NewFolder,
+
+    /// <summary>The explorer's Reveal in File Explorer: the selected item, selected in a File Explorer window.</summary>
+    RevealInFileExplorer,
+
+    /// <summary>The explorer's Copy Path: the selected item's full path, on the clipboard.</summary>
+    CopyPath,
+
+    /// <summary>The explorer's Copy Relative Path: the selected item's path from the open folder, on the clipboard.</summary>
+    CopyRelativePath,
+
+    /// <summary>The explorer's Rename: the selected item's name, edited in place.</summary>
+    RenameItem,
+
+    /// <summary>The explorer's Delete: the selected item, to the Recycle Bin, asking first unless the user turned that off.</summary>
+    DeleteItem,
 }

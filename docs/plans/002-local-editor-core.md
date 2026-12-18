@@ -25,7 +25,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - [ ] `punctum.exe` opens a main window with the File, Edit, View, Window and Help menus (Go comes
   with Phase 2, which has enough to put in it), every command with its shortcut, and a native status
   bar showing line and column, encoding, line endings and language
-- [ ] a folder opens in the explorer (Ctrl+Shift+E), which loads folders on expand, hides what
+- [x] a folder opens in the explorer (Ctrl+Shift+E), which loads folders on expand, hides what
   `.gitignore` and the exclude settings hide, renames (F2), sends to the Recycle Bin (Delete, asking
   first unless the user turned that off), makes
   new files and folders, and follows changes on disk without rebuilding the tree or moving focus
@@ -254,6 +254,15 @@ these, the task that moves it removes the workaround named here.
   on a rich control allocates a buffer as long as the whole text (`GetWindowTextLength`) for any
   range, so reading a few characters of a 100 MB text costs 200 MB. Until a WxKit release reads only
   the range, `EditorPage` sends `EM_GETTEXTRANGE` itself (Task 13a).
+- **A notebook taking the focus as its selection changes**, wxWidgets (being sent upstream):
+  `wxNotebook::UpdateSelection` on Windows gives the notebook the focus whenever it's shown, wherever
+  the focus was, so closing a tab from the explorer would move the focus into the next editor. Until
+  wxWidgets leaves the focus alone when it isn't in the notebook, `EditorTabs.CloseKeepingFocus`
+  hides the notebook while it changes the selection.
+- **A tree's label field during `wxEVT_TREE_BEGIN_LABEL_EDIT`**, wxWidgets (being sent upstream):
+  on Windows the tree has made its field when it asks, but wxWidgets wraps it only after the handler,
+  so `GetEditControl` gives nothing there. Until then `ExplorerPane` names the field (Dynamic
+  Annotation, as the editor's, wxWidgets/wxWidgets#27501) through `TVM_GETEDITCONTROL`.
 - **Seeing a control's window messages first**, trypsynth/wxkit#52 (an issue): until WxKit offers a
   hook, `UiaProviderBlocker`, `AccessibleNamer` and `SidewaysScroller` each subclass the editor's
   window with `SetWindowSubclass`.
@@ -2110,34 +2119,101 @@ the same: editors such as VS Code retry such a rename briefly.
 ### Task 23: Change files from the explorer, and follow changes on disk
 
 #### Files
-- Modify: `src/Punctum/Ui/Panes/ExplorerPane.cs`, `CommandCatalog.cs`
-- Create: `src/Punctum/Ui/Dialogs/NameDialog.cs`, `src/Punctum/Ui/ExplorerContextMenu.cs`
-- Modify: `tests/Punctum.Tests/Ui/Panes/ExplorerPaneTests.cs`
+- Modify: `src/Punctum/Ui/Panes/ExplorerPane.cs`, `CommandCatalog.cs` (done in `CommandId`,
+  `CommandMenu` and `MenuBuilder`, and `MainWindow`, which adds the commands)
+- Create: `src/Punctum/Ui/Dialogs/NameDialog.cs`, `src/Punctum/Ui/ExplorerContextMenu.cs` (done with
+  `Ui/Panes/ExplorerTree.cs`, `Ui/Panes/NameChecker.cs`, `Ui/FailureMessages.cs` and
+  `Utils/Constants/TreeView.cs`)
+- Modify: `tests/Punctum.Tests/Ui/Panes/ExplorerPaneTests.cs` (done with `RecordingRecycleBin`,
+  `NameCheckerTests` and `Ui/Dialogs/NameDialogTests.cs`)
 
 #### Steps
-- [ ] F2 renames in place (the tree's label edit); a name that exists or is invalid says why and
+- [x] F2 renames in place (the tree's label edit); a name that exists or is invalid says why and
   keeps editing; an open document follows its file's new name.
-- [ ] Delete asks first, by default: "Move X to the Recycle Bin?" with Yes and No (Escape is No) and a
+  Done: the tree has `EditLabels`; F2 (the tree's own key, from `ItemKeyDown`) opens the field, and
+  the open folder itself is refused ("The open folder can't be renamed or deleted here."). The tree
+  never takes the name itself: the end of the edit is vetoed, and the label changes once the
+  workspace renamed the item, which keeps its place in the tree, its loaded children (their paths
+  follow) and its expansion, and moves among the others with `SortChildren` (`ExplorerTree`
+  overrides `OnCompareItems` with `ExplorerNode.Compare`), the selection staying on it; then
+  "Renamed X to Y." A name `NameChecker` refuses (Windows' characters, a trailing dot or space,
+  device names) or one another item has, a hidden one too (the workspace's `AlreadyExists`), is
+  announced ("There's already an item named X in Y. Choose another name.") and the field opens
+  again with the name typed; a change of letter case alone is a rename. Escape changes nothing. The
+  field is named "Rename X" through Dynamic Annotation (`AccessibleNamer.Attach(handle)`, from
+  `TVM_GETEDITCONTROL` while the tree asks, before the field takes the focus), its role editable
+  text; without it MSAA gave it no name. Documents of the file, or of the files under a renamed
+  folder, follow (`DocumentService.FollowRename`): path, tab, title, the editor's name, and the
+  language of the new name when the old one gave it.
+- [x] Delete asks first, by default: "Move X to the Recycle Bin?" with Yes and No (Escape is No) and a
   "Don't ask again" check box (WxKit's `RichMessageDialog.ShowCheckBox`), which turns the setting off.
   The setting (Files, "Confirm before deleting", on by default) is the user's decision: deleting
   without asking is too easy to do by mistake. Yes sends the selection to the Recycle Bin and says
   "Moved X to the Recycle Bin."; a modified open document of that file stays open, marked as deleted
   from disk. Phase 4's remote workspaces always ask, whatever the setting, since they have no bin.
-- [ ] The context menu (right click, Shift+F10, the Applications key): New File, New Folder (the
+  Done: `QuestionDialog.AskWithCheckBox` (Windows' task dialog with its verification check box, OK and
+  Cancel relabeled Yes and No, so Escape is No); the box turns `files.confirmDelete` off only with
+  Yes, as VS Code does. The item leaves the tree at once, the selection going to the next item, or
+  the previous, or its folder. A tab of the file, or of a file under the folder, with no changes
+  closes without moving the focus (`EditorTabs.CloseKeepingFocus`); one with changes stays, its text
+  kept, "(deleted)" after its name on its tab and in the title (`Document.IsDeletedFromDisk`) until a
+  save writes the file again. `MainWindow.RecycleBin` is the `WindowsRecycleBin` each folder's
+  workspace gets; tests give a `RecordingRecycleBin`.
+- [x] The context menu (right click, Shift+F10, the Applications key): New File, New Folder (the
   `NameDialog`, labeled), Rename, Delete, Reveal in File Explorer, Copy Path, Copy Relative Path. A new
   file opens in a tab.
-- [ ] The explorer watches its folder (`IWorkspace.Watch`): a change updates only the items it
+  Done: the commands are the catalog's, on `CommandMenu.Explorer`, which no menu of the bar shows:
+  `ExplorerContextMenu` builds them with `MenuBuilder.BuildMenu`, in VS Code's groups (New File, New
+  Folder; Reveal in File Explorer; Copy Path, Copy Relative Path; Rename F2, Delete), enabled as
+  they can run, on the tree's item menu event; a right click selects its item first. F2 and Delete
+  are the tree's keys, never accelerators, which would take them from the editor. The `NameDialog`
+  ("Name", OK and Cancel) comes with a name no item of the folder has, hidden ones included, filled
+  in and selected ("New file.txt", "New folder", then "New folder (2)" as Windows names them), and
+  refuses a taken or invalid name beside the field and aloud. The new item shows at once in its
+  folder, expanded, and is selected; a new file opens in a tab, which takes the focus. Copy Path and
+  Copy Relative Path say "Copied the path of X."; Reveal in File Explorer runs
+  `explorer.exe /select,"path"`.
+- [x] The explorer watches its folder (`IWorkspace.Watch`): a change updates only the items it
   touches, inside folders already loaded, keeping the selection, the expanded folders and the focus
   where they were; it never rebuilds the tree. A `Rescan` reloads the loaded folders in place, the
   same way. A deleted selected item moves the selection to its neighbor and says so.
-- [ ] tests: rename, rename to an existing name, delete through a fake `IRecycleBin` (asked, Yes, No,
+  Done: batches are posted to the GUI thread and applied one after the other, with the pane's own
+  renames, deletes and new items in the same queue, so the watch's report of them finds nothing left
+  to do. Created or Changed shows an item the tree doesn't know, in order, when its folder is loaded
+  and the rules don't hide it (`GetInfoAsync` for its kind); Deleted takes it out; Renamed in the same
+  folder renames it in place (as F2 does), and one moved elsewhere or hidden by its new name leaves
+  and shows in its new folder if that's loaded. A Rescan lists every loaded folder again and takes
+  out, adds, or gives a new letter case to what differs, every other item untouched. A selected item
+  taken away moves the selection to its next item, or its previous, or its folder, and, while the
+  tree has the focus, says "X was deleted. Y is selected." (or "was moved or renamed", "was
+  replaced"); a selected item renamed on disk keeps the selection and says "X was renamed to Y."
+  Nothing is said for changes elsewhere. A watch that can't start is logged and followed by nothing.
+- [x] tests: rename, rename to an existing name, delete through a fake `IRecycleBin` (asked, Yes, No,
   Escape, "Don't ask again" turning the setting off, and no question with the setting off), new file
   and folder; a file created on disk appears in its loaded folder without the tree losing its selection
   or focus; a change in a folder not loaded does nothing
-- [ ] ➕ A file another program holds gets its own `WorkspaceError.InUse` (sharing and lock violations
+  Done in `ExplorerPaneTests`: F2 through the message loop, the field's MSAA role and name, the
+  document and title following, a folder renamed with its open file and its expansion, a taken name
+  (shown and hidden) and an invalid one keeping the field open, Escape, the open folder refused;
+  Delete through the message loop with Yes, No, Escape and Enter on Windows' own question, "Don't ask
+  again", the setting off, tabs closed or kept marked "(deleted)" and saved again, the focus kept;
+  New File and New Folder with their unique names, the context menu's items and states and the
+  Applications key opening it, Copy Path, Copy Relative Path, Reveal; a file created on disk, one in
+  a folder not loaded, an ignored one, a selected item deleted on disk, a folder renamed on disk, a
+  rescan. Also `NameDialogTests`, `NameCheckerTests`, `MenuBuilderTests` (no menu of the bar for the
+  explorer's commands) and `MainWindowTests` (F2 and Delete make no accelerator).
+- [x] ➕ A file another program holds gets its own `WorkspaceError.InUse` (sharing and lock violations
   left after Task 21c's retries), and every save, rename, delete and reload says it in one sentence:
   "X is open in another program. Close it there and try again." rather than pointing to the log.
-- [ ] validation commands pass
+  Done: `LocalWorkspace` gives `InUse` for a sharing or lock violation, and for `ReplaceFile` unable to
+  move either file, after a write's retries or at once for a read, rename or delete;
+  `WindowsRecycleBin` for the shell's sharing violations too (`COPYENGINE_E_SHARING_VIOLATION_SRC` and
+  `_DEST`). `FailureMessages.InUse` is the one sentence, used by saving, opening (and so reloading),
+  renaming, deleting and listing. Tested in `LocalWorkspaceHeldFileTests`, `WindowsRecycleBinTests`,
+  `DocumentServiceTests` and `ExplorerPaneTests`.
+- [x] validation commands pass
+  Done: build, the app's tests (1,206, the one skip, with JAWS running), the Engine's on Windows,
+  the format check, and `./scripts/Test-Publish.ps1` (27.4 MB).
 
 ### Task 24: Reload files changed on disk
 

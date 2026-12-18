@@ -29,11 +29,11 @@ internal sealed class ExplorerNode {
         Parent = parent;
     }
 
-    /// <summary>The full path, in the workspace's own form.</summary>
-    public string Path { get; }
+    /// <summary>The full path, in the workspace's own form; it changes when the item is renamed (<see cref="Rename"/>).</summary>
+    public string Path { get; private set; }
 
-    /// <summary>The name shown in the tree.</summary>
-    public string Name { get; }
+    /// <summary>The name shown in the tree; it changes when the item is renamed (<see cref="Rename"/>).</summary>
+    public string Name { get; private set; }
 
     /// <summary>Whether it's a folder, or a link to one.</summary>
     public bool IsFolder { get; }
@@ -52,6 +52,37 @@ internal sealed class ExplorerNode {
 
     /// <summary>Its children once loaded, in the order the tree shows them.</summary>
     public List<ExplorerNode> Children { get; } = [];
+
+    /// <summary>
+    /// Gives the node <paramref name="name"/>, at <paramref name="path"/>, after a rename in its
+    /// folder, and its loaded children, and theirs, the paths under it that
+    /// <paramref name="combine"/> makes.
+    /// </summary>
+    /// <param name="path">The new full path, in the workspace's own form.</param>
+    /// <param name="name">The new name.</param>
+    /// <param name="combine">Joins a folder and a name, as the workspace does (<c>IWorkspace.Combine</c>).</param>
+    public void Rename(string path, string name, Func<string, string, string> combine) {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(combine);
+
+        Path = path;
+        Name = name;
+        foreach (var child in Children) {
+            child.Rename(combine(path, child.Name), child.Name, combine);
+        }
+    }
+
+    /// <summary>Whether <paramref name="node"/> is this node or one of its descendants.</summary>
+    public bool Contains(ExplorerNode? node) {
+        for (var current = node; current is not null; current = current.Parent) {
+            if (ReferenceEquals(current, this)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// The order the tree shows a folder's children in: folders first, then files, each by name,

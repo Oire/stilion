@@ -5,7 +5,8 @@ namespace Oire.Punctum.Ui.Commands;
 
 /// <summary>
 /// Builds a frame's menu bar from its <see cref="CommandCatalog"/>: the File, Edit, View, Window and
-/// Help menus, each item showing its shortcut, and each item enabled or disabled as its menu opens.
+/// Help menus, each item showing its shortcut, and each item enabled or disabled as its menu opens;
+/// and the explorer's context menu (<see cref="BuildMenu"/> with <see cref="CommandMenu.Explorer"/>).
 /// A command's extra shortcuts, such as Redo's Ctrl+Shift+Z, become the frame's own accelerators,
 /// which send its item's id, as its shortcut does.
 /// </summary>
@@ -72,7 +73,8 @@ internal static class MenuBuilder {
         ArgumentNullException.ThrowIfNull(catalog);
 
         MenuBar bar = new();
-        foreach (var kind in Enum.GetValues<CommandMenu>()) {
+        // The explorer's context menu is on no menu of the bar.
+        foreach (var kind in Enum.GetValues<CommandMenu>().Where(kind => kind != CommandMenu.Explorer)) {
             if (BuildMenu(catalog, kind) is { } menu) {
                 bar.Append(menu, TitleOf(kind));
             }

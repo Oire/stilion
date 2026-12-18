@@ -6,7 +6,8 @@ namespace Oire.Punctum.Engine.Tests.Workspaces;
 /// <summary>
 /// Writing a file another process holds for a moment, as an antivirus scanner, the search indexer
 /// or a backup tool does: tried again on Windows for about a second, never on other errors, and
-/// failing with the step and the HRESULT named when the file stays held.
+/// failing as <see cref="WorkspaceError.InUse"/>, with the step and the HRESULT named, when the file
+/// stays held. Reading, renaming and deleting a held file fail as in use at once.
 /// </summary>
 public sealed class LocalWorkspaceHeldFileTests: IDisposable {
     private const string WindowsOnly = "Sharing violations, and trying again after one, are Windows'.";
@@ -140,7 +141,7 @@ public sealed class LocalWorkspaceHeldFileTests: IDisposable {
         var write = () => workspace.WriteFileAsync(path, "new"u8.ToArray(), Token);
 
         var thrown = (await write.Should().ThrowAsync<WorkspaceException>()).Which;
-        thrown.Error.Should().Be(WorkspaceError.Other);
+        thrown.Error.Should().Be(WorkspaceError.InUse, "another program holds it, and closing it there helps");
         thrown.Path.Should().Be(path);
         thrown.InnerException.Should().BeAssignableTo<IOException>();
         var times = LocalWorkspace.HeldFileRetryDelays.Count + 1;
@@ -254,6 +255,46 @@ public sealed class LocalWorkspaceHeldFileTests: IDisposable {
 
         (await write.Should().ThrowAsync<WorkspaceException>()).Which.Error.Should().Be(WorkspaceError.NotFound);
         waits.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ReadingAFileHeldAgainstReadingSaysItIsInUse() {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), WindowsOnly);
+        var path = WriteFile("held.txt", "old");
+        Hold(path, FileShare.None);
+        await using var workspace = Workspace();
+
+        var read = () => workspace.ReadFileAsync(path, Token);
+
+        var thrown = (await read.Should().ThrowAsync<WorkspaceException>()).Which;
+        thrown.Error.Should().Be(WorkspaceError.InUse);
+        thrown.Path.Should().Be(path);
+    }
+
+    [Fact]
+    public async Task RenamingAFileHeldAgainstDeletingSaysItIsInUse() {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), WindowsOnly);
+        var path = WriteFile("held.txt", "old");
+        Hold(path, FileShare.ReadWrite);
+        await using var workspace = Workspace();
+
+        var rename = () => workspace.RenameAsync(path, Path.Combine(root, "renamed.txt"), Token);
+
+        (await rename.Should().ThrowAsync<WorkspaceException>()).Which.Error.Should().Be(WorkspaceError.InUse);
+        File.Exists(path).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task DeletingAFileHeldAgainstDeletingSaysItIsInUse() {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), WindowsOnly);
+        var path = WriteFile("held.txt", "old");
+        Hold(path, FileShare.ReadWrite);
+        await using var workspace = Workspace();
+
+        var delete = () => workspace.DeleteAsync(path, DeleteMode.Permanent, Token);
+
+        (await delete.Should().ThrowAsync<WorkspaceException>()).Which.Error.Should().Be(WorkspaceError.InUse);
+        File.Exists(path).Should().BeTrue();
     }
 
     /// <summary>

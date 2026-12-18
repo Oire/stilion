@@ -86,6 +86,28 @@ public sealed class WindowsRecycleBinTests: IDisposable {
     }
 
     [Fact]
+    public async Task ReportsAFileAnotherProgramHoldsAsInUse() {
+        var fileName = Guid.NewGuid().ToString("N") + ".txt";
+        var path = Path.Combine(folder, fileName);
+        await File.WriteAllTextAsync(path, "Punctum's Recycle Bin test; safe to delete.", Token);
+        var recycle = () => new WindowsRecycleBin().RecycleAsync(path, Token);
+
+        try {
+            // As another program does: open, sharing all but deleting.
+            await using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) {
+                var thrown = await recycle.Should().ThrowAsync<WorkspaceException>();
+                thrown.Which.Error.Should().Be(WorkspaceError.InUse);
+            }
+
+            File.Exists(path).Should().BeTrue("a file in use stays where it is");
+        } finally {
+            if (!File.Exists(path)) {
+                TakeOutOfTheRecycleBin(path, fileName);
+            }
+        }
+    }
+
+    [Fact]
     public async Task DoesNothingWhenCancelledBeforehand() {
         var path = Path.Combine(folder, "kept.txt");
         await File.WriteAllTextAsync(path, "", Token);

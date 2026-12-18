@@ -1,8 +1,16 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using Oire.Punctum.Editing;
 using Oire.Punctum.Engine.Ignoring;
 using Oire.Punctum.Engine.Workspaces;
+using Oire.Punctum.Services;
+using Oire.Punctum.Ui.Dialogs;
+using Oire.Punctum.Utils.Constants;
 using Serilog;
 using WxKit;
 using static WxKit.Gettext;
+using App = Oire.Punctum.Utils.Constants.App;
+using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
 
 namespace Oire.Punctum.Ui.Panes;
 
@@ -19,24 +27,43 @@ namespace Oire.Punctum.Ui.Panes;
 /// </para>
 /// <para>
 /// Enter, or a double click, on a file opens it (<see cref="OpenFile"/>), which moves the focus to its
-/// editor; on a folder, it expands or collapses it. Every member must be called on the GUI thread.
+/// editor; on a folder, it expands or collapses it. F2 renames the selected item in place, Delete
+/// sends it to the Recycle Bin, asking first unless the user turned that off, and the context menu
+/// (<see cref="ExplorerContextMenu"/>) makes new files and folders too.
+/// </para>
+/// <para>
+/// The pane watches its folder (<see cref="IWorkspace.Watch"/>): a change on disk changes only the
+/// items it touches, in folders already loaded, and a rescan reloads the loaded folders in place; the
+/// tree is never rebuilt, and the expanded folders, the selection and the focus stay where they
+/// were. A selected item deleted, moved or renamed away moves the selection to its neighbor, which is
+/// said while the tree has the focus. The changes on disk and the pane's own are applied one after
+/// the other, so a change of the pane's own is in the tree before the watch reports it, and the
+/// report finds nothing to do. Every member must be called on the GUI thread.
 /// </para>
 /// </remarks>
 internal sealed class ExplorerPane: Panel {
     private readonly IAnnouncer announcer;
+    private readonly SettingsService settings;
     private readonly ILogger logger = Log.ForContext<ExplorerPane>();
     private CancellationTokenSource? shown;
+    private IWorkspaceWatch? watch;
+
+    /// <summary>The changes on disk and the pane's own, each started once the one before it is done.</summary>
+    private Task applying = Task.CompletedTask;
 
     /// <summary>Creates the explorer in <paramref name="parent"/>, with no folder shown.</summary>
     /// <param name="parent">The window it's in.</param>
     /// <param name="announcer">Says what the tree itself doesn't: an empty folder, a folder that couldn't be read.</param>
-    public ExplorerPane(Window parent, IAnnouncer announcer) : base(parent) {
+    /// <param name="settings">The settings, read as they're needed: whether deleting asks first.</param>
+    public ExplorerPane(Window parent, IAnnouncer announcer, SettingsService settings) : base(parent) {
         ArgumentNullException.ThrowIfNull(announcer);
+        ArgumentNullException.ThrowIfNull(settings);
 
         this.announcer = announcer;
+        this.settings = settings;
         // The label first: a control takes its accessible name from the StaticText just before it.
         Heading = new StaticText(this, Title);
-        Tree = new TreeCtrl(this, style: TreeCtrlStyle.HasButtons | TreeCtrlStyle.LinesAtRoot);
+        Tree = new ExplorerTree(this, TreeCtrlStyle.HasButtons | TreeCtrlStyle.LinesAtRoot | TreeCtrlStyle.EditLabels);
         Tree.SetAccessibleName(Title);
 
         BoxSizer sizer = new(Orientation.Vertical);
@@ -44,12 +71,28 @@ internal sealed class ExplorerPane: Panel {
         sizer.Add(Tree, new SizerFlags(1).Expand());
         Sizer = sizer;
 
+        ShowError = message => MessageBox.Show(
+            message,
+            App.Name,
+            MessageDialogStyle.Ok | MessageDialogStyle.IconError,
+            this
+        );
+        ConfirmDelete = name => QuestionDialog.AskWithCheckBox(
+            this,
+            new Question(_("Move {0} to the Recycle Bin?", name), _("&Yes"), _("&No")),
+            _("&Don't ask again")
+        );
+        AskName = (title, initialName, check) => NameDialog.Ask(this, title, initialName, this.announcer, check);
+
         Tree.ItemExpanding += OnItemExpanding;
         Tree.ItemActivated += async (_, e) => {
             if (e.Item is { } item) {
                 await ActivateAsync(item);
             }
         };
+        Tree.ItemKeyDown += OnItemKeyDown;
+        Tree.BeginLabelEdit += OnBeginLabelEdit;
+        Tree.EndLabelEdit += OnEndLabelEdit;
         Disposed += (_, _) => Cancel();
     }
 
@@ -60,7 +103,7 @@ internal sealed class ExplorerPane: Panel {
     internal StaticText Heading { get; }
 
     /// <summary>The tree of the folder's files and folders.</summary>
-    internal TreeCtrl Tree { get; }
+    internal ExplorerTree Tree { get; }
 
     /// <summary>The workspace shown; null when no folder is.</summary>
     internal IWorkspace? Workspace { get; private set; }
@@ -71,16 +114,57 @@ internal sealed class ExplorerPane: Panel {
     /// <summary>The folder's node, the tree's root; null when no folder is shown.</summary>
     internal ExplorerNode? RootNode { get; private set; }
 
+    /// <summary>The node of the selected item; null when none is.</summary>
+    internal ExplorerNode? SelectedNode => Tree.Selection is { } item ? NodeOf(item) : null;
+
+    /// <summary>Whether the pane watches its folder for changes on disk.</summary>
+    internal bool IsWatching => watch is not null;
+
     /// <summary>
-    /// Opens a file of the workspace, from Enter or a double click on it; the window sets it to open
-    /// the file in a tab and give its editor the focus.
+    /// Opens a file of the workspace, from Enter or a double click on it, or once New File made it;
+    /// the window sets it to open the file in a tab and give its editor the focus.
     /// </summary>
     internal Func<IWorkspace, string, Task>? OpenFile { get; set; }
 
     /// <summary>
+    /// Raised after the pane renamed a file or folder, with the workspace, the old path and the new
+    /// one: the window has the documents of the files at or under the old path follow.
+    /// </summary>
+    internal Action<IWorkspace, string, string>? ItemRenamed { get; set; }
+
+    /// <summary>
+    /// Raised after the pane sent a file or folder to the Recycle Bin, with the workspace and its path:
+    /// the window has the documents of the files at or under it follow.
+    /// </summary>
+    internal Action<IWorkspace, string>? ItemDeleted { get; set; }
+
+    /// <summary>Tells the user something went wrong; tests replace it, since it waits for the user.</summary>
+    internal Action<string> ShowError { get; set; }
+
+    /// <summary>
+    /// Asks "Move X to the Recycle Bin?" for the item named so, with a "Don't ask again" check box, and
+    /// says whether the answer was yes and whether the box was checked; tests replace it, since the
+    /// question waits for the user.
+    /// </summary>
+    internal Func<string, (bool IsYes, bool IsChecked)> ConfirmDelete { get; set; }
+
+    /// <summary>
+    /// Asks for a new item's name (<see cref="NameDialog"/>), with the dialog's title, the name filled
+    /// in at first, and what says what's wrong with a name, and gives the name, or null when the user
+    /// canceled; tests replace it, since the dialog waits for the user.
+    /// </summary>
+    internal Func<string, string, Func<string, string?>, string?> AskName { get; set; }
+
+    /// <summary>Puts text on the clipboard, saying whether it could; tests replace it, so they never touch the user's clipboard.</summary>
+    internal Func<string, bool> SetClipboardText { get; set; } = static text => Clipboard.SetText(text) && Clipboard.Flush();
+
+    /// <summary>Shows a file or folder selected in File Explorer, saying whether it could; tests replace it.</summary>
+    internal Func<string, bool> RevealInFileExplorer { get; set; } = ShowInFileExplorer;
+
+    /// <summary>
     /// Shows <paramref name="workspace"/>'s folder, in place of what was shown: reads what it hides,
     /// with <paramref name="excludes"/>, then makes the folder the root and expands it, which loads
-    /// its files and folders, and selects it. The focus stays where it is.
+    /// its files and folders, and selects it, and starts watching it. The focus stays where it is.
     /// </summary>
     /// <param name="workspace">The workspace, which every file and folder is read through.</param>
     /// <param name="excludes">The exclude settings, git patterns relative to the folder.</param>
@@ -96,7 +180,7 @@ internal sealed class ExplorerPane: Panel {
         var rules = await IgnoreRules.LoadAsync(
             workspace,
             excludes,
-            ignoreCase: workspace.Kind == WorkspaceKind.Local && OperatingSystem.IsWindows(),
+            ignoreCase: IgnoresCase(workspace),
             source.Token
         );
         if (source.IsCancellationRequested || IsDisposed) {
@@ -109,10 +193,11 @@ internal sealed class ExplorerPane: Panel {
         Tree.SetItemHasChildren(root.Item.Value);
         RootNode = root;
         Tree.SelectItem(root.Item.Value);
+        StartWatching(workspace);
         await ExpandAsync(root);
     }
 
-    /// <summary>Shows no folder: empties the tree and stops what was loading.</summary>
+    /// <summary>Shows no folder: empties the tree, stops what was loading and stops watching.</summary>
     public void Clear() {
         Cancel();
         Workspace = null;
@@ -125,6 +210,38 @@ internal sealed class ExplorerPane: Panel {
 
     /// <summary>The node of <paramref name="item"/>; null for an item that isn't the explorer's.</summary>
     internal ExplorerNode? NodeOf(TreeItemId item) => Tree.GetItemData(item) as ExplorerNode;
+
+    /// <summary>
+    /// The node shown for <paramref name="path"/>, found through the loaded folders; null when the
+    /// tree doesn't show it, because it's in a folder not loaded, hidden, or not there.
+    /// </summary>
+    internal ExplorerNode? FindNode(string path) {
+        ArgumentNullException.ThrowIfNull(path);
+
+        if (RootNode is not { } root || Workspace is not { } workspace || path.Length == 0) {
+            return null;
+        }
+
+        if (IsSamePath(path, root.Path)) {
+            return root;
+        }
+
+        if (!workspace.IsUnder(path, root.Path)) {
+            return null;
+        }
+
+        List<string> names = [];
+        for (string? current = path; current is not null && !IsSamePath(current, root.Path); current = workspace.GetParent(current)) {
+            names.Add(workspace.GetName(current));
+        }
+
+        var node = root;
+        for (var index = names.Count - 1; index >= 0 && node is not null; index--) {
+            node = FindChild(node, names[index]);
+        }
+
+        return node;
+    }
 
     /// <summary>
     /// Expands <paramref name="folder"/>'s item, loading its children first if they aren't loaded,
@@ -175,6 +292,331 @@ internal sealed class ExplorerPane: Panel {
     }
 
     /// <summary>
+    /// F2: starts renaming <paramref name="node"/> in place, in the tree's own field over its label,
+    /// its name selected. The open folder itself isn't renamed here, which is said.
+    /// </summary>
+    internal void BeginRename(ExplorerNode node) {
+        ArgumentNullException.ThrowIfNull(node);
+
+        if (node.Parent is null) {
+            RefuseRoot();
+            return;
+        }
+
+        if (node.Item is { } item) {
+            Tree.EditLabel(item);
+        }
+    }
+
+    /// <summary>
+    /// Says the open folder itself can't be renamed or deleted in the explorer, for F2 or Delete on it.
+    /// </summary>
+    internal void RefuseRoot() =>
+        announcer.Announce(_("The open folder can't be renamed or deleted here."), AnnouncementPriority.Medium);
+
+    /// <summary>
+    /// What's wrong with <paramref name="name"/> as <paramref name="node"/>'s new name, in a short
+    /// sentence, or null when nothing is: one the file system refuses, or one another item of its
+    /// folder has. A change of letter case alone is a name of its own.
+    /// </summary>
+    internal string? CheckNewName(ExplorerNode node, string name) {
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(name);
+
+        if (NameChecker.Check(name, Workspace is { } workspace && UsesWindowsNames(workspace)) is { } problem) {
+            return problem;
+        }
+
+        return node.Parent is { } folder && FindChild(folder, name) is { } other && !ReferenceEquals(other, node)
+            ? FailureMessages.Taken(name, folder.Name)
+            : null;
+    }
+
+    /// <summary>
+    /// Renames <paramref name="node"/> to <paramref name="name"/> through the workspace, then in the
+    /// tree, where it takes its place among the others and stays selected if it was, and says so;
+    /// the documents of its files follow (<see cref="ItemRenamed"/>). A failure other than a name that
+    /// can't be taken is told (<see cref="ShowError"/>).
+    /// </summary>
+    /// <returns>
+    /// Why the name can't be taken, to keep editing for: one the file system refuses, or one another
+    /// item has, hidden ones included; null when it was renamed, or the rename failed otherwise.
+    /// </returns>
+    internal async Task<string?> RenameAsync(ExplorerNode node, string name) {
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(name);
+
+        if (CheckNewName(node, name) is { } problem) {
+            return problem;
+        }
+
+        if (String.Equals(name, node.Name, StringComparison.Ordinal)
+            || Workspace is not { } workspace
+            || node.Parent is not { } folder
+            || shown is not { } source) {
+            return null;
+        }
+
+        var token = source.Token;
+        var oldPath = node.Path;
+        var oldName = node.Name;
+        var newPath = workspace.Combine(folder.Path, name);
+        string? taken = null;
+        await RunInOrderAsync(async () => {
+            try {
+                await workspace.RenameAsync(oldPath, newPath, token);
+            } catch (WorkspaceException error) when (error.Error == WorkspaceError.AlreadyExists) {
+                taken = FailureMessages.Taken(name, folder.Name);
+                return;
+            } catch (WorkspaceException error) {
+                logger.Warning(error, "Unable to rename {Path} to {NewPath}", oldPath, newPath);
+                ShowError(FailureMessages.Rename(oldName, error.Error));
+                return;
+            } catch (OperationCanceledException) {
+                return;
+            }
+
+            logger.Information("Renamed {Path} to {NewPath}", oldPath, newPath);
+            if (node.Item is not null && ReferenceEquals(FindNode(oldPath), node)) {
+                RenameInPlace(node, newPath, name);
+            }
+
+            ItemRenamed?.Invoke(workspace, oldPath, newPath);
+            announcer.Announce(_("Renamed {0} to {1}.", oldName, name), AnnouncementPriority.Medium);
+        });
+        return taken;
+    }
+
+    /// <summary>
+    /// Delete: asks "Move X to the Recycle Bin?" unless the user turned that off ("Don't ask again"
+    /// turns it off), then sends <paramref name="node"/> there through the workspace, takes it out of
+    /// the tree, the selection going to its neighbor, and says "Moved X to the Recycle Bin."; the
+    /// documents of its files follow (<see cref="ItemDeleted"/>). The open folder itself isn't deleted
+    /// here, which is said; a failure is told.
+    /// </summary>
+    /// <returns>Whether it went to the Recycle Bin.</returns>
+    internal async Task<bool> DeleteAsync(ExplorerNode node) {
+        ArgumentNullException.ThrowIfNull(node);
+
+        if (node.Parent is null) {
+            RefuseRoot();
+            return false;
+        }
+
+        if (Workspace is not { } workspace || shown is not { } source || node.Item is null) {
+            return false;
+        }
+
+        // A remote workspace (Phase 4) has no bin, so it always asks, whatever the setting.
+        var isLocal = workspace.Kind == WorkspaceKind.Local;
+        if (settings.Current.Files.ConfirmDelete || !isLocal) {
+            var (isYes, isChecked) = ConfirmDelete(node.Name);
+            if (!isYes) {
+                return false;
+            }
+
+            if (isChecked && isLocal) {
+                var current = settings.Current;
+                settings.Update(current with { Files = current.Files with { ConfirmDelete = false } });
+            }
+        }
+
+        var token = source.Token;
+        var path = node.Path;
+        var name = node.Name;
+        var isDeleted = false;
+        await RunInOrderAsync(async () => {
+            try {
+                await workspace.DeleteAsync(path, DeleteMode.RecycleBin, token);
+            } catch (WorkspaceException error) {
+                logger.Warning(error, "Unable to move {Path} to the Recycle Bin", path);
+                ShowError(FailureMessages.Delete(name, error.Error));
+                return;
+            } catch (OperationCanceledException) {
+                return;
+            }
+
+            logger.Information("Moved {Path} to the Recycle Bin", path);
+            isDeleted = true;
+            if (FindNode(path) is { } gone) {
+                RemoveNode(gone, sayWhy: null);
+            }
+
+            ItemDeleted?.Invoke(workspace, path);
+            announcer.Announce(_("Moved {0} to the Recycle Bin.", name), AnnouncementPriority.Medium);
+        });
+        return isDeleted;
+    }
+
+    /// <summary>
+    /// New File or New Folder: asks for the name (<see cref="AskName"/>), with one no item of the
+    /// folder has filled in, then makes it in <paramref name="near"/>, a folder, or the folder
+    /// <paramref name="near"/> is in, through the workspace, shows it there, the folder expanded, and
+    /// selects it. A new file opens in a tab, which takes the focus. A failure is told.
+    /// </summary>
+    /// <returns>The new item's node, or null when the user canceled or it couldn't be made.</returns>
+    internal async Task<ExplorerNode?> CreateAsync(ExplorerNode near, bool isFolder) {
+        ArgumentNullException.ThrowIfNull(near);
+
+        var folder = near.IsFolder ? near : near.Parent;
+        if (folder is null || Workspace is not { } workspace || shown is not { } source) {
+            return null;
+        }
+
+        var token = source.Token;
+        // Loaded first, so the new item can be shown in it.
+        if (!folder.IsLoaded) {
+            await LoadAsync(folder);
+            if (!folder.IsLoaded) {
+                return null;
+            }
+        }
+
+        HashSet<string> taken;
+        try {
+            // Hidden items too: a new item can't take a name one of them has.
+            var entries = await workspace.ListAsync(folder.Path, token);
+            taken = new HashSet<string>(entries.Select(entry => entry.Name), NameComparer(workspace));
+        } catch (WorkspaceException error) {
+            logger.Warning(error, "Unable to list {Folder}", folder.Path);
+            ShowError(ListFailureMessage(folder.Name, error.Error));
+            return null;
+        } catch (OperationCanceledException) {
+            return null;
+        }
+
+        var isWindows = UsesWindowsNames(workspace);
+        var name = AskName(
+            isFolder ? _("New Folder") : _("New File"),
+            UniqueName(isFolder ? _("New folder") : _("New file.txt"), taken),
+            typed => NameChecker.Check(typed, isWindows)
+                ?? (taken.Contains(typed) ? FailureMessages.Taken(typed, folder.Name) : null)
+        );
+        if (name is null || token.IsCancellationRequested) {
+            return null;
+        }
+
+        var path = workspace.Combine(folder.Path, name);
+        ExplorerNode? created = null;
+        await RunInOrderAsync(async () => {
+            try {
+                if (isFolder) {
+                    await workspace.CreateDirectoryAsync(path, token);
+                } else {
+                    await workspace.CreateFileAsync(path, token);
+                }
+            } catch (WorkspaceException error) {
+                logger.Warning(error, "Unable to create {Path}", path);
+                ShowError(FailureMessages.Create(name, folder.Name, error.Error));
+                return;
+            } catch (OperationCanceledException) {
+                return;
+            }
+
+            logger.Information("Created {Path}", path);
+            if (folder.Item is not null) {
+                created = FindChild(folder, name) ?? InsertChild(folder, new ExplorerNode(path, name, isFolder, folder));
+            }
+        });
+
+        if (created?.Item is not { } item || folder.Item is not { } folderItem) {
+            return null;
+        }
+
+        // The user made it: the tree shows it, selected, in its folder.
+        if (!Tree.IsExpanded(folderItem)) {
+            Tree.Expand(folderItem);
+        }
+
+        Tree.SelectItem(item);
+        if (!isFolder && OpenFile is { } open) {
+            await open(workspace, path);
+        }
+
+        return created;
+    }
+
+    /// <summary>
+    /// Copy Path or Copy Relative Path: puts <paramref name="node"/>'s full path, or its path relative
+    /// to the open folder, on the clipboard, and says so.
+    /// </summary>
+    /// <returns>Whether it's on the clipboard.</returns>
+    internal bool CopyPath(ExplorerNode node, bool isRelative) {
+        ArgumentNullException.ThrowIfNull(node);
+
+        if (Workspace is not { } workspace) {
+            return false;
+        }
+
+        var text = isRelative ? workspace.GetRelativePath(node.Path) : node.Path;
+        if (!SetClipboardText(text)) {
+            ShowError(_("Punctum couldn't use the clipboard. Try again."));
+            return false;
+        }
+
+        announcer.Announce(
+            isRelative ? _("Copied the relative path of {0}.", node.Name) : _("Copied the path of {0}.", node.Name),
+            AnnouncementPriority.Medium
+        );
+        return true;
+    }
+
+    /// <summary>Reveal in File Explorer: shows <paramref name="node"/> selected in a File Explorer window.</summary>
+    /// <returns>Whether Windows showed it; when it didn't, that's told.</returns>
+    internal bool Reveal(ExplorerNode node) {
+        ArgumentNullException.ThrowIfNull(node);
+
+        if (RevealInFileExplorer(node.Path)) {
+            return true;
+        }
+
+        logger.Warning("Windows couldn't show {Path} in File Explorer", node.Path);
+        ShowError(_("Windows couldn't show {0} in File Explorer.", node.Name));
+        return false;
+    }
+
+    /// <summary>
+    /// Applies a batch of changes on disk to the tree, after the changes before it, and completes once
+    /// it's applied; the watch's batches come here, and tests give their own.
+    /// </summary>
+    internal Task ApplyChangesAsync(IReadOnlyList<WorkspaceChange> changes) {
+        ArgumentNullException.ThrowIfNull(changes);
+
+        return RunInOrderAsync(() => ApplyAsync(changes));
+    }
+
+    /// <summary>What the user hears when the folder named <paramref name="name"/> couldn't be listed.</summary>
+    internal static string ListFailureMessage(string name, WorkspaceError error) => error switch {
+        WorkspaceError.NotFound => _("{0} isn't there anymore.", name),
+        WorkspaceError.AccessDenied => _("You don't have permission to open {0}.", name),
+        WorkspaceError.InUse => FailureMessages.InUse(name),
+        _ => _("Punctum couldn't open {0}.", name),
+    };
+
+    /// <summary>
+    /// <paramref name="name"/>, or, when <paramref name="taken"/> has it, the first of "name (2)",
+    /// "name (3)" and on that it doesn't, the number before the extension, as Windows Explorer names
+    /// a second new folder.
+    /// </summary>
+    internal static string UniqueName(string name, IReadOnlySet<string> taken) {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(taken);
+
+        if (!taken.Contains(name)) {
+            return name;
+        }
+
+        var extension = Path.GetExtension(name);
+        var stem = name[..^extension.Length];
+        for (var number = 2; ; number++) {
+            var numbered = $"{stem} ({number}){extension}";
+            if (!taken.Contains(numbered)) {
+                return numbered;
+            }
+        }
+    }
+
+    /// <summary>
     /// Before a folder expands: one whose children aren't loaded doesn't expand yet; its children
     /// load, then it expands, its children there.
     /// </summary>
@@ -186,6 +628,80 @@ internal sealed class ExplorerPane: Panel {
         // Before anything is awaited: the tree reads the veto as the handler returns.
         e.Veto();
         await ExpandAsync(folder);
+    }
+
+    /// <summary>F2 renames the selected item; Delete sends it to the Recycle Bin.</summary>
+    private async void OnItemKeyDown(object? sender, TreeEventArgs e) {
+        if (SelectedNode is not { } node) {
+            e.Skip();
+            return;
+        }
+
+        switch (e.KeyCode) {
+            case KeyCode.F2:
+                BeginRename(node);
+                break;
+            case KeyCode.Delete:
+                await DeleteAsync(node);
+                break;
+            default:
+                e.Skip();
+                break;
+        }
+    }
+
+    /// <summary>
+    /// The open folder itself isn't renamed in the explorer. Any other item's rename field is named
+    /// "Rename X" for screen readers, before it takes the focus.
+    /// </summary>
+    private void OnBeginLabelEdit(object? sender, TreeEventArgs e) {
+        if (e.Item is not { } item || NodeOf(item) is not { Parent: not null } node) {
+            e.Veto();
+            RefuseRoot();
+            return;
+        }
+
+        // The tree made its field before asking, and focuses it once the handler returns; WxKit wraps
+        // it only then. Dynamic Annotation, as the editor's name: wxWidgets' SetAccessibleName would
+        // make its role a client area rather than editable text (wxWidgets/wxWidgets#27501).
+        var field = TomNativeMethods.SendMessage(Tree.NativeHandle, TreeView.GetEditControl, 0, 0);
+        if (field == 0) {
+            return;
+        }
+
+        try {
+            // It goes with the field, whose destruction clears the name.
+            AccessibleNamer.Attach(field).SetName(_("Rename {0}", node.Name));
+        } catch (InvalidOperationException error) {
+            logger.Warning(error, "Unable to name the rename field of {Path}", node.Path);
+        }
+    }
+
+    /// <summary>
+    /// When the rename field closes: Escape changes nothing; a name that can't be taken says why and
+    /// opens the field again, the name typed in it; any other name renames the item. The tree never
+    /// takes the name itself: the label changes once the item is renamed on disk.
+    /// </summary>
+    private async void OnEndLabelEdit(object? sender, TreeEventArgs e) {
+        // Before anything is awaited: the tree reads the veto as the handler returns.
+        e.Veto();
+        if (e.IsEditCanceled || e.Label is not { } name || e.Item is not { } item || NodeOf(item) is not { } node) {
+            return;
+        }
+
+        var problem = CheckNewName(node, name);
+        // Once the field is gone: the tree opens no other while it closes one.
+        await Task.Yield();
+        problem ??= await RenameAsync(node, name);
+        if (problem is not null && !IsDisposed && node.Item is { } shownItem) {
+            Tree.EditLabel(shownItem);
+            if (Tree.EditControl is { } field) {
+                field.ChangeValue(name);
+                field.SelectAll();
+            }
+
+            announcer.Announce(problem, AnnouncementPriority.High);
+        }
     }
 
     /// <summary>
@@ -247,14 +763,376 @@ internal sealed class ExplorerPane: Panel {
         }
     }
 
-    /// <summary>What the user hears when the folder named <paramref name="name"/> couldn't be listed.</summary>
-    internal static string ListFailureMessage(string name, WorkspaceError error) => error switch {
-        WorkspaceError.NotFound => _("{0} isn't there anymore.", name),
-        WorkspaceError.AccessDenied => _("You don't have permission to open {0}.", name),
-        _ => _("Punctum couldn't open {0}.", name),
-    };
+    /// <summary>Starts watching the shown folder; a watch that can't start is logged, and the tree then follows nothing.</summary>
+    private void StartWatching(IWorkspace workspace) {
+        try {
+            var started = workspace.Watch(workspace.Root);
+            started.Changed += OnWatchChanged;
+            watch = started;
+        } catch (WorkspaceException error) {
+            logger.Warning(error, "Unable to watch {Folder}; the explorer won't follow changes on disk", workspace.Root);
+        }
+    }
+
+    /// <summary>A batch of changes on disk, on a thread pool thread: applied on the GUI thread, after those before it.</summary>
+    private void OnWatchChanged(object? sender, WorkspaceChangesEventArgs e) {
+        var changes = e.Changes;
+        try {
+            Application.Post(async () => {
+                // The folder shown may have changed, or the window closed, since the batch was raised.
+                if (!IsDisposed && sender is not null && ReferenceEquals(sender, watch)) {
+                    await ApplyChangesAsync(changes);
+                }
+            });
+        } catch (InvalidOperationException) {
+            // The application is exiting, and nothing is shown any more.
+        }
+    }
+
+    /// <summary>Applies <paramref name="changes"/> to the tree, one after the other.</summary>
+    private async Task ApplyAsync(IReadOnlyList<WorkspaceChange> changes) {
+        if (shown is not { } source || Workspace is null) {
+            return;
+        }
+
+        var token = source.Token;
+        try {
+            foreach (var change in changes) {
+                if (token.IsCancellationRequested || IsDisposed) {
+                    return;
+                }
+
+                switch (change.Kind) {
+                    case WorkspaceChangeKind.Rescan:
+                        if (RootNode is { } root) {
+                            await ReloadAsync(root, token);
+                        }
+
+                        break;
+                    case WorkspaceChangeKind.Deleted:
+                        if (FindNode(change.Path) is { Parent: not null } deleted) {
+                            RemoveNode(deleted, _("{0} was deleted.", deleted.Name));
+                        }
+
+                        break;
+                    case WorkspaceChangeKind.Created:
+                    case WorkspaceChangeKind.Changed:
+                        if (FindNode(change.Path) is null) {
+                            await AddPathAsync(change.Path, token);
+                        }
+
+                        break;
+                    case WorkspaceChangeKind.Renamed when change.OldPath is { } oldPath:
+                        await MoveAsync(oldPath, change.Path, token);
+                        break;
+                }
+            }
+        } catch (OperationCanceledException) {
+            // Another folder was shown, or the window closed.
+        }
+    }
+
+    /// <summary>
+    /// Shows the item at <paramref name="path"/> in its folder, in order, when the folder is loaded,
+    /// the item is there, and the rules don't hide it; in a folder not loaded, it does nothing.
+    /// </summary>
+    private async Task AddPathAsync(string path, CancellationToken token) {
+        if (Workspace is not { } workspace
+            || Rules is not { } rules
+            || workspace.GetParent(path) is not { } folderPath
+            || FindNode(folderPath) is not { IsFolder: true } folder) {
+            return;
+        }
+
+        if (folder.Loading is { } loading) {
+            await loading;
+        }
+
+        if (!folder.IsLoaded) {
+            return;
+        }
+
+        WorkspaceFileInfo? info;
+        try {
+            info = await workspace.GetInfoAsync(path, token);
+        } catch (WorkspaceException error) {
+            logger.Debug(error, "Unable to read {Path} to show it", path);
+            return;
+        }
+
+        if (info is null) {
+            // Gone again.
+            return;
+        }
+
+        var name = workspace.GetName(path);
+        WorkspaceEntry entry = new(name, path, info.Kind, info.Size, info.LastWriteTime);
+        var visible = await rules.FilterAsync(folder.Path, [entry], token);
+        // Shown meanwhile, or its folder taken away.
+        if (visible.Count == 0 || folder.Item is null || FindChild(folder, name) is not null) {
+            return;
+        }
+
+        InsertChild(folder, new ExplorerNode(path, name, IgnoreRules.IsFolder(info.Kind), folder));
+    }
+
+    /// <summary>
+    /// After a rename on disk: the item renamed in its folder keeps its place in the tree, its loaded
+    /// children and its expansion, and takes its new name and its place among the others; one moved to
+    /// another folder, or hidden by its new name, leaves the tree and shows in its new folder if that's
+    /// loaded. An item at the new path is replaced. A selected item renamed is said; one taken away
+    /// moves the selection to its neighbor, which is said.
+    /// </summary>
+    private async Task MoveAsync(string oldPath, string newPath, CancellationToken token) {
+        if (Workspace is not { } workspace || Rules is not { } rules) {
+            return;
+        }
+
+        if (FindNode(oldPath) is not { Parent: { } folder } node) {
+            await AddPathAsync(newPath, token);
+            return;
+        }
+
+        var newName = workspace.GetName(newPath);
+        var isSameFolder = workspace.GetParent(newPath) is { } newFolder && IsSamePath(newFolder, folder.Path);
+        if (isSameFolder) {
+            WorkspaceEntry entry = new(
+                newName,
+                newPath,
+                node.IsFolder ? WorkspaceEntryKind.Folder : WorkspaceEntryKind.File,
+                0,
+                default
+            );
+            var visible = await rules.FilterAsync(folder.Path, [entry], token);
+            if (node.Item is null) {
+                return;
+            }
+
+            if (visible.Count > 0) {
+                if (FindChild(folder, newName) is { } replaced && !ReferenceEquals(replaced, node)) {
+                    RemoveNode(replaced, _("{0} was replaced.", replaced.Name));
+                }
+
+                var oldName = node.Name;
+                var isSelected = ReferenceEquals(SelectedNode, node);
+                RenameInPlace(node, newPath, newName);
+                if (isSelected && IsTreeFocused) {
+                    announcer.Announce(_("{0} was renamed to {1}.", oldName, newName), AnnouncementPriority.Medium);
+                }
+
+                return;
+            }
+        }
+
+        RemoveNode(node, _("{0} was moved or renamed.", node.Name));
+        await AddPathAsync(newPath, token);
+    }
+
+    /// <summary>
+    /// After a rescan: lists every loaded folder again, from <paramref name="folder"/> down, and takes
+    /// out of the tree what isn't there any more and shows what's new, in place, every other item
+    /// left as it is. A folder that isn't there any more leaves the tree.
+    /// </summary>
+    private async Task ReloadAsync(ExplorerNode folder, CancellationToken token) {
+        if (Workspace is not { } workspace || Rules is not { } rules || !folder.IsLoaded || folder.Item is null) {
+            return;
+        }
+
+        IReadOnlyList<WorkspaceEntry> visible;
+        try {
+            var entries = await workspace.ListAsync(folder.Path, token);
+            visible = await rules.FilterAsync(folder.Path, entries, token);
+        } catch (WorkspaceException error) when (error.Error == WorkspaceError.NotFound && folder.Parent is not null) {
+            if (folder.Item is not null) {
+                RemoveNode(folder, _("{0} was deleted.", folder.Name));
+            }
+
+            return;
+        } catch (WorkspaceException error) {
+            logger.Warning(error, "Unable to list {Folder} again", folder.Path);
+            return;
+        }
+
+        if (folder.Item is null) {
+            return;
+        }
+
+        var comparer = NameComparer(workspace);
+        Dictionary<string, WorkspaceEntry> byName = new(comparer);
+        foreach (var entry in visible) {
+            byName[entry.Name] = entry;
+        }
+
+        foreach (var child in folder.Children.ToList()) {
+            if (!byName.TryGetValue(child.Name, out var entry) || IgnoreRules.IsFolder(entry.Kind) != child.IsFolder) {
+                RemoveNode(child, _("{0} was deleted.", child.Name));
+            } else if (!String.Equals(entry.Name, child.Name, StringComparison.Ordinal)) {
+                // Its letter case changed.
+                RenameInPlace(child, entry.Path, entry.Name);
+            }
+        }
+
+        foreach (var entry in visible) {
+            if (FindChild(folder, entry.Name) is null) {
+                InsertChild(folder, new ExplorerNode(entry.Path, entry.Name, IgnoreRules.IsFolder(entry.Kind), folder));
+            }
+        }
+
+        foreach (var child in folder.Children.Where(child => child.IsLoaded).ToList()) {
+            await ReloadAsync(child, token);
+        }
+    }
+
+    /// <summary>
+    /// Shows <paramref name="node"/> among <paramref name="folder"/>'s children, in its order, and
+    /// gives the folder its button if it had none. The selection and the focus stay where they are.
+    /// </summary>
+    private ExplorerNode InsertChild(ExplorerNode folder, ExplorerNode node) {
+        var index = folder.Children.FindIndex(child => ExplorerNode.Compare(node, child) < 0);
+        if (index < 0) {
+            index = folder.Children.Count;
+        }
+
+        var folderItem = folder.Item ?? throw new InvalidOperationException("The folder isn't in the tree.");
+        node.Item = Tree.InsertItem(folderItem, index, node.Name, data: node);
+        if (node.IsFolder) {
+            Tree.SetItemHasChildren(node.Item.Value);
+        }
+
+        folder.Children.Insert(index, node);
+        if (folder.Children.Count == 1) {
+            Tree.SetItemHasChildren(folderItem);
+        }
+
+        return node;
+    }
+
+    /// <summary>
+    /// Gives <paramref name="node"/>, and its loaded children's paths, its new name and path, and
+    /// moves its item to its place among its folder's, keeping its children, its expansion and the
+    /// selection.
+    /// </summary>
+    private void RenameInPlace(ExplorerNode node, string path, string name) {
+        if (Workspace is not { } workspace || node.Item is not { } item) {
+            return;
+        }
+
+        node.Rename(path, name, workspace.Combine);
+        Tree.SetItemText(item, name);
+        if (node.Parent is { Item: { } folderItem } folder) {
+            folder.Children.Sort(ExplorerNode.Compare);
+            Tree.SortChildren(folderItem);
+        }
+    }
+
+    /// <summary>
+    /// Takes <paramref name="node"/>, and its children, out of the tree. When the selection is in it,
+    /// it goes first to the node's next item in its folder, or its previous, or its folder, and with
+    /// <paramref name="sayWhy"/> given, and the tree focused, that's said: "X was deleted. Y is selected."
+    /// </summary>
+    private void RemoveNode(ExplorerNode node, string? sayWhy) {
+        if (node.Parent is not { } folder || node.Item is not { } item) {
+            return;
+        }
+
+        ExplorerNode? selected = null;
+        if (node.Contains(SelectedNode)) {
+            var index = folder.Children.IndexOf(node);
+            selected = index + 1 < folder.Children.Count ? folder.Children[index + 1]
+                : index > 0 ? folder.Children[index - 1]
+                : folder;
+            if (selected.Item is { } neighbor) {
+                Tree.SelectItem(neighbor);
+            }
+        }
+
+        Forget(node);
+        Tree.DeleteItem(item);
+        folder.Children.Remove(node);
+        if (folder.Children.Count == 0 && folder.Item is { } folderItem) {
+            Tree.SetItemHasChildren(folderItem, false);
+        }
+
+        if (selected is not null && sayWhy is not null && IsTreeFocused) {
+            announcer.Announce(
+                // TRANSLATORS: {0} says what happened to the item, such as "notes.txt was deleted."
+                _("{0} {1} is selected.", sayWhy, selected.Name),
+                AnnouncementPriority.Medium
+            );
+        }
+    }
+
+    /// <summary>Whether the tree has the focus, not counting its rename field.</summary>
+    private bool IsTreeFocused => ReferenceEquals(FindFocus(), Tree);
+
+    /// <summary>Clears the items of <paramref name="node"/> and its children, which leave the tree, so work still running finds them gone.</summary>
+    private static void Forget(ExplorerNode node) {
+        node.Item = null;
+        foreach (var child in node.Children) {
+            Forget(child);
+        }
+    }
+
+    /// <summary>
+    /// The loaded child of <paramref name="folder"/> named <paramref name="name"/>, compared as the
+    /// workspace's file system compares names; null when it has none.
+    /// </summary>
+    private ExplorerNode? FindChild(ExplorerNode folder, string name) {
+        var comparer = Workspace is { } workspace ? NameComparer(workspace) : StringComparer.Ordinal;
+        return folder.Children.FirstOrDefault(child => comparer.Equals(child.Name, name));
+    }
+
+    /// <summary>Whether two paths of the workspace name the same item.</summary>
+    private bool IsSamePath(string first, string second) =>
+        (Workspace is { } workspace ? NameComparer(workspace) : StringComparer.Ordinal).Equals(first, second);
+
+    /// <summary>
+    /// Runs <paramref name="work"/> once the changes and operations started before it are done, and
+    /// completes once it's done.
+    /// </summary>
+    private Task RunInOrderAsync(Func<Task> work) {
+        var next = RunAfterAsync(applying, work);
+        applying = next;
+        return next;
+    }
+
+    private static async Task RunAfterAsync(Task previous, Func<Task> work) {
+        // What failed before failed there, and was logged.
+        await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+        await work();
+    }
+
+    /// <summary>Whether <paramref name="workspace"/>'s names ignore letter case: a local one on Windows.</summary>
+    private static bool IgnoresCase(IWorkspace workspace) =>
+        workspace.Kind == WorkspaceKind.Local && OperatingSystem.IsWindows();
+
+    /// <summary>Whether Windows' rules for names apply in <paramref name="workspace"/>: a local one on Windows.</summary>
+    private static bool UsesWindowsNames(IWorkspace workspace) => IgnoresCase(workspace);
+
+    /// <summary>How <paramref name="workspace"/>'s file system compares names and paths.</summary>
+    private static StringComparer NameComparer(IWorkspace workspace) =>
+        IgnoresCase(workspace) ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    /// <summary>Opens a File Explorer window with <paramref name="path"/> selected in its folder.</summary>
+    private static bool ShowInFileExplorer(string path) {
+        try {
+            // A path on Windows holds no quotation mark.
+            using var process = Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") {
+                UseShellExecute = false,
+            });
+            return process is not null;
+        } catch (Win32Exception) {
+            return false;
+        }
+    }
 
     private void Cancel() {
+        if (watch is { } watching) {
+            watch = null;
+            watching.Changed -= OnWatchChanged;
+            watching.Dispose();
+        }
+
         if (shown is { } source) {
             shown = null;
             source.Cancel();

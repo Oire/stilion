@@ -1,11 +1,13 @@
 using AwesomeAssertions;
 using Oire.Punctum.Engine.Workspaces;
+using Oire.Punctum.Services;
 using Oire.Punctum.Services.Configuration;
 using Oire.Punctum.Tests.Accessibility;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Ui.Commands;
 using Oire.Punctum.Ui.Dialogs;
 using Oire.Punctum.Ui.Panes;
+using Oire.Punctum.Utils;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
 
@@ -15,7 +17,8 @@ namespace Oire.Punctum.Tests.Ui.Panes;
 /// The explorer: a folder opened from File, Open Folder shown as a tree, folders first then files by
 /// name, loaded only as folders expand, without what <c>.gitignore</c> and the exclude settings hide;
 /// Enter opens a file or toggles a folder; the tree's MSAA role, name, items and their states; one
-/// folder per window, New Window, and Open Recent.
+/// folder per window, New Window, and Open Recent; renaming, deleting through a fake Recycle Bin,
+/// new files and folders, the context menu's commands, and following changes on disk.
 /// </summary>
 /// <remarks>
 /// The folders are under the temporary folder, outside any git repository, so no <c>.gitignore</c>
@@ -73,9 +76,11 @@ public sealed class ExplorerPaneTests: IDisposable {
     /// Shows a main window at a fixed size in the background, runs <paramref name="body"/>, and
     /// destroys the window, and any window it opened.
     /// </summary>
-    private static Task WithWindow(Func<MainWindow, CapturingAnnouncer, Task> body) => Gui.Run(async () => {
+    private static Task WithWindow(Func<MainWindow, CapturingAnnouncer, Task> body, SettingsService? settings = null) => Gui.Run(async () => {
         CapturingAnnouncer announcer = new();
-        var window = MainWindowBuilder.Build(announcer);
+        var window = MainWindowBuilder.Build(announcer, settings: settings);
+        // Never the user's bin.
+        window.RecycleBin = new RecordingRecycleBin();
         List<MainWindow> opened = [];
         window.ShowNewWindow = another => {
             opened.Add(another);
@@ -429,5 +434,624 @@ public sealed class ExplorerPaneTests: IDisposable {
         errors.Should().Equal($"The file {gone} isn't there anymore.");
         window.Recent.Files.Should().NotContain(gone);
         window.Tabs.Current!.Document.IsUntitled.Should().BeTrue();
+    });
+
+    /// <summary>The window's recycle bin, the fake <see cref="WithWindow"/> gave it.</summary>
+    private static RecordingRecycleBin BinOf(MainWindow window) => (RecordingRecycleBin)window.RecycleBin;
+
+    /// <summary>Selects <paramref name="node"/>, gives the tree the focus, and waits until it has it.</summary>
+    private static async Task SelectAndFocus(ExplorerPane pane, ExplorerNode node) {
+        pane.Tree.SelectItem(node.Item!.Value);
+        pane.Tree.SetFocus();
+        await Gui.WaitUntil(() => Window.FindFocus() == pane.Tree);
+    }
+
+    /// <summary>The item's label in the rename field, once the field is open.</summary>
+    private static async Task<TextCtrl> WaitForRenameField(ExplorerPane pane) {
+        await Gui.WaitUntil(() => pane.Tree.EditControl is not null);
+        return pane.Tree.EditControl!;
+    }
+
+    [Fact]
+    public Task F2RenamesInPlaceAndTheOpenDocumentFollows() => WithWindow(async (window, announcer) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var root = pane.RootNode!;
+        var a = Child(root, "a.txt");
+        await window.OpenFileAsync(window.Workspace!, a.Path);
+        await SelectAndFocus(pane, a);
+
+        await KeyPresser.Post(pane.Tree.NativeHandle, KeyPresser.F2, () => pane.Tree.EditControl is not null);
+        var field = pane.Tree.EditControl!;
+        field.Value.Should().Be("a.txt");
+        var info = AccessibilityInfo.Of(field);
+        info.Role.Should().Be(AccessibleRole.Text, "the rename field is an editable text field");
+        info.Name.Should().Be("Rename a.txt");
+        Window.FindFocus().Should().BeSameAs(field);
+
+        field.ChangeValue("zeta.txt");
+        pane.Tree.EndEditLabel(a.Item!.Value, false);
+        await Gui.WaitUntil(() => a.Name == "zeta.txt");
+
+        File.Exists(Path.Combine(project, "zeta.txt")).Should().BeTrue();
+        File.Exists(Path.Combine(project, "a.txt")).Should().BeFalse();
+        a.Path.Should().Be(Path.Combine(project, "zeta.txt"));
+        pane.Tree.GetItemText(a.Item!.Value).Should().Be("zeta.txt");
+        ChildTexts(pane, root).Should().Equal(
+            "Docs", "empty", "src", ".gitignore", "B.txt", "file2.txt", "file10.txt", "zeta.txt"
+        );
+        pane.Tree.Selection.Should().Be(a.Item.Value, "the item renamed stays selected");
+        await Gui.WaitUntil(() => Window.FindFocus() == pane.Tree);
+        window.Tabs.Current!.DocumentName.Should().Be("zeta.txt", "the open document follows its file");
+        window.Page.Document.Path.Should().Be(a.Path);
+        window.Title.Should().Be("zeta.txt - project - Punctum");
+        announcer.Messages.Should().Equal("Renamed a.txt to zeta.txt.");
+    });
+
+    [Fact]
+    public Task RenamingAFolderMovesTheDocumentsOfItsFilesAndKeepsItExpanded() => WithWindow(async (window, _) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var src = Child(pane.RootNode!, "src");
+        await pane.ExpandAsync(src);
+        await window.OpenFileAsync(window.Workspace!, Child(src, "main.cs").Path);
+
+        (await pane.RenameAsync(src, "code")).Should().BeNull();
+
+        var main = Path.Combine(project, "code", "main.cs");
+        File.Exists(main).Should().BeTrue();
+        pane.Tree.IsExpanded(src.Item!.Value).Should().BeTrue("the folder keeps its expansion");
+        Child(src, "main.cs").Path.Should().Be(main, "its loaded children follow");
+        ChildTexts(pane, pane.RootNode!).Take(3).Should().Equal("code", "Docs", "empty");
+        window.Page.Document.Path.Should().Be(main);
+        window.Page.LanguageName.Should().Be("C#");
+    });
+
+    [Fact]
+    public Task RenamingToANameThatsTakenOrRefusedSaysWhyAndKeepsEditing() => WithWindow(async (window, announcer) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var b = Child(pane.RootNode!, "B.txt");
+        await SelectAndFocus(pane, b);
+
+        pane.BeginRename(b);
+        var field = await WaitForRenameField(pane);
+        field.ChangeValue("A.TXT");
+        pane.Tree.EndEditLabel(b.Item!.Value, false);
+
+        await Gui.WaitUntil(() => announcer.Messages.Count == 1 && pane.Tree.EditControl is not null);
+        announcer.Messages.Should().Equal("There's already an item named A.TXT in project. Choose another name.");
+        pane.Tree.EditControl!.Value.Should().Be("A.TXT", "the name typed stays in the field");
+
+        pane.Tree.EditControl!.ChangeValue("b:c.txt");
+        pane.Tree.EndEditLabel(b.Item.Value, false);
+        await Gui.WaitUntil(() => announcer.Messages.Count == 2 && pane.Tree.EditControl is not null);
+        announcer.Messages[1].Should().Be("A name can't hold any of these characters: \\ / : * ? \" < > |");
+
+        pane.Tree.EndEditLabel(b.Item.Value, true);
+        await Gui.WaitUntil(() => pane.Tree.EditControl is null);
+        File.Exists(Path.Combine(project, "B.txt")).Should().BeTrue();
+        b.Name.Should().Be("B.txt");
+    });
+
+    [Fact]
+    public Task RenamingToTheNameOfAHiddenItemSaysWhyAndKeepsEditing() => WithWindow(async (window, announcer) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var b = Child(pane.RootNode!, "B.txt");
+
+        // debug.log is there, hidden by .gitignore, so the workspace refuses the name.
+        (await pane.RenameAsync(b, "debug.log")).Should().Be(
+            "There's already an item named debug.log in project. Choose another name."
+        );
+
+        File.Exists(Path.Combine(project, "B.txt")).Should().BeTrue();
+        announcer.Messages.Should().BeEmpty();
+    });
+
+    [Fact]
+    public Task EscapeCancelsRenaming() => WithWindow(async (window, announcer) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var b = Child(pane.RootNode!, "B.txt");
+        await SelectAndFocus(pane, b);
+        pane.BeginRename(b);
+        var field = await WaitForRenameField(pane);
+        field.ChangeValue("renamed.txt");
+
+        await KeyPresser.Post(field.NativeHandle, KeyPresser.Escape, () => pane.Tree.EditControl is null);
+
+        pane.Tree.GetItemText(b.Item!.Value).Should().Be("B.txt");
+        File.Exists(Path.Combine(project, "B.txt")).Should().BeTrue();
+        File.Exists(Path.Combine(project, "renamed.txt")).Should().BeFalse();
+        announcer.Messages.Should().BeEmpty();
+        await Gui.WaitUntil(() => Window.FindFocus() == pane.Tree);
+    });
+
+    [Fact]
+    public Task TheOpenFolderIsntRenamedOrDeletedHere() => WithWindow(async (window, announcer) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+
+        pane.BeginRename(pane.RootNode!);
+        (await pane.DeleteAsync(pane.RootNode!)).Should().BeFalse();
+
+        pane.Tree.EditControl.Should().BeNull();
+        Directory.Exists(project).Should().BeTrue();
+        announcer.Messages.Should().Equal(
+            "The open folder can't be renamed or deleted here.",
+            "The open folder can't be renamed or deleted here."
+        );
+        window.Commands.Find(CommandId.RenameItem)!.CanRun.Should().BeFalse();
+        window.Commands.Find(CommandId.DeleteItem)!.CanRun.Should().BeFalse();
+    });
+
+    [Fact]
+    public Task DeleteAsksFirstAndYesSendsTheItemToTheRecycleBin() => WithWindow(async (window, announcer) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var root = pane.RootNode!;
+        var a = Child(root, "a.txt");
+        var b = Child(root, "B.txt");
+        List<string> asked = [];
+        pane.ConfirmDelete = name => {
+            asked.Add(name);
+            return (true, false);
+        };
+        await SelectAndFocus(pane, a);
+
+        await KeyPresser.Post(pane.Tree.NativeHandle, KeyPresser.Delete, () => announcer.Messages.Count > 0);
+
+        asked.Should().Equal("a.txt");
+        BinOf(window).Recycled.Should().Equal(Path.Combine(project, "a.txt"));
+        File.Exists(Path.Combine(project, "a.txt")).Should().BeFalse();
+        root.Children.Should().NotContain(a);
+        a.Item.Should().BeNull("it left the tree");
+        pane.Tree.Selection.Should().Be(b.Item!.Value, "the selection goes to the next item");
+        Window.FindFocus().Should().BeSameAs(pane.Tree);
+        announcer.Messages.Should().Equal("Moved a.txt to the Recycle Bin.");
+        window.Settings.Current.Files.ConfirmDelete.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task NoKeepsTheItem() => WithWindow(async (window, announcer) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var a = Child(pane.RootNode!, "a.txt");
+        pane.ConfirmDelete = _ => (false, true);
+
+        (await pane.DeleteAsync(a)).Should().BeFalse();
+
+        BinOf(window).Recycled.Should().BeEmpty();
+        File.Exists(a.Path).Should().BeTrue();
+        a.Item.Should().NotBeNull();
+        announcer.Messages.Should().BeEmpty();
+        window.Settings.Current.Files.ConfirmDelete.Should().BeTrue("Don't ask again counts only with Yes");
+    });
+
+    [Fact]
+    public Task EscapeAnswersNoToTheQuestion() => WithWindow(async (window, _) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var a = Child(pane.RootNode!, "a.txt");
+        var press = DialogCloser.PressWhenShown(KeyPresser.Escape, TimeSpan.FromSeconds(5));
+
+        (await pane.DeleteAsync(a)).Should().BeFalse();
+
+        (await press).Should().BeTrue("Windows' question was shown, and Escape closed it");
+        BinOf(window).Recycled.Should().BeEmpty();
+        File.Exists(a.Path).Should().BeTrue();
+        window.Settings.Current.Files.ConfirmDelete.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task EnterAnswersYesToTheQuestion() => WithWindow(async (window, _) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var a = Child(pane.RootNode!, "a.txt");
+        var press = DialogCloser.PressWhenShown(KeyPresser.Return, TimeSpan.FromSeconds(5));
+
+        (await pane.DeleteAsync(a)).Should().BeTrue();
+
+        (await press).Should().BeTrue();
+        BinOf(window).Recycled.Should().Equal(a.Path);
+    });
+
+    [Fact]
+    public Task DontAskAgainTurnsTheSettingOffAndTheNextDeleteAsksNothing() => WithWindow(async (window, announcer) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var root = pane.RootNode!;
+        var asked = 0;
+        pane.ConfirmDelete = _ => {
+            asked++;
+            return (true, true);
+        };
+
+        (await pane.DeleteAsync(Child(root, "a.txt"))).Should().BeTrue();
+        window.Settings.Current.Files.ConfirmDelete.Should().BeFalse();
+        (await pane.DeleteAsync(Child(root, "B.txt"))).Should().BeTrue();
+
+        asked.Should().Be(1);
+        BinOf(window).Recycled.Should().Equal(Path.Combine(project, "a.txt"), Path.Combine(project, "B.txt"));
+        announcer.Messages.Should().Equal("Moved a.txt to the Recycle Bin.", "Moved B.txt to the Recycle Bin.");
+    });
+
+    [Fact]
+    public Task WithTheSettingOffDeleteAsksNothing() {
+        SettingsService settings = new(AppFolders.ForCheckRun());
+        var current = settings.Current;
+        settings.Update(current with { Files = current.Files with { ConfirmDelete = false } });
+        return WithWindow(async (window, _) => {
+            await window.OpenFolderAsync(project);
+            var pane = window.Explorer;
+            pane.ConfirmDelete = _ => throw new InvalidOperationException("Deleting asked, with the setting off.");
+            var docs = Child(pane.RootNode!, "Docs");
+
+            (await pane.DeleteAsync(docs)).Should().BeTrue();
+
+            Directory.Exists(Path.Combine(project, "Docs")).Should().BeFalse();
+        }, settings);
+    }
+
+    [Fact]
+    public Task DeletingAFileClosesItsTabUnlessItHasChangesWhichStayMarkedDeleted() => WithWindow(async (window, _) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var root = pane.RootNode!;
+        pane.ConfirmDelete = _ => (true, false);
+        var a = Child(root, "a.txt");
+        var b = Child(root, "B.txt");
+        var changed = await window.OpenFileAsync(window.Workspace!, a.Path);
+        window.Editor.WriteText("kept ");
+        await window.OpenFileAsync(window.Workspace!, b.Path);
+        window.Tabs.Count.Should().Be(2);
+        await SelectAndFocus(pane, b);
+
+        (await pane.DeleteAsync(b)).Should().BeTrue();
+
+        window.Tabs.Count.Should().Be(1, "the tab with no changes closed");
+        Window.FindFocus().Should().BeSameAs(pane.Tree, "closing the tab moved no focus");
+        window.Tabs.Current.Should().BeSameAs(changed);
+        window.Title.Should().Be("*a.txt - project - Punctum");
+
+        (await pane.DeleteAsync(a)).Should().BeTrue();
+
+        window.Tabs.Pages.Should().Equal([changed!], "a document with changes stays open");
+        changed!.Document.IsDeletedFromDisk.Should().BeTrue();
+        changed.Editor.Value.Should().Be("kept ");
+        window.Tabs.Book.GetPageText(0).Should().Be("*a.txt (deleted)");
+        window.Title.Should().Be("*a.txt (deleted) - project - Punctum");
+
+        (await window.SaveAsync(changed)).Should().BeTrue("saving writes the file again");
+        File.ReadAllText(a.Path).Should().Be("kept ");
+        changed.Document.IsDeletedFromDisk.Should().BeFalse();
+        window.Title.Should().Be("a.txt - project - Punctum");
+    });
+
+    [Fact]
+    public Task DeletingTheOnlyOpenFileShowsTheEmptyAreaWithoutMovingTheFocus() => WithWindow(async (window, _) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        pane.ConfirmDelete = _ => (true, false);
+        var a = Child(pane.RootNode!, "a.txt");
+        await window.OpenFileAsync(window.Workspace!, a.Path);
+        window.Tabs.Count.Should().Be(1);
+        await SelectAndFocus(pane, a);
+
+        (await pane.DeleteAsync(a)).Should().BeTrue();
+
+        window.Tabs.Count.Should().Be(0);
+        window.Tabs.EmptyArea.IsShown.Should().BeTrue();
+        Window.FindFocus().Should().BeSameAs(pane.Tree);
+        window.Title.Should().Be("project - Punctum");
+    });
+
+    [Fact]
+    public Task DeleteSaysWhyItFailed() => WithWindow(async (window, _) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        pane.ConfirmDelete = _ => (true, false);
+        List<string> errors = [];
+        window.ShowError = errors.Add;
+        var a = Child(pane.RootNode!, "a.txt");
+        BinOf(window).Failing = WorkspaceError.InUse;
+
+        (await pane.DeleteAsync(a)).Should().BeFalse();
+        BinOf(window).Failing = WorkspaceError.Other;
+        (await pane.DeleteAsync(a)).Should().BeFalse();
+
+        errors.Should().Equal(
+            "a.txt is open in another program. Close it there and try again.",
+            "Punctum couldn't move a.txt to the Recycle Bin. The log has the details."
+        );
+        a.Item.Should().NotBeNull("it stays in the tree");
+    });
+
+    [Fact]
+    public Task RenamingAFileAnotherProgramHoldsSaysSo() => WithWindow(async (window, _) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        List<string> errors = [];
+        window.ShowError = errors.Add;
+        var a = Child(pane.RootNode!, "a.txt");
+
+        using (new FileStream(a.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) {
+            (await pane.RenameAsync(a, "held.txt")).Should().BeNull("the name is fine; the file is held");
+        }
+
+        errors.Should().Equal("a.txt is open in another program. Close it there and try again.");
+        a.Name.Should().Be("a.txt");
+    });
+
+    [Fact]
+    public Task NewFileAsksForANameMakesTheFileAndOpensIt() => WithWindow(async (window, _) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var src = Child(pane.RootNode!, "src");
+        string? offered = null;
+        string? problem = null;
+        pane.AskName = (title, initial, check) => {
+            title.Should().Be("New File");
+            offered = initial;
+            problem = check("main.cs");
+            return "new.cs";
+        };
+        pane.Tree.SelectItem(src.Item!.Value);
+
+        window.Commands.Run(CommandId.NewFile).Should().BeTrue();
+        await Gui.WaitUntil(() => window.Tabs.Current?.DocumentName == "new.cs");
+
+        offered.Should().Be("New file.txt");
+        problem.Should().Be("There's already an item named main.cs in src. Choose another name.");
+        File.Exists(Path.Combine(project, "src", "new.cs")).Should().BeTrue();
+        pane.Tree.IsExpanded(src.Item.Value).Should().BeTrue();
+        var created = Child(src, "new.cs");
+        pane.Tree.Selection.Should().Be(created.Item!.Value);
+        ChildTexts(pane, src).Should().Equal("Sub", ".gitignore", "main.cs", "new.cs", "util.cs");
+        await Gui.WaitUntil(() => Window.FindFocus() == window.Editor);
+        window.Page.Document.Workspace.Should().BeSameAs(window.Workspace);
+    });
+
+    [Fact]
+    public Task NewFolderGoesInTheSelectedFilesFolderWithANameNoItemHas() => WithWindow(async (window, _) => {
+        Directory.CreateDirectory(Path.Combine(project, "New folder"));
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var root = pane.RootNode!;
+        string? offered = null;
+        pane.AskName = (title, initial, _) => {
+            title.Should().Be("New Folder");
+            offered = initial;
+            return initial;
+        };
+        await SelectAndFocus(pane, Child(root, "a.txt"));
+
+        var created = await pane.CreateAsync(Child(root, "a.txt"), isFolder: true);
+
+        offered.Should().Be("New folder (2)");
+        Directory.Exists(Path.Combine(project, "New folder (2)")).Should().BeTrue();
+        created!.Parent.Should().BeSameAs(root);
+        created.IsFolder.Should().BeTrue();
+        pane.Tree.Selection.Should().Be(created.Item!.Value);
+        Window.FindFocus().Should().BeSameAs(pane.Tree, "a folder opens no tab");
+        window.Tabs.Current!.Document.IsUntitled.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task CancelingTheNameMakesNothing() => WithWindow(async (window, _) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var before = Directory.GetFileSystemEntries(project);
+        pane.AskName = (_, _, _) => null;
+
+        (await pane.CreateAsync(pane.RootNode!, isFolder: false)).Should().BeNull();
+
+        Directory.GetFileSystemEntries(project).Should().BeEquivalentTo(before);
+    });
+
+    [Fact]
+    public Task CopyPathAndCopyRelativePathPutThePathOnTheClipboard() => WithWindow(async (window, announcer) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var src = Child(pane.RootNode!, "src");
+        await pane.ExpandAsync(src);
+        List<string> copied = [];
+        pane.SetClipboardText = text => {
+            copied.Add(text);
+            return true;
+        };
+        pane.Tree.SelectItem(Child(src, "main.cs").Item!.Value);
+        announcer.Clear();
+
+        window.Commands.Run(CommandId.CopyPath).Should().BeTrue();
+        window.Commands.Run(CommandId.CopyRelativePath).Should().BeTrue();
+
+        copied.Should().Equal(Path.Combine(project, "src", "main.cs"), Path.Combine("src", "main.cs"));
+        announcer.Messages.Should().Equal("Copied the path of main.cs.", "Copied the relative path of main.cs.");
+    });
+
+    [Fact]
+    public Task RevealInFileExplorerShowsTheSelectedItem() => WithWindow(async (window, _) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        List<string> revealed = [];
+        List<string> errors = [];
+        window.ShowError = errors.Add;
+        pane.RevealInFileExplorer = path => {
+            revealed.Add(path);
+            return revealed.Count == 1;
+        };
+        pane.Tree.SelectItem(Child(pane.RootNode!, "a.txt").Item!.Value);
+
+        window.Commands.Run(CommandId.RevealInFileExplorer).Should().BeTrue();
+        window.Commands.Run(CommandId.RevealInFileExplorer).Should().BeTrue();
+
+        revealed.Should().Equal(Path.Combine(project, "a.txt"), Path.Combine(project, "a.txt"));
+        errors.Should().Equal("Windows couldn't show a.txt in File Explorer.");
+    });
+
+    [Fact]
+    public Task TheContextMenuHoldsTheExplorersCommandsInGroups() => WithWindow(async (window, _) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+
+        using (var onRoot = window.ExplorerMenu.Build()) {
+            onRoot.Items.Select(item => item.IsSeparator ? "-" : item.Label).Should().Equal(
+                "New &File...",
+                "New F&older...",
+                "-",
+                "&Reveal in File Explorer",
+                "-",
+                "Copy &Path",
+                "Copy Relati&ve Path",
+                "-",
+                "Re&name\tF2",
+                "&Delete\tDelete"
+            );
+            onRoot.Items.Where(item => !item.IsSeparator && !item.IsEnabled).Select(item => item.Id).Should().Equal(
+                [(int)CommandId.RenameItem, (int)CommandId.DeleteItem],
+                "the open folder itself isn't renamed or deleted here"
+            );
+        }
+
+        pane.Tree.SelectItem(Child(pane.RootNode!, "a.txt").Item!.Value);
+        using var onFile = window.ExplorerMenu.Build();
+        onFile.Items.Where(item => !item.IsSeparator).Should().OnlyContain(item => item.IsEnabled);
+    });
+
+    [Fact]
+    public Task TheApplicationsKeyOpensTheContextMenuOnTheSelectedItem() => WithWindow(async (window, _) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        await SelectAndFocus(pane, Child(pane.RootNode!, "a.txt"));
+        var read = PopupMenuCloser.ReadAndPressWhenShown(KeyPresser.Escape, TimeSpan.FromSeconds(5));
+
+        KeyPresser.OpenContextMenuFromTheKeyboard(pane.Tree.NativeHandle);
+
+        var menu = await read;
+        menu.Should().NotBeNull("the context menu opened");
+        menu!.Value.Items.Where(item => item.Role == MsaaReader.RoleMenuItem).Select(item => item.Name!.Split('\t')[0])
+            .Should().Contain(["New File...", "Rename", "Delete"]);
+        window.ExplorerMenu.TimesShown.Should().Be(1);
+        pane.SelectedNode!.Name.Should().Be("a.txt");
+    });
+
+    [Fact]
+    public Task AFileCreatedOnDiskAppearsInItsLoadedFolderWithoutMovingTheSelectionOrTheFocus() => WithWindow(async (window, announcer) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var root = pane.RootNode!;
+        pane.IsWatching.Should().BeTrue();
+        var src = Child(root, "src");
+        await pane.ExpandAsync(src);
+        var b = Child(root, "B.txt");
+        var item = b.Item!.Value;
+        await SelectAndFocus(pane, b);
+
+        Write("Abc.txt");
+        Write("src/Sub/unseen.txt");
+        await Gui.WaitUntil(() => root.Children.Any(child => child.Name == "Abc.txt"));
+
+        ChildTexts(pane, root).Should().Equal(
+            "Docs", "empty", "src", ".gitignore", "a.txt", "Abc.txt", "B.txt", "file2.txt", "file10.txt"
+        );
+        pane.Tree.Selection.Should().Be(item, "the selection stays on its item");
+        b.Item.Should().Be(item, "the tree wasn't rebuilt");
+        pane.Tree.IsExpanded(src.Item!.Value).Should().BeTrue("the expanded folders stay expanded");
+        Window.FindFocus().Should().BeSameAs(pane.Tree);
+        Child(src, "Sub").IsLoaded.Should().BeFalse("a change in a folder not loaded does nothing");
+        announcer.Messages.Should().BeEmpty("a change elsewhere says nothing");
+    });
+
+    [Fact]
+    public Task AChangeInAFolderNotLoadedDoesNothing() => WithWindow(async (window, _) => {
+        ListingWorkspace workspace = new(project);
+        var pane = window.Explorer;
+        await pane.ShowFolderAsync(workspace, FilesSettings.DefaultExcludes);
+        var src = Child(pane.RootNode!, "src");
+        Write("src/new.txt");
+
+        await pane.ApplyChangesAsync([
+            new WorkspaceChange(WorkspaceChangeKind.Created, Path.Combine(project, "src", "new.txt")),
+            new WorkspaceChange(WorkspaceChangeKind.Deleted, Path.Combine(project, "src", "main.cs")),
+        ]);
+
+        src.IsLoaded.Should().BeFalse();
+        src.Children.Should().BeEmpty();
+        workspace.Listed.Should().Equal([workspace.Root], "nothing is listed for a folder not loaded");
+    });
+
+    [Fact]
+    public Task AnIgnoredFileCreatedOnDiskStaysHidden() => WithWindow(async (window, _) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var root = pane.RootNode!;
+
+        Write("trace.log");
+        Write("marker.txt");
+        await Gui.WaitUntil(() => root.Children.Any(child => child.Name == "marker.txt"));
+
+        root.Children.Should().NotContain(child => child.Name == "trace.log");
+    });
+
+    [Fact]
+    public Task ADeletedSelectedItemMovesTheSelectionToItsNeighborAndSaysSo() => WithWindow(async (window, announcer) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var root = pane.RootNode!;
+        var file10 = Child(root, "file10.txt");
+        var file2 = Child(root, "file2.txt");
+        await SelectAndFocus(pane, file10);
+
+        File.Delete(file10.Path);
+        await Gui.WaitUntil(() => file10.Item is null);
+
+        pane.Tree.Selection.Should().Be(file2.Item!.Value, "the last item's neighbor is the one before it");
+        Window.FindFocus().Should().BeSameAs(pane.Tree);
+        announcer.Messages.Should().Equal("file10.txt was deleted. file2.txt is selected.");
+    });
+
+    [Fact]
+    public Task AFolderRenamedOnDiskKeepsItsPlaceItsChildrenAndTheSelection() => WithWindow(async (window, announcer) => {
+        await window.OpenFolderAsync(project);
+        var pane = window.Explorer;
+        var root = pane.RootNode!;
+        var src = Child(root, "src");
+        await pane.ExpandAsync(src);
+        await SelectAndFocus(pane, src);
+
+        Directory.Move(Path.Combine(project, "src"), Path.Combine(project, "zsrc"));
+        await Gui.WaitUntil(() => src.Name == "zsrc");
+
+        ChildTexts(pane, root).Take(3).Should().Equal("Docs", "empty", "zsrc");
+        pane.Tree.Selection.Should().Be(src.Item!.Value);
+        pane.Tree.IsExpanded(src.Item.Value).Should().BeTrue();
+        Child(src, "main.cs").Path.Should().Be(Path.Combine(project, "zsrc", "main.cs"));
+        announcer.Messages.Should().Equal("src was renamed to zsrc.");
+    });
+
+    [Fact]
+    public Task ARescanReloadsTheLoadedFoldersInPlace() => WithWindow(async (window, _) => {
+        ListingWorkspace workspace = new(project);
+        var pane = window.Explorer;
+        await pane.ShowFolderAsync(workspace, FilesSettings.DefaultExcludes);
+        var root = pane.RootNode!;
+        var src = Child(root, "src");
+        await pane.ExpandAsync(src);
+        var docs = Child(root, "Docs");
+        var docsItem = docs.Item!.Value;
+        pane.Tree.SelectItem(docsItem);
+        Write("src/added.cs");
+        File.Delete(Path.Combine(project, "a.txt"));
+
+        await pane.ApplyChangesAsync([new WorkspaceChange(WorkspaceChangeKind.Rescan, project)]);
+
+        ChildTexts(pane, src).Should().Equal("Sub", ".gitignore", "added.cs", "main.cs", "util.cs");
+        root.Children.Should().NotContain(child => child.Name == "a.txt");
+        docs.Item.Should().Be(docsItem, "what didn't change keeps its item");
+        pane.Tree.Selection.Should().Be(docsItem);
+        pane.Tree.IsExpanded(src.Item!.Value).Should().BeTrue();
+        Child(src, "Sub").IsLoaded.Should().BeFalse("a folder not loaded isn't listed");
     });
 }

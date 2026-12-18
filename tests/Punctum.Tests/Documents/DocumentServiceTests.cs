@@ -1,5 +1,6 @@
 using System.Text;
 using AwesomeAssertions;
+using Oire.Punctum.Documents;
 using Oire.Punctum.Engine.EditorConfig;
 using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Engine.Workspaces;
@@ -338,6 +339,45 @@ public sealed class DocumentServiceTests: IDisposable {
     }
 
     [Fact]
+    public Task SaysAFileAnotherProgramHoldsIsInUse() => WithWindow(async window => {
+        var errors = CollectErrors(window);
+        var path = WriteFile("held.txt", "on disk\n"u8.ToArray());
+        await using GatedWorkspace workspace = new(folder) { WriteError = WorkspaceError.InUse };
+        workspace.Release();
+        await window.Documents.OpenAsync(workspace, path);
+        window.Editor.WriteText("changed ");
+
+        (await window.Documents.SaveAsync(window.Page)).Should().BeFalse();
+
+        errors.Should().Equal("held.txt is open in another program. Close it there and try again.");
+        window.Page.Document.IsModified.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task SaysAFileAnotherProgramHoldsAgainstReadingIsInUseWhenItOpens() => WithWindow(async window => {
+        var errors = CollectErrors(window);
+        var path = WriteFile("locked.txt", "on disk\n"u8.ToArray());
+
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None)) {
+            await window.OpenAsync(path);
+        }
+
+        errors.Should().Equal("locked.txt is open in another program. Close it there and try again.");
+        window.Tabs.Current!.Document.IsUntitled.Should().BeTrue();
+    });
+
+    [Fact]
+    public void SaysEveryFailureInOneSentence() {
+        foreach (var error in Enum.GetValues<WorkspaceError>()) {
+            DocumentService.SaveFailureMessage("a.txt", error).Should().EndWith(".");
+            DocumentService.OpenFailureMessage("a.txt", error).Should().EndWith(".");
+        }
+
+        DocumentService.OpenFailureMessage("a.txt", WorkspaceError.InUse)
+            .Should().Be("a.txt is open in another program. Close it there and try again.");
+    }
+
+    [Fact]
     public Task KeepsTheModifiedFlagAndTheTextWhenAWriteFails() => WithWindow(async window => {
         var errors = CollectErrors(window);
         var path = WriteFile("notes.txt", "on disk\n"u8.ToArray());
@@ -390,7 +430,7 @@ public sealed class DocumentServiceTests: IDisposable {
             (await window.Documents.SaveAsync(window.Page)).Should().BeFalse();
         }
 
-        errors.Should().Equal("Punctum couldn't save held.txt. The log has the details.");
+        errors.Should().Equal("held.txt is open in another program. Close it there and try again.");
         var failure = logged.Events.Should().ContainSingle(e => e.Exception != null).Which.Exception;
         failure.Should().BeOfType<WorkspaceException>().Which.Message.Should().StartWith(
             $"Writing {path}: replacing it with the temporary file failed with HRESULT 0x80070020, tried "

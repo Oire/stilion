@@ -38,12 +38,12 @@ internal sealed unsafe class AccessibleNamer: IDisposable {
     /// <summary><c>PROPID_ACC_NAME</c>.</summary>
     private static readonly Guid NameProperty = new(ActiveAccessibility.PropIdAccName);
 
-    private readonly Window control;
+    private readonly Window? control;
     private readonly nint handle;
     private IAccPropServices? services;
     private GCHandle self;
 
-    private AccessibleNamer(Window control, nint handle, IAccPropServices services) {
+    private AccessibleNamer(Window? control, nint handle, IAccPropServices services) {
         this.control = control;
         this.handle = handle;
         this.services = services;
@@ -56,7 +56,7 @@ internal sealed unsafe class AccessibleNamer: IDisposable {
     /// Whether the namer can still name the control: neither <see cref="Dispose"/> nor the control's
     /// destruction has come.
     /// </summary>
-    public bool IsAttached => services is not null && !control.IsDisposed;
+    public bool IsAttached => services is not null && control?.IsDisposed != true;
 
     /// <summary>Gets ready to name <paramref name="control"/>; it keeps the name it has until <see cref="SetName"/>.</summary>
     /// <exception cref="InvalidOperationException">
@@ -66,7 +66,20 @@ internal sealed unsafe class AccessibleNamer: IDisposable {
     public static AccessibleNamer Attach(Window control) {
         ArgumentNullException.ThrowIfNull(control);
 
-        var handle = control.NativeHandle;
+        return Attach(control, control.NativeHandle);
+    }
+
+    /// <summary>
+    /// Gets ready to name the native window <paramref name="handle"/>, which no WxKit window wraps
+    /// yet, such as the field a tree's label is edited in while the tree creates it; it keeps the name
+    /// it has until <see cref="SetName"/>, and loses it with the window.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The handle is 0, the annotation object couldn't be created, or the window couldn't be subclassed.
+    /// </exception>
+    public static AccessibleNamer Attach(nint handle) => Attach(null, handle);
+
+    private static AccessibleNamer Attach(Window? control, nint handle) {
         if (handle == 0) {
             throw new InvalidOperationException("Naming the control: it has no window handle.");
         }
@@ -111,7 +124,8 @@ internal sealed unsafe class AccessibleNamer: IDisposable {
     /// </summary>
     public void Dispose() {
         if (services is not null) {
-            Detach(isSubclassed: !control.IsDisposed);
+            // A window of its own handle is still there: its WM_NCDESTROY would have detached the namer.
+            Detach(isSubclassed: control?.IsDisposed != true);
         }
     }
 

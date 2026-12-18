@@ -14,7 +14,8 @@ public interface IRecycleBin {
     /// <param name="cancellationToken">Cancels the move before it starts.</param>
     /// <exception cref="WorkspaceException">
     /// The item isn't there (<see cref="WorkspaceError.NotFound"/>), may not be moved
-    /// (<see cref="WorkspaceError.AccessDenied"/>), or the bin can't take it or the move failed
+    /// (<see cref="WorkspaceError.AccessDenied"/>), another program has it open
+    /// (<see cref="WorkspaceError.InUse"/>), or the bin can't take it or the move failed
     /// otherwise (<see cref="WorkspaceError.Other"/>).
     /// </exception>
     Task RecycleAsync(string path, CancellationToken cancellationToken);

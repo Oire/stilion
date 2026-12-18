@@ -31,4 +31,28 @@ internal static class HResult {
     /// administrator rights.
     /// </summary>
     public const int CopyEngineRequiresElevation = unchecked((int)0x80270002);
+
+    /// <summary>
+    /// <c>HRESULT_FROM_WIN32(ERROR_SHARING_VIOLATION)</c> (<c>winerror.h</c>): another process has
+    /// the file open in a way that refuses what was asked.
+    /// </summary>
+    public const int SharingViolation = unchecked((int)0x80070020);
+
+    /// <summary>
+    /// <c>HRESULT_FROM_WIN32(ERROR_LOCK_VIOLATION)</c> (<c>winerror.h</c>): another process has
+    /// locked a part of the file.
+    /// </summary>
+    public const int LockViolation = unchecked((int)0x80070021);
+
+    /// <summary>
+    /// <c>COPYENGINE_E_SHARING_VIOLATION_SRC</c> (<c>sherrors.h</c>): the shell's file operation met a
+    /// sharing violation on the item it moves.
+    /// </summary>
+    public const int CopyEngineSharingViolationSource = unchecked((int)0x80270027);
+
+    /// <summary>
+    /// <c>COPYENGINE_E_SHARING_VIOLATION_DEST</c> (<c>sherrors.h</c>): the shell's file operation met
+    /// a sharing violation where it moves the item to.
+    /// </summary>
+    public const int CopyEngineSharingViolationDestination = unchecked((int)0x80270028);
 }

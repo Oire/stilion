@@ -101,7 +101,9 @@ internal sealed class MainWindow: Frame {
         // It shows nothing, so it stays out of the sizer.
         Announcer = createAnnouncer(new LiveRegion(this));
         // Before the tabs, so Tab goes from it to them, as it's on their left. Hidden until a folder opens.
-        Explorer = new ExplorerPane(this, Announcer) { OpenFile = async (workspace, path) => await OpenFileAsync(workspace, path) };
+        Explorer = new ExplorerPane(this, Announcer, settings) {
+            OpenFile = async (workspace, path) => await OpenFileAsync(workspace, path),
+        };
         Explorer.Hide();
         Recent = new RecentHistory(settings);
         Tabs = new EditorTabs(this, catalog, themes.Choose(settings.Current.Appearance, ReadSystemTheme())) {
@@ -117,6 +119,11 @@ internal sealed class MainWindow: Frame {
         UndoAnnouncer = new UndoAnnouncer(Announcer);
         Documents = new DocumentService(this, Tabs, Announcer, settings) { ShowMessage = ShowMessage };
         Tabs.Save = Documents.SaveAsync;
+        // The documents of the files the explorer renames or deletes follow them.
+        Explorer.ItemRenamed = Documents.FollowRename;
+        Explorer.ItemDeleted = Documents.FollowDelete;
+        // Through the documents', which tests replace through ShowError.
+        Explorer.ShowError = message => Documents.ShowError(message);
         // The explorer takes a quarter of the width; a hidden one takes none. Task 25 makes it a splitter.
         BoxSizer sizer = new(Orientation.Horizontal);
         sizer.Add(Explorer, new SizerFlags(1).Expand());
@@ -127,6 +134,7 @@ internal sealed class MainWindow: Frame {
 
         AddCommands();
         MenuBuilder.Attach(this, Commands);
+        ExplorerMenu = new ExplorerContextMenu(Explorer, Commands);
         WindowMenu = new WindowMenu(this, Commands, Tabs);
         ThemeMenu = new ThemeMenu(this, Commands, themes, () => this.settings.Current.Appearance, ChooseTheme);
         Chords = new ChordHandler(Commands, ShowMessage, Announcer);
@@ -198,6 +206,18 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>The open folder; null while none is.</summary>
     internal IWorkspace? Workspace { get; private set; }
+
+    /// <summary>The settings the window reads, and changes, such as when deleting stops asking.</summary>
+    internal SettingsService Settings => settings;
+
+    /// <summary>The explorer's context menu, of the explorer's commands.</summary>
+    internal ExplorerContextMenu ExplorerMenu { get; }
+
+    /// <summary>
+    /// The Recycle Bin the explorer sends files and folders to, given to each folder opened; tests
+    /// give their own, so they never touch the user's.
+    /// </summary>
+    internal IRecycleBin RecycleBin { get; set; } = new WindowsRecycleBin();
 
     /// <summary>The folders and files opened lately, which File, Open Recent lists.</summary>
     internal RecentHistory Recent { get; }
@@ -387,7 +407,7 @@ internal sealed class MainWindow: Frame {
     internal async Task<bool> OpenFolderAsync(string folder) {
         ArgumentException.ThrowIfNullOrEmpty(folder);
 
-        LocalWorkspace workspace = new(folder, new WindowsRecycleBin());
+        LocalWorkspace workspace = new(folder, RecycleBin);
         WorkspaceFileInfo? info;
         try {
             info = await workspace.GetInfoAsync(workspace.Root, CancellationToken.None);
@@ -733,6 +753,7 @@ internal sealed class MainWindow: Frame {
                 AnnouncementPriority.Medium
             ),
         });
+        AddExplorerCommands();
         Commands.Add(new AppCommand {
             Id = CommandId.WordWrap,
             // View, Word Wrap, as VS Code has it.
@@ -825,6 +846,103 @@ internal sealed class MainWindow: Frame {
             Group = 2,
             Label = _("&About {0}", App.Name),
             Run = () => ShowAboutBox(CreateAboutInfo()),
+        });
+    }
+
+    /// <summary>
+    /// Adds the explorer's commands, on its context menu (<see cref="CommandMenu.Explorer"/>), each on
+    /// the explorer's selected item.
+    /// </summary>
+    private void AddExplorerCommands() {
+        Commands.Add(new AppCommand {
+            Id = CommandId.NewFile,
+            Menu = CommandMenu.Explorer,
+            Group = 0,
+            Label = _("New &File..."),
+            Run = async () => {
+                if (Explorer.SelectedNode is { } node) {
+                    await Explorer.CreateAsync(node, isFolder: false);
+                }
+            },
+            IsEnabled = () => Explorer.SelectedNode is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.NewFolder,
+            Menu = CommandMenu.Explorer,
+            Group = 0,
+            Label = _("New F&older..."),
+            Run = async () => {
+                if (Explorer.SelectedNode is { } node) {
+                    await Explorer.CreateAsync(node, isFolder: true);
+                }
+            },
+            IsEnabled = () => Explorer.SelectedNode is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.RevealInFileExplorer,
+            Menu = CommandMenu.Explorer,
+            Group = 1,
+            Label = _("&Reveal in File Explorer"),
+            Run = () => {
+                if (Explorer.SelectedNode is { } node) {
+                    Explorer.Reveal(node);
+                }
+            },
+            // File Explorer shows only this machine's files.
+            IsEnabled = () => Explorer.SelectedNode is not null && Workspace is { Kind: WorkspaceKind.Local },
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.CopyPath,
+            Menu = CommandMenu.Explorer,
+            Group = 2,
+            Label = _("Copy &Path"),
+            Run = () => {
+                if (Explorer.SelectedNode is { } node) {
+                    Explorer.CopyPath(node, isRelative: false);
+                }
+            },
+            IsEnabled = () => Explorer.SelectedNode is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.CopyRelativePath,
+            Menu = CommandMenu.Explorer,
+            Group = 2,
+            Label = _("Copy Relati&ve Path"),
+            Run = () => {
+                if (Explorer.SelectedNode is { } node) {
+                    Explorer.CopyPath(node, isRelative: true);
+                }
+            },
+            IsEnabled = () => Explorer.SelectedNode is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.RenameItem,
+            Menu = CommandMenu.Explorer,
+            Group = 3,
+            Label = _("Re&name"),
+            // The tree's own key, never an accelerator: on no menu of the bar, it reaches the editor.
+            Shortcut = "F2",
+            Run = () => {
+                if (Explorer.SelectedNode is { } node) {
+                    Explorer.BeginRename(node);
+                }
+            },
+            IsEnabled = () => Explorer.SelectedNode is { Parent: not null },
+            Refused = Explorer.RefuseRoot,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.DeleteItem,
+            Menu = CommandMenu.Explorer,
+            Group = 3,
+            Label = _("&Delete"),
+            Shortcut = "Delete",
+            Run = async () => {
+                if (Explorer.SelectedNode is { } node) {
+                    await Explorer.DeleteAsync(node);
+                }
+            },
+            IsEnabled = () => Explorer.SelectedNode is { Parent: not null },
+            Refused = Explorer.RefuseRoot,
         });
     }
 
@@ -1241,7 +1359,7 @@ internal sealed class MainWindow: Frame {
     private void ShowTitle() {
         var folderName = Workspace?.DisplayName;
         var title = Tabs.Current is { } page
-            ? FormatTitle(page.DocumentName, page.Document.IsModified, folderName)
+            ? FormatTitle(page.Document.ShownName, page.Document.IsModified, folderName)
             : folderName is null ? App.Name : _("{0} - {1}", folderName, App.Name);
         if (!String.Equals(title, Title, StringComparison.Ordinal)) {
             Title = title;

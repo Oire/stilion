@@ -198,8 +198,10 @@ public sealed class MainWindowTests: IDisposable {
         }
 
         menuMnemonics.Should().OnlyHaveUniqueItems();
-        window.Commands.Commands.Select(command => command.Id)
+        window.Commands.Commands.Where(command => command.Menu != CommandMenu.Explorer).Select(command => command.Id)
             .Should().OnlyContain(id => bar.FindItem((int)id) != null, "every command has its menu item");
+        window.Commands.Commands.Where(command => command.Menu == CommandMenu.Explorer).Select(command => command.Id)
+            .Should().OnlyContain(id => bar.FindItem((int)id) == null, "the explorer's commands are on its context menu alone");
     });
 
     /// <summary>
@@ -290,6 +292,12 @@ public sealed class MainWindowTests: IDisposable {
         }
 
         window.Commands.Find(CommandId.Delete)!.Shortcut.Should().BeNull("the Delete key stays the editor's own");
+        window.Commands.Find(CommandId.RenameItem)!.Shortcut.Should().Be("F2");
+        window.Commands.Find(CommandId.DeleteItem)!.Shortcut.Should().Be("Delete");
+        window.Accelerators.Select(accelerator => accelerator.Id).Should().NotContain(
+            [(int)CommandId.RenameItem, (int)CommandId.DeleteItem],
+            "F2 and Delete stay the editor's own outside the explorer"
+        );
         window.Commands.Find(CommandId.OpenSettingsFolder)!.Shortcut.Should().BeNull();
         window.Commands.Find(CommandId.OpenLogFolder)!.Shortcut.Should().BeNull();
         window.Commands.Find(CommandId.About)!.Shortcut.Should().BeNull();
@@ -299,7 +307,10 @@ public sealed class MainWindowTests: IDisposable {
     public Task MakesAnAcceleratorOfEveryShortcutButAChord() => WithWindow(window => {
         // A menu item's chord, such as Open Folder's "Ctrl+K Ctrl+O", which wxWidgets' menus would
         // read as Ctrl+O, Open's, ends in a no-break space (AppCommand.ChordEnd).
-        foreach (var command in window.Commands.Commands.Where(command => command.Shortcut is not null)) {
+        // The explorer's F2 and Delete are the tree's own keys, never accelerators, which would take
+        // them from the editor too.
+        var onTheBar = window.Commands.Commands.Where(command => command.Menu != CommandMenu.Explorer);
+        foreach (var command in onTheBar.Where(command => command.Shortcut is not null)) {
             var item = window.MenuBar!.FindItem((int)command.Id)!;
             var shown = item.Label[(item.Label.IndexOf('\t', StringComparison.Ordinal) + 1)..];
             Accelerator.TryParse(shown, (int)command.Id, out _).Should().Be(

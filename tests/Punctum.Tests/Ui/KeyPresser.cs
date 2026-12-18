@@ -50,6 +50,9 @@ internal static class KeyPresser {
     /// <summary><c>VK_F3</c> (<c>WinUser.h</c>).</summary>
     public const int F3 = 0x72;
 
+    /// <summary><c>VK_F2</c> (<c>WinUser.h</c>).</summary>
+    public const int F2 = 0x71;
+
     /// <summary><c>VK_SHIFT</c> (<c>WinUser.h</c>).</summary>
     private const int Shift = 0x10;
 

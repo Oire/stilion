@@ -412,6 +412,20 @@ internal sealed class EditorPage: Panel {
     }
 
     /// <summary>
+    /// After its file was renamed or moved: gives the document <paramref name="path"/> in
+    /// <paramref name="workspace"/>, names the editor after it, and colors the text as the language
+    /// of the new name when it was colored as the old name said; a language chosen by hand stays.
+    /// The text, the selection, the undo history and the modified flag stay as they are.
+    /// </summary>
+    internal void FollowRename(IWorkspace workspace, string path) {
+        var wasByName = Equals(Language, catalog.FindLanguage(DocumentName));
+        SetFile(workspace, path);
+        if (wasByName && !Equals(Language, catalog.FindLanguage(DocumentName))) {
+            SetLanguage(DocumentName);
+        }
+    }
+
+    /// <summary>
     /// Takes <paramref name="language"/>'s grammar and name, or none for plain text (null). A large
     /// file, or a binary one opened anyway, has neither: it's shown without coloring.
     /// </summary>
