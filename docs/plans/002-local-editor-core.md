@@ -49,7 +49,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   be chosen, and a VS Code theme file can be imported
 - [x] Undo and Redo say what they changed through the announcer, which speaks only when a screen
   reader is running
-- [ ] closing the app with unsaved tabs loses nothing: the next start restores the session and the
+- [x] closing the app with unsaved tabs loses nothing: the next start restores the session and the
   unsaved text; tabs are backed up every 30 seconds
 - [ ] `punctum <folder>` and `punctum <file>[:line[:column]]` open in the running instance, as the
   master plan's command line describes
@@ -293,6 +293,12 @@ these, the task that moves it removes the workaround named here.
 - **Knowing a line ran out of time**, TextMateSharp (being sent upstream): `ITokenizeLineResult` hides
   `StoppedEarly`, so a line that ran out of its time limit (a cold grammar on a busy machine) keeps
   partial colors and a wrong end state. Once it's public, `LineTokenizer` tokenizes such a line again.
+- **The end of the session as an event**, WxKit (being sent upstream): `EventType.QueryEndSession`
+  and `EventType.EndSession` exist, but wxWidgets sends `wxEVT_QUERY_END_SESSION` and
+  `wxEVT_END_SESSION` to the application object, and WxKit's `Application` isn't an `EvtHandler`
+  handlers can bind to. Until it is, `EndSessionListener` (Task 27) subclasses each main window for
+  `WM_QUERYENDSESSION` and `WM_ENDSESSION`, which the session hears before wxWidgets closes every
+  window.
 - **Ctrl+Tab in a list book**, wxWidgets (being sent upstream): `wxListbook`, `wxTreebook`,
   `wxChoicebook` and `wxToolbook` don't change pages with Ctrl+Tab, Ctrl+Shift+Tab or Ctrl+Page
   Down and Up, as `wxNotebook` and Windows' property sheets do: `wxControlContainer` hands the
@@ -2540,28 +2546,93 @@ watches all of Downloads: a flood of changes to filter, and buffer overflows tha
 
 #### Files
 - Create: `src/Punctum/Services/SessionService.cs`, `src/Punctum/Services/Session/SessionState.cs`,
-  `WindowState.cs`, `TabState.cs`, `SessionJsonContext.cs`
+  `WindowState.cs`, `TabState.cs`, `SessionJsonContext.cs` (and `BackupText.cs`, `EndSessionListener.cs`)
 - Modify: `src/Punctum/Program.cs`, `src/Punctum/Ui/MainWindow.cs`, `src/Punctum/Ui/EditorTabs.cs`
-- Create: `tests/Punctum.Tests/Services/SessionServiceTests.cs`
+  (and `EditorPage`, `DocumentService`, `DiskChangeWatcher`, `FindDialog`, `SaveChangesDialog`,
+  `Smoke`, `Utils/Constants/App.cs` and `WindowMessage.cs`)
+- Create: `tests/Punctum.Tests/Services/SessionServiceTests.cs` (and `EndSessionListenerTests.cs`,
+  `NativeMethods.cs`)
 
 #### Steps
-- [ ] `SessionState` (see Technical details, "Session"): each window's folder, geometry (WxKit's
+- [x] `SessionState` (see Technical details, "Session"): each window's folder, geometry (WxKit's
   `SaveGeometry`, put back with `RestoreGeometry`) and panes, its tabs in order (path or untitled name, format, caret, selection, first visible line,
   language when chosen by hand, the backup file's name if unsaved), the active tab.
-- [ ] Every 30 seconds (a WxKit `Timer`), each tab changed since its last backup is written to
+  Done: `session\session.json` in the local folder, as Technical details has it, through
+  `SessionJsonContext` (camelCase, enums by name, comments and trailing commas read), with a
+  `version` (1). A window adds `recentlyUsed`, the tabs' indexes in the order they were used, which
+  Ctrl+Tab follows in most-recently-used order (`EditorTabs.RestoreRecentlyUsed`); a tab adds
+  `diskContent`, the fingerprint of what its file held when last read or written, so a file changed
+  since its backup is told from one left alone. `language` is a language's id, or `plaintext` for
+  plain text chosen by hand, and only when it differs from what the name gives. Read, every null list
+  is empty, numbers out of range are put back, and a backup that isn't a plain `.txt` name in the
+  backups folder is dropped (`SessionService.Normalize`), so a session edited by hand can't read
+  outside it.
+- [x] Every 30 seconds (a WxKit `Timer`), each tab changed since its last backup is written to
   `session\backups\` as UTF-8, through a temporary file and a rename, with the session; a saved tab's
   backup is deleted. Backups never block typing: the text is read on the GUI thread, written on a
   background thread.
-- [ ] Exiting (File, Exit, or closing the last window, or Windows ending the session) writes every
+  Done: `SessionService`, one for the app, keeps every window (`Attach`, File, New Window's too). A
+  modified tab's backup is `<window>-<tab>.txt`, rewritten only when the page's `EditCount` moved
+  since it was written; then `session.json`; then the backups the session file before named and this
+  one doesn't are deleted (a tab saved or closed, a window closed). Writes run one after the other on
+  a thread pool thread, each file to a temporary file flushed to the disk and renamed over the old
+  one, so a failed or interrupted write keeps the backup before whole (logged). Nothing is backed up,
+  and no backup deleted, while the windows are being restored. Only one copy of the app keeps the
+  session: a second one started meanwhile (`App.SessionLockName`, WxKit's `SingleInstanceChecker`,
+  until Task 28's single instance) restores and keeps none, so it never writes over the first one's
+  backups.
+- [x] Exiting (File, Exit, or closing the last window, or Windows ending the session) writes every
   backup and the session at once, without asking. Closing a window while others stay open asks to
   save its modified tabs (Save All, Don't Save, Cancel), since its session isn't restored.
-- [ ] Starting with no arguments restores every window, folder and tab; a tab with a backup gets the
+  Done: closing the last window writes it all on the GUI thread and closes (`SessionService.Exit`);
+  File, Exit, and its Alt+F4, write it all and close every window, none asking (`ExitAll`), as VS
+  Code's Exit does; closing one window of several (its close button, the system menu) asks with Save
+  All, Don't Save and Cancel (`SaveChangesDialog.AskForWindow`, Escape is Cancel), and so does a
+  window with no session kept. Windows ending the session: WxKit doesn't raise
+  `wxEVT_QUERY_END_SESSION` (see Waiting upstream), so `EndSessionListener` subclasses each main
+  window and hears `WM_QUERYENDSESSION` before wxWidgets, whose default closes every top-level
+  window: the session is written then, closing asks nothing, the Find dialog, which hides rather than
+  closes, may close (else it would refuse the end of the session), and nothing is shown.
+  `WM_ENDSESSION` false (another program refused) lets the backups go on; true without a question
+  first writes it then, and stops the log before wxWidgets ends the process.
+- [x] Starting with no arguments restores every window, folder and tab; a tab with a backup gets the
   backup's text, marked modified, its undo history empty. A backup whose file is missing still
   restores as unsaved text. Starting with arguments restores, then opens them (Task 28).
-- [ ] tests: a session round trip; backups written only for changed tabs and removed after saving; a
+  Done: each window is restored before it's shown (`MainWindow.RestoreAsync`): its place, its folder
+  and side bar (shown or hidden, at its width), its tabs in order with their format, language chosen
+  by hand, selection and first visible line, then the current tab and the most-recently-used order;
+  the untitled tab it opened with makes way, and a window left with no tab comes back with none
+  (`DocumentService.RestoreAsync` asks nothing: a binary file opened once opens again). A file with no
+  backup is read again in the code page kept. A backup the file already holds (a save that ended as
+  the app did) comes back unmodified. A backup whose file is gone comes back unsaved, and the window's
+  `DiskChangeWatcher` marks it "(deleted)" and says so; one whose file changed since asks "X changed
+  on disk. Reload it and lose your changes?" (`CheckFilesAsync`): a file is never written over on its
+  own. A folder or a file with no backup no longer there is said once in the status bar and
+  announced. Opening the command line's arguments after the restore is Task 28's.
+- [x] tests: a session round trip; backups written only for changed tabs and removed after saving; a
   restored unsaved tab is modified and holds the backup's text; a corrupt session file is set aside,
   logged, and the app starts empty
-- [ ] validation commands pass
+  Done in `SessionServiceTests`: the file's round trip and normalizing; backups only for the tabs
+  changed since, rewritten only after a change, the saved tab's deleted; the 30-second timer; a whole
+  window kept and restored (folder, side bar width, tab order, current tab, most-recently-used order,
+  UTF-16 with CRLF, plain text chosen by hand, selection, first visible line, line endings changed
+  unsaved, an untitled tab in C# chosen by hand with its undo history empty); a hidden explorer; the
+  window's place; a restored unsaved tab modified with the backup's text, its file untouched; a
+  backup whose file is gone, or changed since (asked, kept, never written over), or holds it already;
+  a file read again in Windows-1251; a file gone with no backup said once; nothing backed up or deleted
+  while restoring; exiting writing at once and nothing after; the last window closing without asking;
+  closing one window of two asking (Cancel keeps it, Don't Save closes it and drops its backups), Save
+  All saving first; File, Exit closing every window; File, New Window kept; Windows ending the session
+  (written, the Find dialog closable, refused by another program and going on); a failed backup
+  keeping the one before; a corrupt session set aside with its backups as `backups.bad`, logged, the
+  app starting empty; a session that can't be read never overwritten; a backup name outside the
+  folder never read; a window with no session asking. `EndSessionListenerTests` on a message-only
+  window of the test's own (a wxWidgets window's `WM_QUERYENDSESSION` would close every window of
+  the run). `SmokeTests`: the smoke run keeps and restores a session (`Smoke.CheckSession`), in a
+  folder of its own, which proves the session's serializer under Native AOT.
+- [x] validation commands pass
+  Done: build, the app's tests (1,373, the one skip, with JAWS running), the Engine's, the format
+  check, and `./scripts/Test-Publish.ps1` (28.1 MB, the session kept and restored in the smoke run).
 
 ### Task 28: Open folders and files from the command line, in the running instance
 

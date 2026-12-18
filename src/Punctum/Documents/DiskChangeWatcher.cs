@@ -156,6 +156,18 @@ internal sealed class DiskChangeWatcher: IDisposable {
         ]);
     }
 
+    /// <summary>
+    /// Checks on disk, after the checks before them, the files of <paramref name="pages"/>, as a change
+    /// touching them would: for tabs the session restored from their backups, whose files may have
+    /// changed, or gone, since.
+    /// </summary>
+    /// <returns>A task that completes once they're checked.</returns>
+    internal Task CheckFilesAsync(IEnumerable<EditorPage> pages) {
+        ArgumentNullException.ThrowIfNull(pages);
+
+        return CheckInOrderAsync([.. pages.Where(page => page.Document is { IsUntitled: false })]);
+    }
+
     /// <summary>Checks <paramref name="pages"/>' files on disk, one after the other, after the checks before them.</summary>
     private Task CheckInOrderAsync(List<EditorPage> pages) {
         if (pages.Count == 0) {

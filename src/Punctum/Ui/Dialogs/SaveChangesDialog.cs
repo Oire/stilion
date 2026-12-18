@@ -6,7 +6,9 @@ namespace Oire.Punctum.Ui.Dialogs;
 
 /// <summary>
 /// Asks whether to save a modified document before it closes: "Save changes to X?", with Save,
-/// Don't Save and Cancel. Escape, and the title bar's close button, answer Cancel.
+/// Don't Save and Cancel; or, before a window closes whose session isn't kept, whether to save all
+/// its modified documents, with Save All, Don't Save and Cancel. Escape, and the title bar's close
+/// button, answer Cancel.
 /// </summary>
 /// <remarks>
 /// It's wxWidgets' message dialog, which on Windows, with buttons of its own labels, is Windows'
@@ -31,6 +33,33 @@ internal static class SaveChangesDialog {
             MessageDialogStyle.YesNo | MessageDialogStyle.Cancel | MessageDialogStyle.IconWarning
         );
         dialog.SetYesNoCancelLabels(_("&Save"), _("Do&n't Save"), _("Cancel"));
+        return ToAnswer(dialog.ShowModal());
+    }
+
+    /// <summary>The question before a window closes, for its modified documents <paramref name="names"/>.</summary>
+    internal static string WindowQuestion(IReadOnlyList<string> names) {
+        ArgumentNullException.ThrowIfNull(names);
+
+        return _("Save changes to {0} before closing the window?", String.Join(", ", names));
+    }
+
+    /// <summary>
+    /// Asks whether to save the changes to the modified documents <paramref name="names"/> before their
+    /// window closes, over <paramref name="parent"/>, with Save All, Don't Save and Cancel, and waits
+    /// for the answer: Save All is <see cref="SaveChangesAnswer.Save"/>. Escape answers Cancel. Must be
+    /// called on the GUI thread.
+    /// </summary>
+    public static SaveChangesAnswer AskForWindow(Window parent, IReadOnlyList<string> names) {
+        ArgumentNullException.ThrowIfNull(parent);
+        ArgumentNullException.ThrowIfNull(names);
+
+        using MessageDialog dialog = new(
+            parent,
+            WindowQuestion(names),
+            App.Name,
+            MessageDialogStyle.YesNo | MessageDialogStyle.Cancel | MessageDialogStyle.IconWarning
+        );
+        dialog.SetYesNoCancelLabels(_("Save &All"), _("Do&n't Save"), _("Cancel"));
         return ToAnswer(dialog.ShowModal());
     }
 

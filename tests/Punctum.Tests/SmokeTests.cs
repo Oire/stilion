@@ -114,6 +114,15 @@ public sealed class SmokeTests: IDisposable {
         Gui.TakeUnhandled().Should().BeEmpty();
     });
 
+    // The published build proves the session's serializer and backups work, kept and restored.
+    [Fact]
+    public Task SessionCheckPassesAndClosesItsWindows() => Gui.Run(async () => {
+        Smoke.CheckSession().Should().BeNull();
+
+        await Gui.WaitUntil(() => Window.FindWindowByLabel(App.Name) is null);
+        Gui.TakeUnhandled().Should().BeEmpty();
+    });
+
     // A wrong expectation fails the tokenizer checks, and the window check still runs, and what
     // it reports goes beside theirs.
     [Fact]

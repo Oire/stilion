@@ -1,7 +1,10 @@
+using System.Text;
 using Oire.Punctum.Engine.EditorConfig;
+using Oire.Punctum.Engine.Ignoring;
 using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Engine.Workspaces;
 using Oire.Punctum.Services;
+using Oire.Punctum.Services.Session;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Ui.Dialogs;
 using Serilog;
@@ -241,6 +244,162 @@ internal sealed class DocumentService {
         }
 
         return page;
+    }
+
+    /// <summary>
+    /// Opens a tab of the session again (<see cref="SessionService"/>), on a tab of its own after the
+    /// others, or in <paramref name="spare"/>'s place, an untitled page still empty and unchanged.
+    /// Asks nothing and shows nothing: a file that was opened once opens as it did, binary or not.
+    /// </summary>
+    /// <remarks>
+    /// With <paramref name="backup"/>, the tab gets the backup's text, marked modified, its undo history
+    /// empty, in the format the session kept; a file whose backup is what the file holds now is
+    /// unmodified. Its file needn't be there: a backup whose file is gone still comes back as unsaved
+    /// text, and the window's <see cref="DiskChangeWatcher"/> then finds it deleted, or changed since
+    /// (<see cref="TabState.DiskContent"/>), and says so or asks; it's never written over on its own.
+    /// Without a backup, an untitled tab comes back empty, and a file is read again in the code page
+    /// the session kept.
+    /// </remarks>
+    /// <param name="spare">The page to take the place of, if it's still empty and unchanged; null for none.</param>
+    /// <param name="workspace">The workspace of the tab's file; null for an untitled tab.</param>
+    /// <param name="tab">The tab as the session kept it.</param>
+    /// <param name="backup">The backup's text; null when the tab had no backup, or it couldn't be read.</param>
+    /// <returns>The tab's page, or null when it couldn't come back: its file, with no backup, is gone or unreadable.</returns>
+    internal async Task<EditorPage?> RestoreAsync(EditorPage? spare, IWorkspace? workspace, TabState tab, string? backup) {
+        ArgumentNullException.ThrowIfNull(tab);
+
+        var format = RestoredFormat(tab);
+        EditorPage TakePage() => spare is not null && tabs.Pages.Contains(spare) && IsUntouched(spare) ? spare : tabs.Add();
+
+        if (workspace is null || tab.Path is not { } path) {
+            var untitled = TakePage();
+            if (tab.UntitledName is { } untitledName && !tabs.Pages.Any(page =>
+                !ReferenceEquals(page, untitled) && page.Document.IsUntitled
+                    && String.Equals(page.UntitledName, untitledName, StringComparison.Ordinal))) {
+                untitled.UntitledName = untitledName;
+            }
+
+            untitled.Document.Format = format;
+            tabs.Select(untitled);
+            untitled.ShowText(backup ?? String.Empty, untitled.UntitledName);
+            if (backup is not null) {
+                untitled.Editor.MarkDirty();
+            }
+
+            tabs.ShowLabel(untitled);
+            DocumentChanged?.Invoke(this, untitled);
+            return untitled;
+        }
+
+        if (tabs.Find(workspace.Kind, path) is { } open) {
+            return open;
+        }
+
+        var name = workspace.GetName(path);
+        var token = parent.DisposedToken;
+        var maximum = MaximumFileBytes;
+        byte[]? bytes;
+        try {
+            bytes = await Task.Run(
+                async () => {
+                    var info = await workspace.GetInfoAsync(path, token).ConfigureAwait(false);
+                    if (info is null || IgnoreRules.IsFolder(info.Kind) || info.Size > maximum) {
+                        return null;
+                    }
+
+                    var read = await workspace.ReadFileAsync(path, token).ConfigureAwait(false);
+                    return read.Length > maximum ? null : read;
+                },
+                token
+            );
+        } catch (WorkspaceException error) {
+            logger.Warning(error, "Unable to read {Path} to restore it", path);
+            bytes = null;
+        } catch (OperationCanceledException) {
+            return null;
+        }
+
+        if (parent.IsDisposed || tabs.Find(workspace.Kind, path) is not null) {
+            return tabs.Find(workspace.Kind, path);
+        }
+
+        if (backup is null && bytes is null) {
+            logger.Warning("Not restoring {Path}: it isn't there, can't be read, or is too large, and it had no backup", path);
+            return null;
+        }
+
+        var editorConfig = await ReadEditorConfigAsync(workspace, path);
+        if (parent.IsDisposed || tabs.Find(workspace.Kind, path) is not null) {
+            return tabs.Find(workspace.Kind, path);
+        }
+
+        var page = TakePage();
+        var document = page.Document;
+        if (backup is null) {
+            var file = Decode(bytes!, format.CodePage);
+            var isBinary = file.Has(TextFileProblem.Binary);
+            document.Format = bytes!.Length == 0 ? editorConfig.ApplyToNewFile(file.Format) : file.Format;
+            document.IsBinary = isBinary;
+            document.IsLossy = file.Has(TextFileProblem.Lossy);
+            document.IsLargeFile = bytes.Length > LargeFileLimitBytes;
+            document.DiskContent = ContentFingerprint.Of(bytes);
+            page.SetFile(workspace, path);
+            tabs.Select(page);
+            page.ShowText(isBinary ? ShowNulCharacters(file.Text) : file.Text, name);
+            page.ApplyEditorConfig(editorConfig);
+            // Once its color is set: RichEdit's TOM styles no text of a read-only control.
+            document.IsReadOnly = isBinary;
+        } else {
+            document.Format = format;
+            document.IsLargeFile = (bytes?.LongLength ?? Encoding.UTF8.GetByteCount(backup)) > LargeFileLimitBytes;
+            document.DiskContent = tab.DiskContent;
+            page.SetFile(workspace, path);
+            tabs.Select(page);
+            page.ShowText(backup, name);
+            page.ApplyEditorConfig(editorConfig);
+            // A backup the file holds already, as when a save ended just as the app did, has no changes.
+            if (bytes is not null && TextFileEncoder.TryEncodeExactly(page.Text, format) is { } encoded
+                && ContentFingerprint.Of(encoded) == ContentFingerprint.Of(bytes)) {
+                document.DiskContent = ContentFingerprint.Of(bytes);
+            } else {
+                page.Editor.MarkDirty();
+            }
+        }
+
+        tabs.ShowLabel(page);
+        DocumentChanged?.Invoke(this, page);
+        logger.Information(
+            "Restored {Path}: code page {CodePage}, {LineEnding}, from {Source}",
+            path,
+            document.Format.CodePage,
+            document.Format.LineEnding,
+            backup is null ? "the file" : "its backup"
+        );
+        return page;
+    }
+
+    /// <summary>
+    /// The format a tab of the session kept, or UTF-8 with no byte order mark, in its line endings,
+    /// when this build has no encoding of its code page.
+    /// </summary>
+    private TextFileFormat RestoredFormat(TabState tab) {
+        try {
+            // Throws when there's no encoding of the code page.
+            TextFileDecoder.Decode([], tab.CodePage);
+            return new TextFileFormat(tab.CodePage, tab.ByteOrderMark, tab.LineEnding);
+        } catch (Exception error) when (error is ArgumentException or NotSupportedException) {
+            logger.Warning(error, "The session's code page {CodePage} has no encoding; using UTF-8", tab.CodePage);
+            return Document.UntitledFormat with { LineEnding = tab.LineEnding };
+        }
+    }
+
+    /// <summary>Decodes a restored file's bytes in <paramref name="codePage"/>, or finds the encoding when it has none.</summary>
+    private static DecodedTextFile Decode(byte[] bytes, int codePage) {
+        try {
+            return TextFileDecoder.Decode(bytes, codePage);
+        } catch (Exception error) when (error is ArgumentException or NotSupportedException) {
+            return TextFileDecoder.Decode(bytes);
+        }
     }
 
     /// <summary>

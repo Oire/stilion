@@ -252,6 +252,25 @@ internal sealed class EditorTabs: Panel {
     internal bool IsClosing(EditorPage page) => closing.Contains(page);
 
     /// <summary>
+    /// Puts the pages in <paramref name="order"/>, the one used last first, as the session kept them,
+    /// for Ctrl+Tab in most-recently-used order: the current page first whatever the order says, the
+    /// pages it leaves out after the others, in their order before. Nothing is selected or focused.
+    /// </summary>
+    internal void RestoreRecentlyUsed(IEnumerable<EditorPage> order) {
+        ArgumentNullException.ThrowIfNull(order);
+
+        List<EditorPage> restored = [.. order.Where(page => pages.Contains(page)).Distinct()];
+        restored.AddRange(recentlyUsed.Where(page => !restored.Contains(page)));
+        if (current is { } shown) {
+            restored.Remove(shown);
+            restored.Insert(0, shown);
+        }
+
+        recentlyUsed.Clear();
+        recentlyUsed.AddRange(restored);
+    }
+
+    /// <summary>
     /// Closes <paramref name="page"/>'s tab without asking, its changes lost, and without moving the
     /// focus, unless it's in the page: for a file the explorer deleted, while the explorer has the
     /// focus. The page used before it becomes current, or the empty area shows when it was the last.

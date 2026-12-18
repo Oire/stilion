@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using Oire.Punctum.Measuring;
 using Oire.Punctum.Services;
+using Oire.Punctum.Services.Session;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Utils;
 using Serilog;
 using WxKit;
+using App = Oire.Punctum.Utils.Constants.App;
 using CommandLine = Oire.Punctum.Utils.Constants.CommandLine;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
 
@@ -65,6 +67,17 @@ internal static class Program {
             e.Handled = true;
         };
 
+        // One copy of the app keeps the session: a second one started meanwhile restores nothing and
+        // backs up nothing, rather than open the same tabs and write over the first one's backups.
+        SingleInstanceChecker? sessionLock = null;
+        if (!options.IsCheckRun) {
+            try {
+                sessionLock = new SingleInstanceChecker(App.SessionLockName, null);
+            } catch (IOException ex) {
+                Log.Warning(ex, "App startup: unable to tell whether another copy keeps the session");
+            }
+        }
+
         var runResult = ExitCode.Error;
         try {
             Log.Information(
@@ -110,7 +123,7 @@ internal static class Program {
                 // Menus, dialogs and the frame follow Windows' light or dark setting, as the editor's
                 // theme does; Windows applications don't unless they ask.
                 Application.SetAppearance(Appearance.System);
-                OpenMainWindow(folders, settings);
+                OpenMainWindows(folders, settings, CreateSession(folders, sessionLock));
             });
 
             var exitCode = options.GetExitCode(loopResult, runResult);
@@ -122,35 +135,100 @@ internal static class Program {
 
             return ExitCode.Error;
         } finally {
+            sessionLock?.Dispose();
             LoggingService.Stop();
         }
     }
 
     /// <summary>
-    /// Opens the main window with the focus in its editor, announcing through the app's one
-    /// <see cref="PrismAnnouncer"/>, which every window File, New Window opens shares, and which goes
-    /// with the last of them. Must be called on the GUI thread.
+    /// What keeps the session for hot exit and restore, in the local folder; null when another copy
+    /// of the app keeps it, or its folder can't be made, which is logged: then closing a window asks
+    /// to save, as before hot exit. Must be called on the GUI thread.
     /// </summary>
-    private static void OpenMainWindow(AppFolders folders, SettingsService settings) {
+    private static SessionService? CreateSession(AppFolders folders, SingleInstanceChecker? sessionLock) {
+        if (sessionLock is { IsAnotherRunning: true }) {
+            Log.Information("App startup: another copy keeps the session; this one restores and keeps none");
+            return null;
+        }
+
+        try {
+            SessionService session = new(folders);
+            // Windows ends the process once WM_ENDSESSION is handled, past the end of Main.
+            session.SessionEnded += (_, _) => LoggingService.Stop();
+            return session;
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            Log.Error(ex, "App startup: unable to create the session folder; no session is kept");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Opens the main windows: those the session kept, each restored before it's shown, with the focus
+    /// in its editor, or else one new window. They announce through the app's one
+    /// <see cref="PrismAnnouncer"/>, which every window File, New Window opens shares, and which goes,
+    /// with the session, with the last of them. Must be called on the GUI thread.
+    /// </summary>
+    private static void OpenMainWindows(AppFolders folders, SettingsService settings, SessionService? session) {
         PrismAnnouncer prism = new();
         try {
-            MainWindow window = new(folders, settings, prism);
             var openWindows = 0;
             void Follow(MainWindow opened) {
                 openWindows++;
+                session?.Attach(opened);
                 opened.WindowOpened += (_, another) => Follow(another);
                 opened.Disposed += (_, _) => {
                     if (--openWindows == 0) {
+                        session?.Dispose();
                         prism.Dispose();
                     }
                 };
             }
 
-            Follow(window);
-            window.ShowWithEditorFocused();
+            var state = session?.Load();
+            if (state is not { Windows.Count: > 0 }) {
+                MainWindow window = new(folders, settings, prism);
+                Follow(window);
+                window.ShowWithEditorFocused();
+                return;
+            }
+
+            List<(MainWindow Window, WindowState State)> restoring = [];
+            foreach (var windowState in state.Windows) {
+                MainWindow window = new(folders, settings, prism);
+                Follow(window);
+                restoring.Add((window, windowState));
+            }
+
+            // Nothing is backed up until every window is back: the tabs not yet restored need their backups.
+            session!.IsRestoring = true;
+            Application.Post(async () => {
+                try {
+                    foreach (var (window, windowState) in restoring) {
+                        await RestoreAsync(window, windowState);
+                    }
+                } finally {
+                    session.IsRestoring = false;
+                }
+            });
         } catch {
             prism.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Restores <paramref name="window"/> as the session kept it, then shows it with the focus in its
+    /// editor; shown even when restoring failed, which is logged.
+    /// </summary>
+    private static async Task RestoreAsync(MainWindow window, WindowState state) {
+        try {
+            await window.RestoreAsync(state);
+        } catch (Exception ex) when (ex is not OutOfMemoryException) {
+            Log.Error(ex, "App startup: unable to restore a window of the session");
+        } finally {
+            if (!window.IsDisposed) {
+                window.ShowWithEditorFocused();
+            }
         }
     }
 }

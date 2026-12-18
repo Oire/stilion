@@ -972,6 +972,21 @@ internal sealed class EditorPage: Panel {
     }
 
     /// <summary>
+    /// Puts back the selection and the view a session kept: the text from
+    /// <paramref name="selectionStart"/> for <paramref name="selectionLength"/> characters selected, the
+    /// caret at its end, and text line <paramref name="firstVisibleLine"/> at the top of the view, or as
+    /// near as the text lets each. The text, the undo history and the modified flag stay as they are.
+    /// </summary>
+    internal void RestoreView(int selectionStart, int selectionLength, int firstVisibleLine) {
+        var lines = Lines;
+        var start = Math.Clamp(selectionStart, 0, lines.Length);
+        var end = Math.Clamp((long)start + Math.Max(0, selectionLength), start, lines.Length);
+        Editor.SetSelection(start, (int)end);
+        Viewport.ScrollToLine(Math.Clamp(firstVisibleLine, 0, lines.LineCount - 1));
+        RememberSelection();
+    }
+
+    /// <summary>
     /// Moves the caret to <paramref name="position"/>, with nothing selected, as Go to Line does,
     /// scrolled into view as <see cref="Select"/> scrolls.
     /// </summary>

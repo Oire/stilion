@@ -13,4 +13,10 @@ internal static class App {
     /// </summary>
     public const string Name = "Punctum";
     public const string ManufacturerNameShort = "Oire";
+
+    /// <summary>
+    /// The name of the lock the copy of the app that keeps the session holds
+    /// (<c>WxKit.SingleInstanceChecker</c>): a second copy started meanwhile keeps none.
+    /// </summary>
+    public const string SessionLockName = "Oire.Punctum.Session";
 }

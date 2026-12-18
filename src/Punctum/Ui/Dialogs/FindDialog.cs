@@ -59,9 +59,10 @@ internal sealed class FindDialog: Dialog {
         ReplaceButton.Click += (_, _) => ReplaceRequested?.Invoke(this, EventArgs.Empty);
         ReplaceAllButton.Click += (_, _) => ReplaceAllRequested?.Invoke(this, EventArgs.Empty);
         CloseButton.Click += (_, _) => HideAndRaiseClosed();
-        // The title bar's close button and Alt+F4: hidden, kept for the next Find.
+        // The title bar's close button and Alt+F4: hidden, kept for the next Find, unless Windows is
+        // ending the session, when wxWidgets closes every window and one that stays would refuse it.
         Closing += (_, e) => {
-            if (!e.CanVeto) {
+            if (!e.CanVeto || IsClosable) {
                 e.Skip();
                 return;
             }
@@ -123,6 +124,13 @@ internal sealed class FindDialog: Dialog {
 
     /// <summary>Raised once the dialog is hidden by Escape, Close or the title bar's close button.</summary>
     public event EventHandler? Closed;
+
+    /// <summary>
+    /// Whether closing it closes it for good rather than hiding it: once Windows is ending the session,
+    /// when wxWidgets closes every top-level window, and a dialog that hid instead would refuse the end
+    /// of the session.
+    /// </summary>
+    internal bool IsClosable { get; set; }
 
     /// <summary>The label before the Find field, which names it.</summary>
     internal StaticText FindLabel { get; }

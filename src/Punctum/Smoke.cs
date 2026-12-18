@@ -24,11 +24,12 @@ namespace Oire.Punctum;
 /// <see cref="MainWindow"/> builds its menus, colors code through WxKit's <c>SetStyles</c> and
 /// switches tabs in the order the settings chose, that prism (Refractor) starts, that a
 /// Windows-1251 file is guessed and read, that the grammars Punctum carries load and color Kotlin,
-/// and that VS Code themes and languages import, in whatever build runs it. The published build (Native AOT, if
-/// it's kept) is checked this way, from a folder holding only the executable: it's what proves
-/// WxKit's native shim and its styling, the settings' generated serializer, prism, the legacy code
-/// pages and UTF.Unknown, the grammars embedded in the executable, the theme and zip readers, and
-/// grammars read from files, property lists among them, work there.
+/// that VS Code themes and languages import, and that a session with an unsaved tab is kept and
+/// restored, in whatever build runs it. The published build (Native AOT, if it's kept) is checked
+/// this way, from a folder holding only the executable: it's what proves WxKit's native shim and its
+/// styling, the settings' and the session's generated serializers, prism, the legacy code pages and
+/// UTF.Unknown, the grammars embedded in the executable, the theme and zip readers, and grammars read
+/// from files, property lists among them, work there.
 /// </summary>
 internal static class Smoke {
     /// <summary>
@@ -250,7 +251,24 @@ internal static class Smoke {
             languageFailure = $"The language check threw an exception: {ex}";
         }
 
-        string?[] failures = [failure, windowFailure, announcerFailure, textFileFailure, grammarFailure, themeFailure, languageFailure];
+        string? sessionFailure;
+        try {
+            sessionFailure = CheckSession();
+        } catch (Exception ex) {
+            // The session's generated serializer, or a file written and renamed, failing there throws here.
+            sessionFailure = $"The session check threw an exception: {ex}";
+        }
+
+        string?[] failures = [
+            failure,
+            windowFailure,
+            announcerFailure,
+            textFileFailure,
+            grammarFailure,
+            themeFailure,
+            languageFailure,
+            sessionFailure,
+        ];
         if (failures.All(text => text is null)) {
             return ExitCode.Success;
         }
@@ -464,6 +482,72 @@ internal static class Smoke {
             return failures.Length == 0 ? null : failures.ToString();
         } finally {
             window.Close(force: true);
+        }
+    }
+
+    /// <summary>
+    /// Keeps the session of a window holding an unsaved untitled tab colored as C# by hand, in a
+    /// session folder of its own, exits as the last window does, then reads the session back and
+    /// restores it into a new window: proves the session's generated serializer, and the backups
+    /// written through a temporary file and a rename, work in the build that runs it. Must be called
+    /// on the GUI thread.
+    /// </summary>
+    /// <returns>What failed, or null when the tab came back with its text, unsaved, in C#.</returns>
+    internal static string? CheckSession() {
+        var root = Path.Combine(Path.GetTempPath(), $"punctum-smoke-{Guid.NewGuid():N}");
+        try {
+            AppFolders folders = new(root, root);
+            SettingsService settings = new(folders);
+            using PrismAnnouncer prism = new(
+                static prism => PrismAnnouncer.CreateInitialized(prism, BackendId.NoSpeech),
+                registry: null,
+                logger: null
+            );
+            var text = String.Join(ControlText.LineBreak, Lines);
+
+            using (SessionService session = new(folders)) {
+                MainWindow window = new(folders, settings, prism);
+                try {
+                    session.Attach(window);
+                    window.Page.Editor.WriteText(text);
+                    window.Page.ChangeLanguage(window.Grammars.FindLanguage(".cs"));
+                    // As the last window closes: written at once, and nothing after.
+                    session.Exit();
+                } finally {
+                    window.Destroy();
+                }
+            }
+
+            using SessionService restoring = new(folders);
+            if (restoring.Load() is not { Windows: [{ Tabs: [{ Backup: not null, Language: { } language }] } windowState] }) {
+                return "Session: the session read back doesn't hold the window's unsaved tab and its language.";
+            }
+
+            MainWindow restored = new(folders, settings, prism);
+            try {
+                restoring.Attach(restored);
+                var restoringWindow = restored.RestoreAsync(windowState);
+                if (!restoringWindow.IsCompleted) {
+                    return "Session: restoring an untitled tab waited, with nothing to read but its backup.";
+                }
+
+                restoringWindow.GetAwaiter().GetResult();
+                var page = restored.Page;
+                if (restored.Tabs.Count != 1 || page.Text != text) {
+                    return $"Session: {restored.Tabs.Count} tabs came back, the first holding \"{page.Text}\".";
+                }
+
+                if (!page.Document.IsModified || page.Language?.Id != language) {
+                    return $"Session: the tab came back modified {page.Document.IsModified}, as {page.Language?.Id ?? "plain text"}.";
+                }
+
+                restoring.Exit();
+                return null;
+            } finally {
+                restored.Destroy();
+            }
+        } finally {
+            Directory.Delete(root, recursive: true);
         }
     }
 

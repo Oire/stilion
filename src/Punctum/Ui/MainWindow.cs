@@ -7,6 +7,7 @@ using Oire.Punctum.Engine.Text;
 using Oire.Punctum.Engine.Workspaces;
 using Oire.Punctum.Services;
 using Oire.Punctum.Services.Configuration;
+using Oire.Punctum.Services.Session;
 using Oire.Punctum.Ui.Commands;
 using Oire.Punctum.Ui.Dialogs;
 using Oire.Punctum.Ui.Panes;
@@ -38,6 +39,12 @@ namespace Oire.Punctum.Ui;
 /// with changes, and File, New Window opens another window for a second folder.
 /// </para>
 /// <para>
+/// With a <see cref="Session"/>, exiting never asks: closing the last window, and File, Exit, back up
+/// every unsaved tab and the session, which the next start restores (<see cref="RestoreAsync"/>).
+/// Closing a window while another stays open asks first whether to save its modified tabs, with Save
+/// All, Don't Save and Cancel, since its session isn't kept; so does closing a window with no session.
+/// </para>
+/// <para>
 /// The status bar changes a field only when its text changes, and the line and column only when
 /// the insertion point moves to another one, at idle time: a screen reader may announce each
 /// change. The line and column are the file's (<see cref="EditorPage.Lines"/>), never RichEdit's
@@ -47,7 +54,7 @@ namespace Oire.Punctum.Ui;
 /// </remarks>
 internal sealed class MainWindow: Frame {
     /// <summary>
-    /// The size the window opens at, in device-independent pixels, until the session keeps it (Task 27).
+    /// The size the window opens at, in device-independent pixels, unless the session restores its own.
     /// </summary>
     private static readonly Size InitialSize = new(900, 650);
 
@@ -65,6 +72,12 @@ internal sealed class MainWindow: Frame {
     private readonly ILogger logger = Log.ForContext<MainWindow>();
     private readonly string[] shownFields = new string[FieldWidths.Length];
     private (int Line, int Column) shownPosition = (-1, -1);
+
+    /// <summary>Whether the user answered the question before the window closes, which mustn't come again.</summary>
+    private bool isCloseConfirmed;
+
+    /// <summary>Whether the question before the window closes is coming or being asked now.</summary>
+    private bool isConfirmingClose;
 
     /// <summary>
     /// Creates the window with one new untitled document, announcing through <paramref name="prism"/> first.
@@ -93,6 +106,7 @@ internal sealed class MainWindow: Frame {
         ChooseThemeFile = AskForThemeFile;
         ChooseLanguageFile = AskForLanguageFile;
         ChooseFolder = AskForFolder;
+        AskToSaveWindow = names => SaveChangesDialog.AskForWindow(this, names);
         Size = FromDip(InitialSize);
 
         // Filled once the tabs and the switcher its commands run are there (AddCommands).
@@ -175,6 +189,7 @@ internal sealed class MainWindow: Frame {
             ApplyTheme();
         };
         settings.Changed += OnSettingsChanged;
+        Closing += OnClosing;
         // The settings outlive the window.
         Disposed += (_, _) => {
             this.settings.Changed -= OnSettingsChanged;
@@ -222,6 +237,19 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>The open documents, each on a tab.</summary>
     internal EditorTabs Tabs { get; }
+
+    /// <summary>
+    /// What keeps the window's session for the next start, which <see cref="SessionService.Attach"/>
+    /// sets; null while none does, as in tests and check runs: then closing the window asks to save its
+    /// modified tabs, and File, Exit closes it alone.
+    /// </summary>
+    internal SessionService? Session { get; set; }
+
+    /// <summary>
+    /// Asks whether to save the window's modified documents, by their names, before it closes; tests
+    /// replace it, since the dialog waits for the user.
+    /// </summary>
+    internal Func<IReadOnlyList<string>, SaveChangesAnswer> AskToSaveWindow { get; set; }
 
     /// <summary>The open folder's tree, on the left; hidden while no folder is open.</summary>
     internal ExplorerPane Explorer { get; }
@@ -450,16 +478,8 @@ internal sealed class MainWindow: Frame {
     internal async Task<bool> OpenFolderAsync(string folder) {
         ArgumentException.ThrowIfNullOrEmpty(folder);
 
-        LocalWorkspace workspace = new(folder, RecycleBin);
-        WorkspaceFileInfo? info;
-        try {
-            info = await workspace.GetInfoAsync(workspace.Root, CancellationToken.None);
-        } catch (WorkspaceException error) {
-            logger.Warning(error, "Unable to open the folder {Folder}", workspace.Root);
-            info = null;
-        }
-
-        if (info is null || !IgnoreRules.IsFolder(info.Kind)) {
+        var (workspace, isThere) = await FindFolderAsync(folder);
+        if (!isThere) {
             Recent.Remove(workspace.Root);
             ShowError(_("The folder {0} isn't there anymore.", workspace.Root));
             return false;
@@ -469,23 +489,329 @@ internal sealed class MainWindow: Frame {
             return false;
         }
 
-        Workspace = workspace;
         // The user asked for the folder: the explorer shows it, even if it was hidden.
         Splitter.ShowSideBar();
-        ShowTitle();
         Recent.AddFolder(workspace.Root);
-        await Explorer.ShowFolderAsync(workspace, settings.Current.Files.Excludes);
-        // Its files follow the explorer's watch, if it could start one, rather than watches of their own.
-        if (!IsDisposed && ReferenceEquals(Workspace, workspace)) {
-            DiskWatcher.Folder = Explorer.IsWatching ? workspace : null;
-        }
-
-        logger.Information("Opened the folder {Folder}", workspace.Root);
+        await ShowFolderAsync(workspace);
         // The user asked for the folder: its tree takes the focus, which the screen reader reads.
         if (!IsDisposed && ReferenceEquals(Workspace, workspace)) {
             Explorer.Tree.SetFocus();
         }
 
+        return true;
+    }
+
+    /// <summary>A workspace on <paramref name="folder"/>, and whether it's there, a folder.</summary>
+    private async Task<(LocalWorkspace Workspace, bool IsThere)> FindFolderAsync(string folder) {
+        LocalWorkspace workspace = new(folder, RecycleBin);
+        WorkspaceFileInfo? info;
+        try {
+            info = await workspace.GetInfoAsync(workspace.Root, CancellationToken.None);
+        } catch (WorkspaceException error) {
+            logger.Warning(error, "Unable to open the folder {Folder}", workspace.Root);
+            info = null;
+        }
+
+        return (workspace, info is not null && IgnoreRules.IsFolder(info.Kind));
+    }
+
+    /// <summary>
+    /// Makes <paramref name="workspace"/> the window's folder and shows it in the explorer, whose watch
+    /// its files follow, if it could start one, rather than watches of their own.
+    /// </summary>
+    private async Task ShowFolderAsync(LocalWorkspace workspace) {
+        Workspace = workspace;
+        ShowTitle();
+        await Explorer.ShowFolderAsync(workspace, settings.Current.Files.Excludes);
+        if (!IsDisposed && ReferenceEquals(Workspace, workspace)) {
+            DiskWatcher.Folder = Explorer.IsWatching ? workspace : null;
+        }
+
+        logger.Information("Opened the folder {Folder}", workspace.Root);
+    }
+
+    /// <summary>
+    /// What the session keeps of the window (<see cref="WindowState"/>): its folder, place and side
+    /// bar, and its tabs in order, each with the backup <paramref name="backupOf"/> gives it, null for
+    /// none, the current one, and the order they were used in.
+    /// </summary>
+    internal WindowState CaptureState(Func<EditorPage, string?> backupOf) {
+        ArgumentNullException.ThrowIfNull(backupOf);
+
+        List<EditorPage> kept = [];
+        List<TabState> tabs = [];
+        foreach (var page in Tabs.Pages) {
+            // Only this machine's files can be opened again.
+            if (page.Document.Workspace is { Kind: not WorkspaceKind.Local }) {
+                continue;
+            }
+
+            kept.Add(page);
+            tabs.Add(CaptureTab(page, backupOf(page)));
+        }
+
+        return new WindowState {
+            Folder = Workspace is { Kind: WorkspaceKind.Local } folder ? folder.Root : null,
+            Geometry = SaveGeometry()?.ToString(),
+            ExplorerVisible = Splitter.IsSideBarShown,
+            ExplorerWidth = Splitter.SideBarWidth,
+            Tabs = tabs,
+            ActiveTab = Tabs.Current is { } current ? kept.IndexOf(current) : -1,
+            RecentlyUsed = [.. Tabs.RecentlyUsed.Select(page => kept.IndexOf(page)).Where(index => index >= 0)],
+        };
+    }
+
+    /// <summary>What the session keeps of <paramref name="page"/>'s tab, its backup <paramref name="backup"/>.</summary>
+    private TabState CaptureTab(EditorPage page, string? backup) {
+        var document = page.Document;
+        var format = document.Format;
+        // A language chosen by hand, plain text among them, over the one the name gives; a large or
+        // binary file has none to choose.
+        string? language = null;
+        if (!document.IsLargeFile && !document.IsBinary && !Equals(page.Language, catalog.FindLanguage(page.DocumentName))) {
+            language = page.Language?.Id ?? TabState.PlainTextLanguage;
+        }
+
+        return new TabState {
+            Path = document.Path,
+            UntitledName = document.IsUntitled ? document.UntitledName : null,
+            CodePage = format.CodePage,
+            ByteOrderMark = format.HasByteOrderMark,
+            LineEnding = format.LineEnding,
+            Language = language,
+            SelectionStart = page.Editor.SelectionStart,
+            SelectionLength = page.Editor.SelectionLength,
+            FirstVisibleLine = page.Viewport.FirstVisibleLine,
+            Backup = backup,
+            DiskContent = document.DiskContent,
+        };
+    }
+
+    /// <summary>
+    /// Opens again what the session kept of the window (<paramref name="state"/>): its place, which
+    /// takes effect best before the window is shown, its folder and side bar, and its tabs in order,
+    /// each with its text, from its backup when it had unsaved changes, still unsaved, its format, its
+    /// language when chosen by hand, its selection and view; then the current tab, and the order
+    /// Ctrl+Tab follows. The untitled tab the window opened with makes way. Asks nothing and shows no
+    /// dialog: a folder or file no longer there is said once in the status bar, and a backup whose
+    /// file changed or went since is said or asked about as a change on disk is
+    /// (<see cref="DiskChangeWatcher"/>). Must be called on the GUI thread.
+    /// </summary>
+    internal async Task RestoreAsync(WindowState state) {
+        ArgumentNullException.ThrowIfNull(state);
+
+        if (state.Geometry is { } text && WindowGeometry.TryParse(text, out var geometry) && geometry is not null) {
+            RestoreGeometry(geometry);
+        }
+
+        if (state.ExplorerWidth is { } width) {
+            Splitter.SideBarWidth = width;
+        }
+
+        List<string> missing = [];
+        if (state.Folder is { } folderPath) {
+            var (workspace, isThere) = await FindFolderAsync(folderPath);
+            if (isThere) {
+                if (state.ExplorerVisible) {
+                    Splitter.ShowSideBar();
+                }
+
+                await ShowFolderAsync(workspace);
+            } else {
+                logger.Warning("Not restoring the folder {Folder}: it isn't there anymore", folderPath);
+                missing.Add(folderPath);
+            }
+        }
+
+        if (IsDisposed) {
+            return;
+        }
+
+        var spare = Tabs.Current is { Document.IsUntitled: true, Document.IsModified: false } first && first.Editor.LastPosition == 0
+            ? first
+            : null;
+        var restored = new EditorPage?[state.Tabs.Count];
+        List<EditorPage> fromBackups = [];
+        for (var index = 0; index < state.Tabs.Count; index++) {
+            var tab = state.Tabs[index];
+            var backup = tab.Backup is { } name ? Session?.ReadBackup(name) : null;
+            var page = await Documents.RestoreAsync(spare, tab.Path is { } path ? WorkspaceOf(path) : null, tab, backup);
+            if (IsDisposed) {
+                return;
+            }
+
+            if (page is null) {
+                missing.Add(tab.Path ?? tab.UntitledName ?? String.Empty);
+                continue;
+            }
+
+            if (ReferenceEquals(page, spare)) {
+                spare = null;
+            }
+
+            restored[index] = page;
+            if (backup is not null && tab.Backup is { } kept) {
+                fromBackups.Add(page);
+                if (page.Document.IsModified) {
+                    Session?.Adopt(page, kept);
+                }
+            }
+
+            RestoreLanguage(page, tab.Language);
+            page.RestoreView(tab.SelectionStart, tab.SelectionLength, tab.FirstVisibleLine);
+        }
+
+        // The untitled tab the window opened with goes, unless no tab came back in its place; a window
+        // left with no tab comes back with none.
+        if (spare is not null && Tabs.Pages.Contains(spare) && (state.Tabs.Count == 0 || restored.Any(page => page is not null))) {
+            Tabs.CloseKeepingFocus(spare);
+        }
+
+        if (state.ActiveTab >= 0 && state.ActiveTab < restored.Length && restored[state.ActiveTab] is { } active) {
+            Tabs.Select(active);
+        }
+
+        Tabs.RestoreRecentlyUsed(state.RecentlyUsed.Select(index => restored[index]).OfType<EditorPage>());
+        ShowTitle();
+        ShowStatus();
+        if (missing.Count > 0) {
+            Documents.Tell(_n(
+                "Punctum couldn't reopen {0}: it isn't there anymore.",
+                "Punctum couldn't reopen {0}: they aren't there anymore.",
+                missing.Count,
+                String.Join(", ", missing)
+            ));
+        }
+
+        // A file changed, or gone, since its backup was written: said, or asked about, as any change on disk.
+        await DiskWatcher.CheckFilesAsync(fromBackups.Where(page => !page.IsDisposed));
+    }
+
+    /// <summary>
+    /// The workspace a restored file is read and saved through: the open folder's when it's in it, or
+    /// else a <see cref="LocalWorkspace"/> on its own folder, as <see cref="OpenAsync"/> takes.
+    /// </summary>
+    private IWorkspace WorkspaceOf(string path) {
+        var fullPath = Path.GetFullPath(path);
+        return Workspace is { Kind: WorkspaceKind.Local } open && open.IsUnder(fullPath, open.Root)
+            ? open
+            : new LocalWorkspace(Path.GetDirectoryName(fullPath) ?? fullPath);
+    }
+
+    /// <summary>
+    /// Colors a restored page as the language chosen by hand that the session kept
+    /// (<see cref="TabState.Language"/>): plain text, or a language by its id; one no longer there
+    /// leaves the language its name gives.
+    /// </summary>
+    private void RestoreLanguage(EditorPage page, string? languageId) {
+        if (languageId is null || page.Document.IsLargeFile || page.Document.IsBinary) {
+            return;
+        }
+
+        if (String.Equals(languageId, TabState.PlainTextLanguage, StringComparison.Ordinal)) {
+            page.ChangeLanguage(null);
+        } else if (catalog.FindLanguageById(languageId) is { } language) {
+            page.ChangeLanguage(language);
+        } else {
+            logger.Warning("Not restoring the language {Language}: there's no such language now", languageId);
+        }
+    }
+
+    /// <summary>
+    /// Windows is ending the session: nothing may refuse to close now, the Find dialog, which hides
+    /// rather than closes, included.
+    /// </summary>
+    internal void PrepareForSessionEnd() {
+        if (FindReplace.Dialog is { IsDisposed: false } dialog) {
+            dialog.IsClosable = true;
+        }
+    }
+
+    /// <summary>
+    /// Before the window closes. Exiting, or Windows ending the session, asks nothing: the session is
+    /// written already. The last window writes it, every unsaved tab backed up, and closes without
+    /// asking. Any other window, and a window with no session, asks first whether to save its modified
+    /// tabs (<see cref="ConfirmCloseAsync"/>), its close vetoed until the user answers, since its tabs
+    /// won't come back.
+    /// </summary>
+    private void OnClosing(object? sender, CloseEventArgs e) {
+        if (isCloseConfirmed || Session is { IsExiting: true }) {
+            e.Skip();
+            return;
+        }
+
+        if (Session is { } session && session.IsLastWindow(this)) {
+            session.Exit();
+            e.Skip();
+            return;
+        }
+
+        if (!e.CanVeto || !Tabs.Pages.Any(page => page.Document.IsModified)) {
+            e.Skip();
+            return;
+        }
+
+        e.Veto(true);
+        if (isConfirmingClose) {
+            return;
+        }
+
+        isConfirmingClose = true;
+        try {
+            Application.Post(async () => {
+                try {
+                    await ConfirmCloseAsync();
+                } finally {
+                    isConfirmingClose = false;
+                }
+            });
+        } catch (InvalidOperationException) {
+            // The application is exiting.
+            isConfirmingClose = false;
+        }
+    }
+
+    /// <summary>
+    /// Asks whether to save the window's modified tabs before it closes, with Save All, Don't Save and
+    /// Cancel, then closes it: Save All saves each, and keeps the window open if one isn't saved;
+    /// Cancel, or Escape, keeps it open, the focus back in its editor.
+    /// </summary>
+    /// <returns>Whether the window closed.</returns>
+    internal async Task<bool> ConfirmCloseAsync() {
+        if (IsDisposed) {
+            return true;
+        }
+
+        var modified = Tabs.Pages.Where(page => page.Document.IsModified).ToList();
+        if (modified.Count > 0) {
+            switch (AskToSaveWindow([.. modified.Select(page => page.DocumentName)])) {
+                case SaveChangesAnswer.Save:
+                    foreach (var page in modified) {
+                        if (IsDisposed) {
+                            return true;
+                        }
+
+                        if (Tabs.Pages.Contains(page) && page.Document.IsModified && !await Documents.SaveAsync(page)) {
+                            Tabs.FocusCurrent();
+                            return false;
+                        }
+                    }
+
+                    break;
+                case SaveChangesAnswer.DontSave:
+                    break;
+                default:
+                    Tabs.FocusCurrent();
+                    return false;
+            }
+        }
+
+        if (IsDisposed) {
+            return true;
+        }
+
+        isCloseConfirmed = true;
+        Close();
         return true;
     }
 
@@ -675,7 +1001,14 @@ internal sealed class MainWindow: Frame {
             Group = 9,
             Label = _("E&xit"),
             Shortcut = "Alt+F4",
-            Run = () => Close(),
+            // Every window, none asking, once the session is kept; with no session, this one.
+            Run = () => {
+                if (Session is { } session) {
+                    session.ExitAll();
+                } else {
+                    Close();
+                }
+            },
         });
 
         Commands.Add(new AppCommand {
@@ -1422,6 +1755,7 @@ internal sealed class MainWindow: Frame {
     /// </summary>
     private void OpenNewWindow() {
         MainWindow window = new(folders, settings, createAnnouncer) { ShowNewWindow = ShowNewWindow };
+        Session?.Attach(window);
         WindowOpened?.Invoke(this, window);
         ShowNewWindow(window);
     }
