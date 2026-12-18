@@ -216,6 +216,8 @@ internal sealed class DiskChangeWatcher: IDisposable {
             return;
         }
 
+        // Checked again once the user answers: a save under way may end while the question waits.
+        var (workspace, path, known) = (document.Workspace, document.Path, document.DiskContent);
         bool isYes;
         isAsking = true;
         askingAbout = page;
@@ -231,8 +233,10 @@ internal sealed class DiskChangeWatcher: IDisposable {
             askingAbout = null;
         }
 
-        // Closed, or saved, while the question waited.
-        if (page.IsDisposed || !tabs.Pages.Contains(page) || document.IsKnownContent(content)) {
+        // Closed, saved, renamed or reloaded while the question waited: what it asked about is over.
+        if (page.IsDisposed || !tabs.Pages.Contains(page) || document.IsKnownContent(content)
+            || document.DiskContent != known || workspace is null || path is null
+            || !document.IsFile(workspace.Kind, path)) {
             return;
         }
 

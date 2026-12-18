@@ -643,16 +643,25 @@ internal sealed class DocumentService {
             return false;
         }
 
-        // The file was renamed, saved elsewhere, saved or reloaded while it was read: what was read
-        // may not be what the document's file holds now.
-        if (!document.IsFile(workspace.Kind, path) || document.DiskContent != knownBefore) {
-            Tell(_("{0} changed while it was read, so it wasn't reopened. Try again.", name));
-            return false;
-        }
+        while (true) {
+            // The file was renamed, saved elsewhere, saved or reloaded while it was read, or while the
+            // question below waited, as a save under way may end then: what was read may not be what
+            // the document's file holds now.
+            if (!document.IsFile(workspace.Kind, path) || document.DiskContent != knownBefore) {
+                Tell(_("{0} changed while it was read, so it wasn't reopened. Try again.", name));
+                return false;
+            }
 
-        // Typed into while it was read: those changes would go too.
-        if (page.EditCount != editsBefore && document.IsModified && !IsDiscardingAllowed()) {
-            return false;
+            // Typed into while it was read: those changes would go too.
+            if (page.EditCount == editsBefore || !document.IsModified) {
+                break;
+            }
+
+            if (!IsDiscardingAllowed() || page.IsDisposed) {
+                return false;
+            }
+
+            editsBefore = page.EditCount;
         }
 
         document.Format = file.Format;
@@ -1285,11 +1294,12 @@ internal sealed class DocumentService {
             page.ApplyTidied(tidied);
         }
 
-        // A line ending chosen while it was written is the document's, for its next save.
-        var isFormatKept = document.Format == formatBefore;
-        if (isFormatKept) {
-            document.Format = format;
-        }
+        // The document takes the format written, but a line ending chosen while it was written, which
+        // its next save writes.
+        document.Format = document.Format == formatBefore
+            ? format
+            : format with { LineEnding = document.Format.LineEnding };
+        var isFormatWritten = document.Format == format;
 
         document.IsLossy = false;
         document.DiskContent = written;
@@ -1297,7 +1307,7 @@ internal sealed class DocumentService {
         document.IsDeletedFromDisk = false;
         page.ApplyEditorConfig(editorConfig);
         // The editor shows what was written, tidied as the file is.
-        if (isUnchanged && isFormatKept) {
+        if (isUnchanged && isFormatWritten) {
             page.Editor.DiscardEdits();
         }
 

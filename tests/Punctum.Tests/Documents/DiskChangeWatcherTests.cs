@@ -271,6 +271,31 @@ public sealed class DiskChangeWatcherTests: IDisposable {
     });
 
     [Fact]
+    public Task ASaveEndingWhileTheQuestionWaitsAnswersIt() => WithWindow(async (window, announcer, _) => {
+        var path = Write("answered.txt", "first\n");
+        var page = await OpenAsync(window, path);
+        page.ReplaceRange(0, 0, "mine ");
+        List<string> asked = [];
+        window.Documents.Ask = question => {
+            asked.Add(question.Text);
+            // As a save under way ending while the question is shown would: the file holds the
+            // document's text, which is unmodified.
+            File.WriteAllText(path, page.Text);
+            page.Document.DiskContent = ContentFingerprint.Of(File.ReadAllBytes(path));
+            page.Editor.DiscardEdits();
+            return true;
+        };
+
+        File.WriteAllText(path, "theirs\n");
+        await Gui.WaitUntil(() => asked.Count == 1);
+
+        asked.Should().Equal("answered.txt changed on disk. Reload it and lose your changes?");
+        page.Text.Should().Be("mine first\n", "the file holds the saved text, not theirs");
+        page.Document.IsModified.Should().BeFalse();
+        announcer.Messages.Should().BeEmpty();
+    });
+
+    [Fact]
     public Task AChangeRightAfterTheAppsOwnSaveIsNotMissed() => WithWindow(async (window, _, asked) => {
         var path = Write("raced.txt", "first\n");
         var page = await OpenAsync(window, path);

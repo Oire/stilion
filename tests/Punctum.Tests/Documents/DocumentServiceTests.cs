@@ -1062,6 +1062,102 @@ public sealed class DocumentServiceTests: IDisposable {
     }
 
     [Fact]
+    public Task SaveWithEncodingKeepsTheEncodingWrittenAndALineEndingChosenWhileItWrites() => WithWindow(async window => {
+        var path = WriteFile("encoding.txt", "first\n"u8.ToArray());
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        page.GoToPosition(page.Editor.LastPosition);
+        page.Editor.WriteText("a");
+        ChooseEncoding(window, 1200, hasByteOrderMark: true);
+        workspace.HoldWrites();
+        var saving = window.Documents.SaveWithEncodingAsync(page);
+        await Gui.WaitUntil(() => workspace.WriteCount == 1);
+
+        window.Documents.SetLineEnding(page, LineEnding.CrLf);
+        workspace.ReleaseWrites();
+
+        (await saving.WaitAsync(Gui.Timeout)).Should().BeTrue();
+        File.ReadAllBytes(path).Should().Equal([.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes("first\na")]);
+        page.Document.Format.Should().Be(new TextFileFormat(1200, true, LineEnding.CrLf));
+        page.Document.IsModified.Should().BeTrue("the line ending chosen isn't written yet");
+
+        (await window.Documents.SaveAsync(page)).Should().BeTrue();
+        File.ReadAllBytes(path).Should().Equal(
+            [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes("first\r\na")],
+            "the next save keeps the encoding"
+        );
+        page.Document.IsModified.Should().BeFalse();
+    });
+
+    [Fact]
+    public Task ReopeningReadsNothingWhenASaveEndsWhileItsQuestionWaits() {
+        CapturingAnnouncer announcer = new();
+        return WithWindow(async window => {
+            var path = WriteFile("reopen.txt", "first\n"u8.ToArray());
+            await using GatedWorkspace workspace = new(folder);
+            workspace.Release();
+            var page = (await window.Documents.OpenAsync(workspace, path))!;
+            ChooseEncoding(window, 65001);
+            List<string> asked = [];
+            window.Documents.Ask = question => {
+                asked.Add(question.Text);
+                // As a save under way ending while the question is shown would: the file holds the
+                // document's text, which is unmodified.
+                File.WriteAllText(path, page.Text);
+                page.Document.DiskContent = ContentFingerprint.Of(File.ReadAllBytes(path));
+                page.Editor.DiscardEdits();
+                return true;
+            };
+            announcer.Clear();
+            workspace.HoldReadsOf(path);
+
+            var reopening = window.Documents.ReopenWithEncodingAsync(page);
+            await Gui.WaitUntil(() => workspace.HeldReadCount == 1);
+            page.ReplaceRange(0, 0, "mine ");
+            workspace.ReleaseReads();
+
+            (await reopening.WaitAsync(Gui.Timeout)).Should().BeFalse();
+            asked.Should().Equal("Reopening reopen.txt discards your changes. Reopen it anyway?");
+            announcer.Messages.Should().Equal("reopen.txt changed while it was read, so it wasn't reopened. Try again.");
+            page.Text.Should().Be("mine first\n", "what was read is older than the save");
+            page.Editor.CanUndo.Should().BeTrue();
+        }, announcer);
+    }
+
+    [Fact]
+    public Task ReopeningReadsNothingWhenTheFileIsRenamedWhileItsQuestionWaits() {
+        CapturingAnnouncer announcer = new();
+        return WithWindow(async window => {
+            var path = WriteFile("reopen.txt", "first\n"u8.ToArray());
+            var moved = Path.Combine(folder, "moved.txt");
+            await using GatedWorkspace workspace = new(folder);
+            workspace.Release();
+            var page = (await window.Documents.OpenAsync(workspace, path))!;
+            ChooseEncoding(window, 65001);
+            window.Documents.Ask = _ => {
+                // As the explorer renaming it would.
+                File.Move(path, moved);
+                window.Documents.FollowRename(workspace, path, moved);
+                return true;
+            };
+            announcer.Clear();
+            workspace.HoldReadsOf(path);
+
+            var reopening = window.Documents.ReopenWithEncodingAsync(page);
+            await Gui.WaitUntil(() => workspace.HeldReadCount == 1);
+            page.ReplaceRange(0, 0, "mine ");
+            workspace.ReleaseReads();
+
+            (await reopening.WaitAsync(Gui.Timeout)).Should().BeFalse();
+            announcer.Messages.Should().Equal("reopen.txt changed while it was read, so it wasn't reopened. Try again.");
+            page.Document.Path.Should().Be(moved);
+            page.Text.Should().Be("mine first\n");
+            page.Document.IsModified.Should().BeTrue();
+        }, announcer);
+    }
+
+    [Fact]
     public Task ASaveThatFailsLeavesTheTextUntidied() => WithWindow(async window => {
         WriteEditorConfig("[*]\ntrim_trailing_whitespace = true\ninsert_final_newline = true\n");
         var errors = CollectErrors(window);
