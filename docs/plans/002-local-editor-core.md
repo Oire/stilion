@@ -311,6 +311,9 @@ these, the task that moves it removes the workaround named here.
   single-line field again that calls it (Task 26a), nothing left to remove.
 - **A tree item's children**, trypsynth/wxkit#59 (`TreeCtrl.GetChildren`): until then `ExplorerPane`
   keeps its own nodes as item data to find an item's children (Task 22).
+- **Session end events**, trypsynth/wxkit#61 (`Application.SessionEnding` and `SessionEnded`): until a
+  release has them, `EndSessionListener` subclasses each main window for `WM_QUERYENDSESSION` and
+  `WM_ENDSESSION` (Task 27).
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
 
@@ -2633,6 +2636,29 @@ watches all of Downloads: a flood of changes to filter, and buffer overflows tha
 - [x] validation commands pass
   Done: build, the app's tests (1,373, the one skip, with JAWS running), the Engine's, the format
   check, and `./scripts/Test-Publish.ps1` (28.1 MB, the session kept and restored in the smoke run).
+
+### ➕ Task 27a: Alt+F4 closes the window; the side bar's keys become chords
+
+The user's decisions (2026-12-18), after Tasks 25 and 27:
+- **Alt+F4 closes the current window**, as everywhere in Windows: with other windows open it asks to
+  save (Save All, Don't Save, Cancel; Escape is Cancel), and the last window exits with hot exit, as
+  now. File, Exit keeps closing every window with hot exit, and has no shortcut, as VS Code on
+  Windows.
+- **Wider and Narrower Side Bar move to Ctrl+K Right and Ctrl+K Left**, chords like Save All: some
+  graphics drivers rotate the screen on Ctrl+Alt+arrows, and NVDA and JAWS use them for tables.
+
+#### Steps
+- [ ] View, Close Window (or the window's own close command, whichever the catalog fits) takes Alt+F4;
+  Exit loses its shortcut. The title bar's close button and the system menu's Close behave the same.
+- [ ] Wider and Narrower Side Bar take Ctrl+K Right and Ctrl+K Left through the `ChordHandler` (the
+  menu text ends in `AppCommand.ChordEnd`, so wxWidgets makes no accelerator from it); Ctrl+Alt+Right
+  and Ctrl+Alt+Left do nothing in Punctum.
+- [ ] Update the plan's Technical details (shortcuts and menus) and any README or CLAUDE.md line that
+  names these keys.
+- [ ] tests: Alt+F4 with one window exits with hot exit; with two it asks and Escape keeps both;
+  Exit has no shortcut and closes both; the two chords move the sash and the old keys don't; the
+  catalog has no Ctrl+Alt+arrow
+- [ ] validation commands pass
 
 ### Task 28: Open folders and files from the command line, in the running instance
 
