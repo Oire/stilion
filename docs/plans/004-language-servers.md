@@ -515,10 +515,14 @@ the code and update this plan where they differ (mark the changes with "➕").
 - Create: `tests/Punctum.Tests/Lsp/RenameControllerTests.cs`, `WorkspaceEditApplierTests.cs`
 
 #### Steps
-- [ ] ⚠️ ➕ Phase 1's catalog refuses a shortcut taken twice, and F2 is already the explorer's Rename
-  (`CommandMenu.Explorer`, on its context menu alone, the tree's own key, never an accelerator):
-  before this task, choose how Rename Symbol gets F2 in the editor (or another key) so the catalog
-  takes it.
+- [ ] ➕ F2 depends on where the focus is (the user's decision, 2026-12-19): on a file or folder in the
+  explorer it renames that item, as now; in the editor, on a symbol, it renames the symbol and every
+  reference to it (a misspelled `initalizeComponent()` and the code calling it). So neither is an
+  accelerator: the explorer keeps F2 as the tree's own key (`CommandMenu.Explorer`), and Rename
+  Symbol takes F2 as the editor's own key, the way the explorer does, so a frame accelerator never
+  takes it from either. Teach the catalog that a shortcut may be taken once per focus context (the
+  explorer's tree and the editor) rather than once per window, keep refusing it twice within one
+  context, and show F2 on both the explorer's context menu and Edit, Rename Symbol.
 - [ ] Edit, Rename Symbol (F2 in the editor; F2 in the explorer still renames files):
   `prepareRename` when the server supports it (a symbol that can't be renamed says so); then
   `RenameDialog`, labeled "New name for X", the current name selected; Escape cancels.
