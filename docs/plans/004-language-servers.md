@@ -299,7 +299,9 @@ the code and update this plan where they differ (mark the changes with "➕").
   `src/Punctum/Lsp/LspTraceLogger.cs`
 - Create: `src/Punctum/Services/Configuration/LanguageServerSettings.cs`, `LanguageServerCommand.cs`
 - Create: `src/Punctum/Ui/SettingsPages/LanguageServersSettingsPage.cs`
-- Modify: `src/Punctum/Ui/MainWindow.cs` (the status bar), `CommandCatalog.cs`, `SettingsJsonContext.cs`
+- Modify: `src/Punctum/Ui/MainWindow.cs` (the status bar), `CommandCatalog.cs`, `SettingsJsonContext.cs`,
+  ➕ `src/Punctum/Services/Configuration/AppSettings.cs` (the `languageServers` section),
+  `src/Punctum/Ui/Dialogs/SettingsDialog.cs` (the page)
 - Create: `tests/Punctum.Tests/Lsp/LanguageServerManagerTests.cs`
 
 #### Steps
@@ -364,7 +366,8 @@ the code and update this plan where they differ (mark the changes with "➕").
   `src/Punctum/Lsp/ProblemSoundPlayer.cs`, `src/Punctum/Sounds/problem.wav` (embedded)
 - Create: `src/Punctum/Services/Configuration/IntelliSenseSettings.cs` (with its first setting,
   `problemSound`)
-- Modify: `CommandCatalog.cs`, `src/Punctum/Ui/Panes/BottomPane.cs`
+- Modify: `CommandCatalog.cs`, `src/Punctum/Ui/Panes/BottomPane.cs`, ➕
+  `src/Punctum/Services/Configuration/AppSettings.cs` (the `intelliSense` section)
 - Create: `tests/Punctum.Tests/Ui/Panes/ProblemsPaneTests.cs`, `tests/Punctum.Tests/Lsp/ProblemNavigatorTests.cs`
 
 #### Steps
@@ -372,6 +375,7 @@ the code and update this plan where they differ (mark the changes with "➕").
   "Problems", files as roots ("Program.cs, src, 2 errors, 1 warning"), problems under them ("Error:
   ';' expected. Line 12, column 5. csharp-ls CS1002."), sorted by line; it updates from the store
   without moving the focus or the selection; Enter opens the problem's location with its range selected.
+  ➕ Every line and column shown is the text's, through `LineMap`, never RichEdit's display lines.
 - [ ] `ProblemNavigator`: Go, Next Problem (F8) and Previous Problem (Shift+F8): from the caret through
   the current file's problems, then the next file's, wrapping; it moves the caret to the problem's start,
   selects its range, and announces "Error: ';' expected. Line 12." (the editor's own reading of the line
@@ -511,13 +515,20 @@ the code and update this plan where they differ (mark the changes with "➕").
 - Create: `tests/Punctum.Tests/Lsp/RenameControllerTests.cs`, `WorkspaceEditApplierTests.cs`
 
 #### Steps
+- [ ] ⚠️ ➕ Phase 1's catalog refuses a shortcut taken twice, and F2 is already the explorer's Rename
+  (`CommandMenu.Explorer`, on its context menu alone, the tree's own key, never an accelerator):
+  before this task, choose how Rename Symbol gets F2 in the editor (or another key) so the catalog
+  takes it.
 - [ ] Edit, Rename Symbol (F2 in the editor; F2 in the explorer still renames files):
   `prepareRename` when the server supports it (a symbol that can't be renamed says so); then
   `RenameDialog`, labeled "New name for X", the current name selected; Escape cancels.
 - [ ] `WorkspaceEditApplier`: applies `changes` or `documentChanges` text edits (resource operations
   aren't offered in the client capabilities). Each file's edits are applied from last to first, as one
   undoable edit: through TOM's `BeginEditCollection` and `EndEditCollection` if msftedit groups them
-  (test it), otherwise as one replacement spanning the first edit to the last. A file not open is
+  (test it), otherwise as one replacement spanning the first edit to the last. ➕ Phase 1's
+  `Coloring/Tom/TomDocument.Replace` already replaces a range without moving the selection, and
+  `ITextDocument` holds slots 20 and 21 as `UnusedBeginEditCollection` and
+  `UnusedEndEditCollection`, typed once called. A file not open is
   opened in a tab, edited, and left unsaved, so the user reviews and saves.
 - [ ] It refuses an edit for a document whose version doesn't match, saying "The file changed. Try the
   rename again." Afterward it announces "Renamed to Y in N places in M files."
@@ -563,12 +574,14 @@ the code and update this plan where they differ (mark the changes with "➕").
   where Phase 0 (and Phase 1 for Kotlin) found declarations tell apart from calls: C++
   (`entity.name.function.definition.cpp`), PHP (`entity.name.function.php` inside `meta.function.php`),
   JavaScript (`entity.name.function.js` inside `meta.definition.function.js`,
-  `meta.definition.method.js`, or `meta.definition.variable.js`). For C# and other languages it says
+  `meta.definition.method.js`, or `meta.definition.variable.js`), ➕ Kotlin
+  (`entity.name.function.declaration.kotlin`, Phase 1's finding). For C# and other languages it says
   "Method navigation in C# needs the language server."
 - [ ] F9 stays unassigned, for breakpoints later.
 - [ ] tests: with the fake server's symbols, F7 and Shift+F7 order and announcements; without a server,
-  the scanner finds C++, PHP and JavaScript declarations and skips calls, on samples from
-  `SampleSources`; C# without a server gives the message
+  the scanner finds C++, PHP, JavaScript and ➕ Kotlin declarations and skips calls, on samples from
+  `SampleSources` (which has no Kotlin: a Kotlin sample of the test's own); C# without a server gives
+  the message
 - [ ] validation commands pass
 
 ### Task 18: Color with semantic tokens
@@ -591,7 +604,9 @@ the code and update this plan where they differ (mark the changes with "➕").
   semantic highlighting (Light+ and Dark+ do) use the overlay.
 - [ ] `SemanticOverlay`: merges with the tokenizer's runs, the semantic color winning within its range;
   edits shift its ranges and drop the ones they touch until the next answer, so a stale color never
-  lands on new text. `ColoringController` colors the merged runs, setting only what differs, as now.
+  lands on new text. `ColoringController` colors the merged runs, setting only what differs, as now:
+  ➕ through `TextColorizer` (WxKit's `SetStyles`), with `ShownColorTracker` keeping what each line
+  shows, never a colorizer of its own.
 - [ ] tests: decoding with emoji and multi-line tokens; delta edits; the mapping in Light+ and Dark+
   (a class name, a parameter, a property); merging and shifting; the overlay's colors keep the control
   clean and silent (the existing rules' tests run with an overlay)

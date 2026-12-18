@@ -215,7 +215,8 @@ differ (mark the changes with "➕").
 - [ ] `FileMethods`: every file operation of `IWorkspace` through the Engine's `LocalWorkspace` on Linux
   (which keeps permissions and writes through symlinks, Phase 1), mapping exceptions to `WorkspaceError`s.
   Deletes are permanent (no Recycle Bin).
-- [ ] `WatchMethods`: `watch/start` for a folder returns an id; changes go to the app as
+- [ ] `WatchMethods`: `watch/start` for a folder (➕ and whether it includes subfolders, as Phase 1's
+  `IWorkspace.Watch(string folder, bool includeSubfolders)`) returns an id; changes go to the app as
   `watch/changes` notifications in the Engine's batches; `watch/stop`. When inotify runs out of watches,
   send one `watch/error` saying so ("This folder has too many subfolders to watch. Raise
   fs.inotify.max_user_watches."), and keep serving.
@@ -259,12 +260,16 @@ differ (mark the changes with "➕").
   exposes the JSON-RPC endpoint and channels; its `State` (connecting, connected, lost) raises
   `StateChanged` on whatever thread noticed, and the app posts it to the GUI thread. `MachineIdentity`: the kind and name ("wsl:Ubuntu", later
   "ssh:host") that windows and `punc` routing compare.
-- [ ] `RemoteWorkspace`: every `IWorkspace` member over the connection, with Linux path helpers (`/`
-  only) and `ToUri` from Linux paths; `Kind` `Wsl` (Phase 5 adds `Ssh`); `DisplayName` the folder with
-  `[WSL: Ubuntu]`; `DeleteAsync` with `RecycleBin` throws, so callers ask and delete permanently; every
-  call while the connection isn't up throws `WorkspaceException(NotConnected)` at once, without waiting.
+- [ ] `RemoteWorkspace`: every `IWorkspace` member over the connection, with Linux path helpers (➕
+  `Combine`, `GetParent`, `GetName`, `GetRelativePath`, `IsUnder`; `/` only, letter case counting)
+  and `ToUri` from Linux paths; `Kind` `Wsl` (Phase 5 uses `Ssh`; ➕ `WorkspaceKind` has both since
+  Phase 1); `DisplayName` the folder with `[WSL: Ubuntu]`; `DeleteAsync` with `RecycleBin` throws, so
+  callers ask and delete permanently; every call while the connection isn't up throws
+  `WorkspaceException(NotConnected)` at once, without waiting.
 - [ ] `RemoteWorkspaceProcess` gives `StartProcessAsync`'s streams from the process's channel, so
-  `LanguageServerManager` starts remote servers unchanged; `RemoteWorkspaceWatch` maps `watch/changes`.
+  `LanguageServerManager` starts remote servers unchanged; `RemoteWorkspaceWatch` maps `watch/changes`
+  onto Phase 1's `IWorkspaceWatch` (`Folder`, `IncludesSubfolders`, `Changed` with
+  `WorkspaceChangesEventArgs`, disposed to stop).
 - [ ] tests (Engine, on Windows and Linux), against an in-process `AgentHost` over pipes (no
   transport): every workspace operation; errors as the same `WorkspaceError`s; search and the file
   list; `NotConnected` after the pipes close; a version mismatch fails the connection. (App) a language
@@ -371,7 +376,9 @@ differ (mark the changes with "➕").
   the commands differ.
 - [ ] The session restores remote windows: at start, each reconnects (with the bootstrap) and reopens its
   folder and tabs; a backup of an unsaved remote tab restores even when the connection fails, and the
-  window waits for a reconnect (Task 11).
+  window waits for a reconnect (Task 11). ➕ Phase 1's session keeps a window's `Folder` as a local
+  path (`src/Punctum/Services/Session/WindowState.cs`); a remote window adds its machine
+  (`MachineIdentity`) beside it.
 - [ ] tests, against an in-process agent: the explorer's delete question and permanent delete; open and
   save round trips with each encoding; Save As in the remote folder dialog; session restore of a remote
   window with an unsaved tab
@@ -429,9 +436,13 @@ differ (mark the changes with "➕").
   symlink of ours pointing into `~/.punctum/`; it never overwrites anything else and never edits shell
   startup files.
 - [ ] The app routes `open/request` as the Windows command does, among the windows on that machine; a
-  folder opens a new window on the same connection. Tests: the socket folder's mode; a request reaches
-  the app; no agent gives exit 1 and the message; stale sockets are removed; the link rules (an existing
-  file of that name is left alone); routing among two windows on one machine and one local window
+  folder opens a new window on the same connection. ➕ Phase 1's `CommandLineRouter` takes the
+  Windows command's hand-over (`CreateMessage`: `CommandLine.HandOverFormat`, the current folder,
+  the paths, resolved by `StartupOptions.Resolve`) through `RouteAsync`; `open/request` goes through
+  the same router, with the machine added, rather than a second one. Tests: the socket folder's
+  mode; a request reaches the app; no agent gives exit 1 and the message; stale sockets are removed;
+  the link rules (an existing file of that name is left alone); routing among two windows on one
+  machine and one local window
 - [ ] validation commands pass, on Linux too
 
 ### Task 13: Test the real agent on Linux
@@ -469,9 +480,10 @@ differ (mark the changes with "➕").
 
 App to agent (requests unless noted): `fs/read` (path → base64 content), `fs/write` (path, base64
 content), `fs/stat` (path → info or null), `fs/list` (folder → entries), `fs/createFile`,
-`fs/createDirectory`, `fs/rename`, `fs/delete` (permanent); `watch/start` (folder → id), `watch/stop`;
-`search/start` (query, excludes → id), `search/cancel`; `files/list` (excludes → id); `process/start`
-(command, arguments, folder, environment → channel, process id), `process/kill`; `ping`;
+`fs/createDirectory`, `fs/rename`, `fs/delete` (permanent); `watch/start` (folder, include
+subfolders → id), `watch/stop`; `search/start` (query, excludes → id), `search/cancel`; `files/list`
+(excludes → id); `process/start` (command, arguments, folder, environment → channel, process id),
+`process/kill`; `ping`;
 `agent/shutdown` (notification).
 
 Agent to app (notifications): `agent/hello` (version, system, machine, process id, home), the first

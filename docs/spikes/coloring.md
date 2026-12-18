@@ -336,8 +336,10 @@ The COM `IUIAutomation` fallback wasn't needed.
 ## Keeping the view colored
 
 `ColoringController` ties the control, `TextChangeTracker`, `LineTokenizer` and `TomColorizer`
-together. `Viewport` reads the lines in view from the control (`EM_GETFIRSTVISIBLELINE`, and
-`EM_CHARFROMPOS` at the bottom left of the client area followed by `EM_EXLINEFROMCHAR`), and the
+(`TextColorizer` over WxKit's `SetStyles` since Phase 1) together. In the spike `Viewport` read the
+lines in view from the control (`EM_GETFIRSTVISIBLELINE`, and `EM_CHARFROMPOS` at the bottom left
+of the client area followed by `EM_EXLINEFROMCHAR`); since Phase 1 it takes both to character
+positions and those to the text's lines through `LineMap` (see "Soft line breaks"). The
 controller keeps those lines and 50 more on each side colored. It colors after every
 `TextChanged`, and checks the view on `Idle` and `SizeChanged`, whose new size is in place when
 its handler runs. A key or a wheel turn scrolls only after its handler, so the idle time after it
@@ -358,6 +360,13 @@ RichEdit's documented line breaking and wasn't tried in the spike. A known gap f
 either refuse the soft break (handle Shift+Enter and insert `\n`, and replace VT in pasted text),
 or have `Viewport` map the control's lines to the text's through character positions
 (`EM_GETFIRSTVISIBLELINE`, then `EM_LINEINDEX`, then the text line holding that position).
+**Phase 1 did both** (Tasks 8 and 12). `EditorPage` types `\n` for Shift+Enter, and a paste
+turns VT and `\r` into `\n`; a VT can still come in from a file or a drop, which RichEdit's OLE
+callback can't change. `LineMap` (in the Engine) keeps the text's line starts, split at `\n` alone,
+up to date with each edit, and `Viewport` takes the first display line in view
+(`EM_GETFIRSTVISIBLELINE`, then `EM_LINEINDEX`, or `EM_CHARFROMPOS` at the top left when that
+gives -1 right after an edit) and the last (`EM_CHARFROMPOS` at the bottom left) to characters,
+and those to `LineMap`'s lines. So soft breaks and wrapped lines move nothing.
 **Word wrap (Phase 1).** Users must be able to turn word wrap on and off, as every editor does,
 even Windows XP's Notepad; the spike never wraps (`DontWrap`). With wrapping on, RichEdit's line
 messages (`EM_LINEFROMCHAR`, `EM_EXLINEFROMCHAR`, `EM_GETLINECOUNT`, `EM_GETFIRSTVISIBLELINE`)
@@ -369,7 +378,11 @@ Otherwise wrapping pushes the count up, as in AkelPad 3.x: a compiler reports a 
 is only `$x =`, and the error seems to be on line 2. The spike window's status bar takes the line
 from `EM_EXLINEFROMCHAR` and `EM_GETLINECOUNT`, which is right only because it never wraps; Phase
 1 maps the caret's position to the text's line instead. The same mapping is what `Viewport` needs
-for soft line breaks (above), so one fix serves both.
+for soft line breaks (above), so one fix serves both. Since Phase 1's Task 12, View, Word Wrap
+(Alt+Z) wraps lines (`EM_SETTARGETDEVICE`, since wxWidgets can't change `wxTE_DONTWRAP` on a live
+control, wxWidgets/wxWidgets#27567), and the status bar, Go to Line and the session count
+`LineMap`'s lines, wrapped or not (`WordWrapTests`, and `MainWindowTests` with a wrapped line and
+a VT).
 
 ### Tokenizer timings
 
@@ -1405,3 +1418,37 @@ What the check leaves for Phase 1:
   reader already says (JAWS and NVDA echo Backspace themselves).
 - **The caret's recreation per coloring** wasn't heard by either screen reader, so the second
   fallback's scripts aren't needed.
+
+## What Phase 1 did with what the spike left
+
+Each gap this document left for Phase 1, and where it went (`docs/plans/002-local-editor-core.md`
+has the details of each task):
+
+- **Coloring through WxKit** (Task 1a): `TextColorizer` over `TextCtrl.SetStyles`, which does in
+  WxKit's native shim what `TomColorizer` did; see "Coloring through WxKit's SetStyles (Phase 1)".
+- **The editor's name** (Task 8): `AccessibleNamer` names the editor after its document through
+  Dynamic Annotation, which keeps its MSAA role editable text, and UI Automation's proxy reads the
+  name. The fix in wxWidgets' `SetAccessibleName` (wxWidgets/wxWidgets#27563, carried by
+  trypsynth/wxkit#45) removes it once a WxKit release has it.
+- **Soft line breaks and word wrap** (Tasks 8 and 12): see "Soft line breaks". Every line the user
+  sees comes from `LineMap`.
+- **Each keystroke cheap** (Task 13): `SidewaysScroller` scrolls by a third of the width, as the
+  plain Edit control does, and the controller's idle check returns at once when neither the
+  selection nor the view moved.
+- **Typing /\*** (Task 14): an edit tokenizes at once only through the view; see "Tokenizing after
+  an edit only through the view (Phase 1)".
+- **Plain-text drops** (Task 15): `RichEditOleCallback` takes only plain text, and every paste was
+  plain since the spike.
+- **Undo read back** (Task 16): `UndoAnnouncer` says what an undo or a redo changed, through the
+  announcer, which speaks only through a screen reader, or the live region when prism finds none
+  (Narrator alone).
+- **Kotlin** (Task 20): its grammar, from fwcd's VS Code extension, and other languages
+  TextMateSharp doesn't bundle; see "Function and method declaration scopes".
+- **Tokenizing speed** (Task 16a): TextMateSharp 3.0.2 with GregsEx; see "Moving to TextMateSharp
+  3.0.2 (Phase 1)".
+- **The published build's numbers** (Task 29): see "Startup and coloring in the published build
+  (Phase 1)". Its run was on a busy machine, so the window's 300 ms and some keystroke budgets
+  wait on a quiet run.
+
+The user's manual check with JAWS, NVDA and Narrator on the published build is still to come
+(Phase 1's Post-completion).

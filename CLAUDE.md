@@ -12,6 +12,12 @@ The roadmap is `docs/plans/000-master-plan.md`: read it first. Each phase has it
 house conventions follow Oire's other .NET apps, [PlanCake](https://github.com/Oire/plan-cake) and
 [SIC!](https://github.com/Oire/sic).
 
+**Upstream gaps.** A gap in WxKit, wxWidgets or a library goes upstream at once (the user's
+decision), and Punctum keeps a small workaround until a pinned release carries the fix. Phase 1's
+plan (`002-local-editor-core.md`, in `docs/plans/` or, once done, `docs/plans/completed/`) lists
+each in its "Waiting upstream" section: the issue or pull request, the workaround, and what goes
+when the fix lands. Read it before moving a package, and remove what the new release makes moot.
+
 ## Accessibility is load-bearing
 
 The primary maintainer is blind and uses JAWS. This is not a "nice to have": it drives every
@@ -25,7 +31,8 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   `SetAccessibleName` replaces its MSAA object, and its role then reads as a client area rather than
   text. `EditorPage` names its editor after its document through MSAA's Dynamic Annotation
   (`AccessibleNamer`), which keeps the role editable text, until a WxKit release's
-  `SetAccessibleName` does that itself (wxWidgets/wxWidgets#27501).
+  `SetAccessibleName` does that itself (wxWidgets/wxWidgets#27563, carried by trypsynth/wxkit#45).
+  The explorer's rename field is named the same way (wxWidgets/wxWidgets#27580).
 - **No WebView2 in Punctum's process.** On Windows 11, once a process has created a WebView2,
   names set through Dynamic Annotation stop showing for every window in it, and screen readers lose
   the editor's name (found in WxKit's CI, trypsynth/wxkit#45). Show HTML, such as a manual or a
@@ -35,15 +42,23 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
 - **Keyboard alternatives:** every mouse interaction has a keyboard equivalent. No exceptions.
 - **Commands and menus:** every command is an `AppCommand` in the window's `CommandCatalog`, added
   once it works, and the menus are built from it (`MenuBuilder`). Every menu and item has a
-  mnemonic and shows its shortcut. No menu holds a single item, no shortcut is Ctrl+Alt with a
-  letter (AltGr on Polish and other layouts) or with an arrow (graphics drivers rotate the screen
-  with it, NVDA and JAWS move through tables with it), and F1 is kept for Help, User Manual: the
-  catalog and the builder refuse them. Alt+F4 is File, Close Window, as everywhere in Windows. The explorer's commands (`CommandMenu.Explorer`) are on its context menu
-  alone: their F2 and Delete are the tree's own keys, never accelerators, which would take them from
-  the editor.
-- **Confirmations close with Escape, meaning No.**
+  mnemonic and shows its shortcut. The catalog and the builder refuse a label without a mnemonic,
+  an id or a shortcut taken twice, a menu holding a single item, Ctrl+Alt with a letter (AltGr on
+  Polish and other layouts) or with an arrow (graphics drivers rotate the screen with it, NVDA and
+  JAWS move through tables with it), F1 (kept for Help, User Manual), Alt+1 to Alt+9 (the Window
+  menu's open files) and a chord of more than two keystrokes, so a command that breaks one fails
+  every test that builds the window. A chord such as Save All's "Ctrl+K S" goes through
+  `ChordHandler`, which says on the status bar that the second key is awaited; its menu text ends
+  in a no-break space (`AppCommand.ChordEnd`), or wxWidgets would take "Ctrl+K Ctrl+O" for Ctrl+O
+  (wxWidgets/wxWidgets#27578). Alt+F4 is File, Close Window, as everywhere in Windows; File, Exit
+  has no shortcut. The explorer's commands (`CommandMenu.Explorer`) are on its context menu alone:
+  their F2 and Delete are the tree's own keys, never accelerators, which would take them from the
+  editor.
+- **Every dialog closes with Escape:** Cancel, or No in a confirmation.
 - **Never move focus or the selection without saying so.** Work done in the background, such as
-  coloring, must stay silent to screen readers.
+  coloring, loading a folder or a file reloaded from disk, must stay silent to screen readers. The
+  status bar changes a field only when its text changes, and the line and column only at idle time,
+  when the insertion point moved to another: a screen reader may read each change.
 - **Messages** announced or shown are short sentences in plain language.
 - **Announcements** go through `IAnnouncer`. The app's is a `CompositeAnnouncer`: prism first
   (`PrismAnnouncer`, which speaks only through a screen reader, never a speech engine), and the
@@ -85,6 +100,56 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   text is shown, and the Agent must not carry TextMateSharp and GregsEx. Only the code that
   drives the text control touches WxKit.
 
+## Files, lines and the session
+
+- **The user's folders and files go through `IWorkspace`**, even locally, so Phase 4's
+  `RemoteWorkspace` slots in: opening, saving, the explorer's listing, renaming, new files and
+  folders, deleting, and watching (`IWorkspace.Watch(folder, includeSubfolders)`). A document keeps
+  the workspace it was read through, to save through: the open folder's, or a `LocalWorkspace` on
+  its own folder (`MainWindow.WorkspaceOf`). Paths are strings in the workspace's own form, and a
+  workspace's path is joined and split by the workspace (`Combine`, `GetParent`, `GetName`), since a
+  remote one is a Linux path. `LocalWorkspace` gets the Recycle Bin through `IRecycleBin`
+  (`WindowsRecycleBin`). The app's own files, below, are local and use `File` directly.
+- **Every line or column the user sees comes from `LineMap`** (`EditorPage.Lines`), the text's
+  lines split at `\n` alone, as the tokenizer, the change tracking, the status bar, Go to Line, the
+  session and later language servers count them. RichEdit's line messages count display lines (a
+  wrapped line is two or more, and so is a VT inside one), so they are never shown and never mixed
+  with `LineMap`'s: `Viewport` takes the first and last display lines in view to character
+  positions, and those to text lines. WxKit's `PositionFromColumnAndLine` and `GetLineLength` count
+  display lines too, and right after an edit `EM_LINEINDEX` returns -1 once for a line RichEdit
+  hasn't laid out yet (wxWidgets/wxWidgets#27500): `Viewport` falls back to `EM_CHARFROMPOS` then,
+  and tests find line starts from the text.
+- **Where the app's files live** (`AppFolders`; the user's decision: what the user chose roams,
+  what belongs to the machine stays): `settings.json` (`SettingsService`, System.Text.Json source
+  generation), and the imported `themes\` and `grammars\`, in `%APPDATA%\Oire\Punctum`; `logs\` and
+  `session\` (`session.json` and `backups\`) in `%LOCALAPPDATA%\Oire\Punctum`. Help, Open Settings
+  Folder and Open Log Folder open them. The settings, the session and imports are written through
+  a temporary file in the same folder and a rename; a settings or session file that doesn't parse
+  is set aside with `.bad` and logged, and the app starts with the defaults or nothing to restore. A check run (`--smoke`, `--measure-coloring`) and a copy run apart
+  (`--instance <name>`) keep everything under `%TEMP%` (`AppFolders.ForCheckRun`), never in the
+  user's folders.
+- **Hot exit** (`SessionService`): exiting never asks. File, Exit, closing the last window and
+  Windows ending the session (`EndSessionListener`) back up every unsaved tab and write the session,
+  which the next start restores, still unsaved; tabs changed since are backed up every 30 seconds in
+  the background. Closing a tab asks to save, and so does closing a window while another stays open,
+  since its session isn't kept. The window shows once its place, folder and current tab are back;
+  the other tabs come back behind it, never taking the focus.
+- **The command line and the single instance.** `Program.Main` claims WxKit's `SingleInstance`
+  before anything else; a copy started later hands over its current folder and paths
+  (`CommandLineRouter.CreateMessage`) and exits at once. `CommandLineRouter` opens `<folder>` or
+  `<file>[:line[:column]]` (`StartupOptions.ResolvePath`) in the window that has it, or else as the
+  master plan says, only once the session is restored, and brings that window to the front: the
+  user asked for it. A check run never claims the instance nor keeps a session.
+- **Auto save** (`AutoSaver`, off by default): after a delay or when the focus leaves the editor. It
+  never asks and shows no dialog: it skips an untitled document (hot exit keeps it) and anything that
+  would need a question, holds off while the user is asked something or an input method composes,
+  and a failure is said once, on the status bar and through the announcer.
+- **Changes on disk.** The explorer (`ExplorerPane`) loads a folder on its first expansion
+  (`IWorkspace.ListAsync`) and follows its watch item by item: never rebuilding the tree nor moving
+  the expansion, the selection or the focus, except a selected item gone, whose neighbor is said.
+  `DiskChangeWatcher` reloads an open file changed on disk, silently, or asks when its tab has
+  unsaved changes, only once the tab is current and its window active.
+
 ## Coloring
 
 `docs/spikes/coloring.md` holds the coloring spike's results and verdicts: Native AOT kept,
@@ -117,8 +182,9 @@ needs for JAWS. Read it before changing how the editor is colored.
   it puts the font on such text either way. The tab stop is measured in the editor's font, so it's
   set again when the font changes.
 - **COM objects released at once.** WxKit releases the TOM objects its shim takes; coloring holds
-  none of its own. A COM object Punctum does take (TOM's `ITextDocument`, for the default tab stop)
-  gets a wrapper of its own (`UniqueComInterfaceMarshaller`, or `CreateObjectFlags.UniqueInstance`)
+  none of its own. A COM object Punctum does take (TOM's `ITextDocument` and `ITextRange`, for the
+  default tab stop, `TabStopSetter`, and for replacing a range without moving the selection,
+  `TomDocument.Replace`, until WxKit offers both: "Waiting upstream") gets a wrapper of its own (`UniqueComInterfaceMarshaller`, or `CreateObjectFlags.UniqueInstance`)
   and is released with `ComObject.FinalRelease` as soon as it's used, not left to the finalizer.
 - **COM vtables.** `[GeneratedComInterface]` builds the vtable in declaration order, so a missing
   or misplaced method calls the wrong slot and crashes or, worse, silently does something else.
@@ -177,10 +243,11 @@ needs for JAWS. Read it before changing how the editor is colored.
   (Phase 1 announces it), and Narrator doesn't read Backspace. Every RichEdit editor gets the
   blocker; taking it off needs the silence tests and the measurements run again, with JAWS
   running.
-- **RichEdit lays out lines lazily.** Right after the text changes, `EM_LINEINDEX` returns -1 once
-  for a line beyond the view not yet laid out, so WxKit's `PositionFromColumnAndLine` and
-  `GetLineLength` can return -1 for a valid line. `Viewport` goes from characters to lines
-  (`EM_EXLINEFROMCHAR`) instead, and tests find line starts from the text.
+- **The editor's window is subclassed** (`SetWindowSubclass`) by `UiaProviderBlocker`,
+  `AccessibleNamer` and `SidewaysScroller` (which scrolls sideways by a third of the width, as the
+  plain Edit control does, rather than a character at a time), until WxKit offers a hook
+  (trypsynth/wxkit#52). A subclass procedure is a static `UnmanagedCallersOnly` method, for Native
+  AOT, and removes itself on `WM_NCDESTROY`.
 
 ## Code style
 
@@ -250,11 +317,12 @@ kills the process with no trace. `Application.UnhandledException` (an exception 
 handler on the GUI thread) is reported and marked `Handled`, so the event loop goes on. All three
 write to the log.
 
-Logging starts first in `Main`: `LoggingService` (Serilog, configured in code, since configuration
+`Main` claims the single instance first, so a second copy hands over its command line and exits
+before it logs or reads anything; logging starts next: `LoggingService` (Serilog, configured in code, since configuration
 from settings finds sinks by reflection, which Native AOT refuses) writes compact JSON to
 `%LOCALAPPDATA%\Oire\Punctum\logs\punctum-<date>.log`, a file a day, 14 kept; Information, Debug in
-a Debug build. `AppFolders` holds every folder the app writes to. `--smoke` and `--measure-coloring`
-log under `%TEMP%` (`AppFolders.ForCheckRun`), never to the user's folders.
+a Debug build. `AppFolders` holds every folder the app writes to (see "Where the app's files
+live").
 
 Utility classes report and degrade; they don't show dialogs and don't call `Application.Exit`.
 Deciding to stop is `Program`'s job.

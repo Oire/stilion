@@ -22,7 +22,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 
 ## Done when
 
-- [ ] `punctum.exe` opens a main window with the File, Edit, View, Window and Help menus (Go comes
+- [x] `punctum.exe` opens a main window with the File, Edit, View, Window and Help menus (Go comes
   with Phase 2, which has enough to put in it), every command with its shortcut, and a native status
   bar showing line and column, encoding, line endings and language
 - [x] a folder opens in the explorer (Ctrl+Shift+E), which loads folders on expand, hides what
@@ -38,7 +38,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - [x] binary files ask first, files over the large-file limit open without coloring, files over the
   measured ceiling say why they don't open, and text that isn't valid UTF-8 opens in its guessed
   encoding and offers Reopen with Encoding
-- [ ] every line number the user sees counts the file's lines, with word wrap on or off and with
+- [x] every line number the user sees counts the file's lines, with word wrap on or off and with
   soft line breaks in the text; word wrap toggles from the View menu
 - [x] `.editorconfig` sets indentation; Enter auto-indents; Ctrl+G goes to a line; the modeless Find
   and Replace dialog finds plain text and regular expressions, with F3 and Shift+F3
@@ -2835,28 +2835,71 @@ The user's decisions (2026-12-18), after Tasks 25 and 27:
 ### Task 30: Update documentation
 
 #### Steps
-- [ ] README: what Punctum does now (local folders, tabs, explorer, Find and Replace, themes,
+- [x] README: what Punctum does now (local folders, tabs, explorer, Find and Replace, themes,
   settings), its menus and shortcuts in a short table, the command line, where settings, logs and
   backups live, and `./scripts/Measure-Performance.ps1`.
-- [ ] CLAUDE.md: the Engine and the two test projects (Task 1 did the first part); `IWorkspace` for
+  Done: "What it does", "Menus and shortcuts" (a list per menu rather than a table, which reads
+  better with a screen reader, after Task 27a: Alt+F4 Close Window, Exit with no shortcut, Ctrl+K
+  Right and Left for the side bar; how a chord works; the explorer's and the editor's context
+  menus), "The command line", "Where Punctum keeps its files"; the measuring and publishing sections
+  brought up to date with Task 29's smoke run.
+- [x] CLAUDE.md: the Engine and the two test projects (Task 1 did the first part); `IWorkspace` for
   every file operation; `CommandCatalog` for every command; `IAnnouncer` and `CapturingAnnouncer`;
   `LineMap` for every line the user sees; colors and fonts through `SetStyles`, the default tab stop
   through TOM; `AccessibleNamer` for the
   editor's name; settings, logs and session locations; anything else a later agent needs that this
   phase found. Keep it under about 40,000 characters, moving coloring details to
   `docs/architecture/coloring.md` if it grows past that.
-- [ ] `docs/spikes/coloring.md`: the Phase 1 sections the tasks above added are complete.
-- [ ] If a WxKit release carries the accessible-name fix (Task 8), name the editor with
+  Done: a new section, "Files, lines and the session": `IWorkspace` for the user's files (the app's
+  own files local), `LineMap` for every line the user sees (replacing the stale "RichEdit lays out
+  lines lazily", with `Viewport`'s mapping), where the app's files live, hot exit, the command line
+  and the single instance, auto save, the explorer and changes on disk. "Upstream gaps" points at
+  this plan's "Waiting upstream". "Commands and menus" now lists every rule the catalog enforces
+  and the `ChordHandler`; the editor's subclasses, TOM's two remaining uses, the status bar's
+  quietness, Escape in every dialog, and the single-instance claim before logging in `Main` were
+  added or corrected. Every claim checked against the code; about 32,000 characters, so the coloring
+  details stay.
+- [x] `docs/spikes/coloring.md`: the Phase 1 sections the tasks above added are complete.
+  Done: they were; "Keeping the view colored" and "Soft line breaks" now say what Phase 1 did
+  (`LineMap`, `Viewport`'s mapping, Shift+Enter and pastes as `\n`, word wrap), and a closing section,
+  "What Phase 1 did with what the spike left", maps each gap to its task.
+- [x] If a WxKit release carries the accessible-name fix (Task 8), name the editor with
   `SetAccessibleName`, delete `AccessibleNamer` and its COM interface, and drop the RichEdit exception
   from CLAUDE.md's Labels rule; if not, it's in Post-completion.
-- [ ] Tick Phase 1 in `docs/plans/000-master-plan.md`, and change later phases if this one changed
+  Not yet: trypsynth/wxkit#45 is merged (2026-12-18) but no release carries it (the latest is
+  0.2.0-preview.5), and wxWidgets/wxWidgets#27563 is still open. `AccessibleNamer` stays, as
+  "Waiting upstream" says; Post-completion follows it.
+- [x] Tick Phase 1 in `docs/plans/000-master-plan.md`, and change later phases if this one changed
   them: Phase 2 creates the Go menu and moves Go to Line into it; its search pane's Regular
   expression uses ripgrep's syntax, beside the Find dialog's .NET syntax.
-- [ ] ➕ `THIRD-PARTY-NOTICES.md` credits every third-party component compiled into `punctum.exe`,
+  Not ticked yet: the Done-when line on the budgets waits on a run on a quiet machine (Task 29), and
+  the master plan's Phase 1 entry says so, with the user's manual check. The master plan and plans
+  003 to 007 now say what this phase changed (the Go menu and Go to Line, ripgrep's syntax, the
+  catalog's rules and chords, `SetStyles`, TextMateSharp 3.0.2, `IWorkspace.Watch`'s subfolders, the
+  session, the single instance and the router, `LineMap`, where files live), each addition marked ➕.
+  They flag what must be decided before a later task: Rename Symbol's F2 (Phase 3) is the explorer's
+  Rename too; Phase 2's Taller and Shorter Panel have no shortcuts yet; the catalog refuses F1 for
+  every command, so Phase 6 lets Help, User Manual alone take it; WxKit's catalog layout differs from
+  Phase 6's. The two Done-when lines on the main window and on line numbers were built (Tasks 9 to
+  12, 20) and are ticked.
+- [x] ➕ `THIRD-PARTY-NOTICES.md` credits every third-party component compiled into `punctum.exe`,
   each with its license text: WxKit and wxWidgets, TextMateSharp and its grammars and themes,
   GregsEx (and the Oniguruma Unicode tables in it), Serilog, Refractor and prism, UTF.Unknown, and
   anything else the published build carries (check the publish's package list).
-- [ ] validation commands pass
+  Done: WxKit; wxWidgets with zlib, libpng, libjpeg, libtiff, PCRE2, libwebp, NanoSVG, Expat,
+  Scintilla and Lexilla and the WebView2 loader; Refractor; prism with what it bundles for Windows;
+  the .NET runtime; TextMateSharp, with its grammars' and themes' sources; GregsEx and Oniguruma's
+  tables (now the exact text); Serilog; UTF.Unknown with the MPL 1.1 text; the grammars Punctum
+  carries, unchanged. Each text copied from its package or its repository at the shipped commit,
+  and each says where. The publish's module list shows what is actually linked (no libjpeg,
+  libtiff, PCRE2, Scintilla or WebView2 loader today; Expat is, and WxKit's notices omit it), but
+  every library WxKit lists is credited. Six themes TextMateSharp.Grammars ships (One Dark, One
+  Light, OneDark, Dracula Official, Visual Studio Dark and Light) have no source or license recorded
+  in its repository, which the file says.
+- [x] validation commands pass
+  Done: build, the Engine's tests (562, 4 skipped), the app's tests with JAWS running (1,443, 1
+  skipped; `EditorPageTests.CuttingIsFoundAroundTheSelection` failed once and passed when its class
+  ran again, likely the shared clipboard), the format check. Documentation only, so no publish.
 
 ## Technical details
 
