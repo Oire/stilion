@@ -285,7 +285,7 @@ these, the task that moves it removes the workaround named here.
   file names itself (Task 20).
 - **Showing and hiding a sizer item**, trypsynth/wxkit#56: until then `FindDialog` hides the Replace
   row's windows and lays out again (Task 19).
-- **A chord as a menu item's shortcut**, wxWidgets (being sent upstream): `wxAcceleratorEntry::ParseAccel`
+- **A chord as a menu item's shortcut**, wxWidgets/wxWidgets#27578: `wxAcceleratorEntry::ParseAccel`
   reads "Ctrl+K Ctrl+O" after a menu item's tab as Ctrl+O, taking "K Ctrl" for a modifier it doesn't
   know (a debug message, not a failure), so Open Folder's item would take Open's accelerator. Until
   wxWidgets refuses such a string, or a menu item can show a shortcut it makes no accelerator of, a
@@ -293,6 +293,8 @@ these, the task that moves it removes the workaround named here.
 - **Knowing a line ran out of time**, TextMateSharp (being sent upstream): `ITokenizeLineResult` hides
   `StoppedEarly`, so a line that ran out of its time limit (a cold grammar on a busy machine) keeps
   partial colors and a wrong end state. Once it's public, `LineTokenizer` tokenizes such a line again.
+- **A tree item's children**, trypsynth/wxkit#59 (`TreeCtrl.GetChildren`): until then `ExplorerPane`
+  keeps its own nodes as item data to find an item's children (Task 22).
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
 
