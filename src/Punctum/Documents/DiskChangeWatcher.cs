@@ -38,7 +38,10 @@ namespace Oire.Punctum.Documents;
 /// and lose your changes?" (Escape and Enter are No), waits until the document's tab is current and
 /// its window active (<see cref="CanTellNow"/>): it never comes while the user works in another tab,
 /// another window, or a dialog. It's said or asked once; answered no, the file as it is now counts as
-/// known, and a save writes the document's text over it.
+/// known, and a save writes the document's text over it. A save by hand while the question waits, as
+/// Save All or closing the window makes of a tab in the background, shows the tab and asks whether to
+/// save over the file first (<see cref="DocumentService.HasDiskQuestion"/>); the question waits on
+/// while the save writes, and the save's end forgets it.
 /// </para>
 /// <para>Every member must be called on the GUI thread.</para>
 /// </remarks>
@@ -191,8 +194,10 @@ internal sealed class DiskChangeWatcher: IDisposable {
     /// changes, whether to reload it.
     /// </summary>
     internal void ShowNotice() {
+        // Nor while a save writes the page's file, as after the user chose to save over the change:
+        // its end decides what the file holds, and forgets the notice, or, failed, leaves it for later.
         if (isDisposed || isAsking || tabs.IsDisposed || tabs.Current is not { } page
-            || !notices.ContainsKey(page) || !CanTellNow()) {
+            || !notices.ContainsKey(page) || page.Document.WritingContent is not null || !CanTellNow()) {
             return;
         }
 

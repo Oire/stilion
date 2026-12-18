@@ -35,7 +35,9 @@ namespace Oire.Punctum.Documents;
 /// <c>.editorconfig</c> files, read again, say (<c>trim_trailing_whitespace</c>,
 /// <c>insert_final_newline</c>), and once it's written the editor takes the same change, in one edit
 /// Undo takes back; a failed save leaves the text as it was. An untitled document's first save takes
-/// their line ending and encoding.
+/// their line ending and encoding. A save by hand of a document whose file another program changed
+/// since the app read it, a tab in the background included, shows that tab and asks before writing
+/// over the file.
 /// </para>
 /// <para>
 /// A save of its own, from <see cref="AutoSaver"/> (<see cref="SaveAutomaticallyAsync"/>), never asks
@@ -147,6 +149,13 @@ internal sealed class DocumentService {
     /// wrote nothing. The window sets it to its <see cref="DiskChangeWatcher"/>'s check.
     /// </summary>
     internal Action<EditorPage> CheckOnDisk { get; set; } = static _ => { };
+
+    /// <summary>
+    /// Whether the user has a question to answer about a page's file changed on disk while its
+    /// document had unsaved changes: a save by hand asks before writing over that file. The window
+    /// sets it to its <see cref="DiskChangeWatcher"/>'s <see cref="DiskChangeWatcher.HasQuestion"/>.
+    /// </summary>
+    internal Func<EditorPage, bool> HasDiskQuestion { get; set; } = static _ => false;
 
     /// <summary>Asks a question, saying whether the answer was yes; tests replace it, since it waits for the user.</summary>
     internal Func<Question, bool> Ask { get; set; }
@@ -1274,12 +1283,18 @@ internal sealed class DocumentService {
 
             // A save of its own never writes over what the user hasn't seen: a file changed or gone
             // since the app last read or wrote it, which the watch hasn't reported yet, or never will.
-            if (isAutomatic && !await IsAsKnownOnDiskAsync(workspace, path, document.DiskContent, token)) {
-                logger.Information("Not saving {Path} automatically: it changed on disk, or went, since it was read", path);
-                if (!page.IsDisposed) {
-                    CheckOnDisk(page);
-                }
+            if (isAutomatic) {
+                var known = document.DiskContent;
+                var state = await ReadDiskStateAsync(workspace, path, known, token);
+                if (state is not DiskState.AsKnown && !(state is DiskState.Missing && known is null)) {
+                    logger.Information("Not saving {Path} automatically: it changed on disk, or went, since it was read", path);
+                    if (!page.IsDisposed) {
+                        CheckOnDisk(page);
+                    }
 
+                    return SaveOutcome.NotSaved;
+                }
+            } else if (!isOtherFile && !await MaySaveOverDiskAsync(page, workspace, path, name, token)) {
                 return SaveOutcome.NotSaved;
             }
 
@@ -1392,12 +1407,54 @@ internal sealed class DocumentService {
         _("{0} has characters the editor can't keep as they are, such as line separators. Saving will change them.", name);
 
     /// <summary>
-    /// Whether <paramref name="path"/> of <paramref name="workspace"/> holds what the app last read
-    /// from it or wrote to it (<paramref name="known"/>), read off the GUI thread: nothing there when
-    /// no file held anything yet (null), as for a new file. A file that can't be read can't be told
-    /// from one changed: it isn't.
+    /// Whether a save by hand of <paramref name="page"/>'s document may write over its own file,
+    /// <paramref name="path"/> of <paramref name="workspace"/>, named <paramref name="name"/>: yes,
+    /// unless another program changed the file since the app last read or wrote it, whether the
+    /// watcher has a question waiting about it (<see cref="HasDiskQuestion"/>), as for a tab in the
+    /// background that Save All or closing the window saves, or hasn't heard of it yet. Then its tab is
+    /// made current, and the user is asked first (Escape is No). A file gone is written again.
     /// </summary>
-    private async Task<bool> IsAsKnownOnDiskAsync(
+    /// <remarks>
+    /// Answered no, the document stays modified, and the question about the file waits still;
+    /// answered yes, the save's end forgets it (<see cref="Saved"/>).
+    /// </remarks>
+    private async Task<bool> MaySaveOverDiskAsync(
+        EditorPage page,
+        IWorkspace workspace,
+        string path,
+        string name,
+        CancellationToken token
+    ) {
+        // A question waiting says enough: the file needn't be read.
+        if (!HasDiskQuestion(page)
+            && await ReadDiskStateAsync(workspace, path, page.Document.DiskContent, token) != DiskState.Changed) {
+            return true;
+        }
+
+        if (page.IsDisposed || !tabs.Pages.Contains(page)) {
+            return false;
+        }
+
+        logger.Information("{Path} changed on disk since it was read; asking before saving over it", path);
+        // The question is about the document shown.
+        if (!ReferenceEquals(tabs.Current, page)) {
+            tabs.Select(page);
+        }
+
+        return Ask(new Question(
+            _("{0} changed on disk since Punctum read it. Save over it?", name),
+            _("&Save"),
+            _("Do&n't Save"),
+            IsNoDefault: true
+        )) && !page.IsDisposed;
+    }
+
+    /// <summary>
+    /// What <paramref name="path"/> of <paramref name="workspace"/> holds next to what the app last
+    /// read from it or wrote to it (<paramref name="known"/>, null when no file held anything yet, as
+    /// for a new file), read off the GUI thread.
+    /// </summary>
+    private async Task<DiskState> ReadDiskStateAsync(
         IWorkspace workspace,
         string path,
         ContentFingerprint? known,
@@ -1408,24 +1465,28 @@ internal sealed class DocumentService {
             return await Task.Run(
                 async () => {
                     var info = await workspace.GetInfoAsync(path, token).ConfigureAwait(false);
-                    if (info is null || IgnoreRules.IsFolder(info.Kind)) {
-                        return known is null && info is null;
+                    if (info is null) {
+                        return DiskState.Missing;
+                    }
+
+                    if (IgnoreRules.IsFolder(info.Kind)) {
+                        return DiskState.Unreadable;
                     }
 
                     if (known is null || info.Size > maximum) {
-                        return false;
+                        return DiskState.Changed;
                     }
 
                     var bytes = await workspace.ReadFileAsync(path, token).ConfigureAwait(false);
-                    return ContentFingerprint.Of(bytes) == known;
+                    return ContentFingerprint.Of(bytes) == known ? DiskState.AsKnown : DiskState.Changed;
                 },
                 token
             );
         } catch (WorkspaceException error) when (error.Error == WorkspaceError.NotFound) {
-            return known is null;
+            return DiskState.Missing;
         } catch (WorkspaceException error) {
-            logger.Debug(error, "Unable to read {Path} to check it before saving it automatically", path);
-            return false;
+            logger.Debug(error, "Unable to read {Path} to check it before saving it", path);
+            return DiskState.Unreadable;
         }
     }
 

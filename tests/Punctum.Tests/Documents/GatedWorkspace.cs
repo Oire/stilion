@@ -48,6 +48,16 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
         }
     }
 
+    /// <summary>
+    /// Lets the reads to come read at once, as a save's check of the file before writing it, while
+    /// those <see cref="HoldReadsOf"/> holds already wait for <see cref="ReleaseReads"/> still.
+    /// </summary>
+    public void StopHoldingNewReads() {
+        lock (readHoldLock) {
+            heldPath = null;
+        }
+    }
+
     /// <summary>Lets every read held by <see cref="HoldReadsOf"/> give back what it read, and the reads to come read at once.</summary>
     public void ReleaseReads() {
         TaskCompletionSource? released;

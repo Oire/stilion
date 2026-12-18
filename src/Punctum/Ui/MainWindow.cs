@@ -217,6 +217,9 @@ internal sealed class MainWindow: Frame {
         DiskWatcher = new DiskChangeWatcher(Tabs, Documents) { CanTellNow = () => IsActive };
         // An automatic save that found its file changed or gone wrote nothing: the user is told or asked.
         Documents.CheckOnDisk = page => DiskWatcher.CheckFilesAsync([page]);
+        // A save by hand asks before writing over a file changed on disk whose question waits, as in a
+        // tab in the background that Save All or closing the window saves.
+        Documents.HasDiskQuestion = DiskWatcher.HasQuestion;
         Explorer.ChangesOnDisk = async (workspace, changes) =>
             await DiskWatcher.ApplyChangesAsync(workspace, changes);
         // Files save themselves as the settings say, never while a question about one waits, nor while

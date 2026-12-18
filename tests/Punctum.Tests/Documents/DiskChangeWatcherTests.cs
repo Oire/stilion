@@ -229,6 +229,8 @@ public sealed class DiskChangeWatcherTests: IDisposable {
         workspace.HoldReadsOf(path);
         var checking = window.DiskWatcher.CheckFilesAsync([page]);
         await Gui.WaitUntil(() => workspace.HeldReadCount == 1);
+        // The save reads the file too, before writing over it.
+        workspace.StopHoldingNewReads();
 
         // The check has the file as it was; the save ends before the check looks at it.
         page.ReplaceRange(0, 0, "a ");
@@ -243,8 +245,12 @@ public sealed class DiskChangeWatcherTests: IDisposable {
         announcer.Messages.Should().BeEmpty();
     });
 
+    /// <summary>What a save by hand asks before writing over <paramref name="name"/> changed on disk.</summary>
+    private static string SaveOverQuestion(string name) =>
+        $"{name} changed on disk since Punctum read it. Save over it?";
+
     [Fact]
-    public Task ASaveForgetsTheQuestionWaitingAboutItsFile() => WithWindow(async (window, announcer, asked) => {
+    public Task ASaveAsksBeforeWritingOverAFileWhoseQuestionWaitsAndForgetsTheQuestionOnceItWrites() => WithWindow(async (window, announcer, asked) => {
         var path = Write("waiting.txt", "first\n");
         await using GatedWorkspace workspace = new(folder);
         workspace.Release();
@@ -261,14 +267,147 @@ public sealed class DiskChangeWatcherTests: IDisposable {
         window.DiskWatcher.CanTellNow = static () => true;
         window.DiskWatcher.ShowNotice();
 
-        window.DiskWatcher.HasNotice(page).Should().BeFalse("the save wrote the user's text over theirs");
+        asked.Should().Equal(SaveOverQuestion("waiting.txt"));
+        window.DiskWatcher.HasNotice(page).Should().BeFalse("the user chose to write their text over theirs");
         page.Text.Should().Be("mine first\n");
         page.Document.IsModified.Should().BeFalse();
         File.ReadAllText(path).Should().Be("mine first\n");
-        asked.Should().BeEmpty();
         announcer.Messages.Should().BeEmpty();
         workspace.ReleaseReads();
+    }, answer: true);
+
+    [Fact]
+    public Task ASaveAnsweredNoLeavesTheFileTheDocumentModifiedAndTheQuestionWaiting() => WithWindow(async (window, announcer, asked) => {
+        var path = Write("kept.txt", "first\n");
+        var page = await OpenAsync(window, path);
+        window.DiskWatcher.CanTellNow = static () => false;
+        page.ReplaceRange(0, 0, "mine ");
+        File.WriteAllText(path, "theirs\n");
+        await Gui.WaitUntil(() => window.DiskWatcher.HasNotice(page));
+
+        (await window.Documents.SaveAsync(page)).Should().BeFalse();
+
+        asked.Should().Equal(SaveOverQuestion("kept.txt"));
+        File.ReadAllText(path).Should().Be("theirs\n");
+        page.Text.Should().Be("mine first\n");
+        page.Document.IsModified.Should().BeTrue();
+        window.DiskWatcher.HasQuestion(page).Should().BeTrue("the change on disk is still to be answered");
+        announcer.Messages.Should().BeEmpty();
     });
+
+    [Fact]
+    public Task SaveAllShowsATabInTheBackgroundAndAsksBeforeWritingOverItsFileChangedOnDisk() => WithWindow(async (window, announcer, asked) => {
+        var path = Write("behind.txt", "first\n");
+        var page = await OpenAsync(window, path);
+        page.ReplaceRange(0, 0, "mine ");
+        var front = await OpenAsync(window, Write("front.txt", "front\n"));
+        window.Tabs.Current.Should().BeSameAs(front);
+        File.WriteAllText(path, "theirs\n");
+        await Gui.WaitUntil(() => window.DiskWatcher.HasNotice(page));
+        asked.Should().BeEmpty("the question waits until its tab is shown");
+        // The watcher's own question stays out of it once the tab is shown: the save's alone is checked.
+        window.DiskWatcher.CanTellNow = static () => false;
+
+        (await window.Documents.SaveAllAsync()).Should().BeTrue();
+
+        asked.Should().Equal(SaveOverQuestion("behind.txt"));
+        window.Tabs.Current.Should().BeSameAs(page, "the question is about the document shown");
+        File.ReadAllText(path).Should().Be("mine first\n");
+        page.Document.IsModified.Should().BeFalse();
+        window.DiskWatcher.HasNotice(page).Should().BeFalse();
+        announcer.Messages.Should().BeEmpty();
+    }, answer: true);
+
+    [Fact]
+    public Task ClosingTheWindowWithSaveAllAsksBeforeWritingOverAFileChangedOnDiskAndStaysOpenOnNo() => WithWindow(async (window, _, asked) => {
+        var path = Write("closing.txt", "first\n");
+        var page = await OpenAsync(window, path);
+        page.ReplaceRange(0, 0, "mine ");
+        var front = await OpenAsync(window, Write("front.txt", "front\n"));
+        File.WriteAllText(path, "theirs\n");
+        await Gui.WaitUntil(() => window.DiskWatcher.HasNotice(page));
+        window.DiskWatcher.CanTellNow = static () => false;
+        window.AskToSaveWindow = static _ => SaveChangesAnswer.Save;
+
+        (await window.ConfirmCloseAsync()).Should().BeFalse("the file wasn't saved");
+
+        asked.Should().Equal(SaveOverQuestion("closing.txt"));
+        window.IsDisposed.Should().BeFalse();
+        window.Tabs.Current.Should().BeSameAs(page);
+        File.ReadAllText(path).Should().Be("theirs\n");
+        page.Document.IsModified.Should().BeTrue();
+        window.DiskWatcher.HasQuestion(page).Should().BeTrue();
+        front.Document.IsModified.Should().BeFalse();
+    });
+
+    [Fact]
+    public Task ASaveAsksBeforeWritingOverAFileChangedThatNoWatchReported() => WithWindow(async (window, announcer, asked) => {
+        var path = Write("unheard.txt", "first\n");
+        var page = await OpenAsync(window, path);
+        page.ReplaceRange(0, 0, "mine ");
+        // As when another program wrote it and no watch said so: it holds other bytes than the app read.
+        page.Document.DiskContent = ContentFingerprint.Of(Encoding.UTF8.GetBytes("older\n"));
+
+        (await window.Documents.SaveAsync(page)).Should().BeFalse();
+
+        asked.Should().Equal(SaveOverQuestion("unheard.txt"));
+        File.ReadAllText(path).Should().Be("first\n");
+        page.Document.IsModified.Should().BeTrue();
+        announcer.Messages.Should().BeEmpty();
+    });
+
+    [Fact]
+    public Task TheQuestionAboutAFileWaitsWhileASaveWritesOverIt() => WithWindow(async (window, announcer, asked) => {
+        var path = Write("over.txt", "first\n");
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        window.DiskWatcher.CanTellNow = static () => false;
+        page.ReplaceRange(0, 0, "mine ");
+        File.WriteAllText(path, "theirs\n");
+        await Gui.WaitUntil(() => window.DiskWatcher.HasNotice(page));
+        workspace.HoldWrites();
+
+        var saving = window.Documents.SaveAsync(page);
+        await Gui.WaitUntil(() => workspace.WriteCount == 1);
+        // As when the window is active again once the save's question closes.
+        window.DiskWatcher.CanTellNow = static () => true;
+        window.DiskWatcher.ShowNotice();
+        asked.Should().ContainSingle().Which.Should().Be(SaveOverQuestion("over.txt"), "the save's end decides what the file holds");
+        window.DiskWatcher.HasNotice(page).Should().BeTrue();
+        workspace.ReleaseWrites();
+
+        (await saving.WaitAsync(Gui.Timeout)).Should().BeTrue();
+        window.DiskWatcher.ShowNotice();
+        asked.Should().Equal(SaveOverQuestion("over.txt"));
+        window.DiskWatcher.HasNotice(page).Should().BeFalse();
+        page.Text.Should().Be("mine first\n");
+        File.ReadAllText(path).Should().Be("mine first\n");
+        announcer.Messages.Should().BeEmpty();
+    }, answer: true);
+
+    [Fact]
+    public Task AFailedSaveOverAFileChangedOnDiskLeavesTheQuestionToAsk() => WithWindow(async (window, _, asked) => {
+        var path = Write("failed.txt", "first\n");
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        window.DiskWatcher.CanTellNow = static () => false;
+        page.ReplaceRange(0, 0, "mine ");
+        File.WriteAllText(path, "theirs\n");
+        await Gui.WaitUntil(() => window.DiskWatcher.HasNotice(page));
+        List<string> told = [];
+        window.ShowError = told.Add;
+        workspace.WriteError = WorkspaceError.InUse;
+
+        (await window.Documents.SaveAsync(page)).Should().BeFalse();
+
+        asked.Should().Equal(SaveOverQuestion("failed.txt"));
+        told.Should().ContainSingle();
+        File.ReadAllText(path).Should().Be("theirs\n");
+        page.Document.IsModified.Should().BeTrue();
+        window.DiskWatcher.HasQuestion(page).Should().BeTrue("nothing was written over the change");
+    }, answer: true);
 
     [Fact]
     public Task ASaveEndingWhileTheQuestionWaitsAnswersIt() => WithWindow(async (window, announcer, _) => {
