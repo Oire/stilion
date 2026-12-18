@@ -95,6 +95,12 @@ internal sealed class MainWindow: Frame {
     private bool isConfirmingClose;
 
     /// <summary>
+    /// Whether <see cref="ConfirmCloseAsync"/> is asking about, or saving, the window's tabs, or has
+    /// closed the window: its files don't save themselves meanwhile, so Don't Save means it.
+    /// </summary>
+    private bool isHoldingForClose;
+
+    /// <summary>
     /// Creates the window with one new untitled document, announcing through <paramref name="prism"/> first.
     /// </summary>
     /// <param name="folders">The app's folders, which Help opens.</param>
@@ -215,10 +221,11 @@ internal sealed class MainWindow: Frame {
             await DiskWatcher.ApplyChangesAsync(workspace, changes);
         // Files save themselves as the settings say, never while a question about one waits, nor while
         // the explorer moves files about, nor before a tab restored from its backup has had its file
-        // checked on disk.
+        // checked on disk, nor while the window asks whether to save its tabs before it closes.
         AutoSaver = new AutoSaver(Tabs, Documents, settings, Announcer) {
             ShowMessage = ShowMessage,
-            IsOnHold = page => DiskWatcher.HasQuestion(page) || Explorer.IsMovingItems || notCheckedYet.Contains(page),
+            IsOnHold = page => isHoldingForClose || DiskWatcher.HasQuestion(page) || Explorer.IsMovingItems
+                || notCheckedYet.Contains(page),
         };
         BoxSizer sizer = new(Orientation.Horizontal);
         sizer.Add(Splitter, new SizerFlags(1).Expand());
@@ -1020,8 +1027,9 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>
     /// Asks whether to save the window's modified tabs before it closes, with Save All, Don't Save and
-    /// Cancel, then closes it: Save All saves each, and keeps the window open if one isn't saved;
-    /// Cancel, or Escape, keeps it open, the focus back in its editor.
+    /// Cancel, then closes it: Save All saves each, and keeps the window open if one isn't saved, and
+    /// asks again when tabs are modified still, typed into while they were written; Cancel, or Escape,
+    /// keeps it open, the focus back in its editor. No file saves itself meanwhile.
     /// </summary>
     /// <returns>Whether the window closed.</returns>
     internal async Task<bool> ConfirmCloseAsync() {
@@ -1029,38 +1037,53 @@ internal sealed class MainWindow: Frame {
             return true;
         }
 
-        var modified = Tabs.Pages.Where(page => page.Document.IsModified).ToList();
-        if (modified.Count > 0) {
-            switch (AskToSaveWindow([.. modified.Select(page => page.DocumentName)])) {
-                case SaveChangesAnswer.Save:
-                    foreach (var page in modified) {
-                        if (IsDisposed) {
-                            return true;
-                        }
-
-                        if (Tabs.Pages.Contains(page) && page.Document.IsModified && !await Documents.SaveAsync(page)) {
-                            Tabs.FocusCurrent();
-                            return false;
-                        }
-                    }
-
+        isHoldingForClose = true;
+        try {
+            var modified = ModifiedPages();
+            while (modified.Count > 0) {
+                var answer = AskToSaveWindow([.. modified.Select(page => page.DocumentName)]);
+                if (answer == SaveChangesAnswer.DontSave) {
                     break;
-                case SaveChangesAnswer.DontSave:
-                    break;
-                default:
+                }
+
+                if (answer != SaveChangesAnswer.Save) {
                     Tabs.FocusCurrent();
                     return false;
+                }
+
+                foreach (var page in modified) {
+                    if (IsDisposed) {
+                        return true;
+                    }
+
+                    if (Tabs.Pages.Contains(page) && page.Document.IsModified && !await Documents.SaveAsync(page)) {
+                        Tabs.FocusCurrent();
+                        return false;
+                    }
+                }
+
+                if (IsDisposed) {
+                    return true;
+                }
+
+                modified = ModifiedPages();
             }
-        }
 
-        if (IsDisposed) {
+            if (IsDisposed) {
+                return true;
+            }
+
+            isCloseConfirmed = true;
+            Close();
             return true;
+        } finally {
+            // Held until the window is gone, once it closes.
+            isHoldingForClose = isCloseConfirmed;
         }
-
-        isCloseConfirmed = true;
-        Close();
-        return true;
     }
+
+    /// <summary>The window's tabs whose documents are modified, in the order of the tabs.</summary>
+    private List<EditorPage> ModifiedPages() => [.. Tabs.Pages.Where(page => page.Document.IsModified)];
 
     /// <summary>
     /// The window's title: the document's name, with <c>*</c> before it when it's modified, then the

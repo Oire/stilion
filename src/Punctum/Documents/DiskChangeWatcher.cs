@@ -349,52 +349,22 @@ internal sealed class DiskChangeWatcher: IDisposable {
             return;
         }
 
-        var token = stopping.Token;
         var maximum = documents.MaximumFileBytes;
         var codePage = ReloadCodePage(document.Format);
-        // Read here, on the GUI thread, which alone changes them; checked again once the file is read.
-        var (known, writing) = (document.DiskContent, document.WritingContent);
-        DiskRead read;
-        try {
-            read = await Task.Run(
-                async () => {
-                    var info = await workspace.GetInfoAsync(path, token).ConfigureAwait(false);
-                    if (info is null || IgnoreRules.IsFolder(info.Kind)) {
-                        return DiskRead.Gone;
-                    }
+        DiskRead? read;
+        ContentFingerprint? known;
+        do {
+            // Read here, on the GUI thread, which alone changes it; checked again once the file is read.
+            known = document.DiskContent;
+            read = await ReadAsync(workspace, path, maximum, codePage, known, document.WritingContent);
+            // Closed, renamed or saved elsewhere meanwhile.
+            if (read is null || isDisposed || page.IsDisposed || !document.IsFile(workspace.Kind, path)) {
+                return;
+            }
 
-                    // Too large to reload, as to open: the size alone says so.
-                    if (info.Size > maximum) {
-                        return DiskRead.TooLarge;
-                    }
-
-                    var bytes = await workspace.ReadFileAsync(path, token).ConfigureAwait(false);
-                    if (bytes.Length > maximum) {
-                        return DiskRead.TooLarge;
-                    }
-
-                    var content = ContentFingerprint.Of(bytes);
-                    // Decoded only when it's news: the app's own save is read back and left at that.
-                    var isNews = content != known && content != writing;
-                    return new DiskRead(content, isNews ? TextFileDecoder.Decode(bytes, codePage) : null, bytes);
-                },
-                token
-            );
-        } catch (WorkspaceException error) when (error.Error == WorkspaceError.NotFound) {
-            // Gone between asking and reading.
-            read = DiskRead.Gone;
-        } catch (WorkspaceException error) {
-            // Held by its writer, as it may be while it's written: the end of the write is a change too.
-            logger.Debug(error, "Unable to read {Path} to check it on disk", path);
-            return;
-        } catch (OperationCanceledException) {
-            return;
-        }
-
-        // Closed, renamed or saved elsewhere meanwhile.
-        if (isDisposed || page.IsDisposed || !document.IsFile(workspace.Kind, path)) {
-            return;
-        }
+            // A save, a reload or an answer changed what the file is known to hold while it was read:
+            // what was read may be older than that save, so it's read again.
+        } while (document.DiskContent != known);
 
         if (read.IsGone) {
             FollowDeletion(page);
@@ -432,6 +402,58 @@ internal sealed class DiskChangeWatcher: IDisposable {
         logger.Information("{Path} changed on disk while its document had unsaved changes", path);
         notices[page] = new DiskNotice(file, fingerprint);
         ShowNotice();
+    }
+
+    /// <summary>
+    /// Reads <paramref name="path"/> of <paramref name="workspace"/> on a thread pool thread, decoded
+    /// in <paramref name="codePage"/> unless it's <paramref name="known"/> or
+    /// <paramref name="writing"/>, as the app last read or is writing it.
+    /// </summary>
+    /// <returns>What's there, or null when it couldn't be read, or the watcher stopped.</returns>
+    private async Task<DiskRead?> ReadAsync(
+        IWorkspace workspace,
+        string path,
+        long maximum,
+        int? codePage,
+        ContentFingerprint? known,
+        ContentFingerprint? writing
+    ) {
+        var token = stopping.Token;
+        try {
+            return await Task.Run(
+                async () => {
+                    var info = await workspace.GetInfoAsync(path, token).ConfigureAwait(false);
+                    if (info is null || IgnoreRules.IsFolder(info.Kind)) {
+                        return DiskRead.Gone;
+                    }
+
+                    // Too large to reload, as to open: the size alone says so.
+                    if (info.Size > maximum) {
+                        return DiskRead.TooLarge;
+                    }
+
+                    var bytes = await workspace.ReadFileAsync(path, token).ConfigureAwait(false);
+                    if (bytes.Length > maximum) {
+                        return DiskRead.TooLarge;
+                    }
+
+                    var content = ContentFingerprint.Of(bytes);
+                    // Decoded only when it's news: the app's own save is read back and left at that.
+                    var isNews = content != known && content != writing;
+                    return new DiskRead(content, isNews ? TextFileDecoder.Decode(bytes, codePage) : null, bytes);
+                },
+                token
+            );
+        } catch (WorkspaceException error) when (error.Error == WorkspaceError.NotFound) {
+            // Gone between asking and reading.
+            return DiskRead.Gone;
+        } catch (WorkspaceException error) {
+            // Held by its writer, as it may be while it's written: the end of the write is a change too.
+            logger.Debug(error, "Unable to read {Path} to check it on disk", path);
+            return null;
+        } catch (OperationCanceledException) {
+            return null;
+        }
     }
 
     /// <summary>

@@ -230,7 +230,8 @@ internal sealed class EditorTabs: Panel {
 
     /// <summary>
     /// Closes <paramref name="page"/>'s tab. When its document is modified, first asks whether to
-    /// save it: Cancel, or Escape, keeps the tab, and so does a save that didn't happen. The editor
+    /// save it: Cancel, or Escape, keeps the tab, and so does a save that didn't happen; a save after
+    /// which the document is modified still, typed into while it was written, asks again. The editor
     /// used before it becomes current and, when <paramref name="moveFocus"/>, takes the focus, or the
     /// empty area when it was the last. A tab kept takes the focus either way.
     /// </summary>
@@ -245,25 +246,30 @@ internal sealed class EditorTabs: Panel {
         if (page.Document.IsModified) {
             closing.Add(page);
             try {
-                switch (AskToSave(page.DocumentName)) {
-                    case SaveChangesAnswer.Save:
-                        if (Save is null || !await Save(page)) {
+                var isDecided = false;
+                // The page may have closed while the dialog or the save waited.
+                while (!isDecided && pages.Contains(page) && page.Document.IsModified) {
+                    switch (AskToSave(page.DocumentName)) {
+                        case SaveChangesAnswer.Save:
+                            if (Save is null || !await Save(page)) {
+                                FocusCurrent();
+                                return false;
+                            }
+
+                            // Edits typed while the file was written leave it modified: asked again.
+                            break;
+                        case SaveChangesAnswer.DontSave:
+                            isDecided = true;
+                            break;
+                        default:
                             FocusCurrent();
                             return false;
-                        }
-
-                        break;
-                    case SaveChangesAnswer.DontSave:
-                        break;
-                    default:
-                        FocusCurrent();
-                        return false;
+                    }
                 }
             } finally {
                 closing.Remove(page);
             }
 
-            // The page may have closed while the dialog or the save waited.
             if (!pages.Contains(page)) {
                 return true;
             }

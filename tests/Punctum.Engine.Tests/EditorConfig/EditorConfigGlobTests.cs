@@ -186,6 +186,12 @@ public sealed class EditorConfigGlobTests {
     [InlineData("file{1..3}.txt", "file4.txt", false)]
     [InlineData("{1..2}x{5..6}", "2x5", true)]
     [InlineData("{1..2}x{5..6}", "2x7", false)]
+    // A range in a choice the match didn't take is no reason to refuse it.
+    [InlineData("{foo,{1..3}}.txt", "foo.txt", true)]
+    [InlineData("{foo,{1..3}}.txt", "2.txt", true)]
+    [InlineData("{foo,{1..3}}.txt", "4.txt", false)]
+    [InlineData("{foo,{1..3}}x{5..6}", "foox5", true)]
+    [InlineData("{foo,{1..3}}x{5..6}", "foox7", false)]
     public void MatchesWholeNumbersInARange(string glob, string path, bool expected) =>
         new EditorConfigGlob(glob).IsMatch(path).Should().Be(expected);
 

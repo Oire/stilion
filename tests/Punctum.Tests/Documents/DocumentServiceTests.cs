@@ -82,7 +82,9 @@ public sealed class DocumentServiceTests: IDisposable {
             MainWindowBuilder.ShowInBackground(window);
             await body(window);
         } finally {
-            window.Destroy();
+            if (!window.IsDisposed) {
+                window.Destroy();
+            }
         }
     });
 
@@ -841,6 +843,91 @@ public sealed class DocumentServiceTests: IDisposable {
         window.Commands.Run(CommandId.Undo).Should().BeTrue();
         window.Editor.Value.Should().Be("first  \nsecond\t\nlast", "one undo takes back all of the tidying");
         window.Page.Document.IsModified.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task ASaveBegunWhileAnotherWritesWaitsForIt() => WithWindow(async window => {
+        var path = WriteFile("twice.txt", "first\n"u8.ToArray());
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        page.GoToPosition(page.Editor.LastPosition);
+        page.Editor.WriteText("a");
+        workspace.HoldWrites();
+        var first = window.Documents.SaveAsync(page);
+        await Gui.WaitUntil(() => workspace.WriteCount == 1);
+
+        page.Editor.WriteText("b");
+        var second = window.Documents.SaveAsync(page);
+        // Typed as soon as the second Save began: it takes the text once the first write is done.
+        page.Editor.WriteText("c");
+        workspace.ReleaseWrites();
+
+        (await first.WaitAsync(Gui.Timeout)).Should().BeTrue();
+        (await second.WaitAsync(Gui.Timeout)).Should().BeTrue();
+        workspace.WriteCount.Should().Be(2);
+        File.ReadAllText(path).Should().Be("first\nabc", "the newer text is written last");
+        page.Document.IsModified.Should().BeFalse();
+    });
+
+    [Fact]
+    public Task ClosingATabAsksAgainWhenTypingDuringItsSaveLeftChanges() => WithWindow(async window => {
+        var path = WriteFile("close.txt", "first\n"u8.ToArray());
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        page.GoToPosition(page.Editor.LastPosition);
+        page.Editor.WriteText("a");
+        List<string> asked = [];
+        var answer = SaveChangesAnswer.Save;
+        window.Tabs.AskToSave = name => {
+            asked.Add(name);
+            return answer;
+        };
+        workspace.HoldWrites();
+
+        var closing = window.Tabs.CloseAsync(page);
+        await Gui.WaitUntil(() => workspace.WriteCount == 1);
+        page.Editor.WriteText("b");
+        answer = SaveChangesAnswer.Cancel;
+        workspace.ReleaseWrites();
+
+        (await closing.WaitAsync(Gui.Timeout)).Should().BeFalse("b came while the file was written, and Cancel keeps it");
+        asked.Should().Equal("close.txt", "close.txt");
+        window.Tabs.Pages.Should().Contain(page);
+        page.Editor.Value.Should().Be("first\nab");
+        page.Document.IsModified.Should().BeTrue();
+        File.ReadAllText(path).Should().Be("first\na");
+    });
+
+    [Fact]
+    public Task ClosingTheWindowAsksAgainWhenTypingDuringSaveAllLeftChanges() => WithWindow(async window => {
+        var path = WriteFile("close.txt", "first\n"u8.ToArray());
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        page.GoToPosition(page.Editor.LastPosition);
+        page.Editor.WriteText("a");
+        List<string> asked = [];
+        var answer = SaveChangesAnswer.Save;
+        window.AskToSaveWindow = names => {
+            asked.AddRange(names);
+            return answer;
+        };
+        workspace.HoldWrites();
+
+        var closing = window.ConfirmCloseAsync();
+        await Gui.WaitUntil(() => workspace.WriteCount == 1);
+        page.Editor.WriteText("b");
+        answer = SaveChangesAnswer.Cancel;
+        workspace.ReleaseWrites();
+
+        (await closing.WaitAsync(Gui.Timeout)).Should().BeFalse("b came while the file was written, and Cancel keeps it");
+        asked.Should().Equal("close.txt", "close.txt");
+        window.IsDisposed.Should().BeFalse();
+        page.Editor.Value.Should().Be("first\nab");
+        page.Document.IsModified.Should().BeTrue();
+        File.ReadAllText(path).Should().Be("first\na");
     });
 
     [Fact]

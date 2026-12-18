@@ -77,6 +77,12 @@ internal sealed class DocumentService {
     /// <summary>The pages an automatic save is writing, each with the task that ends with it.</summary>
     private readonly Dictionary<EditorPage, Task> automaticWrites = [];
 
+    /// <summary>
+    /// The pages a save, by hand or automatic, is writing, each with the task that ends with it: one
+    /// write at a time for each document (<see cref="WriteAsync"/>).
+    /// </summary>
+    private readonly Dictionary<EditorPage, Task> writes = [];
+
     private ILogger logger = Log.ForContext<DocumentService>();
 
     /// <summary>Opens and saves the documents of <paramref name="tabs"/>, asking over <paramref name="parent"/>.</summary>
@@ -1050,6 +1056,11 @@ internal sealed class DocumentService {
     /// (<paramref name="isAutomatic"/>) asks nothing and shows nothing: what would ask is skipped, and
     /// a failure is given back; and the text is tidied only when <paramref name="tidies"/>.
     /// </summary>
+    /// <remarks>
+    /// A document's writes run one at a time: one begun while another writes, as when the user saves,
+    /// edits and saves again before the first write ends, waits for it, so an older text never lands
+    /// on disk after a newer one with the document marked unmodified.
+    /// </remarks>
     private async Task<SaveOutcome> WriteAsync(
         EditorPage page,
         IWorkspace workspace,
@@ -1058,6 +1069,47 @@ internal sealed class DocumentService {
         EditorConfigProperties? editorConfig = null,
         bool isAutomatic = false,
         bool tidies = true
+    ) {
+        while (writes.TryGetValue(page, out var writing)) {
+            await writing;
+        }
+
+        if (page.IsDisposed) {
+            return SaveOutcome.NotSaved;
+        }
+
+        TaskCompletionSource done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        writes[page] = done.Task;
+        try {
+            return await WriteNowAsync(page, workspace, path, format, editorConfig, isAutomatic, tidies, done);
+        } finally {
+            EndWrite(page, done);
+        }
+    }
+
+    /// <summary>Ends the write <paramref name="done"/> stands for, of <paramref name="page"/>, unless it's ended already.</summary>
+    private void EndWrite(EditorPage page, TaskCompletionSource done) {
+        if (writes.TryGetValue(page, out var writing) && writing == done.Task) {
+            writes.Remove(page);
+        }
+
+        done.TrySetResult();
+    }
+
+    /// <summary>
+    /// <see cref="WriteAsync"/> itself, once no other write of <paramref name="page"/> runs;
+    /// <paramref name="done"/> ends this one (<see cref="EndWrite"/>) before Save As is offered,
+    /// whose own write would wait for it.
+    /// </summary>
+    private async Task<SaveOutcome> WriteNowAsync(
+        EditorPage page,
+        IWorkspace workspace,
+        string path,
+        TextFileFormat format,
+        EditorConfigProperties? editorConfig,
+        bool isAutomatic,
+        bool tidies,
+        TaskCompletionSource done
     ) {
         var document = page.Document;
         var name = workspace.GetName(path);
@@ -1125,6 +1177,8 @@ internal sealed class DocumentService {
             await workspace.WriteFileAsync(path, bytes, token);
         } catch (WorkspaceException error) when (error.Error == WorkspaceError.AccessDenied && !isAutomatic) {
             logger.Warning(error, "Unable to save {Path}", path);
+            // Save As's own write would wait for this one.
+            EndWrite(page, done);
             if (page.IsDisposed || !Ask(new Question(
                 _("Punctum couldn't save {0}: you may not write there. Save it somewhere else?", name),
                 _("Save &As..."),

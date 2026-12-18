@@ -467,6 +467,29 @@ public sealed class AutoSaverTests: IDisposable {
     });
 
     [Fact]
+    public Task SavesNothingWhileClosingTheWindowAsks() => WithWindow(AutoSaveMode.AfterDelay, async context => {
+        var path = Write("notes.txt", "first\n");
+        var page = await OpenAsync(context.Window, path);
+        Type(page, "more");
+        context.Window.AskToSaveWindow = _ => {
+            // As the delay passing while the question is shown would.
+            context.Timer.Fire().Should().BeTrue();
+            return SaveChangesAnswer.Cancel;
+        };
+
+        (await context.Window.ConfirmCloseAsync()).Should().BeFalse();
+        await context.Saver.Saving.WaitAsync(Gui.Timeout);
+
+        File.ReadAllText(path).Should().Be("first\n", "the user hadn't answered yet, and Don't Save would mean it");
+        context.Saver.SavesTried.Should().Be(0);
+        context.Saver.Due.Should().Equal(page);
+
+        // Kept open: it saves itself after the next delay.
+        await FireAsync(context);
+        File.ReadAllText(path).Should().Be("first\nmore");
+    });
+
+    [Fact]
     public Task SavesNothingWhileSaveAsAsks() => WithWindow(AutoSaveMode.OnFocusChange, async context => {
         var path = Write("notes.txt", "first\n");
         var page = await OpenAsync(context.Window, path);

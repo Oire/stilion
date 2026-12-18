@@ -221,6 +221,29 @@ public sealed class DiskChangeWatcherTests: IDisposable {
     });
 
     [Fact]
+    public Task AReadFromBeforeTheAppsOwnSaveIsReadAgain() => WithWindow(async (window, announcer, asked) => {
+        var path = Write("stale.txt", "first\n");
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        workspace.HoldReadsOf(path);
+        var checking = window.DiskWatcher.CheckFilesAsync([page]);
+        await Gui.WaitUntil(() => workspace.HeldReadCount == 1);
+
+        // The check has the file as it was; the save ends before the check looks at it.
+        page.ReplaceRange(0, 0, "a ");
+        (await window.Documents.SaveAsync(page)).Should().BeTrue();
+        workspace.ReleaseReads();
+        await checking.WaitAsync(Gui.Timeout);
+
+        page.Text.Should().Be("a first\n", "what was read before the save is older than it");
+        page.Document.IsModified.Should().BeFalse();
+        File.ReadAllText(path).Should().Be("a first\n");
+        asked.Should().BeEmpty();
+        announcer.Messages.Should().BeEmpty();
+    });
+
+    [Fact]
     public Task AChangeRightAfterTheAppsOwnSaveIsNotMissed() => WithWindow(async (window, _, asked) => {
         var path = Write("raced.txt", "first\n");
         var page = await OpenAsync(window, path);

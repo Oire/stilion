@@ -6,7 +6,8 @@ namespace Oire.Punctum.Tests.Documents;
 /// A <see cref="LocalWorkspace"/> whose reads wait for <see cref="Release"/>, so a test can see what
 /// happens while a file takes long to open, and whose writes can be made to fail with an error of
 /// its choosing, or to wait (<see cref="HoldWrites"/>), so a test can see what happens while a file
-/// is written.
+/// is written; reads of one file can be made to give back what they read only later
+/// (<see cref="HoldReadsOf"/>), so a test can see what happens when what was read is old by then.
 /// </summary>
 internal sealed class GatedWorkspace(string root): IWorkspace {
     private readonly LocalWorkspace inner = new(root);
@@ -14,7 +15,11 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
 
     private int readCount;
     private int writeCount;
+    private int heldReadCount;
     private TaskCompletionSource? writeGate;
+    private readonly Lock readHoldLock = new();
+    private string? heldPath;
+    private TaskCompletionSource? readGate;
 
     /// <summary>How many reads have started.</summary>
     public int ReadCount => Volatile.Read(ref readCount);
@@ -31,6 +36,32 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
 
     /// <summary>Lets every write waiting go on, and the writes to come write at once.</summary>
     public void ReleaseWrites() => Interlocked.Exchange(ref writeGate, null)?.TrySetResult();
+
+    /// <summary>
+    /// Makes every read of <paramref name="path"/> to come read the file, then wait for
+    /// <see cref="ReleaseReads"/> before giving back what it read.
+    /// </summary>
+    public void HoldReadsOf(string path) {
+        lock (readHoldLock) {
+            heldPath = path;
+            readGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+    }
+
+    /// <summary>Lets every read held by <see cref="HoldReadsOf"/> give back what it read, and the reads to come read at once.</summary>
+    public void ReleaseReads() {
+        TaskCompletionSource? released;
+        lock (readHoldLock) {
+            released = readGate;
+            heldPath = null;
+            readGate = null;
+        }
+
+        released?.TrySetResult();
+    }
+
+    /// <summary>How many reads of the file <see cref="HoldReadsOf"/> holds have read it and wait.</summary>
+    public int HeldReadCount => Volatile.Read(ref heldReadCount);
 
     /// <summary>Lets every read waiting, and every read to come, go on.</summary>
     public void Release() => gate.TrySetResult();
@@ -56,7 +87,18 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
     public async Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken) {
         Interlocked.Increment(ref readCount);
         await gate.Task.WaitAsync(cancellationToken);
-        return await inner.ReadFileAsync(path, cancellationToken);
+        var bytes = await inner.ReadFileAsync(path, cancellationToken);
+        TaskCompletionSource? held;
+        lock (readHoldLock) {
+            held = String.Equals(heldPath, path, StringComparison.OrdinalIgnoreCase) ? readGate : null;
+        }
+
+        if (held is not null) {
+            Interlocked.Increment(ref heldReadCount);
+            await held.Task.WaitAsync(cancellationToken);
+        }
+
+        return bytes;
     }
 
     public async Task WriteFileAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) {

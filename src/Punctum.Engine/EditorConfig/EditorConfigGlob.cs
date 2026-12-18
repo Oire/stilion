@@ -85,7 +85,8 @@ public sealed partial class EditorConfigGlob {
         }
 
         for (var index = 0; index < numberRanges.Count; index++) {
-            if (!IsInRange(match.Groups[index + 1].Value, numberRanges[index])) {
+            // A range in a choice the match didn't take, as {1..3} in {foo,{1..3}} for foo, has no number to check.
+            if (match.Groups[index + 1] is { Success: true } number && !IsInRange(number.Value, numberRanges[index])) {
                 return false;
             }
         }
