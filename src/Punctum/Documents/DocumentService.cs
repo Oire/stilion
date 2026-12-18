@@ -154,7 +154,7 @@ internal sealed class DocumentService {
             return null;
         }
 
-        var (file, size) = read;
+        var (file, size, content) = read;
         var editorConfig = await ReadEditorConfigAsync(workspace, path);
 
         var isBinary = file.Has(TextFileProblem.Binary);
@@ -181,6 +181,7 @@ internal sealed class DocumentService {
         document.IsBinary = isBinary;
         document.IsLossy = file.Has(TextFileProblem.Lossy);
         document.IsLargeFile = size > LargeFileLimitBytes;
+        document.DiskContent = content;
         // Before the text is shown and colored: the screen reader reads the title when the window
         // comes back to the front, which may be before then.
         page.SetFile(workspace, path);
@@ -319,11 +320,13 @@ internal sealed class DocumentService {
             return false;
         }
 
-        if (await ReadAsync(workspace, path, name, choice.CodePage) is not { File: var file } || page.IsDisposed) {
+        if (await ReadAsync(workspace, path, name, choice.CodePage) is not { File: var file, Content: var content }
+            || page.IsDisposed) {
             return false;
         }
 
         document.Format = file.Format;
+        document.DiskContent = content;
         document.IsBinary = file.Has(TextFileProblem.Binary);
         document.IsLossy = file.Has(TextFileProblem.Lossy);
         // Editable while its text goes in and its color is set, which TOM refuses a read-only control.
@@ -450,6 +453,88 @@ internal sealed class DocumentService {
     }
 
     /// <summary>
+    /// Shows <paramref name="file"/>, what <paramref name="page"/>'s file holds now on disk, in place of
+    /// its text (<see cref="EditorPage.ReloadText"/>): the caret stays on its text line and column, the
+    /// view on its first line, and only what differs is replaced, as one edit Undo takes back. The
+    /// document takes the file's format and is unmodified, its file there.
+    /// </summary>
+    /// <param name="page">The page whose file changed on disk.</param>
+    /// <param name="file">The file as it's read and decoded now.</param>
+    /// <param name="content">The fingerprint of its bytes.</param>
+    internal void Reload(EditorPage page, DecodedTextFile file, ContentFingerprint content) {
+        ArgumentNullException.ThrowIfNull(page);
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(content);
+
+        var document = page.Document;
+        var isBinary = file.Has(TextFileProblem.Binary);
+        document.Format = file.Format;
+        document.IsLossy = file.Has(TextFileProblem.Lossy);
+        document.DiskContent = content;
+        document.IsDeletedFromDisk = false;
+        var wasBinary = document.IsBinary;
+        document.IsBinary = isBinary;
+        page.ReloadText(isBinary ? ShowNulCharacters(file.Text) : file.Text);
+        if (isBinary != wasBinary) {
+            // Binary now, or no longer: read-only, colored and saved as a file opened anew would be.
+            // Not through ShowText, which would give the editor the focus.
+            document.IsReadOnly = isBinary;
+            page.SetLanguage(document.Name);
+        }
+
+        page.Editor.DiscardEdits();
+        tabs.ShowLabel(page);
+        DocumentChanged?.Invoke(this, page);
+        logger.Information(
+            "Reloaded {Path}, changed on disk: code page {CodePage}, {LineEnding}",
+            document.Path,
+            file.Format.CodePage,
+            file.Format.LineEnding
+        );
+    }
+
+    /// <summary>
+    /// After <paramref name="page"/>'s file was deleted on disk by another program: the tab stays, its
+    /// text kept and marked modified, so closing it asks to save, and "(deleted)" after its name
+    /// (<see cref="Document.IsDeletedFromDisk"/>) until it's saved or the file comes back.
+    /// </summary>
+    internal void MarkDeletedOnDisk(EditorPage page) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        var document = page.Document;
+        document.IsDeletedFromDisk = true;
+        // A binary file opened anyway is never saved, so it's never modified either.
+        if (document.CanSave) {
+            page.Editor.MarkDirty();
+        }
+
+        tabs.ShowLabel(page);
+        DocumentChanged?.Invoke(this, page);
+        logger.Information("{Path} was deleted on disk; its document keeps its text", document.Path);
+    }
+
+    /// <summary>
+    /// After <paramref name="page"/>'s file, deleted on disk, came back: "(deleted)" goes, and the
+    /// document is unmodified again when its text is still what the file held when the app last read
+    /// or wrote it (<see cref="Document.DiskContent"/>), the user having changed nothing.
+    /// </summary>
+    internal void FollowReturn(EditorPage page) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        var document = page.Document;
+        document.IsDeletedFromDisk = false;
+        if (document.IsModified && document.DiskContent is { } known
+            && TextFileEncoder.TryEncodeExactly(page.Text, document.Format) is { } bytes
+            && ContentFingerprint.Of(bytes) == known) {
+            page.Editor.DiscardEdits();
+        }
+
+        tabs.ShowLabel(page);
+        DocumentChanged?.Invoke(this, page);
+        logger.Information("{Path} is back on disk", document.Path);
+    }
+
+    /// <summary>
     /// What the user is told when a file isn't saved, for <paramref name="error"/>; access denied
     /// asks instead (<see cref="WriteAsync"/>).
     /// </summary>
@@ -486,8 +571,8 @@ internal sealed class DocumentService {
     /// <see cref="OpeningNoticeDelay"/>, and says why when it can't: it's over the largest size that
     /// opens, or the workspace failed.
     /// </summary>
-    /// <returns>The decoded file and its size in bytes, or null when it didn't open.</returns>
-    private async Task<(DecodedTextFile File, long Size)?> ReadAsync(
+    /// <returns>The decoded file, its size in bytes and its fingerprint, or null when it didn't open.</returns>
+    private async Task<(DecodedTextFile File, long Size, ContentFingerprint Content)?> ReadAsync(
         IWorkspace workspace,
         string path,
         string name,
@@ -495,20 +580,20 @@ internal sealed class DocumentService {
     ) {
         var token = parent.DisposedToken;
         var maximum = MaximumFileBytes;
-        var reading = Task.Run<(DecodedTextFile? File, long Size)>(
+        var reading = Task.Run<(DecodedTextFile? File, long Size, ContentFingerprint? Content)>(
             async () => {
                 // The size first, so a file too large to open isn't read.
                 if (await workspace.GetInfoAsync(path, token).ConfigureAwait(false) is { Size: var listed }
                     && listed > maximum) {
-                    return (null, listed);
+                    return (null, listed, null);
                 }
 
                 var bytes = await workspace.ReadFileAsync(path, token).ConfigureAwait(false);
                 if (bytes.Length > maximum) {
-                    return (null, bytes.Length);
+                    return (null, bytes.Length, null);
                 }
 
-                return (TextFileDecoder.Decode(bytes, codePage), bytes.Length);
+                return (TextFileDecoder.Decode(bytes, codePage), bytes.Length, ContentFingerprint.Of(bytes));
             },
             token
         );
@@ -519,8 +604,8 @@ internal sealed class DocumentService {
                 Tell(_("Opening {0}.", name));
             }
 
-            var (decoded, size) = await reading;
-            if (decoded is null) {
+            var (decoded, size, content) = await reading;
+            if (decoded is null || content is null) {
                 logger.Warning("Not opening {Path}: {Size} bytes is over {Maximum}", path, size, maximum);
                 ShowError(_(
                     "{0} is {1} MB. Punctum opens files up to {2} MB.",
@@ -532,7 +617,7 @@ internal sealed class DocumentService {
                 return null;
             }
 
-            return (decoded, size);
+            return (decoded, size, content);
         } catch (WorkspaceException error) {
             logger.Warning(error, "Unable to open {Path}", path);
             ShowError(OpenFailureMessage(name, error.Error));
@@ -582,6 +667,7 @@ internal sealed class DocumentService {
         // The file gets the text tidied; the editor, once it's written, as one edit Undo takes back.
         var tidied = SaveTidier.Tidy(original, editorConfig);
         var text = tidied?.ApplyTo(original) ?? original;
+        ContentFingerprint written;
 
         try {
             var bytes = await Task.Run(() => TextFileEncoder.TryEncodeExactly(text, format), token);
@@ -597,6 +683,10 @@ internal sealed class DocumentService {
 
                 bytes = await Task.Run(() => TextFileEncoder.Encode(text, format), token);
             }
+
+            written = ContentFingerprint.Of(bytes);
+            // The watch may report the save before it's done; what it brings is the app's own.
+            document.WritingContent = written;
 
             await workspace.WriteFileAsync(path, bytes, token);
         } catch (WorkspaceException error) when (error.Error == WorkspaceError.AccessDenied) {
@@ -616,6 +706,8 @@ internal sealed class DocumentService {
             return false;
         } catch (OperationCanceledException) {
             return false;
+        } finally {
+            document.WritingContent = null;
         }
 
         if (page.IsDisposed) {
@@ -634,6 +726,7 @@ internal sealed class DocumentService {
 
         document.Format = format;
         document.IsLossy = false;
+        document.DiskContent = written;
         // The file is there again.
         document.IsDeletedFromDisk = false;
         page.ApplyEditorConfig(editorConfig);
@@ -664,7 +757,7 @@ internal sealed class DocumentService {
     }
 
     /// <summary>Says <paramref name="message"/> through the announcer, and shows it in the status bar.</summary>
-    private void Tell(string message) {
+    internal void Tell(string message) {
         announcer.Announce(message, AnnouncementPriority.Medium);
         ShowMessage(message);
     }

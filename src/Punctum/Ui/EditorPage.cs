@@ -501,6 +501,81 @@ internal sealed class EditorPage: Panel {
     }
 
     /// <summary>
+    /// Puts <paramref name="text"/>, its file's text as it is on disk now, in place of the text,
+    /// replacing only the stretch where the two differ, as one edit Undo takes back
+    /// (<see cref="ReplaceRange"/>), which raises <see cref="Edited"/>, so the lines and the coloring
+    /// follow as they follow any edit. The caret, and each end of a selection, stays on its text line
+    /// and column, or as near as the new text lets it, and the view on its first text line. The undo
+    /// history before it stays; the modified flag is the caller's to clear. A read-only editor is
+    /// written all the same.
+    /// </summary>
+    /// <param name="text">The file's text; its line breaks may be <c>\r\n</c>, <c>\r</c> or <c>\n</c>.</param>
+    /// <returns>Whether the text changed: false when it was the same.</returns>
+    internal bool ReloadText(string text) {
+        ArgumentNullException.ThrowIfNull(text);
+
+        // The control knows only \n, as ShowText puts it in.
+        var newText = text.ReplaceLineEndings("\n");
+        var oldText = Text;
+        var prefix = oldText.AsSpan().CommonPrefixLength(newText);
+        if (prefix == oldText.Length && prefix == newText.Length) {
+            return false;
+        }
+
+        var suffix = 0;
+        var most = Math.Min(oldText.Length, newText.Length) - prefix;
+        while (suffix < most && oldText[^(suffix + 1)] == newText[^(suffix + 1)]) {
+            suffix++;
+        }
+
+        var lines = Lines;
+        var start = Editor.SelectionStart;
+        var end = start + Editor.SelectionLength;
+        var (startLine, startColumn) = (lines.GetLine(start), start - lines.GetLineStart(lines.GetLine(start)));
+        var (endLine, endColumn) = (lines.GetLine(end), end - lines.GetLineStart(lines.GetLine(end)));
+        var firstLine = Viewport.FirstVisibleLine;
+
+        // TOM writes no text into a read-only control.
+        var wasReadOnly = !Editor.IsEditable;
+        if (wasReadOnly) {
+            Editor.IsEditable = true;
+        }
+
+        try {
+            ReplaceRange(prefix, oldText.Length - suffix, newText[prefix..^suffix]);
+        } finally {
+            if (wasReadOnly) {
+                Editor.IsEditable = false;
+            }
+        }
+
+        var newStart = PositionOf(startLine, startColumn);
+        var newEnd = Math.Max(newStart, PositionOf(endLine, endColumn));
+        if (Editor.SelectionStart != newStart || Editor.SelectionStart + Editor.SelectionLength != newEnd) {
+            Editor.SetSelection(newStart, newEnd);
+        }
+
+        if (Viewport.FirstVisibleLine != firstLine) {
+            Viewport.ScrollToLine(firstLine);
+        }
+
+        RememberSelection();
+        // The view may have moved back, which the idle check would find only later.
+        coloring?.ColorVisibleLines();
+        return true;
+    }
+
+    /// <summary>
+    /// The position of <paramref name="column"/>, counted from 0, on text line <paramref name="line"/>,
+    /// each taken to the nearest the text has.
+    /// </summary>
+    private int PositionOf(int line, int column) {
+        var lines = Lines;
+        var shown = Math.Min(line, lines.LineCount - 1);
+        return lines.GetLineStart(shown) + Math.Min(column, lines.GetLineLength(shown));
+    }
+
+    /// <summary>
     /// Makes in the text what saving did to it (<c>trim_trailing_whitespace</c> and
     /// <c>insert_final_newline</c>, <see cref="SaveTidier"/>), as one undoable edit, the selection
     /// kept on the same text. The text must be the one <paramref name="tidied"/> was made from.

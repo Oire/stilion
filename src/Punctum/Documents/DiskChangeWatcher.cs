@@ -1,0 +1,471 @@
+using Oire.Punctum.Engine.Ignoring;
+using Oire.Punctum.Engine.Text;
+using Oire.Punctum.Engine.Workspaces;
+using Oire.Punctum.Ui;
+using Oire.Punctum.Ui.Dialogs;
+using Serilog;
+using WxKit;
+using static WxKit.Gettext;
+using CodePage = Oire.Punctum.Engine.Utils.Constants.CodePage;
+
+namespace Oire.Punctum.Documents;
+
+/// <summary>
+/// Follows the files of a window's documents on disk: a file another program changed is reloaded, or,
+/// while its document has unsaved changes, the user is asked whether to reload it; a file deleted
+/// keeps its tab and text.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A file in the open folder is followed through the explorer's watch of the folder, whose batches
+/// the window passes on (<see cref="ApplyChangesAsync"/>); any other file through a watch of its own
+/// folder, one for all the documents in it, started when the first opens and stopped when the last
+/// closes. A watch's <see cref="WorkspaceChangeKind.Changed"/> means only that something is at the
+/// path now, and a rename or a rescan may touch a file too, so a document whose file a change touches
+/// is checked on disk: nothing there is a deletion; anything else is read, and what the app last read
+/// or wrote (<see cref="Document.DiskContent"/>), its own save above all, is no change. Checks run one
+/// after the other, in the order the changes came.
+/// </para>
+/// <para>
+/// A document with no unsaved changes is reloaded at once, without a word
+/// (<see cref="DocumentService.Reload"/>): the caret stays on its text line and column, the view on its
+/// first line, and Undo takes the reload back. A deleted file's document is marked modified and
+/// "(deleted)" at once (<see cref="DocumentService.MarkDeletedOnDisk"/>). What the user must hear, a
+/// deletion, or a change to a document with unsaved changes, which asks "X changed on disk. Reload it
+/// and lose your changes?" (Escape and Enter are No), waits until the document's tab is current and
+/// its window active (<see cref="CanTellNow"/>): it never comes while the user works in another tab,
+/// another window, or a dialog. It's said or asked once; answered no, the file as it is now counts as
+/// known, and a save writes the document's text over it.
+/// </para>
+/// <para>Every member must be called on the GUI thread.</para>
+/// </remarks>
+internal sealed class DiskChangeWatcher: IDisposable {
+    private readonly EditorTabs tabs;
+    private readonly DocumentService documents;
+    private readonly ILogger logger = Log.ForContext<DiskChangeWatcher>();
+
+    /// <summary>The watches of the folders of documents outside the open folder, by <see cref="KeyOf"/>.</summary>
+    private readonly Dictionary<string, IWorkspaceWatch> watches = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The folders, by <see cref="KeyOf"/>, whose watch couldn't start, so it isn't tried again at each
+    /// change of the tabs.
+    /// </summary>
+    private readonly HashSet<string> unwatchable = new(StringComparer.Ordinal);
+
+    /// <summary>What waits to be told or asked about, for each page.</summary>
+    private readonly Dictionary<EditorPage, DiskNotice> notices = [];
+
+    private readonly CancellationTokenSource stopping = new();
+    private Task checking = Task.CompletedTask;
+    private IWorkspace? folder;
+    private bool isAsking;
+    private bool isDisposed;
+
+    /// <summary>
+    /// Follows on disk the files of <paramref name="tabs"/>' documents, which <paramref name="documents"/>
+    /// reloads.
+    /// </summary>
+    public DiskChangeWatcher(EditorTabs tabs, DocumentService documents) {
+        ArgumentNullException.ThrowIfNull(tabs);
+        ArgumentNullException.ThrowIfNull(documents);
+
+        this.tabs = tabs;
+        this.documents = documents;
+        // A page added or closed, or its file given, renamed or saved elsewhere, changes what's watched.
+        tabs.PagesChanged += OnPagesChanged;
+        documents.DocumentChanged += OnDocumentChanged;
+        // A page with something to tell may have become current.
+        tabs.CurrentChanged += OnCurrentChanged;
+    }
+
+    /// <summary>
+    /// The open folder, whose files are followed through the explorer's watch of it
+    /// (<see cref="ApplyChangesAsync"/>); null while no folder is open, or the explorer couldn't watch
+    /// it, and then every file is followed through a watch of its own folder.
+    /// </summary>
+    internal IWorkspace? Folder {
+        get => folder;
+        set {
+            folder = value;
+            Refresh();
+        }
+    }
+
+    /// <summary>
+    /// Whether what waits for the current page may be said or asked now: the window sets it to whether
+    /// it's the active window, which it isn't while a dialog of its own is shown, and calls
+    /// <see cref="ShowNoticeLater"/> when it becomes active again. Tests, whose windows are never
+    /// active, replace it.
+    /// </summary>
+    internal Func<bool> CanTellNow { get; set; } = static () => true;
+
+    /// <summary>The folders watched for documents outside the open folder.</summary>
+    internal IReadOnlyList<string> WatchedFolders => [.. watches.Values.Select(watch => watch.Folder)];
+
+    /// <summary>How many times a document's file was checked on disk, for tests to wait on.</summary>
+    internal int ChecksDone { get; private set; }
+
+    /// <summary>Whether something waits to be told or asked about <paramref name="page"/>.</summary>
+    internal bool HasNotice(EditorPage page) => notices.ContainsKey(page);
+
+    /// <summary>
+    /// Checks on disk, after the checks before them, the files of the documents
+    /// <paramref name="changes"/>, from a watch of a workspace of <paramref name="kind"/>, touch: those
+    /// at a changed path, the old path of a rename included, or under one, a rescanned folder above all.
+    /// </summary>
+    /// <returns>A task that completes once they're checked.</returns>
+    internal Task ApplyChangesAsync(WorkspaceKind kind, IReadOnlyList<WorkspaceChange> changes) {
+        ArgumentNullException.ThrowIfNull(changes);
+
+        var pages = PagesTouched(kind, changes);
+        if (pages.Count == 0) {
+            return Task.CompletedTask;
+        }
+
+        var next = RunAfterAsync(checking, async () => {
+            foreach (var page in pages) {
+                await CheckAsync(page);
+            }
+        });
+        checking = next;
+        return next;
+    }
+
+    /// <summary>
+    /// Says or asks what waits for the current page, if anything does and <see cref="CanTellNow"/>
+    /// lets it: that its file was deleted, or, for a file changed while the document had unsaved
+    /// changes, whether to reload it.
+    /// </summary>
+    internal void ShowNotice() {
+        if (isDisposed || isAsking || tabs.IsDisposed || tabs.Current is not { } page
+            || !notices.ContainsKey(page) || !CanTellNow()) {
+            return;
+        }
+
+        notices.Remove(page, out var notice);
+        var document = page.Document;
+        if (notice!.IsDeleted) {
+            // Unless it was saved, or came back, since.
+            if (document.IsDeletedFromDisk) {
+                documents.Tell(_("{0} was deleted on disk. Its text stays open, unsaved.", document.Name));
+            }
+
+            return;
+        }
+
+        if (notice is not { File: { } file, Content: { } content } || document.IsKnownContent(content)) {
+            return;
+        }
+
+        if (!document.IsModified) {
+            documents.Reload(page, file, content);
+            return;
+        }
+
+        bool isYes;
+        isAsking = true;
+        try {
+            isYes = documents.Ask(new Question(
+                _("{0} changed on disk. Reload it and lose your changes?", document.Name),
+                _("&Reload"),
+                _("&Keep My Changes"),
+                IsNoDefault: true
+            ));
+        } finally {
+            isAsking = false;
+        }
+
+        // Closed, or saved, while the question waited.
+        if (page.IsDisposed || !tabs.Pages.Contains(page) || document.IsKnownContent(content)) {
+            return;
+        }
+
+        if (isYes) {
+            documents.Reload(page, file, content);
+        } else {
+            // Not asked again for the same file; a save writes the document's text over it.
+            document.DiskContent = content;
+            logger.Information("Keeping the changes to {Path} over the file changed on disk", document.Path);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="ShowNotice"/> once the event being handled is done: after the current page changed,
+    /// or the window became active.
+    /// </summary>
+    internal void ShowNoticeLater() {
+        if (isDisposed || notices.Count == 0) {
+            return;
+        }
+
+        try {
+            Application.Post(ShowNotice);
+        } catch (InvalidOperationException) {
+            // The application is exiting.
+        }
+    }
+
+    /// <summary>Stops every watch and every check.</summary>
+    public void Dispose() {
+        if (isDisposed) {
+            return;
+        }
+
+        isDisposed = true;
+        tabs.PagesChanged -= OnPagesChanged;
+        tabs.CurrentChanged -= OnCurrentChanged;
+        documents.DocumentChanged -= OnDocumentChanged;
+        stopping.Cancel();
+        stopping.Dispose();
+        foreach (var watch in watches.Values) {
+            watch.Dispose();
+        }
+
+        watches.Clear();
+        notices.Clear();
+    }
+
+    /// <summary>
+    /// The code page a reloaded file is read in: a legacy one the document has, chosen or guessed,
+    /// which the bytes can't tell; for a UTF-8 or UTF-16 document none, so the file's own byte order
+    /// mark, or the lack of one, says it, as when it opened.
+    /// </summary>
+    internal static int? ReloadCodePage(TextFileFormat format) {
+        ArgumentNullException.ThrowIfNull(format);
+
+        return format.CodePage is CodePage.Utf8 or CodePage.Utf16LittleEndian or CodePage.Utf16BigEndian
+            ? null
+            : format.CodePage;
+    }
+
+    private static async Task RunAfterAsync(Task previous, Func<Task> work) {
+        // What failed before failed there.
+        await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+        await work();
+    }
+
+    /// <summary>
+    /// The key of <paramref name="path"/>, a folder, in a workspace of <paramref name="kind"/>: letter
+    /// case left out where its file system ignores it, a local one on Windows.
+    /// </summary>
+    private static string KeyOf(WorkspaceKind kind, string path) =>
+        $"{kind}|{(kind == WorkspaceKind.Local && OperatingSystem.IsWindows() ? path.ToUpperInvariant() : path)}";
+
+    /// <summary>
+    /// The pages whose files <paramref name="changes"/> touch: at a changed path, or under one, each
+    /// page once, in the order of the tabs.
+    /// </summary>
+    private List<EditorPage> PagesTouched(WorkspaceKind kind, IReadOnlyList<WorkspaceChange> changes) {
+        HashSet<string> changed = new(StringComparer.Ordinal);
+        foreach (var change in changes) {
+            changed.Add(KeyOf(kind, change.Path));
+            if (change.OldPath is { } oldPath) {
+                changed.Add(KeyOf(kind, oldPath));
+            }
+        }
+
+        List<EditorPage> touched = [];
+        foreach (var page in tabs.Pages) {
+            if (page.Document is not { Workspace: { } workspace, Path: { } path } || workspace.Kind != kind) {
+                continue;
+            }
+
+            // The file itself, or a folder it's in, at any depth.
+            for (string? at = path; at is not null; at = workspace.GetParent(at)) {
+                if (changed.Contains(KeyOf(kind, at))) {
+                    touched.Add(page);
+                    break;
+                }
+            }
+        }
+
+        return touched;
+    }
+
+    /// <summary>
+    /// Checks <paramref name="page"/>'s file on disk: deleted, back, changed by someone else, or what
+    /// the app last read or wrote; does what that calls for.
+    /// </summary>
+    private async Task CheckAsync(EditorPage page) {
+        try {
+            await CheckFileAsync(page);
+        } finally {
+            ChecksDone++;
+        }
+    }
+
+    private async Task CheckFileAsync(EditorPage page) {
+        if (isDisposed || page.IsDisposed || page.Document is not { Workspace: { } workspace, Path: { } path } document) {
+            return;
+        }
+
+        var token = stopping.Token;
+        var maximum = documents.MaximumFileBytes;
+        var codePage = ReloadCodePage(document.Format);
+        // Read here, on the GUI thread, which alone changes them; checked again once the file is read.
+        var (known, writing) = (document.DiskContent, document.WritingContent);
+        DiskRead read;
+        try {
+            read = await Task.Run(
+                async () => {
+                    var info = await workspace.GetInfoAsync(path, token).ConfigureAwait(false);
+                    if (info is null || IgnoreRules.IsFolder(info.Kind)) {
+                        return DiskRead.Gone;
+                    }
+
+                    // Too large to reload, as to open: the size alone says so.
+                    if (info.Size > maximum) {
+                        return DiskRead.TooLarge;
+                    }
+
+                    var bytes = await workspace.ReadFileAsync(path, token).ConfigureAwait(false);
+                    if (bytes.Length > maximum) {
+                        return DiskRead.TooLarge;
+                    }
+
+                    var content = ContentFingerprint.Of(bytes);
+                    // Decoded only when it's news: the app's own save is read back and left at that.
+                    var isNews = content != known && content != writing;
+                    return new DiskRead(content, isNews ? TextFileDecoder.Decode(bytes, codePage) : null, bytes);
+                },
+                token
+            );
+        } catch (WorkspaceException error) when (error.Error == WorkspaceError.NotFound) {
+            // Gone between asking and reading.
+            read = DiskRead.Gone;
+        } catch (WorkspaceException error) {
+            // Held by its writer, as it may be while it's written: the end of the write is a change too.
+            logger.Debug(error, "Unable to read {Path} to check it on disk", path);
+            return;
+        } catch (OperationCanceledException) {
+            return;
+        }
+
+        // Closed, renamed or saved elsewhere meanwhile.
+        if (isDisposed || page.IsDisposed || !document.IsFile(workspace.Kind, path)) {
+            return;
+        }
+
+        if (read.IsGone) {
+            FollowDeletion(page);
+            return;
+        }
+
+        if (read is not { Content: { } fingerprint, Bytes: { } bytes }) {
+            logger.Warning("Not reloading {Path}: it's over {Maximum} bytes", path, maximum);
+            return;
+        }
+
+        if (document.IsKnownContent(fingerprint)) {
+            // Back as the app knew it, or the app's own save: nothing to reload, nothing to tell.
+            notices.Remove(page);
+            if (document.IsDeletedFromDisk) {
+                documents.FollowReturn(page);
+            }
+
+            return;
+        }
+
+        // Not decoded yet when it was known as it was read: a save since has written other bytes.
+        var file = read.File ?? TextFileDecoder.Decode(bytes, codePage);
+        if (document.IsDeletedFromDisk) {
+            // Unmodified again when the user changed nothing since it went.
+            documents.FollowReturn(page);
+        }
+
+        if (!document.IsModified) {
+            notices.Remove(page);
+            documents.Reload(page, file, fingerprint);
+            return;
+        }
+
+        logger.Information("{Path} changed on disk while its document had unsaved changes", path);
+        notices[page] = new DiskNotice(file, fingerprint);
+        ShowNotice();
+    }
+
+    /// <summary>
+    /// After <paramref name="page"/>'s file was found gone: the document keeps its text, marked
+    /// modified and "(deleted)", and it's said once its tab is current; nothing more when it's marked
+    /// already, as after the explorer deleted it.
+    /// </summary>
+    private void FollowDeletion(EditorPage page) {
+        if (page.Document.IsDeletedFromDisk) {
+            return;
+        }
+
+        documents.MarkDeletedOnDisk(page);
+        notices[page] = DiskNotice.Deleted;
+        ShowNotice();
+    }
+
+    /// <summary>
+    /// Starts a watch of the folder of each document outside the open folder, one for all the
+    /// documents in it, and stops those no document needs any more; forgets what waits for a page
+    /// that closed.
+    /// </summary>
+    private void Refresh() {
+        if (isDisposed) {
+            return;
+        }
+
+        Dictionary<string, (IWorkspace Workspace, string Folder)> needed = new(StringComparer.Ordinal);
+        foreach (var page in tabs.Pages) {
+            if (page.Document is not { Workspace: { } workspace, Path: { } path }
+                || (folder is { } open && open.Kind == workspace.Kind && open.IsUnder(path, open.Root))
+                || workspace.GetParent(path) is not { } parent) {
+                continue;
+            }
+
+            needed.TryAdd(KeyOf(workspace.Kind, parent), (workspace, parent));
+        }
+
+        foreach (var key in watches.Keys.Where(key => !needed.ContainsKey(key)).ToList()) {
+            watches.Remove(key, out var watch);
+            watch!.Dispose();
+        }
+
+        unwatchable.IntersectWith(needed.Keys);
+        foreach (var (key, (workspace, parent)) in needed) {
+            if (watches.ContainsKey(key) || unwatchable.Contains(key)) {
+                continue;
+            }
+
+            try {
+                var watch = workspace.Watch(parent);
+                var kind = workspace.Kind;
+                watch.Changed += (sender, e) => OnWatchChanged(watch, kind, e);
+                watches.Add(key, watch);
+            } catch (WorkspaceException error) {
+                unwatchable.Add(key);
+                logger.Warning(error, "Unable to watch {Folder}; its open files won't follow changes on disk", parent);
+            }
+        }
+
+        foreach (var page in notices.Keys.Where(page => !tabs.Pages.Contains(page)).ToList()) {
+            notices.Remove(page);
+        }
+    }
+
+    /// <summary>A batch from a watch of this watcher's own, on a thread pool thread: checked on the GUI thread.</summary>
+    private void OnWatchChanged(IWorkspaceWatch watch, WorkspaceKind kind, WorkspaceChangesEventArgs e) {
+        var changes = e.Changes;
+        try {
+            Application.Post(async () => {
+                // Stopped since the batch was raised.
+                if (!isDisposed && watches.ContainsValue(watch)) {
+                    await ApplyChangesAsync(kind, changes);
+                }
+            });
+        } catch (InvalidOperationException) {
+            // The application is exiting.
+        }
+    }
+
+    private void OnPagesChanged(object? sender, EventArgs e) => Refresh();
+
+    private void OnDocumentChanged(object? sender, EditorPage e) => Refresh();
+
+    private void OnCurrentChanged(object? sender, EventArgs e) => ShowNoticeLater();
+}

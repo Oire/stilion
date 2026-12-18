@@ -59,10 +59,33 @@ internal sealed class Document {
     public string Name => Workspace is { } workspace && Path is { } path ? workspace.GetName(path) : untitledName;
 
     /// <summary>
-    /// Whether its file was sent to the Recycle Bin from the explorer while its text had changes, which
-    /// the document keeps: saving writes the file again. A save, or another file, clears it.
+    /// Whether its file was sent to the Recycle Bin from the explorer while its text had changes, or
+    /// was deleted on disk by another program, which the document keeps: saving writes the file
+    /// again. A save, another file, or the file back on disk clears it.
     /// </summary>
     public bool IsDeletedFromDisk { get; set; }
+
+    /// <summary>
+    /// What its file held when the app last read it or wrote it: a change on disk that brings the
+    /// same bytes is no change, as the app's own save isn't. Null while untitled.
+    /// </summary>
+    public ContentFingerprint? DiskContent { get; set; }
+
+    /// <summary>
+    /// What a save is writing to its file now, which the change on disk it makes may bring before the
+    /// save is done; null when no save is writing.
+    /// </summary>
+    public ContentFingerprint? WritingContent { get; set; }
+
+    /// <summary>
+    /// Whether <paramref name="content"/> is what the app last read from its file or wrote to it, or is
+    /// writing now (<see cref="DiskContent"/>, <see cref="WritingContent"/>).
+    /// </summary>
+    public bool IsKnownContent(ContentFingerprint content) {
+        ArgumentNullException.ThrowIfNull(content);
+
+        return content == DiskContent || content == WritingContent;
+    }
 
     /// <summary>
     /// The name its tab and the window's title show: <see cref="Name"/>, and "(deleted)" after it

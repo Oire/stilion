@@ -124,6 +124,11 @@ internal sealed class MainWindow: Frame {
         Explorer.ItemDeleted = Documents.FollowDelete;
         // Through the documents', which tests replace through ShowError.
         Explorer.ShowError = message => Documents.ShowError(message);
+        // What the window must say or ask about a file changed on disk waits until it's the active
+        // window, with no dialog of its own over it. The open folder's files follow its explorer's watch.
+        DiskWatcher = new DiskChangeWatcher(Tabs, Documents) { CanTellNow = () => IsActive };
+        Explorer.ChangesOnDisk = async (workspace, changes) =>
+            await DiskWatcher.ApplyChangesAsync(workspace.Kind, changes);
         // The explorer takes a quarter of the width; a hidden one takes none. Task 25 makes it a splitter.
         BoxSizer sizer = new(Orientation.Horizontal);
         sizer.Add(Explorer, new SizerFlags(1).Expand());
@@ -162,6 +167,7 @@ internal sealed class MainWindow: Frame {
         Disposed += (_, _) => {
             this.settings.Changed -= OnSettingsChanged;
             Recent.Dispose();
+            DiskWatcher.Dispose();
         };
         Tabs.CurrentChanged += (_, _) => {
             // A message, or a chord waiting, was about the document before.
@@ -190,6 +196,9 @@ internal sealed class MainWindow: Frame {
             if (!e.IsActive) {
                 Switcher.Forget();
                 Chords.Cancel();
+            } else {
+                // Said or asked about a file changed on disk while the window was in the background.
+                DiskWatcher.ShowNoticeLater();
             }
         };
 
@@ -248,6 +257,9 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>Opens files into the tabs and saves them.</summary>
     internal DocumentService Documents { get; }
+
+    /// <summary>Follows the open files on disk: reloads them, or asks, when another program changes them.</summary>
+    internal DiskChangeWatcher DiskWatcher { get; }
 
     /// <summary>Find and Replace in the current document, and the Find dialog.</summary>
     internal FindReplaceController FindReplace { get; }
@@ -432,6 +444,11 @@ internal sealed class MainWindow: Frame {
         ShowTitle();
         Recent.AddFolder(workspace.Root);
         await Explorer.ShowFolderAsync(workspace, settings.Current.Files.Excludes);
+        // Its files follow the explorer's watch, if it could start one, rather than watches of their own.
+        if (!IsDisposed && ReferenceEquals(Workspace, workspace)) {
+            DiskWatcher.Folder = Explorer.IsWatching ? workspace : null;
+        }
+
         logger.Information("Opened the folder {Folder}", workspace.Root);
         // The user asked for the folder: its tree takes the focus, which the screen reader reads.
         if (!IsDisposed && ReferenceEquals(Workspace, workspace)) {

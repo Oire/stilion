@@ -2220,21 +2220,58 @@ the same: editors such as VS Code retry such a rename briefly.
 ### Task 24: Reload files changed on disk
 
 #### Files
-- Create: `src/Punctum/Documents/DiskChangeWatcher.cs`
-- Modify: `src/Punctum/Documents/DocumentService.cs`, `src/Punctum/Ui/EditorTabs.cs`
+- Create: `src/Punctum/Documents/DiskChangeWatcher.cs` (done with `ContentFingerprint`, `DiskNotice` and
+  `DiskRead`)
+- Modify: `src/Punctum/Documents/DocumentService.cs`, `src/Punctum/Ui/EditorTabs.cs` (done in
+  `Document`, `EditorPage`, `ExplorerPane` and `MainWindow`; `EditorTabs` needed nothing: its
+  `CurrentChanged` says when a tab is shown)
 - Create: `tests/Punctum.Tests/Documents/DiskChangeWatcherTests.cs`
 
 #### Steps
-- [ ] Every open document's file is watched (through the folder's watch, or a watch of the file's own
+- [x] Every open document's file is watched (through the folder's watch, or a watch of the file's own
   folder when it's outside the open folder). A change whose content equals what the app last read or
   wrote is ignored (our own saves).
-- [ ] A document with no unsaved changes reloads quietly, keeping the caret's text line and column and
+  Done: the explorer passes each batch of its watch on (`ExplorerPane.ChangesOnDisk`), and the window
+  gives `DiskChangeWatcher.Folder` the open folder once the explorer watches it; a file outside it
+  has a watch of its folder, one for all its documents, stopped when the last closes (on each change
+  of the tabs or a document's file). A change, a rename (either path) or a rescan touching a file, or
+  a folder it's in, checks it on disk, since `Changed` only means something is there now: nothing
+  there is a deletion, anything else is read. `Document.DiskContent` is the fingerprint (length and
+  SHA-256, `ContentFingerprint`) of the bytes last read or written, and `WritingContent` that of a
+  save writing now, so a report that comes before the save is done is ours too; matching by content,
+  not timing, so another program's change right after our save still counts. Checks run in order.
+- [x] A document with no unsaved changes reloads quietly, keeping the caret's text line and column and
   the first visible line, and recolors; with unsaved changes it asks once "X changed on disk. Reload
   it and lose your changes?" (Escape is No), when its tab is next shown or at once if it's current.
-- [ ] A file deleted on disk keeps its tab and text, marked modified, and says so once.
-- [ ] tests: quiet reload keeps the caret line; our own save is ignored; the question with each
+  Done: `EditorPage.ReloadText` replaces only the stretch that differs, through TOM, as one edit (this
+  task's choice for the undo history: Undo takes the reload back, the history before it kept), so
+  the tracker, `LineMap` and coloring follow as for any edit; then each end of the selection goes back
+  to its text line and column and the view to its first line, and the document is unmodified, in the
+  file's format (a legacy code page kept, Unicode read by its marks). Nothing is said. The question
+  ("&Reload", "&Keep My Changes", Enter and Escape No) and the deletion's sentence wait until the
+  document's tab is current and the window active (`CanTellNow`, `IsActive`, which a dialog over it
+  takes): never while the user works in another tab, window or dialog; `CurrentChanged` and the
+  window's activation show them. Answered No, the file as it is counts as known: not asked again for
+  it, and a save writes over it. A file too large to open isn't reloaded; one that turned binary, or
+  stopped being, reloads read-only, or editable, without moving the focus.
+- [x] A file deleted on disk keeps its tab and text, marked modified, and says so once.
+  Done: marked modified and "(deleted)" at once (`MarkDeletedOnDisk`), and "X was deleted on disk.
+  Its text stays open, unsaved." said once its tab is current. Unlike the explorer's own delete,
+  which closes a tab with no changes (Task 23), a deletion by another program keeps it; a document the
+  explorer marked is left alone. The file back as it was leaves the document unmodified; back changed,
+  it reloads, or asks when the user changed the text.
+- [x] tests: quiet reload keeps the caret line; our own save is ignored; the question with each
   answer; deletion keeps the text
-- [ ] validation commands pass
+  Done in `DiskChangeWatcherTests`: the quiet reload (caret line and column, first visible line,
+  nothing said, Undo), recoloring, the explorer's watch reused, our own save ignored and a change
+  right after it caught, Yes, No (not asked again, saved over), Escape and Enter on Windows' own
+  question, another tab asked when shown, nothing asked until the window is active, a deletion said
+  once and saved again, said when its tab is shown, the file back unchanged or changed, line endings
+  alone, a legacy code page, a file turned binary without moving the focus, the folder watches shared
+  and stopped, the fingerprint and the reload's code page.
+- [x] validation commands pass
+  Done: build, the app's tests (1,227, the one skip, with JAWS running), the Engine's, the format
+  check, and `./scripts/Test-Publish.ps1` (27.5 MB).
 
 ### Task 25: Move between panes, hide them and size them
 

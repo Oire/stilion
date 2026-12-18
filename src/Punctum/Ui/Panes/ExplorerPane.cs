@@ -138,6 +138,13 @@ internal sealed class ExplorerPane: Panel {
     /// </summary>
     internal Action<IWorkspace, string>? ItemDeleted { get; set; }
 
+    /// <summary>
+    /// Raised on the GUI thread with each batch of changes the pane's watch of its folder reports, and
+    /// its workspace, before the tree applies it: the window has the documents of the files it touches
+    /// follow them (<see cref="Documents.DiskChangeWatcher"/>), so the folder is watched once.
+    /// </summary>
+    internal Action<IWorkspace, IReadOnlyList<WorkspaceChange>>? ChangesOnDisk { get; set; }
+
     /// <summary>Tells the user something went wrong; tests replace it, since it waits for the user.</summary>
     internal Action<string> ShowError { get; set; }
 
@@ -781,6 +788,10 @@ internal sealed class ExplorerPane: Panel {
             Application.Post(async () => {
                 // The folder shown may have changed, or the window closed, since the batch was raised.
                 if (!IsDisposed && sender is not null && ReferenceEquals(sender, watch)) {
+                    if (Workspace is { } workspace) {
+                        ChangesOnDisk?.Invoke(workspace, changes);
+                    }
+
                     await ApplyChangesAsync(changes);
                 }
             });
