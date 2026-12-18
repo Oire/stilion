@@ -1036,30 +1036,59 @@ public sealed class DocumentServiceTests: IDisposable {
     });
 
     [Fact]
-    public Task ReopeningSaysSoAndReadsNothingWhenTheDocumentIsSavedWhileItsFileIsRead() {
-        CapturingAnnouncer announcer = new();
-        return WithWindow(async window => {
-            var path = WriteFile("reopen.txt", "first\n"u8.ToArray());
-            await using GatedWorkspace workspace = new(folder);
-            workspace.Release();
-            var page = (await window.Documents.OpenAsync(workspace, path))!;
-            ChooseEncoding(window, 65001);
-            announcer.Clear();
-            workspace.HoldReadsOf(path);
+    public Task ASaveBegunWhileReopeningReadsTheFileWaitsForIt() => WithWindow(async window => {
+        var path = WriteFile("reopen.txt", "first\n"u8.ToArray());
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        ChooseEncoding(window, 65001);
+        workspace.HoldReadsOf(path);
 
-            var reopening = window.Documents.ReopenWithEncodingAsync(page);
-            await Gui.WaitUntil(() => workspace.HeldReadCount == 1);
-            page.ReplaceRange(0, 0, "mine ");
-            (await window.Documents.SaveAsync(page)).Should().BeTrue();
-            workspace.ReleaseReads();
+        var reopening = window.Documents.ReopenWithEncodingAsync(page);
+        await Gui.WaitUntil(() => workspace.HeldReadCount == 1);
+        page.ReplaceRange(0, 0, "mine ");
+        var saving = window.Documents.SaveAsync(page);
+        window.Documents.WritesWaiting.Should().Be(1, "the save waits until the file is read and shown");
+        workspace.WriteCount.Should().Be(0);
+        var asked = AnswerQuestions(window, false);
+        workspace.ReleaseReads();
 
-            (await reopening.WaitAsync(Gui.Timeout)).Should().BeFalse();
-            announcer.Messages.Should().Equal("reopen.txt changed while it was read, so it wasn't reopened. Try again.");
-            page.Text.Should().Be("mine first\n", "what was read is older than the save");
-            page.Document.IsModified.Should().BeFalse();
-            File.ReadAllText(path).Should().Be("mine first\n");
-        }, announcer);
-    }
+        (await reopening.WaitAsync(Gui.Timeout)).Should().BeFalse("the user kept the changes");
+        asked.Should().Equal("Reopening reopen.txt discards your changes. Reopen it anyway?");
+        (await saving.WaitAsync(Gui.Timeout)).Should().BeTrue();
+        page.Text.Should().Be("mine first\n");
+        page.Document.IsModified.Should().BeFalse();
+        File.ReadAllText(path).Should().Be("mine first\n");
+    });
+
+    [Fact]
+    public Task ReopeningWaitsForASaveWritingTheDocument() => WithWindow(async window => {
+        var path = WriteFile("reopen.txt", "first\n"u8.ToArray());
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        page.ReplaceRange(0, 0, "mine ");
+        workspace.HoldWrites();
+        var saving = window.Documents.SaveAsync(page);
+        await Gui.WaitUntil(() => workspace.WriteCount == 1);
+
+        ChooseEncoding(window, 1252);
+        var asked = AnswerQuestions(window, true);
+        var readsBefore = workspace.ReadCount;
+        var reopening = window.Documents.ReopenWithEncodingAsync(page);
+        await Gui.WaitUntil(() => window.Documents.WritesWaiting == 1);
+        workspace.ReadCount.Should().Be(readsBefore, "the file isn't read before the save ends");
+        workspace.ReleaseWrites();
+
+        (await saving.WaitAsync(Gui.Timeout)).Should().BeTrue();
+        (await reopening.WaitAsync(Gui.Timeout)).Should().BeTrue();
+        asked.Should().Equal("Reopening reopen.txt discards your changes. Reopen it anyway?");
+        File.ReadAllText(path).Should().Be("mine first\n");
+        page.Text.Should().Be("mine first\n", "the file is read once the save wrote it");
+        page.Document.IsModified.Should().BeFalse();
+        page.Document.Format.CodePage.Should().Be(1252);
+        page.Document.DiskContent.Should().Be(ContentFingerprint.Of(File.ReadAllBytes(path)));
+    });
 
     [Fact]
     public Task SaveWithEncodingKeepsTheEncodingWrittenAndALineEndingChosenWhileItWrites() => WithWindow(async window => {

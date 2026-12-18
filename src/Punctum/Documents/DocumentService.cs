@@ -42,8 +42,9 @@ namespace Oire.Punctum.Documents;
 /// and never shows a message: it skips what would need a question, and gives back what failed. One
 /// save of a document writes at a time: Save waits for an automatic save of the same document to
 /// end, and an automatic save doesn't start while Save, Save As or a question of theirs is under way
-/// (<see cref="IsSaving"/>). The modified flag is cleared only when no edit came while the file was
-/// written (<see cref="EditorPage.EditCount"/>).
+/// (<see cref="IsSaving"/>). Reopen with Encoding waits for a save writing the document to end, and a
+/// save begun while it reads the file waits for it. The modified flag is cleared only when no edit
+/// came while the file was written (<see cref="EditorPage.EditCount"/>).
 /// </para>
 /// <para>
 /// The questions, the messages and the file dialogs go through delegates tests replace, since the
@@ -78,8 +79,9 @@ internal sealed class DocumentService {
     private readonly Dictionary<EditorPage, Task> automaticWrites = [];
 
     /// <summary>
-    /// The pages a save, by hand or automatic, is writing, each with the task that ends with it: one
-    /// write at a time for each document (<see cref="WriteAsync"/>).
+    /// The pages a save, by hand or automatic, is writing, or Reopen with Encoding is reading and
+    /// showing, each with the task that ends with it: one at a time for each document
+    /// (<see cref="WriteAsync"/>, <see cref="TakeTurn"/>).
     /// </summary>
     private readonly Dictionary<EditorPage, Task> writes = [];
 
@@ -637,8 +639,38 @@ internal sealed class DocumentService {
         }
 
         var editsBefore = page.EditCount;
+        // A save writing the document ends first, and none starts until the file is read and shown:
+        // a save ending after the text went in would mark the old text it shows as saved.
+        await WaitForTurnAsync(page);
+        if (page.IsDisposed) {
+            return false;
+        }
+
+        var done = TakeTurn(page);
+        try {
+            return await ReopenInTurnAsync(page, workspace, path, name, choice.CodePage, editsBefore, IsDiscardingAllowed);
+        } finally {
+            EndWrite(page, done);
+        }
+    }
+
+    /// <summary>
+    /// Reopen with Encoding once it has <paramref name="page"/>'s turn to write: reads the file in
+    /// <paramref name="codePage"/> and shows it, unless the file changed meanwhile, or the user, asked
+    /// again after typing into the document meanwhile, keeps the changes.
+    /// </summary>
+    private async Task<bool> ReopenInTurnAsync(
+        EditorPage page,
+        IWorkspace workspace,
+        string path,
+        string name,
+        int codePage,
+        int editsBefore,
+        Func<bool> isDiscardingAllowed
+    ) {
+        var document = page.Document;
         var knownBefore = document.DiskContent;
-        if (await ReadAsync(workspace, path, name, choice.CodePage) is not { File: var file, Content: var content }
+        if (await ReadAsync(workspace, path, name, codePage) is not { File: var file, Content: var content }
             || page.IsDisposed) {
             return false;
         }
@@ -657,7 +689,7 @@ internal sealed class DocumentService {
                 break;
             }
 
-            if (!IsDiscardingAllowed() || page.IsDisposed) {
+            if (!isDiscardingAllowed() || page.IsDisposed) {
                 return false;
             }
 
@@ -1123,6 +1155,26 @@ internal sealed class DocumentService {
         bool isAutomatic,
         bool tidies
     ) {
+        await WaitForTurnAsync(page);
+        if (page.IsDisposed || destination() is not { } target) {
+            return SaveOutcome.NotSaved;
+        }
+
+        var (workspace, path, format) = target;
+
+        var done = TakeTurn(page);
+        try {
+            return await WriteNowAsync(page, workspace, path, format, editorConfig, isAutomatic, tidies, done);
+        } finally {
+            EndWrite(page, done);
+        }
+    }
+
+    /// <summary>
+    /// Waits until no write of <paramref name="page"/> runs, nor Reopen with Encoding's read of it
+    /// (<see cref="TakeTurn"/>).
+    /// </summary>
+    private async Task WaitForTurnAsync(EditorPage page) {
         while (writes.TryGetValue(page, out var writing)) {
             WritesWaiting++;
             try {
@@ -1131,20 +1183,16 @@ internal sealed class DocumentService {
                 WritesWaiting--;
             }
         }
+    }
 
-        if (page.IsDisposed || destination() is not { } target) {
-            return SaveOutcome.NotSaved;
-        }
-
-        var (workspace, path, format) = target;
-
+    /// <summary>
+    /// Takes <paramref name="page"/>'s turn to write, once <see cref="WaitForTurnAsync"/> has waited
+    /// for it: writes begun meanwhile wait until <see cref="EndWrite"/> ends what's returned.
+    /// </summary>
+    private TaskCompletionSource TakeTurn(EditorPage page) {
         TaskCompletionSource done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         writes[page] = done.Task;
-        try {
-            return await WriteNowAsync(page, workspace, path, format, editorConfig, isAutomatic, tidies, done);
-        } finally {
-            EndWrite(page, done);
-        }
+        return done;
     }
 
     /// <summary>How many writes wait for another write of their document to end, for tests to wait on.</summary>
