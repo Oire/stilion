@@ -129,7 +129,10 @@ internal enum CommandId {
     /// <summary>File, Open Recent: the folders and files opened lately, in a menu to choose from.</summary>
     OpenRecent,
 
-    /// <summary>View, Explorer: shows the explorer and gives it the focus.</summary>
+    /// <summary>
+    /// View, Explorer: shows the explorer and gives it the focus; with the focus in it already, hides
+    /// it, and the editor takes the focus.
+    /// </summary>
     Explorer,
 
     /// <summary>The explorer's New File: a file the user names, in the selected folder, opened in a tab.</summary>
@@ -152,4 +155,16 @@ internal enum CommandId {
 
     /// <summary>The explorer's Delete: the selected item, to the Recycle Bin, asking first unless the user turned that off.</summary>
     DeleteItem,
+
+    /// <summary>View, Next Pane (F6): the focus to the next pane shown, the explorer or the editor.</summary>
+    NextPane,
+
+    /// <summary>View, Previous Pane (Shift+F6): the focus to the previous pane shown.</summary>
+    PreviousPane,
+
+    /// <summary>View, Wider Side Bar: the explorer wider by a tenth of the window.</summary>
+    WiderSideBar,
+
+    /// <summary>View, Narrower Side Bar: the explorer narrower by a tenth of the window.</summary>
+    NarrowerSideBar,
 }

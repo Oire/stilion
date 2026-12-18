@@ -35,6 +35,9 @@ internal static class KeyPresser {
     /// <summary><c>VK_RIGHT</c> (<c>WinUser.h</c>): the right arrow.</summary>
     public const int Right = 0x27;
 
+    /// <summary><c>VK_LEFT</c> (<c>WinUser.h</c>): the left arrow.</summary>
+    public const int Left = 0x25;
+
     /// <summary>The virtual key of the letter X, its capital's code (<c>WinUser.h</c>).</summary>
     public const int X = 'X';
 
@@ -53,6 +56,9 @@ internal static class KeyPresser {
     /// <summary><c>VK_F2</c> (<c>WinUser.h</c>).</summary>
     public const int F2 = 0x71;
 
+    /// <summary><c>VK_F6</c> (<c>WinUser.h</c>).</summary>
+    public const int F6 = 0x75;
+
     /// <summary><c>VK_SHIFT</c> (<c>WinUser.h</c>).</summary>
     private const int Shift = 0x10;
 
@@ -64,6 +70,12 @@ internal static class KeyPresser {
 
     /// <summary><c>VK_LSHIFT</c> (<c>WinUser.h</c>): the left Shift, which a real press sets too.</summary>
     private const int LeftShift = 0xA0;
+
+    /// <summary><c>VK_MENU</c> (<c>WinUser.h</c>): Alt.</summary>
+    private const int Alt = 0x12;
+
+    /// <summary><c>VK_LMENU</c> (<c>WinUser.h</c>): the left Alt, which a real press sets too.</summary>
+    private const int LeftAlt = 0xA4;
 
     /// <summary><c>WM_KEYDOWN</c> (<c>WinUser.h</c>).</summary>
     public const int KeyDown = 0x0100;
@@ -180,6 +192,15 @@ internal static class KeyPresser {
     /// </summary>
     public static Task PostWithControlAndShift(nint window, int key, Func<bool> condition) =>
         PostHolding(window, key, [.. ControlKeys, .. ShiftKeys], condition);
+
+    /// <summary>
+    /// Presses <paramref name="key"/> with Ctrl and Alt held, in <paramref name="window"/>, through the
+    /// GUI thread's message loop, as <see cref="PostWithControlAndShift"/> does with Shift: with Ctrl
+    /// down too, Alt makes a key down of <c>WM_KEYDOWN</c>, not <c>WM_SYSKEYDOWN</c>. Then waits until
+    /// <paramref name="condition"/> holds.
+    /// </summary>
+    public static Task PostWithControlAndAlt(nint window, int key, Func<bool> condition) =>
+        PostHolding(window, key, [.. ControlKeys, Alt, LeftAlt], condition);
 
     /// <summary>
     /// Presses <paramref name="key"/> with Ctrl held, in <paramref name="window"/>, through the GUI

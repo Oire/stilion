@@ -170,18 +170,26 @@ public sealed class MainWindowTests: IDisposable {
 
     // Word Wrap waited on the Edit menu until Change Language gave View a second command.
     [Fact]
-    public Task PutsTheExplorerWordWrapAndTheLanguageCommandsOnTheViewMenu() => WithWindow(window => {
+    public Task PutsThePanesWordWrapAndTheLanguageCommandsOnTheViewMenu() => WithWindow(window => {
         var view = window.MenuBar!.GetMenu(2)!;
 
         var items = view.Items.Where(item => !item.IsSeparator).ToList();
-        items.Take(4).Select(item => item.Id).Should().Equal(
+        items.Take(8).Select(item => item.Id).Should().Equal(
+            (int)CommandId.NextPane,
+            (int)CommandId.PreviousPane,
             (int)CommandId.Explorer,
+            (int)CommandId.WiderSideBar,
+            (int)CommandId.NarrowerSideBar,
             (int)CommandId.WordWrap,
             (int)CommandId.ChangeLanguage,
             (int)CommandId.ImportLanguage
         );
-        items.Should().HaveCount(5);
-        items[4].SubMenu.Should().BeSameAs(window.ThemeMenu.Submenu, "View, Theme comes last");
+        items.Should().HaveCount(9);
+        items[8].SubMenu.Should().BeSameAs(window.ThemeMenu.Submenu, "View, Theme comes last");
+        view.Items.Select(item => item.IsSeparator).Take(7).Should().Equal(
+            [false, false, true, false, false, false, true],
+            "moving between the panes, then the explorer and its width, each a group of its own"
+        );
         window.MenuBar!.GetMenu(1)!.Items.Select(item => item.Id).Should().NotContain((int)CommandId.WordWrap);
     });
 
@@ -278,6 +286,10 @@ public sealed class MainWindowTests: IDisposable {
             [CommandId.Paste] = "Ctrl+V",
             [CommandId.SelectAll] = "Ctrl+A",
             [CommandId.Explorer] = "Ctrl+Shift+E",
+            [CommandId.NextPane] = "F6",
+            [CommandId.PreviousPane] = "Shift+F6",
+            [CommandId.WiderSideBar] = "Ctrl+Alt+Right",
+            [CommandId.NarrowerSideBar] = "Ctrl+Alt+Left",
             [CommandId.WordWrap] = "Alt+Z",
             [CommandId.ChangeLanguage] = "Ctrl+K M",
             [CommandId.GoToLine] = "Ctrl+G",

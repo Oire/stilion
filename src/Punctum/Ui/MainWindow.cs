@@ -22,7 +22,8 @@ namespace Oire.Punctum.Ui;
 /// <summary>
 /// Punctum's main window: the menus built from its <see cref="CommandCatalog"/>, the
 /// <see cref="ExplorerPane"/> on the left once a folder is open, the open documents in
-/// <see cref="EditorTabs"/> filling the rest, and the native status bar with the fields of
+/// <see cref="EditorTabs"/> filling the rest, the two in a <see cref="SideBarSplitter"/>, F6 and
+/// Shift+F6 moving between them (<see cref="PaneNavigator"/>), and the native status bar with the fields of
 /// <see cref="StatusBarField"/>, for the current document. Its title is <c>&lt;file&gt; - Punctum</c>,
 /// with <c>*</c> before a modified file's name, as Notepad shows it, the folder's name between them
 /// once one is open, and Punctum alone with no document open.
@@ -100,15 +101,21 @@ internal sealed class MainWindow: Frame {
         themes = new ThemeCatalog(catalog, ThemesFolder(folders));
         // It shows nothing, so it stays out of the sizer.
         Announcer = createAnnouncer(new LiveRegion(this));
+        // The explorer on the left, the tabs on the right; the sash between them moves with the
+        // mouse, and with View, Wider Side Bar and Narrower Side Bar.
+        Splitter = new SideBarSplitter(this);
         // Before the tabs, so Tab goes from it to them, as it's on their left. Hidden until a folder opens.
-        Explorer = new ExplorerPane(this, Announcer, settings) {
+        Explorer = new ExplorerPane(Splitter, Announcer, settings) {
             OpenFile = async (workspace, path) => await OpenFileAsync(workspace, path),
         };
-        Explorer.Hide();
         Recent = new RecentHistory(settings);
-        Tabs = new EditorTabs(this, catalog, themes.Choose(settings.Current.Appearance, ReadSystemTheme())) {
+        Tabs = new EditorTabs(Splitter, catalog, themes.Choose(settings.Current.Appearance, ReadSystemTheme())) {
             TextFont = EditorFont.From(settings.Current.Editor),
         };
+        Splitter.SetPanes(Explorer, Tabs);
+        NavigatedPane editorPane = new(Tabs, Tabs.FocusCurrent);
+        // F6 goes from the explorer to the editor, and Phase 2's bottom pane comes after the editor.
+        Navigator = new PaneNavigator([new NavigatedPane(Explorer, Explorer.Tree.SetFocus), editorPane], editorPane, Announcer);
         // The setting is the default for each new tab, the first one included.
         Tabs.PageAdded += (_, page) => {
             page.IsWordWrapped = this.settings.Current.Editor.WordWrap;
@@ -129,10 +136,8 @@ internal sealed class MainWindow: Frame {
         DiskWatcher = new DiskChangeWatcher(Tabs, Documents) { CanTellNow = () => IsActive };
         Explorer.ChangesOnDisk = async (workspace, changes) =>
             await DiskWatcher.ApplyChangesAsync(workspace.Kind, changes);
-        // The explorer takes a quarter of the width; a hidden one takes none. Task 25 makes it a splitter.
         BoxSizer sizer = new(Orientation.Horizontal);
-        sizer.Add(Explorer, new SizerFlags(1).Expand());
-        sizer.Add(Tabs, new SizerFlags(3).Expand());
+        sizer.Add(Splitter, new SizerFlags(1).Expand());
         Sizer = sizer;
         Switcher = new TabSwitcher(Tabs, Announcer, () => this.settings.Current.General.CtrlTabOrder);
         FindReplace = new FindReplaceController(this, Tabs, Announcer) { ShowMessage = ShowMessage };
@@ -145,7 +150,8 @@ internal sealed class MainWindow: Frame {
         Chords = new ChordHandler(Commands, ShowMessage, Announcer);
         // Every key, before the focused control has it: a chord's keys go no further.
         CharHook += (_, e) => {
-            if (!Chords.HandleKey(e.KeyCode, e.Modifiers)) {
+            // Escape in the explorer goes back to the editor.
+            if (!Chords.HandleKey(e.KeyCode, e.Modifiers) && !Navigator.HandleKey(e.KeyCode, e.Modifiers)) {
                 e.Skip();
             }
         };
@@ -212,6 +218,15 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>The open folder's tree, on the left; hidden while no folder is open.</summary>
     internal ExplorerPane Explorer { get; }
+
+    /// <summary>
+    /// The splitter of the explorer, on the left, and the tabs: whether the explorer is shown, and its
+    /// width, which the session keeps (Task 27).
+    /// </summary>
+    internal SideBarSplitter Splitter { get; }
+
+    /// <summary>F6 and Shift+F6 between the explorer and the editor, and Escape back to the editor.</summary>
+    internal PaneNavigator Navigator { get; }
 
     /// <summary>The open folder; null while none is.</summary>
     internal IWorkspace? Workspace { get; private set; }
@@ -439,8 +454,8 @@ internal sealed class MainWindow: Frame {
         }
 
         Workspace = workspace;
-        Explorer.Show();
-        Layout();
+        // The user asked for the folder: the explorer shows it, even if it was hidden.
+        Splitter.ShowSideBar();
         ShowTitle();
         Recent.AddFolder(workspace.Root);
         await Explorer.ShowFolderAsync(workspace, settings.Current.Files.Excludes);
@@ -763,12 +778,54 @@ internal sealed class MainWindow: Frame {
             Group = -1,
             Label = _("&Explorer"),
             Shortcut = "Ctrl+Shift+E",
-            Run = FocusExplorer,
+            // Checked while it's shown.
+            Kind = MenuItemKind.Check,
+            Run = ToggleExplorer,
             IsEnabled = () => Workspace is not null,
+            IsChecked = () => Splitter.IsSideBarShown,
             Refused = () => Announcer.Announce(
                 _("No folder is open. Open Folder, on the File menu, opens one."),
                 AnnouncementPriority.Medium
             ),
+        });
+        // The sash's keys. Ctrl+Alt with an arrow is no letter AltGr types, and JAWS passes it on
+        // outside a table.
+        Commands.Add(new AppCommand {
+            Id = CommandId.WiderSideBar,
+            Menu = CommandMenu.View,
+            Group = -1,
+            Label = _("Wi&der Side Bar"),
+            Shortcut = "Ctrl+Alt+Right",
+            Run = () => ResizeSideBar(Splitter.Widen(), _("The side bar can't get any wider.")),
+            IsEnabled = () => Splitter.IsSideBarShown,
+            Refused = RefuseHiddenSideBar,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.NarrowerSideBar,
+            Menu = CommandMenu.View,
+            Group = -1,
+            Label = _("&Narrower Side Bar"),
+            Shortcut = "Ctrl+Alt+Left",
+            Run = () => ResizeSideBar(Splitter.Narrow(), _("The side bar can't get any narrower.")),
+            IsEnabled = () => Splitter.IsSideBarShown,
+            Refused = RefuseHiddenSideBar,
+        });
+        // Moving between the panes comes first, as VS Code's F6 and Shift+F6.
+        Commands.Add(new AppCommand {
+            Id = CommandId.NextPane,
+            Menu = CommandMenu.View,
+            Group = -2,
+            Label = _("Ne&xt Pane"),
+            Shortcut = "F6",
+            Run = Navigator.Next,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.PreviousPane,
+            Menu = CommandMenu.View,
+            Group = -2,
+            Label = _("&Previous Pane"),
+            Shortcut = "Shift+F6",
+            Run = Navigator.Previous,
         });
         AddExplorerCommands();
         Commands.Add(new AppCommand {
@@ -1316,19 +1373,40 @@ internal sealed class MainWindow: Frame {
         ShowNewWindow(window);
     }
 
-    /// <summary>View, Explorer: shows the explorer, if it's hidden, and gives its tree the focus.</summary>
-    private void FocusExplorer() {
+    /// <summary>
+    /// View, Explorer: shows the explorer, if it's hidden, and gives its tree the focus, which the
+    /// screen reader names "Explorer"; with the focus in it already, hides it, the editor taking the
+    /// focus, and says so.
+    /// </summary>
+    private void ToggleExplorer() {
         if (Workspace is null) {
             return;
         }
 
-        if (!Explorer.IsShown) {
-            Explorer.Show();
-            Layout();
+        if (Splitter.IsSideBarShown && ReferenceEquals(Navigator.Current?.Window, Explorer)) {
+            // The focus leaves first, so it never stays in a hidden window or falls to the frame.
+            Navigator.FocusEditor();
+            Splitter.HideSideBar();
+            Announcer.Announce(_("The explorer is hidden."), AnnouncementPriority.Medium);
+            return;
         }
 
+        Splitter.ShowSideBar();
         Explorer.Tree.SetFocus();
     }
+
+    /// <summary>
+    /// After Wider Side Bar or Narrower Side Bar: says the side bar's new share of the window when the
+    /// sash <paramref name="moved"/>, or else <paramref name="limit"/>, why it didn't.
+    /// </summary>
+    private void ResizeSideBar(bool moved, string limit) {
+        var message = moved ? _("The side bar takes {0}% of the window.", Splitter.SideBarPercentage) : limit;
+        Announcer.Announce(message, AnnouncementPriority.Medium);
+    }
+
+    /// <summary>Wider Side Bar or Narrower Side Bar with the side bar hidden.</summary>
+    private void RefuseHiddenSideBar() =>
+        Announcer.Announce(_("The side bar is hidden."), AnnouncementPriority.Medium);
 
     /// <summary>File, Open: asks for a file and opens it.</summary>
     private async Task ChooseAndOpenAsync() {

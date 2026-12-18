@@ -2307,21 +2307,64 @@ watches all of Downloads: a flood of changes to filter, and buffer overflows tha
 ### Task 25: Move between panes, hide them and size them
 
 #### Files
-- Create: `src/Punctum/Ui/PaneNavigator.cs`
-- Modify: `src/Punctum/Ui/MainWindow.cs`, `CommandCatalog.cs`
-- Create: `tests/Punctum.Tests/Ui/PaneNavigatorTests.cs`
+- Create: `src/Punctum/Ui/PaneNavigator.cs` (done with `Ui/NavigatedPane.cs` and `Ui/SideBarSplitter.cs`)
+- Modify: `src/Punctum/Ui/MainWindow.cs`, `CommandCatalog.cs` (done in `CommandId` and `MainWindow`,
+  which adds the commands)
+- Create: `tests/Punctum.Tests/Ui/PaneNavigatorTests.cs` (and `MainWindowTests`, `KeyPresser`)
 
 #### Steps
-- [ ] The window lays out the explorer on the left and the editor tabs on the right with a
+- [x] The window lays out the explorer on the left and the editor tabs on the right with a
   `SplitterWindow`, leaving room for Phase 2's bottom pane (a second splitter under the tabs).
-- [ ] F6 and Shift+F6 cycle the focus through the visible panes (explorer, editor, and the bottom
+  Done: `SideBarSplitter`, a WxKit `SplitterWindow` (live update, sash gravity 0 so the explorer keeps
+  its width as the window is resized), fills the window; the explorer and the tabs are its children,
+  the explorer created first so Tab goes from it to them. Hidden, the explorer is unsplit
+  (`Unsplit`), never destroyed, and `SplitVertically` shows it again as wide as it was, or a quarter
+  of the window the first time. Neither pane gets narrower than 100 device-independent pixels
+  (`MinimumPaneSize`, `FromDip`), so dragging or double-clicking the sash never hides the explorer.
+  Phase 2 puts a horizontal splitter of the tabs and the bottom pane in the tabs' place
+  (`ReplaceWindow`), and its pane joins the navigator's list after the editor.
+- [x] F6 and Shift+F6 cycle the focus through the visible panes (explorer, editor, and the bottom
   pane when there is one); Escape in a pane returns to the editor. View, Explorer toggles the explorer
   (hidden panes are skipped); the visibility and sizes are kept in the session.
-- [ ] The splitter's sash has keyboard equivalents: View, Wider Side Bar and Narrower Side Bar
+  Done: View, Next Pane (F6) and Previous Pane (Shift+F6), first on View, run `PaneNavigator`, which
+  takes any number of panes (`NavigatedPane`: a window and what focuses it), each skipped while
+  hidden; the focus in no pane goes to the editor. Each pane takes the focus in the control a screen
+  reader names it by, so no announcement is needed: the tree (MSAA outline, "Explorer"), the editor
+  (editable text, the document's name) or the empty area (its message); with the editor alone, F6
+  says "No other pane is shown." Escape, from the window's `CharHook` after the chord handler, goes
+  back to the editor from any other pane, but not from a field being edited, such as the rename
+  field, which cancels its edit. View, Explorer (Ctrl+Shift+E) is a check item, checked while the
+  explorer is shown: hidden, it shows it and focuses the tree; shown, it focuses the tree; with the
+  focus in the tree, it moves the focus to the editor, hides the explorer, and says "The explorer is
+  hidden." (VS Code's Ctrl+Shift+E toggles the focus this way; a plain toggle would hide the explorer
+  from the editor rather than go to it). Opening a folder always shows it. The session doesn't exist
+  until Task 27: the window keeps the visibility and the width (`MainWindow.Splitter`:
+  `IsSideBarShown`, `ShowSideBar`, `HideSideBar`, and `SideBarWidth` in device-independent pixels,
+  settable), which Task 27's window state writes and restores (`explorerVisible`, `explorerWidth`).
+- [x] The splitter's sash has keyboard equivalents: View, Wider Side Bar and Narrower Side Bar
   (Ctrl+Alt+Right and Ctrl+Alt+Left, if free), by a tenth of the window each.
-- [ ] tests: the F6 order with each combination of panes; Escape returns to the editor; hiding the
+  Done: Ctrl+Alt+Right and Ctrl+Alt+Left are free: no command has them, they type nothing with AltGr,
+  and JAWS 2027's Ctrl+Alt+arrows (`NextCell`, `PriorCell`) pass the key on outside a table
+  (`ShouldPassTableKeyThrough` in its default scripts). Each moves the sash a tenth of the splitter's
+  width, within each pane's narrowest, and says "The side bar takes 35% of the window.", or "The
+  side bar can't get any wider." ("narrower"); with the explorer hidden they're refused with "The side
+  bar is hidden." The focus stays where it is.
+- [x] tests: the F6 order with each combination of panes; Escape returns to the editor; hiding the
   explorer while it has the focus moves the focus to the editor; the sash commands change the width
-- [ ] validation commands pass
+  Done in `PaneNavigatorTests`: F6 and Shift+F6 through the message loop between the explorer and the
+  editor, with the tree's and the editor's MSAA role and name; F6 with no folder, with the explorer
+  hidden, and to the empty area; each combination of explorer, editor and a bottom pane in a bare
+  frame, forward and back, the editor alone, the focus in no pane; Escape from the tree through the
+  message loop, from a bottom pane, not from a field nor the editor; Ctrl+Shift+E hiding the
+  focused explorer, the focus going to the editor, said, and the check item; View, Explorer's three
+  cases; a folder opened showing a hidden explorer; a quarter at first; Wider and Narrower by a tenth,
+  said, from the catalog and from Ctrl+Alt+Right and Left through the message loop; each pane's
+  narrowest; the width kept while hidden; `SideBarWidth` set; refused while hidden. `EscapeCancelsRenaming`
+  (Task 23) still passes through the message loop. `MainWindowTests`: the View menu's items and groups,
+  the shortcuts, and an accelerator for each.
+- [x] validation commands pass
+  Done: build, the app's tests (1,253, the one skip, with JAWS running), the Engine's, the format
+  check, and `./scripts/Test-Publish.ps1` (27.5 MB).
 
 ### Task 26: Settings dialog
 
@@ -2569,8 +2612,9 @@ File: New Ctrl+N, New Window Ctrl+Shift+N, Open Ctrl+O, Open Folder Ctrl+K Ctrl+
 Ctrl+Shift+R, Save Ctrl+S, Save As Ctrl+Shift+S, Save All Ctrl+K S, Close Tab Ctrl+W, Settings
 Ctrl+Comma, Exit Alt+F4. Edit: Undo Ctrl+Z, Redo Ctrl+Y and Ctrl+Shift+Z, Cut, Copy, Paste, Select
 All, Find Ctrl+F, Replace Ctrl+H, Find Next F3, Find Previous Shift+F3, Go to Line Ctrl+G (until
-Phase 2's Go menu). View: Explorer Ctrl+Shift+E, Word Wrap Alt+Z, Change Language Ctrl+K M, Import
-Language, Theme submenu, Wider and Narrower Side Bar. Window: Next Tab Ctrl+Tab, Previous Tab
+Phase 2's Go menu). View: Next Pane F6, Previous Pane Shift+F6, Explorer Ctrl+Shift+E, Wider Side
+Bar Ctrl+Alt+Right, Narrower Side Bar Ctrl+Alt+Left, Word Wrap Alt+Z, Change Language Ctrl+K M,
+Import Language, Theme submenu. Window: Next Tab Ctrl+Tab, Previous Tab
 Ctrl+Shift+Tab, the open files with Alt+1 to Alt+9. Help: About, Open Settings Folder, Open Log Folder. F1 is kept for
 Help, User Manual (Phase 6), never given to another command.
 
