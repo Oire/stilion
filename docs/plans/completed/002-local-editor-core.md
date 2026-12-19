@@ -328,6 +328,9 @@ these, the task that moves it removes the workaround named here.
   itself (Task 21a).
 - **Idle after posted work**, wxWidgets/wxWidgets#27576, carried by trypsynth/wxkit#58: until a WxKit
   release has it, the tests' `Gui.WaitUntil` posts an empty message each turn so the loop goes idle.
+- **The scroll position part way into a line**, trypsynth/wxkit#66: `SetStyles` (and `SetStyle`) snap a
+  view that sits part way into a line to the line's top. Until a WxKit release has the fix,
+  `TextColorizer` reads the scroll position before `SetStyles` and puts it back if it changed.
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
 
