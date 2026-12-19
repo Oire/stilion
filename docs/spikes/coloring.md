@@ -18,13 +18,17 @@ Machine for the numbers below: 12th Gen Intel Core i7-1270P, Windows 11 build 26
   `NativeLibrary` items it adds itself), so no `libonigwrap.dll` ships beside it.
 - WxKit 0.2.0-preview.3, which links its wxWidgets libraries statically under Native AOT.
 - TextMateSharp 3.0.0-preview.1 wasn't needed, so it wasn't tried. It replaces Onigwrap with
-  `GregsEx`, so `StaticLink.libonigwrap` wouldn't apply to it. TextMateSharp 3.0.1 is on nuget.org
-  now too; moving to it is a deliberate change for a later phase, not part of this gate. Why not
-  3.0.1 now: 3.x replaces Oniguruma with its own regex engine, and loading a grammar and
-  tokenizing its first line is several times slower than in 2.0.5
-  (<https://github.com/danipen/TextMateSharp/issues/147>, open). Opening a file is the tightest
-  budget here (C++ already misses it), so 3.x is worth taking once that's fixed; it will also
-  bring the `GetScopeByExtension` fix (below), which is merged for 3.x but not yet released.
+  `GregsEx`, so `StaticLink.libonigwrap` wouldn't apply to it. TextMateSharp 3.0.1 was on nuget.org
+  by then, and the spike kept 2.0.5: loading a grammar and tokenizing its first line was several
+  times slower in 3.0.1 (<https://github.com/danipen/TextMateSharp/issues/147>), and opening a file
+  is the tightest budget here.
+- **Since Phase 1's Task 16a: TextMateSharp 3.0.2.** It matches with GregsEx 0.7.2, a managed regex
+  engine for Oniguruma's syntax, which it depends on and which Native AOT compiles into the
+  executable like any managed code, so `StaticLink.libonigwrap` is gone. 3.0.2 parses each regex
+  once per grammar (danipen/TextMateSharp#152), which brings the first line back to 2.0.5's time,
+  and is built against GregsEx 0.7.2 (#151); 3.0.1 throws `MissingMethodException` with 0.7.2
+  (sebastienros/gregsex#56), so GregsEx comes through TextMateSharp, never on a version of its own.
+  The numbers are in "Moving to TextMateSharp 3.0.2 (Phase 1)" below.
 
 ### Warnings and how each was handled
 
@@ -73,7 +77,7 @@ Machine for the numbers below: 12th Gen Intel Core i7-1270P, Windows 11 build 26
 ## Grammars and themes
 
 `GrammarCatalog` finds a file's grammar among the 51 grammar packages bundled in
-`TextMateSharp.Grammars` 2.0.5 (VS Code's own), and loads its themes.
+`TextMateSharp.Grammars` 2.0.5 (VS Code's own; 3.0.2's since Task 16a), and loads its themes.
 
 - The extensions the spike needs resolve to: `.cs` to `source.cs`; `.php` to `text.html.php`;
   `.cpp`, `.h` and `.hpp` to `source.cpp`; `.js` to `source.js`.
@@ -82,7 +86,8 @@ Machine for the numbers below: 12th Gen Intel Core i7-1270P, Windows 11 build 26
   package the language is in, not the language's own, so `.cpp` gets `source.c` and `.js` gets
   `source.js.jsx` (reported as danipen/TextMateSharp#148, fixed by
   <https://github.com/danipen/TextMateSharp/pull/150>, merged on December 11, 2026, for the next
-  3.x release; 2.0.5 keeps the bug, so the workaround stays until Punctum moves to 3.x).
+  3.x release, and shipped in 3.0.2). Punctum keeps going through the language even so, since PHP
+  files start in another grammar than the language's own (below).
 - PHP files use `text.html.php`, as VS Code does: a PHP file is HTML until `<?php`, and
   `text.html.php` embeds `source.php` inside `<?php ... ?>`. The PHP language's first grammar,
   `source.php`, doesn't know `<?php` at all.
@@ -119,8 +124,16 @@ name from a call's. Checked with the bundled grammars:
   `meta.definition.method.js` (class and object methods), and a call inside
   `meta.function-call.js`. An arrow function assigned to a variable is a declaration too:
   `meta.definition.variable.js` with `entity.name.function.js`.
+- **Kotlin: yes, in the name's own scope** (Phase 1, Task 20, with the grammar of
+  `fwcd/vscode-kotlin` that Punctum carries). A declared function or method name is
+  `entity.name.function.declaration.kotlin`, generic, `suspend` and extension functions
+  (`fun String.ext()`) included; a call is `entity.name.function.call.kotlin`, a member call
+  (`this.qux(2)`, `a.b.qux(3)`) and a constructor call (`A()`) too. An anonymous function
+  (`fun(x: Int) = x`) has no name to find.
 
 ## Coloring through TOM
+
+Phase 1 moved this into WxKit: see "Coloring through WxKit's SetStyles (Phase 1)" below.
 
 `TomColorizer` gets the control's `ITextDocument` through `EM_GETOLEINTERFACE` and colors runs
 through `ITextRange` and `ITextFont`. The TOM interfaces are declared with `[GeneratedComInterface]`,
@@ -161,6 +174,60 @@ also saves a trip through wxWidgets' event dispatch and into managed code per ru
 the events a screen reader hears (see the next section). With no `TextChanged` raised while
 coloring, `IsColoring` guarded nothing (and an edit's text, compared with the shadow copy, would
 have been unchanged anyway), so it was removed in the review of the spike.
+
+## Coloring through WxKit's SetStyles (Phase 1)
+
+WxKit 0.2.0-preview.5 added `TextCtrl.SetStyles` (trypsynth/wxkit#38), which does in WxKit's native
+shim, through TOM, what `TomColorizer` did: one range moved from run to run, the document frozen,
+undo suspended, the modified flag kept, `ENM_CHANGE` off, the control drawn once. Phase 1's Task 1a
+moved coloring onto it (the user's decision) and deleted `TomColorizer`, `ITextRange` and
+`ITextFont`. `TextColorizer` turns the controller's runs into `TextStyleRange`s, one `TextStyle` per
+color, and reads colors back with `GetStyle`; `ShownColorTracker` still decides what to set, since
+`SetStyles` doesn't skip a color the text already shows. `ColoringLeavesEditingAloneTests` prove in
+the editor as Punctum builds it what `TomColorizerTests` proved, a backward selection's caret and
+the scroll position added, and the silence tests pass unchanged.
+
+One difference: `SetStyles` styles the text up to `LastPosition`, not RichEdit's final paragraph
+mark after it, which `TomColorizer`'s whole-story range reached. Text written after a final line
+break, or into an empty editor, takes that mark's format, the control's own color (black, on Dark+'s
+dark background). The controller colors all written text anyway; with no controller (coloring off,
+no grammar), the spike window gives text an edit adds at the end the default color.
+
+The measurements, on the same machine as the spike's, on 2026-12-17, the published build
+(18.3 MB), **with JAWS running** throughout and NVDA not: one run with `TomColorizer` just before the
+change, then two with `SetStyles`. 95th percentiles of `WM_CHAR` keystrokes (200 each) at the start,
+middle and end; comments are 5 each, opened and closed; "to the end" is the comment that runs to the
+end of the file, opened and closed. The `SetStyles` calls' share is the controller's "applying"
+time, as the TOM calls' was.
+
+- **C#:** `TomColorizer`: open 80.8 ms (TOM 3.1 ms); keystrokes 5.5, 5.7 and 5.2 ms; comment 16.4
+  and 4.9 ms; to the end 15.9 and 848.1 ms; Page Down 76.2 and 104.0 ms. `SetStyles`: open 81.6
+  and 71.5 ms (4.7 and 2.8 ms); keystrokes 9.6, 7.5 and 8.0 ms, and 6.5, 5.9 and 6.0 ms; comment
+  17.4 and 7.9 ms, and 16.7 and 9.3 ms; to the end 9.9 and 529.0 ms, and 8.7 and 519.5 ms; Page Down
+  63.9 and 85.8 ms, and 67.7 and 86.4 ms.
+- **PHP:** `TomColorizer`: open 156.8 ms (4.4 ms); keystrokes 10.6, 10.7 and 9.8 ms; comment 15.0
+  and 18.7 ms; to the end 9.2 and 415.2 ms. `SetStyles`: open 138.8 and 129.9 ms (4.4 and 2.8 ms);
+  keystrokes 11.0, 11.4 and 11.9 ms, and 10.5, 10.0 and 10.1 ms; comment 15.8 and 16.6 ms, and 16.0
+  and 15.3 ms; to the end 19.7 and 487.1 ms, and 9.8 and 410.8 ms.
+- **C++:** `TomColorizer`: open 254.4 ms (2.9 ms); keystrokes 13.1, 14.8 and 13.5 ms; comment 32.2
+  and 4.2 ms; to the end 8.0 and 1,458.1 ms. `SetStyles`: open 251.2 and 250.8 ms (3.3 and 2.5 ms);
+  keystrokes 13.8, 12.9 and 12.4 ms, and 13.2, 12.9 and 12.6 ms; comment 34.9 and 4.7 ms, and 32.9
+  and 4.9 ms; to the end 25.0 and 1,484.4 ms, and 9.0 and 1,460.6 ms.
+- **JavaScript:** `TomColorizer`: open 134.2 ms (2.4 ms); keystrokes 12.8, 15.6 and 12.0 ms;
+  comment 5.2 and 5.2 ms; to the end 11.9 and 991.0 ms. `SetStyles`: open 151.7 and 135.0 ms (2.6
+  and 2.7 ms); keystrokes 13.7, 8.4 and 9.2 ms, and 13.6, 12.5 and 12.9 ms; comment 5.2 and 4.8 ms,
+  and 5.2 and 5.4 ms; to the end 8.6 and 1,010.6 ms, and 8.4 and 947.1 ms.
+
+The `SetStyles` calls cost what the TOM calls did: about 1 ms a keystroke at the median (0.9 to 1.2
+ms with `TomColorizer`, 0.1 to 1.4 ms with `SetStyles`), 2.5 to 4.7 ms of opening, 0.2 to 0.3 ms of
+a Page Down's 56 to 85 colors, and 2.1 to 2.9 ms for the 130 to 433 colors of closing the comment
+that ran to the end. Three cases went over a budget the `TomColorizer` run met, each in one run
+only and each in the tokenizer, not in `SetStyles`: in the first run, PHP's and C++'s comment to
+the end (19.7 and 25.0 ms, one of five samples tokenizing for 12.7 and 20.2 ms where the others
+took 2 to 4 ms; 9.8 and 9.0 ms in the second run), and in the second, PHP's comment by 0.005 ms
+(16.005 ms, its `SetStyles` share 1.3 ms against `TomColorizer`'s 1.5 ms; 15.8 ms in the first run).
+Phase 0's runs had PHP's comment at 18.9 to 37.0 ms. The budgets missed in every run, with either,
+are the ones the spike found: C# and C++'s comment and closing a comment that ran to the end.
 
 ## WinEvents and UI Automation events raised during coloring
 
@@ -269,8 +336,10 @@ The COM `IUIAutomation` fallback wasn't needed.
 ## Keeping the view colored
 
 `ColoringController` ties the control, `TextChangeTracker`, `LineTokenizer` and `TomColorizer`
-together. `Viewport` reads the lines in view from the control (`EM_GETFIRSTVISIBLELINE`, and
-`EM_CHARFROMPOS` at the bottom left of the client area followed by `EM_EXLINEFROMCHAR`), and the
+(`TextColorizer` over WxKit's `SetStyles` since Phase 1) together. In the spike `Viewport` read the
+lines in view from the control (`EM_GETFIRSTVISIBLELINE`, and `EM_CHARFROMPOS` at the bottom left
+of the client area followed by `EM_EXLINEFROMCHAR`); since Phase 1 it takes both to character
+positions and those to the text's lines through `LineMap` (see "Soft line breaks"). The
 controller keeps those lines and 50 more on each side colored. It colors after every
 `TextChanged`, and checks the view on `Idle` and `SizeChanged`, whose new size is in place when
 its handler runs. A key or a wheel turn scrolls only after its handler, so the idle time after it
@@ -291,6 +360,13 @@ RichEdit's documented line breaking and wasn't tried in the spike. A known gap f
 either refuse the soft break (handle Shift+Enter and insert `\n`, and replace VT in pasted text),
 or have `Viewport` map the control's lines to the text's through character positions
 (`EM_GETFIRSTVISIBLELINE`, then `EM_LINEINDEX`, then the text line holding that position).
+**Phase 1 did both** (Tasks 8 and 12). `EditorPage` types `\n` for Shift+Enter, and a paste
+turns VT and `\r` into `\n`; a VT can still come in from a file or a drop, which RichEdit's OLE
+callback can't change. `LineMap` (in the Engine) keeps the text's line starts, split at `\n` alone,
+up to date with each edit, and `Viewport` takes the first display line in view
+(`EM_GETFIRSTVISIBLELINE`, then `EM_LINEINDEX`, or `EM_CHARFROMPOS` at the top left when that
+gives -1 right after an edit) and the last (`EM_CHARFROMPOS` at the bottom left) to characters,
+and those to `LineMap`'s lines. So soft breaks and wrapped lines move nothing.
 **Word wrap (Phase 1).** Users must be able to turn word wrap on and off, as every editor does,
 even Windows XP's Notepad; the spike never wraps (`DontWrap`). With wrapping on, RichEdit's line
 messages (`EM_LINEFROMCHAR`, `EM_EXLINEFROMCHAR`, `EM_GETLINECOUNT`, `EM_GETFIRSTVISIBLELINE`)
@@ -302,7 +378,11 @@ Otherwise wrapping pushes the count up, as in AkelPad 3.x: a compiler reports a 
 is only `$x =`, and the error seems to be on line 2. The spike window's status bar takes the line
 from `EM_EXLINEFROMCHAR` and `EM_GETLINECOUNT`, which is right only because it never wraps; Phase
 1 maps the caret's position to the text's line instead. The same mapping is what `Viewport` needs
-for soft line breaks (above), so one fix serves both.
+for soft line breaks (above), so one fix serves both. Since Phase 1's Task 12, View, Word Wrap
+(Alt+Z) wraps lines (`EM_SETTARGETDEVICE`, since wxWidgets can't change `wxTE_DONTWRAP` on a live
+control, wxWidgets/wxWidgets#27567), and the status bar, Go to Line and the session count
+`LineMap`'s lines, wrapped or not (`WordWrapTests`, and `MainWindowTests` with a wrapped line and
+a VT).
 
 ### Tokenizer timings
 
@@ -323,7 +403,8 @@ lines take 8 to 11 ms in C#, 12 to 15 ms in PHP, 22 ms in C++ and 10 to 11 ms in
 edit inside the tokenized lines re-tokenizes until the state settles or the tokenized lines end;
 an edit that reaches past them leaves its lines to be tokenized when asked for. Jumping to the
 end of a file before the idle tokenizing has got there tokenizes the lines up to it at once (up
-to the full `Load` time above).
+to the full `Load` time above). Since Phase 1 an edit, too, tokenizes at once only through the
+last line in view (see "Tokenizing after an edit only through the view (Phase 1)").
 
 ### No color set twice
 
@@ -414,7 +495,9 @@ does.
 
 ## How coloring is measured
 
-`./scripts/Measure-Coloring.ps1` publishes the app, runs the published executable with
+`./scripts/Measure-Performance.ps1` (`Measure-Coloring.ps1` until Phase 1's Task 29, which added
+startup to it; see "Startup and coloring in the published build (Phase 1)") publishes the app, runs
+the published executable with
 `--measure-coloring --out artifacts/measurements.json`, and prints the numbers against the
 budgets. `ColoringMeasurer` opens each language's 5,000-line sample in a real spike window (in
 Task 10, once with each `RangeMode`), and records:
@@ -432,7 +515,9 @@ Task 10, once with each `RangeMode`), and records:
 - `/*` typed at the start of a code line near the top, timing the `*`, and `*/` typed at its end,
   timing the `/`, five times each. The samples close their block comments within about 50 lines,
   so this comment runs only to the next `*/`; the same is measured in the sample with its block
-  comments made line comments, where it runs to the end of the file;
+  comments made line comments, where it runs to the end of the file. Since Phase 1's Task 14 the
+  measurer waits, after each, until the idle time has tokenized every line again, so the comment
+  closed runs as far as it would after a pause in typing;
 - every keystroke three ways, each measured on its own (`KeystrokeMethod`, since Task 11):
   `WM_CHAR` sent to the control's window, as a key typed on the keyboard arrives; WxKit's
   `WriteText`; and `EM_REPLACESEL` sent to the control's window directly. Each raises
@@ -619,11 +704,191 @@ the rest, the 50-line margin included, in 8 ms steps while idle, as loading alre
 then cost what opening one does, and a `/*` would tokenize only the 30 or so lines in view: about
 10 to 15 ms in C++, the slowest grammar.
 
+Phase 1 took this option (Task 14); the numbers are in the next section.
+
 Keystrokes in PHP, C++ and JavaScript miss for the same reason on a smaller scale: the typed line
 grew to 200 characters, and tokenizing it again takes 5.5 to 12 ms at the 95th percentile (2 to
 3 ms median; C#'s grammar takes 0.1 to 0.2 ms). Lines that long are rare in code, and Phase 1
 can start tokenizing a long line from the state at its start only up to the caret's token, but
 it isn't worth it before real files say so.
+
+### Tokenizing after an edit only through the view (Phase 1)
+
+Task 14 took the option above. `LineTokenizer.Apply` tokenizes at once from the changed line only
+through the last line in view, stopping earlier where the state settles; the lines after it whose
+state the edit changed, the margin included, keep the runs and the colors they show until the idle
+time tokenizes them again, 8 ms at a time, and colors those in the margin. Lines asked for, by a
+scroll, a jump or a resize, are tokenized at once, as before. To know where tokenizing again can
+stop, each line keeps the state it was tokenized from as well as the one it ends in: a line is up to
+date when it was tokenized from its text as it is now, in the state the line before it ends in now,
+so tokenizing again after one edit or several stops where the state settles and goes on where the
+next out-of-date line is. Closing a comment before the idle time has got past the view costs no more
+than the view, since the lines after it start in the state they were tokenized in before it was
+opened.
+
+The measurements, on the same machine, on 2026-12-17, the published build, **with JAWS running**
+throughout and NVDA not, one run. 95th percentiles of 5 `WM_CHAR` keystrokes each, with Task 1a's
+two `SetStyles` runs in brackets; the view held 32 lines, so a comment tokenized 32 lines again at
+once (fewer when the state settled sooner):
+
+- **C#:** `/*` to the next `*/` 17.2 ms, missed by 1.2 ms (17.4 and 16.7); closing it 15.5 ms (7.9
+  and 9.3); `/*` to the end 5.5 ms (9.9 and 8.7); closing that one 12.9 ms (529.0 and 519.5).
+- **PHP:** `/*` to the next `*/` 14.0 ms (15.8 and 16.0); closing it 9.7 ms (16.6 and 15.3); `/*` to
+  the end 17.8 ms, missed by 1.8 ms (19.7 and 9.8); closing that one 23.3 ms, missed by 7.3 ms (487.1
+  and 410.8).
+- **C++:** `/*` to the next `*/` 15.0 ms (34.9 and 32.9); closing it 3.7 ms (4.7 and 4.9); `/*` to
+  the end 5.4 ms (25.0 and 9.0); closing that one 20.2 ms, missed by 4.2 ms (1,484.4 and 1,460.6).
+- **JavaScript:** `/*` to the next `*/` 4.4 ms (5.2 and 5.2); closing it 4.9 ms (4.8 and 5.4); `/*`
+  to the end 6.1 ms (8.6 and 8.4); closing that one 16.1 ms, missed by 0.1 ms (1,010.6 and 947.1).
+
+Closing a comment that ran to the end of the file, which took 0.4 to 1.5 s, now takes 13 to 23 ms,
+and C++'s `/*` to the next `*/` halved. What is still over 16 ms is the lines in view themselves:
+tokenizing the 32 lines back to code takes 6.6 ms in C#, 10.1 ms in JavaScript and 13.4 ms in C++ at
+the 95th percentile, TextMateSharp's and Oniguruma's work, and `SetStyles` 1.6 to 4.9 ms for the 59
+to 171 colors that change, with RichEdit's 3 to 4 ms for the keystroke on top. Those lines can't
+wait without showing wrong colors. This run's PHP numbers are high throughout, its ordinary
+keystrokes too (22.1, 21.5 and 27.7 ms against Task 1a's 10 to 12 ms), with reading the text taking
+3.2 ms where it takes 0.3 to 0.5 ms elsewhere: something else had the processor then, and PHP's
+tokenizing for the comment cases was 4.7 ms at most. The other timings were as before: opening 155
+to 181 ms, C++'s 309.8 ms (missed by 9.8 ms, as in some of the spike's runs); ordinary keystrokes 5.6
+to 14.4 ms in C#, C++ and JavaScript; Page Down 60 to 81 ms at the median.
+
+### Moving to TextMateSharp 3.0.2 (Phase 1)
+
+Task 16a moved from TextMateSharp 2.0.5 with Oniguruma to TextMateSharp 3.0.2 with GregsEx 0.7.2
+(see "Versions" above). The tokens are the same: `TokenizerCompatibilityTests` hold the four sample
+blocks to the tokens 2.0.5 gave them, line by line, scopes and all, and a benchmark of 400-line
+files in the four languages, tokenized line by line as `LineTokenizer` does, gave the same tokens
+with both. Every bundled grammar loads and tokenizes a line in the tests.
+
+A benchmark published with Native AOT, on the same machine, on 2026-12-17, JAWS running, outside
+Punctum (TextMateSharp alone, each line a slice of the text with the state of the line before):
+
+- **A line tokenized,** the median over 20 runs of each file: C# 169.5 µs with 2.0.5 against 5.5 µs
+  with 3.0.2, C++ 858.5 against 28.3, JavaScript 207.8 against 4.7, PHP 336.4 against 5.4. The worst
+  32-line stretch of each file: C# 7.9 ms against 0.2, C++ 73.1 against 1.7, JavaScript 11.5
+  against 0.2, PHP 14.4 against 0.2. A whole file's first pass, the grammar just loaded: C++ 477 ms
+  against 123, PHP 391 against 82.
+- **Loading the C++ grammar and tokenizing its first line,** in a new registry, 8 runs each,
+  alternating: 148 to 317 ms with 2.0.5, 152 to 303 ms with 3.0.2, about 190 ms at the median for
+  both. 3.0.1 took about 320 ms against 130 here, since it parsed each regex again for every rule
+  that used it; 3.0.2's cache (danipen/TextMateSharp#152) makes the first coloring as fast as
+  2.0.5's, so the plan's background warm-up of each grammar wasn't built.
+
+`./scripts/Measure-Coloring.ps1` on the published build (22.7 MB, 22.2 MB before), the same day,
+**with JAWS running** and NVDA not, one run. The machine was busy: a Zoom call started as it ran, and
+the parts TextMateSharp has nothing to do with were two to five times slower than in Task 14's run
+(reading the text 1 to 6 ms where it took 0.3 to 0.5, ordinary keystrokes 13 to 26 ms at the median
+where they took 5.6 to 14.4, Page Down 103 to 355 ms where it took 60 to 81), so only the tokenizing
+compares. Its 95th percentiles, typed as `WM_CHAR`, with Task 14's in brackets where the run gave
+them:
+
+- **Tokenizing for `/*` to the next `*/`** (32 lines tokenized again): C# 1.2 ms, PHP 0.6 ms, C++ 6.0
+  ms, JavaScript 0.1 ms; Task 14 gave the 32 lines back to code 6.6 ms in C#, 10.1 ms in JavaScript
+  and 13.4 ms in C++. Closing the comment that ran to the end of the file: C# 1.1 ms, PHP 0.8 ms,
+  C++ 6.8 ms, JavaScript 0.9 ms. Every keystroke's tokenizing is now under 7 ms, C++ included, and
+  under 1.5 ms in the other three.
+- **The keystrokes as a whole** missed the 16 ms budget in this run, 19.0 to 28.9 ms for the comment
+  cases (JavaScript's `/*` to the end met it, 12.6 ms) and 23.2 to 83.3 ms for ordinary typing,
+  the time going to RichEdit, `SetStyles` (2.9 to 13 ms) and reading the text, not to tokenizing.
+  They say nothing against 3.0.2, and the Done-when line on `/*` and `*/` stays open until a run
+  on a quiet machine.
+- **Opening** to the lines in view colored: C# 153.7 ms, PHP 362.9 ms (missed by 62.9 ms), C++ 278.5
+  ms (Task 14: 309.8 ms), JavaScript 99.2 ms. Tokenizing every line at once: C# 210.7 ms, PHP 146.1
+  ms, C++ 533.3 ms, JavaScript 89.1 ms.
+
+### Startup and coloring in the published build (Phase 1)
+
+Task 29 renamed `Measure-Coloring.ps1` to `./scripts/Measure-Performance.ps1` and added startup to it:
+the published executable, started until its process has a visible main window, 10 times each, with
+an empty session (the budget's measure, the first run cold, just after publishing), with a session
+of eight tabs and a folder to restore (five C# files, two Markdown files, a PowerShell script, the
+longest about 2,900 lines: Phase 1's plan, since replaced by this document, which won't move when
+the plan does), and as a second copy handing a file to the copy running, timed until
+it exits and until the running window's title names the file. Each copy runs apart from the
+Punctum in use (`--instance`), its temporary folder, and so its settings, session and logs, a
+folder of the script's own. Coloring is measured as before, in a real `MainWindow`.
+
+**The machine was busy.** The same machine as above, on 2026-12-18, the published build (28.4 MB),
+**with JAWS running** throughout and NVDA not. A Zoom call ran, and another build (nine MSBuild
+processes) ran on the machine for much of the day; the processor's load, sampled before the run,
+was 30 to 50%. The parts the tokenizer has nothing to do with were slower than in Task 14's quiet
+run (reading the text 0.6 to 1.1 ms at the median where it took 0.3 to 0.5, ordinary keystrokes
+up to 43 ms at the median), as in Task 16a's run.
+
+Startup, from starting the process until its window is shown (milliseconds; the first run, then
+the other nine's median and slowest):
+
+- **An empty session:** 365, then 381 and 778: the 300 ms budget missed. An earlier run the same
+  day, before the change below, with the load at about 30% and no call: 439, then 241 and 300.
+- **A session of eight tabs and a folder:** 719, then 805 and 930. Before the change, on the
+  quieter machine: 1,197, then 1,395 and 2,260.
+- **A second copy handing over a file:** it exits after 95, then 226 and 397, and the running window
+  shows the file after 128, then 306 and 1,109. On the quieter machine: 58, then 59 and 65, and 72,
+  then 68 and 100.
+
+Where startup goes, from timestamps a build written for the purpose sent to the standard error
+(not kept; it ran slower than the plain build, 450 to 600 ms to the window with an empty session, so
+these are shares, not budgets): the runtime and the executable's loading until `Main`, 50 to 60
+ms; claiming the single instance, about 10 ms; logging, the settings and the appearance, about 10
+ms; prism, 7 to 14 ms; then `MainWindow`'s constructor, most of the rest: the frame 35 to 50 ms, the
+grammar and theme catalogs 15 to 20 ms, the explorer pane 50 to 70 ms, the tabs 40 to 60 ms, the
+menus 25 to 45 ms, the status bar about 100 ms (a status bar of seven fields created in a test,
+after other controls, takes 18 to 26 ms, about 3 ms a field; the rest is the frame's first
+controls), and the first editor page 160 to 230 ms, of which creating its RichEdit control 50 to 70
+ms; showing the window 40 to 50 ms. None of it is one thing to defer: the window's controls are the
+window.
+
+Restoring a session cost about a quarter of a second a tab on the GUI thread (the page and its
+RichEdit control 25 to 60 ms, decoding the file and making it current 20 to 35 ms, putting the
+text in and coloring the view 100 to 340 ms, the first file of a language loading its grammar), and
+Task 27 restored every tab before showing the window. **Task 29 shows the window once its place, its
+folder and its current tab are back** (`MainWindow.RestoreAsync` with a callback, which `Program`
+gives): the other tabs come back behind it, each on its tab in order (`EditorTabs.Insert`), never
+made current nor given the focus (`EditorPage.ShowText` with `takeFocus` false), and once the
+window is shown its current tab is the user's: nothing selects the restored one again. A current tab
+that can't come back restores every tab first, as before. The folder stays before the window: the
+tabs of files in it are read and saved through its workspace. Not deferred: prism (7 to 14 ms), and
+the grammars, whose warm-up Task 16a found unneeded with TextMateSharp 3.0.2.
+
+Coloring, the 95th percentiles of keystrokes typed as `WM_CHAR`, in milliseconds: typing near the
+start, in the middle, near the end; `/*` to the next `*/` and closing it; `/*` to the end of the
+file and closing it:
+
+- **C#:** 13.3, 13.3, 13.6; 9.9, 10.6; 10.2, 11.0: every budget met. Opening 258.1 ms.
+- **PHP:** 23.3, 20.4, 20.1; 22.8, 21.8; 16.3, 17.2. Opening 151.3 ms.
+- **C++:** 16.3, 33.9, 40.0; 18.9, 20.0; 16.6, 11.4. Opening 301.1 ms, missed by 1.1 ms.
+- **JavaScript:** 15.4, 70.0, 74.4; 13.3, 13.1; 47.9, 44.4. Opening 72.7 ms.
+
+The tokenizing in every comment case was 4.0 ms or less at the 95th percentile (C++'s `/*` the
+most), and `SetStyles` 2.5 to 9.6 ms; the misses are RichEdit's, `SetStyles`' and the busy machine's,
+as in Task 16a's run, and C# met every budget in the same run.
+
+**The Done-when line stays open:** on this busy machine the window missed 300 ms with an empty
+session (381 ms at the median) and some keystrokes missed 16 ms. The quieter run before met the
+empty session's median (241 ms) but not its cold first run (439 ms). A run on a quiet machine
+decides it.
+
+#### On a quiet machine, before the pull request
+
+Measured on 19 December 2026 with `./scripts/Measure-Performance.ps1` on the published build
+(28.5 MB), with JAWS running and NVDA not, nothing else building, on the same i7-1270P, processor
+load mostly between 1 and 40% from OneDrive and audio:
+
+- **Startup, the window shown:** with an empty session, warm starts had a median of 238 to 248 ms
+  over two runs (13 starts), within the 300 ms budget; the first, cold start took 314 and 419 ms. The
+  user's decision: the budget is about the usual, warm start, so it counts as met; the cold start's
+  extra time is Windows loading the executable from disk. With a session of 8 tabs and a folder, the
+  window showed in 525 to 755 ms (median about 600), once its current tab was back. A second copy
+  handing over a file exited in 43 to 73 ms, and the running window showed the file 52 to 138 ms
+  after the second copy started.
+- **Coloring, keystrokes typed as `WM_CHAR`, 95th percentile:** typing `/*` near the top and closing
+  it with `*/`, to the next `*/` and to the end of the file, took 4.6 to 9.1 ms in C#, PHP, C++ and
+  JavaScript, within the 16 ms budget; ordinary typing near the start, the middle and the end took 8.2
+  to 12.1 ms. Tokenizing was 2.5 ms or less in every case; the rest was reading the text and
+  `SetStyles`.
+- **Opening a 5,000-line file to the lines in view colored:** C# 47.9 ms, JavaScript 64.4 ms, C++ 117.7
+  ms, PHP 145.1 ms, within the 300 ms budget.
 
 ### UI Automation makes every color expensive
 
@@ -1175,3 +1440,37 @@ What the check leaves for Phase 1:
   reader already says (JAWS and NVDA echo Backspace themselves).
 - **The caret's recreation per coloring** wasn't heard by either screen reader, so the second
   fallback's scripts aren't needed.
+
+## What Phase 1 did with what the spike left
+
+Each gap this document left for Phase 1, and where it went (`docs/plans/completed/002-local-editor-core.md`
+has the details of each task):
+
+- **Coloring through WxKit** (Task 1a): `TextColorizer` over `TextCtrl.SetStyles`, which does in
+  WxKit's native shim what `TomColorizer` did; see "Coloring through WxKit's SetStyles (Phase 1)".
+- **The editor's name** (Task 8): `AccessibleNamer` names the editor after its document through
+  Dynamic Annotation, which keeps its MSAA role editable text, and UI Automation's proxy reads the
+  name. The fix in wxWidgets' `SetAccessibleName` (wxWidgets/wxWidgets#27563, carried by
+  trypsynth/wxkit#45) removes it once a WxKit release has it.
+- **Soft line breaks and word wrap** (Tasks 8 and 12): see "Soft line breaks". Every line the user
+  sees comes from `LineMap`.
+- **Each keystroke cheap** (Task 13): `SidewaysScroller` scrolls by a third of the width, as the
+  plain Edit control does, and the controller's idle check returns at once when neither the
+  selection nor the view moved.
+- **Typing /\*** (Task 14): an edit tokenizes at once only through the view; see "Tokenizing after
+  an edit only through the view (Phase 1)".
+- **Plain-text drops** (Task 15): `RichEditOleCallback` takes only plain text, and every paste was
+  plain since the spike.
+- **Undo read back** (Task 16): `UndoAnnouncer` says what an undo or a redo changed, through the
+  announcer, which speaks only through a screen reader, or the live region when prism finds none
+  (Narrator alone).
+- **Kotlin** (Task 20): its grammar, from fwcd's VS Code extension, and other languages
+  TextMateSharp doesn't bundle; see "Function and method declaration scopes".
+- **Tokenizing speed** (Task 16a): TextMateSharp 3.0.2 with GregsEx; see "Moving to TextMateSharp
+  3.0.2 (Phase 1)".
+- **The published build's numbers** (Task 29): see "Startup and coloring in the published build
+  (Phase 1)". Its run was on a busy machine, so the window's 300 ms and some keystroke budgets
+  wait on a quiet run.
+
+The user's manual check with JAWS, NVDA and Narrator on the published build is still to come
+(Phase 1's Post-completion).

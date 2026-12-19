@@ -19,6 +19,14 @@ public sealed class ThemeColorsTests {
     public void ColorsScopesAsLightPlusDoes(string scope, int color) =>
         LightPlus.GetColor(["source.cs", scope]).Should().Be(color);
 
+    // TextMateSharp matches a bare keyword, or keyword.other, with an empty rule first and keyword's
+    // own after it; Nim's proc is keyword.other, with no language after it.
+    [Theory]
+    [InlineData("keyword")]
+    [InlineData("keyword.other")]
+    public void TakesTheColorOfALessSpecificRuleWhenTheFirstHasNone(string scope) =>
+        LightPlus.GetColor(["source.nim", scope]).Should().Be(0xFF0000);
+
     [Theory]
     // Dark+ writes comments #6A9955 and strings #CE9178.
     [InlineData("comment.block.cs", 0x55996A)]

@@ -1,0 +1,703 @@
+1:0-5 text.html.php meta.embedded.block.php punctuation.section.embedded.begin.php
+2:0-3 text.html.php meta.embedded.block.php source.php comment.block.documentation.phpdoc.php punctuation.definition.comment.php
+3:0-60 text.html.php meta.embedded.block.php source.php comment.block.documentation.phpdoc.php
+4:0-3 text.html.php meta.embedded.block.php source.php comment.block.documentation.phpdoc.php
+5:0-3 text.html.php meta.embedded.block.php source.php comment.block.documentation.phpdoc.php
+5:3-11 text.html.php meta.embedded.block.php source.php comment.block.documentation.phpdoc.php keyword.other.phpdoc.php
+5:11-30 text.html.php meta.embedded.block.php source.php comment.block.documentation.phpdoc.php
+6:0-1 text.html.php meta.embedded.block.php source.php comment.block.documentation.phpdoc.php
+6:1-3 text.html.php meta.embedded.block.php source.php comment.block.documentation.phpdoc.php punctuation.definition.comment.php
+7:0-7 text.html.php meta.embedded.block.php source.php keyword.control.declare.php
+7:7-8 text.html.php meta.embedded.block.php source.php punctuation.definition.begin.bracket.round.php
+7:8-20 text.html.php meta.embedded.block.php source.php constant.other.php
+7:20-21 text.html.php meta.embedded.block.php source.php keyword.operator.assignment.php
+7:21-22 text.html.php meta.embedded.block.php source.php constant.numeric.decimal.php
+7:22-23 text.html.php meta.embedded.block.php source.php punctuation.definition.end.bracket.round.php
+7:23-24 text.html.php meta.embedded.block.php source.php punctuation.terminator.expression.php
+8:0-1 text.html.php meta.embedded.block.php source.php
+9:0-9 text.html.php meta.embedded.block.php source.php meta.namespace.php keyword.other.namespace.php
+9:9-10 text.html.php meta.embedded.block.php source.php meta.namespace.php
+9:10-17 text.html.php meta.embedded.block.php source.php meta.namespace.php entity.name.type.namespace.php
+9:17-18 text.html.php meta.embedded.block.php source.php meta.namespace.php entity.name.type.namespace.php punctuation.separator.inheritance.php
+9:18-27 text.html.php meta.embedded.block.php source.php meta.namespace.php entity.name.type.namespace.php
+9:27-28 text.html.php meta.embedded.block.php source.php punctuation.terminator.expression.php
+10:0-1 text.html.php meta.embedded.block.php source.php
+11:0-3 text.html.php meta.embedded.block.php source.php meta.use.php keyword.other.use.php
+11:3-4 text.html.php meta.embedded.block.php source.php meta.use.php
+11:4-28 text.html.php meta.embedded.block.php source.php meta.use.php support.class.builtin.php
+11:28-29 text.html.php meta.embedded.block.php source.php punctuation.terminator.expression.php
+12:0-1 text.html.php meta.embedded.block.php source.php
+13:0-5 text.html.php meta.embedded.block.php source.php meta.class.php storage.modifier.final.php
+13:5-6 text.html.php meta.embedded.block.php source.php meta.class.php
+13:6-11 text.html.php meta.embedded.block.php source.php meta.class.php storage.type.class.php
+13:11-12 text.html.php meta.embedded.block.php source.php meta.class.php
+13:12-21 text.html.php meta.embedded.block.php source.php meta.class.php entity.name.type.class.php
+14:0-1 text.html.php meta.embedded.block.php source.php meta.class.php punctuation.definition.class.begin.bracket.curly.php
+15:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+15:4-11 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php storage.modifier.php
+15:11-12 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+15:12-17 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php storage.modifier.php
+15:17-18 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+15:18-28 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php constant.other.php
+15:28-29 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+15:29-30 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.assignment.php
+15:30-31 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+15:31-34 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php constant.numeric.decimal.php
+15:34-35 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.terminator.expression.php
+16:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+16:4-11 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php storage.modifier.php
+16:11-12 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+16:12-17 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php storage.modifier.php
+16:17-18 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+16:18-27 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php constant.other.php
+16:27-28 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+16:28-29 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.assignment.php
+16:29-30 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+16:30-32 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php constant.numeric.decimal.php
+16:32-33 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.terminator.expression.php
+17:0-1 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+18:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+18:4-7 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php punctuation.definition.comment.php
+18:7-8 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php
+18:8-12 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php keyword.other.phpdoc.php
+18:12-13 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php
+18:13-18 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php meta.other.type.phpdoc.php keyword.other.type.php
+18:18-19 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php meta.other.type.phpdoc.php
+18:19-22 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php meta.other.type.phpdoc.php keyword.other.type.php
+18:22-23 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php meta.other.type.phpdoc.php
+18:23-68 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php
+18:68-70 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php punctuation.definition.comment.php
+19:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+19:4-11 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php storage.modifier.php
+19:11-12 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+19:12-17 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.other.type.php
+19:17-18 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+19:18-19 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php punctuation.definition.variable.php
+19:19-27 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php
+19:27-28 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+19:28-29 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.assignment.php
+19:29-30 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+19:30-31 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.section.array.begin.php
+19:31-32 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.section.array.end.php
+19:32-33 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.terminator.expression.php
+20:0-1 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+21:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+21:4-6 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.php punctuation.definition.comment.php
+22:0-54 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.php
+23:0-30 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.php
+24:0-5 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.php
+24:5-7 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.php punctuation.definition.comment.php
+25:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+25:4-10 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php storage.modifier.php
+25:10-11 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php
+25:11-19 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php storage.type.function.php
+25:19-20 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php
+25:20-31 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php support.function.constructor.php
+25:31-32 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php punctuation.definition.parameters.begin.bracket.round.php
+25:32-49 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php
+25:49-55 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php keyword.other.type.php
+25:55-56 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php
+25:56-57 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php variable.other.php punctuation.definition.variable.php
+25:57-62 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php variable.other.php
+25:62-63 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php
+25:63-64 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php keyword.operator.assignment.php
+25:64-65 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php
+25:65-66 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php string.quoted.single.php punctuation.definition.string.begin.php
+25:66-75 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php string.quoted.single.php
+25:75-76 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php string.quoted.single.php punctuation.definition.string.end.php
+25:76-77 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php punctuation.definition.parameters.end.bracket.round.php
+26:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+26:4-5 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.begin.bracket.curly.php
+27:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+27:4-5 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.end.bracket.curly.php
+28:0-1 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+29:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+29:4-7 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php punctuation.definition.comment.php
+30:0-23 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php
+31:0-7 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php
+32:0-7 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php
+32:7-13 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php keyword.other.phpdoc.php
+32:13-14 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php
+32:14-20 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php meta.other.type.phpdoc.php keyword.other.type.php
+32:20-40 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php
+33:0-7 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php
+33:7-13 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php keyword.other.phpdoc.php
+33:13-14 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php
+33:14-20 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php meta.other.type.phpdoc.php keyword.other.type.php
+33:20-44 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php
+34:0-7 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php
+34:7-14 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php keyword.other.phpdoc.php
+34:14-15 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php
+34:15-18 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php meta.other.type.phpdoc.php keyword.other.type.php
+34:18-41 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php
+35:0-5 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php
+35:5-7 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.block.documentation.phpdoc.php punctuation.definition.comment.php
+36:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+36:4-10 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php storage.modifier.php
+36:10-11 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php
+36:11-19 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php storage.type.function.php
+36:19-20 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php
+36:20-23 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php entity.name.function.php
+36:23-24 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php punctuation.definition.parameters.begin.bracket.round.php
+36:24-30 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php keyword.other.type.php
+36:30-31 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php
+36:31-32 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php variable.other.php punctuation.definition.variable.php
+36:32-36 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php variable.other.php
+36:36-37 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php punctuation.separator.delimiter.php
+36:37-38 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php
+36:38-44 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php keyword.other.type.php
+36:44-45 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php
+36:45-46 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php variable.other.php punctuation.definition.variable.php
+36:46-50 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php variable.other.php
+36:50-51 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php punctuation.definition.parameters.end.bracket.round.php
+36:51-52 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php keyword.operator.return-value.php
+36:52-53 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php
+36:53-56 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php keyword.other.type.php
+37:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+37:4-5 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.begin.bracket.curly.php
+38:0-8 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+38:8-9 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php punctuation.definition.variable.php
+38:9-13 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php
+38:13-14 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+38:14-15 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.assignment.php
+38:15-16 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+38:16-20 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php support.function.string.php
+38:20-21 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.begin.bracket.round.php
+38:21-22 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.php punctuation.definition.variable.php
+38:22-26 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.php
+38:26-27 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.end.bracket.round.php
+38:27-28 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.terminator.expression.php
+39:0-8 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+39:8-10 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.control.if.php
+39:10-11 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+39:11-12 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.begin.bracket.round.php
+39:12-13 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php punctuation.definition.variable.php
+39:13-17 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php
+39:17-18 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+39:18-21 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.comparison.php
+39:21-22 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+39:22-23 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.single.php punctuation.definition.string.begin.php
+39:23-24 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.single.php punctuation.definition.string.end.php
+39:24-25 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+39:25-27 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.logical.php
+39:27-28 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+39:28-34 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php support.function.string.php
+39:34-35 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.begin.bracket.round.php
+39:35-36 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.php punctuation.definition.variable.php
+39:36-40 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.php
+39:40-41 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.end.bracket.round.php
+39:41-42 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+39:42-43 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.comparison.php
+39:43-44 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+39:44-48 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php storage.type.php
+39:48-50 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.class.php
+39:50-60 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php constant.other.class.php
+39:60-61 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.end.bracket.round.php
+39:61-62 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+39:62-63 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.begin.bracket.curly.php
+40:0-12 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+40:12-17 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.control.exception.php
+40:17-18 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+40:18-21 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.other.new.php
+40:21-22 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+40:22-46 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php support.class.builtin.php
+40:46-47 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.begin.bracket.round.php
+40:47-48 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.double.php punctuation.definition.string.begin.php
+40:48-67 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.double.php
+40:67-68 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.double.php punctuation.definition.string.end.php
+40:68-69 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+40:69-70 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.string.php
+40:70-71 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+40:71-75 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php storage.type.php
+40:75-77 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.class.php
+40:77-87 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php constant.other.class.php
+40:87-88 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+40:88-89 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.string.php
+40:89-90 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+40:90-91 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.double.php punctuation.definition.string.begin.php
+40:91-103 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.double.php
+40:103-104 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.double.php punctuation.definition.string.end.php
+40:104-105 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.end.bracket.round.php
+40:105-106 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.terminator.expression.php
+41:0-8 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+41:8-9 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.end.bracket.curly.php
+42:0-1 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+43:0-8 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.whitespace.comment.leading.php
+43:8-10 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.line.double-slash.php punctuation.definition.comment.php
+43:10-64 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.line.double-slash.php
+44:0-8 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+44:8-9 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.language.this.php punctuation.definition.variable.php
+44:9-13 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.language.this.php
+44:13-15 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.class.php
+44:15-23 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.property.php
+44:23-24 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.section.array.begin.php
+44:24-25 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.section.array.end.php
+44:25-26 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+44:26-27 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.assignment.php
+44:27-28 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+44:28-29 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.section.array.begin.php
+45:0-12 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+45:12-13 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.single.php punctuation.definition.string.begin.php
+45:13-17 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.single.php
+45:17-18 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.single.php punctuation.definition.string.end.php
+45:18-19 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+45:19-21 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.key.php
+45:21-22 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+45:22-23 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php punctuation.definition.variable.php
+45:23-27 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php
+45:27-28 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+45:28-31 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.comparison.php
+45:31-32 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+45:32-33 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.single.php punctuation.definition.string.begin.php
+45:33-34 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.single.php punctuation.definition.string.end.php
+45:34-35 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+45:35-36 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.ternary.php
+45:36-37 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+45:37-38 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php punctuation.definition.variable.php
+45:38-42 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php
+45:42-43 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+45:43-44 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.ternary.php
+45:44-45 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+45:45-46 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.single.php punctuation.definition.string.begin.php
+45:46-55 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.single.php
+45:55-56 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.single.php punctuation.definition.string.end.php
+45:56-57 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.separator.delimiter.php
+46:0-12 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+46:12-13 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.single.php punctuation.definition.string.begin.php
+46:13-17 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.single.php
+46:17-18 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.single.php punctuation.definition.string.end.php
+46:18-19 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+46:19-21 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.key.php
+46:21-22 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+46:22-23 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php punctuation.definition.variable.php
+46:23-27 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php
+46:27-28 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.separator.delimiter.php
+47:0-12 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+47:12-13 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.single.php punctuation.definition.string.begin.php
+47:13-15 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.single.php
+47:15-16 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.single.php punctuation.definition.string.end.php
+47:16-17 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+47:17-19 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.key.php
+47:19-20 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+47:20-24 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php support.function.datetime.php
+47:24-25 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.begin.bracket.round.php
+47:25-26 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.end.bracket.round.php
+47:26-27 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.separator.delimiter.php
+48:0-8 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+48:8-9 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.section.array.end.php
+48:9-10 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.terminator.expression.php
+49:0-1 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+50:0-8 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+50:8-14 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.control.return.php
+50:14-15 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+50:15-20 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php support.function.array.php
+50:20-21 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.begin.bracket.round.php
+50:21-22 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.language.this.php punctuation.definition.variable.php
+50:22-26 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.language.this.php
+50:26-28 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php keyword.operator.class.php
+50:28-36 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.property.php
+50:36-37 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.end.bracket.round.php
+50:37-38 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+50:38-39 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.arithmetic.php
+50:39-40 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+50:40-41 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php constant.numeric.decimal.php
+50:41-42 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.terminator.expression.php
+51:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+51:4-5 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.end.bracket.curly.php
+52:0-1 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+53:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.whitespace.comment.leading.php
+53:4-5 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.line.number-sign.php punctuation.definition.comment.php
+53:5-41 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php comment.line.number-sign.php
+54:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+54:4-10 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php storage.modifier.php
+54:10-11 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php
+54:11-19 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php storage.type.function.php
+54:19-20 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php
+54:20-24 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php entity.name.function.php
+54:24-25 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php punctuation.definition.parameters.begin.bracket.round.php
+54:25-28 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php keyword.other.type.php
+54:28-29 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php
+54:29-30 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php variable.other.php punctuation.definition.variable.php
+54:30-36 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php variable.other.php
+54:36-37 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php
+54:37-38 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php keyword.operator.assignment.php
+54:38-39 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php
+54:39-40 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php constant.numeric.decimal.php
+54:40-41 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php punctuation.definition.parameters.end.bracket.round.php
+54:41-42 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php keyword.operator.return-value.php
+54:42-43 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php
+54:43-48 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php keyword.other.type.php
+55:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+55:4-5 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.begin.bracket.curly.php
+56:0-8 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+56:8-9 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php punctuation.definition.variable.php
+56:9-15 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php
+56:15-16 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+56:16-17 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.assignment.php
+56:17-18 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+56:18-21 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php support.function.math.php
+56:21-22 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.begin.bracket.round.php
+56:22-23 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php constant.numeric.decimal.php
+56:23-24 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.separator.delimiter.php
+56:24-25 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php
+56:25-26 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.begin.bracket.round.php
+56:26-27 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.php punctuation.definition.variable.php
+56:27-33 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.php
+56:33-34 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php
+56:34-35 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php keyword.operator.arithmetic.php
+56:35-36 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php
+56:36-37 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php constant.numeric.decimal.php
+56:37-38 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.end.bracket.round.php
+56:38-39 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php
+56:39-40 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php keyword.operator.arithmetic.php
+56:40-41 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php
+56:41-45 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php storage.type.php
+56:45-47 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php keyword.operator.class.php
+56:47-56 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php constant.other.class.php
+56:56-57 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.end.bracket.round.php
+56:57-58 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.terminator.expression.php
+57:0-8 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+57:8-9 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php punctuation.definition.variable.php
+57:9-20 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php
+57:20-21 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+57:21-22 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.assignment.php
+57:22-23 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+57:23-36 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php support.function.array.php
+57:36-37 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.begin.bracket.round.php
+57:37-38 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.language.this.php punctuation.definition.variable.php
+57:38-42 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.language.this.php
+57:42-44 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php keyword.operator.class.php
+57:44-52 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.property.php
+57:52-53 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.end.bracket.round.php
+57:53-54 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.terminator.expression.php
+58:0-8 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+58:8-14 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.control.return.php
+58:14-15 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+58:15-26 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php support.function.array.php
+58:26-27 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.begin.bracket.round.php
+58:27-28 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.php punctuation.definition.variable.php
+58:28-39 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.php
+58:39-40 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.separator.delimiter.php
+58:40-41 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php
+58:41-42 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.php punctuation.definition.variable.php
+58:42-48 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.php
+58:48-49 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.separator.delimiter.php
+58:49-50 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php
+58:50-54 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php storage.type.php
+58:54-56 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php keyword.operator.class.php
+58:56-65 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php constant.other.class.php
+58:65-66 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.end.bracket.round.php
+58:66-67 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.terminator.expression.php
+59:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+59:4-5 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.end.bracket.curly.php
+60:0-1 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+61:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+61:4-10 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php storage.modifier.php
+61:10-11 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php
+61:11-19 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php storage.type.function.php
+61:19-20 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php
+61:20-26 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php entity.name.function.php
+61:26-27 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php punctuation.definition.parameters.begin.bracket.round.php
+61:27-30 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php keyword.other.type.php
+61:30-31 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php
+61:31-32 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php variable.other.php punctuation.definition.variable.php
+61:32-36 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php variable.other.php
+61:36-37 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php
+61:37-38 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php keyword.operator.assignment.php
+61:38-39 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php
+61:39-40 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php meta.function.parameters.php meta.function.parameter.typehinted.php constant.numeric.decimal.php
+61:40-41 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php punctuation.definition.parameters.end.bracket.round.php
+61:41-42 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php keyword.operator.return-value.php
+61:42-43 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php
+61:43-49 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function.php keyword.other.type.php
+62:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+62:4-5 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.begin.bracket.curly.php
+63:0-8 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+63:8-9 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php punctuation.definition.variable.php
+63:9-13 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php
+63:13-14 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+63:14-15 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.assignment.php
+63:15-16 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+63:16-17 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.double.php punctuation.definition.string.begin.php
+63:17-21 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.double.php
+63:21-22 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.double.php punctuation.definition.variable.php
+63:22-23 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.double.php variable.language.this.php punctuation.definition.variable.php
+63:23-27 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.double.php variable.language.this.php
+63:27-29 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.double.php keyword.operator.class.php
+63:29-34 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.double.php variable.other.property.php
+63:34-35 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.double.php punctuation.definition.variable.php
+63:35-40 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.double.php
+63:40-42 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.double.php constant.character.escape.php
+63:42-43 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php string.quoted.double.php punctuation.definition.string.end.php
+63:43-44 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.terminator.expression.php
+64:0-8 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+64:8-15 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.control.foreach.php
+64:15-16 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+64:16-17 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.begin.bracket.round.php
+64:17-18 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.language.this.php punctuation.definition.variable.php
+64:18-22 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.language.this.php
+64:22-24 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.method-call.php keyword.operator.class.php
+64:24-28 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.method-call.php entity.name.function.php
+64:28-29 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.method-call.php punctuation.definition.arguments.begin.bracket.round.php
+64:29-30 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.method-call.php variable.other.php punctuation.definition.variable.php
+64:30-34 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.method-call.php variable.other.php
+64:34-35 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.method-call.php punctuation.definition.arguments.end.bracket.round.php
+64:35-36 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+64:36-38 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.logical.php
+64:38-39 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+64:39-40 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php punctuation.definition.variable.php
+64:40-45 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php
+64:45-46 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+64:46-48 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.key.php
+64:48-49 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+64:49-50 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php punctuation.definition.variable.php
+64:50-57 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php
+64:57-58 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.end.bracket.round.php
+64:58-59 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+64:59-60 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.begin.bracket.curly.php
+65:0-12 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+65:12-13 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php punctuation.definition.variable.php
+65:13-17 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php
+65:17-18 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+65:18-19 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.assignment.php
+65:19-20 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+65:20-24 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php support.function.datetime.php
+65:24-25 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.begin.bracket.round.php
+65:25-26 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php string.quoted.single.php punctuation.definition.string.begin.php
+65:26-35 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php string.quoted.single.php
+65:35-36 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php string.quoted.single.php punctuation.definition.string.end.php
+65:36-37 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.separator.delimiter.php
+65:37-38 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php
+65:38-39 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.php punctuation.definition.variable.php
+65:39-46 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.php
+65:46-47 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.section.array.begin.php
+65:47-48 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php string.quoted.single.php punctuation.definition.string.begin.php
+65:48-50 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php string.quoted.single.php
+65:50-51 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php string.quoted.single.php punctuation.definition.string.end.php
+65:51-52 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.section.array.end.php
+65:52-53 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.end.bracket.round.php
+65:53-54 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.terminator.expression.php
+66:0-12 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+66:12-13 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php punctuation.definition.variable.php
+66:13-17 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php
+66:17-18 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+66:18-20 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.operator.string.php
+66:20-21 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+66:21-28 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php support.function.string.php
+66:28-29 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.begin.bracket.round.php
+67:0-16 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php
+67:16-17 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php string.quoted.single.php punctuation.definition.string.begin.php
+67:17-51 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php string.quoted.single.php
+67:51-52 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php string.quoted.single.php punctuation.definition.string.end.php
+67:52-53 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.separator.delimiter.php
+68:0-16 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php
+68:16-17 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.php punctuation.definition.variable.php
+68:17-22 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.php
+68:22-23 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.separator.delimiter.php
+69:0-16 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php
+69:16-32 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php support.function.string.php
+69:32-33 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php punctuation.definition.arguments.begin.bracket.round.php
+69:33-34 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php variable.other.php punctuation.definition.variable.php
+69:34-41 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php variable.other.php
+69:41-42 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php punctuation.section.array.begin.php
+69:42-43 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php string.quoted.single.php punctuation.definition.string.begin.php
+69:43-47 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php string.quoted.single.php
+69:47-48 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php string.quoted.single.php punctuation.definition.string.end.php
+69:48-49 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php punctuation.section.array.end.php
+69:49-50 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php punctuation.definition.arguments.end.bracket.round.php
+69:50-51 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.separator.delimiter.php
+70:0-16 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php
+70:16-17 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.php punctuation.definition.variable.php
+70:17-21 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php variable.other.php
+70:21-22 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.separator.delimiter.php
+71:0-16 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php
+71:16-32 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php support.function.string.php
+71:32-33 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php punctuation.definition.arguments.begin.bracket.round.php
+71:33-34 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php variable.other.php punctuation.definition.variable.php
+71:34-41 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php variable.other.php
+71:41-42 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php punctuation.section.array.begin.php
+71:42-43 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php string.quoted.single.php punctuation.definition.string.begin.php
+71:43-47 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php string.quoted.single.php
+71:47-48 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php string.quoted.single.php punctuation.definition.string.end.php
+71:48-49 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php punctuation.section.array.end.php
+71:49-50 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php meta.function-call.php punctuation.definition.arguments.end.bracket.round.php
+72:0-12 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php
+72:12-13 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php meta.function-call.php punctuation.definition.arguments.end.bracket.round.php
+72:13-14 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.terminator.expression.php
+73:0-8 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+73:8-9 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.end.bracket.curly.php
+74:0-1 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+75:0-8 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+75:8-14 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php keyword.control.return.php
+75:14-15 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+75:15-16 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php punctuation.definition.variable.php
+75:16-20 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php variable.other.php
+75:20-21 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.terminator.expression.php
+76:0-4 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php
+76:4-5 text.html.php meta.embedded.block.php source.php meta.class.php meta.class.body.php punctuation.definition.end.bracket.curly.php
+77:0-1 text.html.php meta.embedded.block.php source.php meta.class.php punctuation.definition.class.end.bracket.curly.php
+78:0-1 text.html.php meta.embedded.block.php source.php
+79:0-2 text.html.php meta.embedded.block.php source.php comment.block.php punctuation.definition.comment.php
+79:2-58 text.html.php meta.embedded.block.php source.php comment.block.php
+79:58-60 text.html.php meta.embedded.block.php source.php comment.block.php punctuation.definition.comment.php
+80:0-1 text.html.php meta.embedded.block.php source.php variable.other.php punctuation.definition.variable.php
+80:1-5 text.html.php meta.embedded.block.php source.php variable.other.php
+80:5-6 text.html.php meta.embedded.block.php source.php
+80:6-7 text.html.php meta.embedded.block.php source.php keyword.operator.assignment.php
+80:7-8 text.html.php meta.embedded.block.php source.php
+80:8-11 text.html.php meta.embedded.block.php source.php keyword.other.new.php
+80:11-12 text.html.php meta.embedded.block.php source.php
+80:12-21 text.html.php meta.embedded.block.php source.php support.class.php
+80:21-22 text.html.php meta.embedded.block.php source.php punctuation.definition.begin.bracket.round.php
+80:22-23 text.html.php meta.embedded.block.php source.php string.quoted.single.php punctuation.definition.string.begin.php
+80:23-31 text.html.php meta.embedded.block.php source.php string.quoted.single.php
+80:31-32 text.html.php meta.embedded.block.php source.php string.quoted.single.php punctuation.definition.string.end.php
+80:32-33 text.html.php meta.embedded.block.php source.php punctuation.definition.end.bracket.round.php
+80:33-34 text.html.php meta.embedded.block.php source.php punctuation.terminator.expression.php
+81:0-1 text.html.php meta.embedded.block.php source.php variable.other.php punctuation.definition.variable.php
+81:1-5 text.html.php meta.embedded.block.php source.php variable.other.php
+81:5-7 text.html.php meta.embedded.block.php source.php meta.method-call.php keyword.operator.class.php
+81:7-10 text.html.php meta.embedded.block.php source.php meta.method-call.php entity.name.function.php
+81:10-11 text.html.php meta.embedded.block.php source.php meta.method-call.php punctuation.definition.arguments.begin.bracket.round.php
+81:11-12 text.html.php meta.embedded.block.php source.php meta.method-call.php string.quoted.single.php punctuation.definition.string.begin.php
+81:12-15 text.html.php meta.embedded.block.php source.php meta.method-call.php string.quoted.single.php
+81:15-16 text.html.php meta.embedded.block.php source.php meta.method-call.php string.quoted.single.php punctuation.definition.string.end.php
+81:16-17 text.html.php meta.embedded.block.php source.php meta.method-call.php punctuation.separator.delimiter.php
+81:17-18 text.html.php meta.embedded.block.php source.php meta.method-call.php
+81:18-19 text.html.php meta.embedded.block.php source.php meta.method-call.php string.quoted.single.php punctuation.definition.string.begin.php
+81:19-31 text.html.php meta.embedded.block.php source.php meta.method-call.php string.quoted.single.php
+81:31-32 text.html.php meta.embedded.block.php source.php meta.method-call.php string.quoted.single.php punctuation.definition.string.end.php
+81:32-33 text.html.php meta.embedded.block.php source.php meta.method-call.php punctuation.definition.arguments.end.bracket.round.php
+81:33-34 text.html.php meta.embedded.block.php source.php punctuation.terminator.expression.php
+82:0-1 text.html.php meta.embedded.block.php source.php variable.other.php punctuation.definition.variable.php
+82:1-5 text.html.php meta.embedded.block.php source.php variable.other.php
+82:5-7 text.html.php meta.embedded.block.php source.php meta.method-call.php keyword.operator.class.php
+82:7-10 text.html.php meta.embedded.block.php source.php meta.method-call.php entity.name.function.php
+82:10-11 text.html.php meta.embedded.block.php source.php meta.method-call.php punctuation.definition.arguments.begin.bracket.round.php
+82:11-12 text.html.php meta.embedded.block.php source.php meta.method-call.php string.quoted.single.php punctuation.definition.string.begin.php
+82:12-13 text.html.php meta.embedded.block.php source.php meta.method-call.php string.quoted.single.php punctuation.definition.string.end.php
+82:13-14 text.html.php meta.embedded.block.php source.php meta.method-call.php punctuation.separator.delimiter.php
+82:14-15 text.html.php meta.embedded.block.php source.php meta.method-call.php
+82:15-16 text.html.php meta.embedded.block.php source.php meta.method-call.php string.quoted.single.php punctuation.definition.string.begin.php
+82:16-44 text.html.php meta.embedded.block.php source.php meta.method-call.php string.quoted.single.php
+82:44-45 text.html.php meta.embedded.block.php source.php meta.method-call.php string.quoted.single.php punctuation.definition.string.end.php
+82:45-46 text.html.php meta.embedded.block.php source.php meta.method-call.php punctuation.definition.arguments.end.bracket.round.php
+82:46-47 text.html.php meta.embedded.block.php source.php punctuation.terminator.expression.php
+83:0-1 text.html.php meta.embedded.block.php source.php variable.other.php punctuation.definition.variable.php
+83:1-6 text.html.php meta.embedded.block.php source.php variable.other.php
+83:6-7 text.html.php meta.embedded.block.php source.php
+83:7-8 text.html.php meta.embedded.block.php source.php keyword.operator.assignment.php
+83:8-9 text.html.php meta.embedded.block.php source.php
+83:9-10 text.html.php meta.embedded.block.php source.php constant.numeric.decimal.php
+83:10-11 text.html.php meta.embedded.block.php source.php constant.numeric.decimal.php punctuation.separator.decimal.period.php
+83:11-13 text.html.php meta.embedded.block.php source.php constant.numeric.decimal.php
+83:13-14 text.html.php meta.embedded.block.php source.php punctuation.terminator.expression.php
+84:0-1 text.html.php meta.embedded.block.php source.php variable.other.php punctuation.definition.variable.php
+84:1-4 text.html.php meta.embedded.block.php source.php variable.other.php
+84:4-5 text.html.php meta.embedded.block.php source.php
+84:5-6 text.html.php meta.embedded.block.php source.php keyword.operator.assignment.php
+84:6-7 text.html.php meta.embedded.block.php source.php
+84:7-11 text.html.php meta.embedded.block.php source.php constant.numeric.hex.php
+84:11-12 text.html.php meta.embedded.block.php source.php punctuation.terminator.expression.php
+85:0-1 text.html.php meta.embedded.block.php punctuation.section.embedded.end.php source.php
+85:1-2 text.html.php meta.embedded.block.php punctuation.section.embedded.end.php
+86:0-2 text.html.php meta.tag.metadata.doctype.html punctuation.definition.tag.begin.html
+86:2-9 text.html.php meta.tag.metadata.doctype.html entity.name.tag.html
+86:9-10 text.html.php meta.tag.metadata.doctype.html
+86:10-14 text.html.php meta.tag.metadata.doctype.html entity.other.attribute-name.html
+86:14-15 text.html.php meta.tag.metadata.doctype.html punctuation.definition.tag.end.html
+87:0-1 text.html.php meta.tag.structure.html.start.html punctuation.definition.tag.begin.html
+87:1-5 text.html.php meta.tag.structure.html.start.html entity.name.tag.html
+87:5-6 text.html.php meta.tag.structure.html.start.html
+87:6-10 text.html.php meta.tag.structure.html.start.html meta.attribute.lang.html entity.other.attribute-name.html
+87:10-11 text.html.php meta.tag.structure.html.start.html meta.attribute.lang.html punctuation.separator.key-value.html
+87:11-12 text.html.php meta.tag.structure.html.start.html meta.attribute.lang.html string.quoted.double.html punctuation.definition.string.begin.html
+87:12-14 text.html.php meta.tag.structure.html.start.html meta.attribute.lang.html string.quoted.double.html
+87:14-15 text.html.php meta.tag.structure.html.start.html meta.attribute.lang.html string.quoted.double.html punctuation.definition.string.end.html
+87:15-16 text.html.php meta.tag.structure.html.start.html punctuation.definition.tag.end.html
+88:0-1 text.html.php meta.tag.structure.head.start.html punctuation.definition.tag.begin.html
+88:1-5 text.html.php meta.tag.structure.head.start.html entity.name.tag.html
+88:5-6 text.html.php meta.tag.structure.head.start.html punctuation.definition.tag.end.html
+89:0-4 text.html.php
+89:4-5 text.html.php meta.tag.metadata.meta.void.html punctuation.definition.tag.begin.html
+89:5-9 text.html.php meta.tag.metadata.meta.void.html entity.name.tag.html
+89:9-10 text.html.php meta.tag.metadata.meta.void.html
+89:10-17 text.html.php meta.tag.metadata.meta.void.html meta.attribute.charset.html entity.other.attribute-name.html
+89:17-18 text.html.php meta.tag.metadata.meta.void.html meta.attribute.charset.html punctuation.separator.key-value.html
+89:18-19 text.html.php meta.tag.metadata.meta.void.html meta.attribute.charset.html string.quoted.double.html punctuation.definition.string.begin.html
+89:19-24 text.html.php meta.tag.metadata.meta.void.html meta.attribute.charset.html string.quoted.double.html
+89:24-25 text.html.php meta.tag.metadata.meta.void.html meta.attribute.charset.html string.quoted.double.html punctuation.definition.string.end.html
+89:25-26 text.html.php meta.tag.metadata.meta.void.html punctuation.definition.tag.end.html
+90:0-4 text.html.php
+90:4-5 text.html.php meta.tag.metadata.title.start.html punctuation.definition.tag.begin.html
+90:5-10 text.html.php meta.tag.metadata.title.start.html entity.name.tag.html
+90:10-11 text.html.php meta.tag.metadata.title.start.html punctuation.definition.tag.end.html
+90:11-20 text.html.php
+90:20-22 text.html.php meta.tag.metadata.title.end.html punctuation.definition.tag.begin.html
+90:22-27 text.html.php meta.tag.metadata.title.end.html entity.name.tag.html
+90:27-28 text.html.php meta.tag.metadata.title.end.html punctuation.definition.tag.end.html
+91:0-2 text.html.php meta.tag.structure.head.end.html punctuation.definition.tag.begin.html
+91:2-6 text.html.php meta.tag.structure.head.end.html entity.name.tag.html
+91:6-7 text.html.php meta.tag.structure.head.end.html punctuation.definition.tag.end.html
+92:0-1 text.html.php meta.tag.structure.body.start.html punctuation.definition.tag.begin.html
+92:1-5 text.html.php meta.tag.structure.body.start.html entity.name.tag.html
+92:5-6 text.html.php meta.tag.structure.body.start.html punctuation.definition.tag.end.html
+93:0-4 text.html.php
+93:4-8 text.html.php comment.block.html punctuation.definition.comment.html
+93:8-52 text.html.php comment.block.html
+93:52-55 text.html.php comment.block.html punctuation.definition.comment.html
+94:0-4 text.html.php
+94:4-5 text.html.php meta.tag.structure.main.start.html punctuation.definition.tag.begin.html
+94:5-9 text.html.php meta.tag.structure.main.start.html entity.name.tag.html
+94:9-10 text.html.php meta.tag.structure.main.start.html punctuation.definition.tag.end.html
+94:10-13 text.html.php meta.embedded.line.php punctuation.section.embedded.begin.php
+94:13-14 text.html.php meta.embedded.line.php source.php
+94:14-15 text.html.php meta.embedded.line.php source.php variable.other.php punctuation.definition.variable.php
+94:15-19 text.html.php meta.embedded.line.php source.php variable.other.php
+94:19-21 text.html.php meta.embedded.line.php source.php meta.method-call.php keyword.operator.class.php
+94:21-27 text.html.php meta.embedded.line.php source.php meta.method-call.php entity.name.function.php
+94:27-28 text.html.php meta.embedded.line.php source.php meta.method-call.php punctuation.definition.arguments.begin.bracket.round.php
+94:28-29 text.html.php meta.embedded.line.php source.php meta.method-call.php constant.numeric.decimal.php
+94:29-30 text.html.php meta.embedded.line.php source.php meta.method-call.php punctuation.definition.arguments.end.bracket.round.php
+94:30-31 text.html.php meta.embedded.line.php source.php
+94:31-32 text.html.php meta.embedded.line.php punctuation.section.embedded.end.php source.php
+94:32-33 text.html.php meta.embedded.line.php punctuation.section.embedded.end.php
+94:33-35 text.html.php meta.tag.structure.main.end.html punctuation.definition.tag.begin.html
+94:35-39 text.html.php meta.tag.structure.main.end.html entity.name.tag.html
+94:39-40 text.html.php meta.tag.structure.main.end.html punctuation.definition.tag.end.html
+95:0-4 text.html.php
+95:4-5 text.html.php meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+95:5-6 text.html.php meta.tag.structure.p.start.html entity.name.tag.html
+95:6-7 text.html.php meta.tag.structure.p.start.html
+95:7-12 text.html.php meta.tag.structure.p.start.html meta.attribute.class.html entity.other.attribute-name.html
+95:12-13 text.html.php meta.tag.structure.p.start.html meta.attribute.class.html punctuation.separator.key-value.html
+95:13-14 text.html.php meta.tag.structure.p.start.html meta.attribute.class.html string.quoted.double.html punctuation.definition.string.begin.html
+95:14-18 text.html.php meta.tag.structure.p.start.html meta.attribute.class.html string.quoted.double.html
+95:18-19 text.html.php meta.tag.structure.p.start.html meta.attribute.class.html string.quoted.double.html punctuation.definition.string.end.html
+95:19-20 text.html.php meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+95:20-27 text.html.php
+95:27-32 text.html.php meta.embedded.line.php punctuation.section.embedded.begin.php
+95:32-33 text.html.php meta.embedded.line.php source.php
+95:33-37 text.html.php meta.embedded.line.php source.php support.function.construct.output.php
+95:37-38 text.html.php meta.embedded.line.php source.php
+95:38-39 text.html.php meta.embedded.line.php source.php variable.other.php punctuation.definition.variable.php
+95:39-44 text.html.php meta.embedded.line.php source.php variable.other.php
+95:44-45 text.html.php meta.embedded.line.php source.php
+95:45-46 text.html.php meta.embedded.line.php source.php keyword.operator.arithmetic.php
+95:46-47 text.html.php meta.embedded.line.php source.php
+95:47-50 text.html.php meta.embedded.line.php source.php constant.numeric.decimal.php
+95:50-51 text.html.php meta.embedded.line.php source.php punctuation.terminator.expression.php
+95:51-52 text.html.php meta.embedded.line.php source.php
+95:52-53 text.html.php meta.embedded.line.php punctuation.section.embedded.end.php source.php
+95:53-54 text.html.php meta.embedded.line.php punctuation.section.embedded.end.php
+95:54-55 text.html.php
+95:55-57 text.html.php meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+95:57-58 text.html.php meta.tag.structure.p.end.html entity.name.tag.html
+95:58-59 text.html.php meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+96:0-2 text.html.php meta.tag.structure.body.end.html punctuation.definition.tag.begin.html
+96:2-6 text.html.php meta.tag.structure.body.end.html entity.name.tag.html
+96:6-7 text.html.php meta.tag.structure.body.end.html punctuation.definition.tag.end.html
+97:0-2 text.html.php meta.tag.structure.html.end.html punctuation.definition.tag.begin.html
+97:2-6 text.html.php meta.tag.structure.html.end.html entity.name.tag.html
+97:6-7 text.html.php meta.tag.structure.html.end.html punctuation.definition.tag.end.html
+98:0-1 text.html.php

@@ -136,7 +136,8 @@ the code and update this plan where they differ (mark the changes with "➕").
 - Never block the GUI thread on a server: requests are awaited asynchronously, results applied on the
   GUI thread, and a result that arrives after the document changed is dropped (versions), never
   applied to the wrong text.
-- Underlines and semantic colors go through `TomColorizer`, under the same rules as coloring
+- Underlines and semantic colors go through WxKit's `TextCtrl.SetStyles` (Punctum's
+  `TextColorizer`), under the same rules as coloring
   (CLAUDE.md, "Coloring"): no undo entry, no modified flag, no selection change, no `TextChanged`, no
   event a screen reader announces; the silence tests cover them.
 - Follow CLAUDE.md throughout. When scope changes, update this plan: new tasks get a "➕" prefix,
@@ -298,7 +299,9 @@ the code and update this plan where they differ (mark the changes with "➕").
   `src/Punctum/Lsp/LspTraceLogger.cs`
 - Create: `src/Punctum/Services/Configuration/LanguageServerSettings.cs`, `LanguageServerCommand.cs`
 - Create: `src/Punctum/Ui/SettingsPages/LanguageServersSettingsPage.cs`
-- Modify: `src/Punctum/Ui/MainWindow.cs` (the status bar), `CommandCatalog.cs`, `SettingsJsonContext.cs`
+- Modify: `src/Punctum/Ui/MainWindow.cs` (the status bar), `CommandCatalog.cs`, `SettingsJsonContext.cs`,
+  ➕ `src/Punctum/Services/Configuration/AppSettings.cs` (the `languageServers` section),
+  `src/Punctum/Ui/Dialogs/SettingsDialog.cs` (the page)
 - Create: `tests/Punctum.Tests/Lsp/LanguageServerManagerTests.cs`
 
 #### Steps
@@ -333,8 +336,8 @@ the code and update this plan where they differ (mark the changes with "➕").
 
 #### Files
 - Create: `src/Punctum/Lsp/DiagnosticStore.cs`, `src/Punctum/Coloring/DiagnosticUnderliner.cs`
-- Modify: `src/Punctum/Coloring/Tom/TomColorizer.cs`, `ITextFont.cs` (type the underline slots),
-  `src/Punctum/Ui/MainWindow.cs` (the problems field)
+- Modify: `src/Punctum/Coloring/TextColorizer.cs` (underlines), `src/Punctum/Ui/MainWindow.cs` (the
+  problems field)
 - Create: `tests/Punctum.Tests/Lsp/DiagnosticStoreTests.cs`, `tests/Punctum.Tests/Coloring/DiagnosticUnderlinerTests.cs`
 - Modify: `tests/Punctum.Tests/Accessibility/ColoringSilenceTests.cs`
 
@@ -343,14 +346,15 @@ the code and update this plan where they differ (mark the changes with "➕").
   severity, range, message, source and code; it raises `Changed` with the URIs that changed, on the GUI
   thread. Ranges in an open document shift with its edits until the server publishes again.
 - [ ] `DiagnosticUnderliner`: underlines errors and warnings in view with a wavy underline in red or
-  amber (information and hints get none), through `TomColorizer` (`ITextFont::SetUnderline` with
-  `tomWave`, the color as RichEdit's TOM takes it; check the values in `tom.h` and RichEdit's
-  documentation), with the same freeze, undo suspension, modified flag and event mask as colors, and
-  setting only what differs from what the text shows, as `ShownColorTracker` does for colors.
+  amber (information and hints get none), through `TextColorizer` and WxKit's `SetStyles`
+  (`TextStyle.Underline = TextUnderline.Special`, the wavy line, with `UnderlineColor`, and
+  `TextUnderline.None` to take one away; a style that sets only the underline leaves the colors as
+  they are), so it stays out of the undo history and the modified flag as colors do, and setting
+  only what differs from what the text shows, as `ShownColorTracker` does for colors.
 - [ ] The status bar's problems field: "2 errors, 1 warning", "No problems", or empty with no server.
   It changes silently.
 - [ ] tests: the store replaces, clears and shifts ranges with edits; underlining keeps the text,
-  selection, undo history and modified flag (the `TomColorizerTests` checks) and raises nothing a
+  selection, undo history and modified flag (the `ColoringLeavesEditingAloneTests` checks) and raises nothing a
   screen reader announces (a silence test beside the coloring ones, with its control test); the status
   bar's text
 - [ ] validation commands pass
@@ -362,7 +366,8 @@ the code and update this plan where they differ (mark the changes with "➕").
   `src/Punctum/Lsp/ProblemSoundPlayer.cs`, `src/Punctum/Sounds/problem.wav` (embedded)
 - Create: `src/Punctum/Services/Configuration/IntelliSenseSettings.cs` (with its first setting,
   `problemSound`)
-- Modify: `CommandCatalog.cs`, `src/Punctum/Ui/Panes/BottomPane.cs`
+- Modify: `CommandCatalog.cs`, `src/Punctum/Ui/Panes/BottomPane.cs`, ➕
+  `src/Punctum/Services/Configuration/AppSettings.cs` (the `intelliSense` section)
 - Create: `tests/Punctum.Tests/Ui/Panes/ProblemsPaneTests.cs`, `tests/Punctum.Tests/Lsp/ProblemNavigatorTests.cs`
 
 #### Steps
@@ -370,6 +375,7 @@ the code and update this plan where they differ (mark the changes with "➕").
   "Problems", files as roots ("Program.cs, src, 2 errors, 1 warning"), problems under them ("Error:
   ';' expected. Line 12, column 5. csharp-ls CS1002."), sorted by line; it updates from the store
   without moving the focus or the selection; Enter opens the problem's location with its range selected.
+  ➕ Every line and column shown is the text's, through `LineMap`, never RichEdit's display lines.
 - [ ] `ProblemNavigator`: Go, Next Problem (F8) and Previous Problem (Shift+F8): from the caret through
   the current file's problems, then the next file's, wrapping; it moves the caret to the problem's start,
   selects its range, and announces "Error: ';' expected. Line 12." (the editor's own reading of the line
@@ -509,13 +515,24 @@ the code and update this plan where they differ (mark the changes with "➕").
 - Create: `tests/Punctum.Tests/Lsp/RenameControllerTests.cs`, `WorkspaceEditApplierTests.cs`
 
 #### Steps
+- [ ] ➕ F2 depends on where the focus is (the user's decision, 2026-12-19): on a file or folder in the
+  explorer it renames that item, as now; in the editor, on a symbol, it renames the symbol and every
+  reference to it (a misspelled `initalizeComponent()` and the code calling it). So neither is an
+  accelerator: the explorer keeps F2 as the tree's own key (`CommandMenu.Explorer`), and Rename
+  Symbol takes F2 as the editor's own key, the way the explorer does, so a frame accelerator never
+  takes it from either. Teach the catalog that a shortcut may be taken once per focus context (the
+  explorer's tree and the editor) rather than once per window, keep refusing it twice within one
+  context, and show F2 on both the explorer's context menu and Edit, Rename Symbol.
 - [ ] Edit, Rename Symbol (F2 in the editor; F2 in the explorer still renames files):
   `prepareRename` when the server supports it (a symbol that can't be renamed says so); then
   `RenameDialog`, labeled "New name for X", the current name selected; Escape cancels.
 - [ ] `WorkspaceEditApplier`: applies `changes` or `documentChanges` text edits (resource operations
   aren't offered in the client capabilities). Each file's edits are applied from last to first, as one
   undoable edit: through TOM's `BeginEditCollection` and `EndEditCollection` if msftedit groups them
-  (test it), otherwise as one replacement spanning the first edit to the last. A file not open is
+  (test it), otherwise as one replacement spanning the first edit to the last. ➕ Phase 1's
+  `Coloring/Tom/TomDocument.Replace` already replaces a range without moving the selection, and
+  `ITextDocument` holds slots 20 and 21 as `UnusedBeginEditCollection` and
+  `UnusedEndEditCollection`, typed once called. A file not open is
   opened in a tab, edited, and left unsaved, so the user reviews and saves.
 - [ ] It refuses an edit for a document whose version doesn't match, saying "The file changed. Try the
   rename again." Afterward it announces "Renamed to Y in N places in M files."
@@ -561,12 +578,14 @@ the code and update this plan where they differ (mark the changes with "➕").
   where Phase 0 (and Phase 1 for Kotlin) found declarations tell apart from calls: C++
   (`entity.name.function.definition.cpp`), PHP (`entity.name.function.php` inside `meta.function.php`),
   JavaScript (`entity.name.function.js` inside `meta.definition.function.js`,
-  `meta.definition.method.js`, or `meta.definition.variable.js`). For C# and other languages it says
+  `meta.definition.method.js`, or `meta.definition.variable.js`), ➕ Kotlin
+  (`entity.name.function.declaration.kotlin`, Phase 1's finding). For C# and other languages it says
   "Method navigation in C# needs the language server."
 - [ ] F9 stays unassigned, for breakpoints later.
 - [ ] tests: with the fake server's symbols, F7 and Shift+F7 order and announcements; without a server,
-  the scanner finds C++, PHP and JavaScript declarations and skips calls, on samples from
-  `SampleSources`; C# without a server gives the message
+  the scanner finds C++, PHP, JavaScript and ➕ Kotlin declarations and skips calls, on samples from
+  `SampleSources` (which has no Kotlin: a Kotlin sample of the test's own); C# without a server gives
+  the message
 - [ ] validation commands pass
 
 ### Task 18: Color with semantic tokens
@@ -589,7 +608,9 @@ the code and update this plan where they differ (mark the changes with "➕").
   semantic highlighting (Light+ and Dark+ do) use the overlay.
 - [ ] `SemanticOverlay`: merges with the tokenizer's runs, the semantic color winning within its range;
   edits shift its ranges and drop the ones they touch until the next answer, so a stale color never
-  lands on new text. `ColoringController` colors the merged runs, setting only what differs, as now.
+  lands on new text. `ColoringController` colors the merged runs, setting only what differs, as now:
+  ➕ through `TextColorizer` (WxKit's `SetStyles`), with `ShownColorTracker` keeping what each line
+  shows, never a colorizer of its own.
 - [ ] tests: decoding with emoji and multi-line tokens; delta edits; the mapping in Light+ and Dark+
   (a class name, a parameter, a property); merging and shifting; the overlay's colors keep the control
   clean and silent (the existing rules' tests run with an overlay)

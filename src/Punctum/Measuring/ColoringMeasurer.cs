@@ -5,13 +5,16 @@ using System.Text.Json;
 using Microsoft.Win32;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Coloring.Tom;
+using Oire.Punctum.Services;
 using Oire.Punctum.Ui;
+using Oire.Punctum.Utils;
 using TextMateSharp.Grammars;
 using WxKit;
 using App = Oire.Punctum.Utils.Constants.App;
 using CommandLine = Oire.Punctum.Utils.Constants.CommandLine;
-using ControlText = Oire.Punctum.Utils.Constants.ControlText;
+using ControlText = Oire.Punctum.Engine.Utils.Constants.ControlText;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
+using NativeMethods = Oire.Punctum.Interop.NativeMethods;
 using RichEdit = Oire.Punctum.Utils.Constants.RichEdit;
 using WindowMessage = Oire.Punctum.Utils.Constants.WindowMessage;
 
@@ -20,7 +23,7 @@ namespace Oire.Punctum.Measuring;
 /// <summary>
 /// Measures coloring against the coloring spike's budgets, run with <c>--measure-coloring --out
 /// &lt;file&gt;</c>: for each sample language, it opens a sample
-/// from <see cref="SampleSources"/> in a real <see cref="SpikeWindow"/> and times opening it,
+/// from <see cref="SampleSources"/> in a real <see cref="MainWindow"/> and times opening it,
 /// tokenizing it all, typing at its start, middle and end, opening and closing a block comment near
 /// the top, and scrolling down by a screen.
 /// </summary>
@@ -189,33 +192,37 @@ internal static class ColoringMeasurer {
 
         var fullLoad = MeasureFullLoad(catalog, theme, language, extension, text);
 
-        SpikeWindow window = new();
+        // Announcing through its live region alone: nothing is announced, and prism's polling for
+        // screen readers would run beside the measurements.
+        var folders = AppFolders.ForCheckRun();
+        // The defaults: the measurements read no setting, and a check run leaves the user's alone.
+        MainWindow window = new(folders, new SettingsService(folders), static region => new LiveRegionAnnouncer(region));
         try {
             window.Show();
             // The grammar loads here, so every language is opened with its grammar loaded, as the
-            // window loads C#'s when it's created.
+            // spike window loaded C#'s when it was created.
             window.ShowText(String.Empty, extension);
-            await LetTheWindowSettle();
+            await LetTheWindowSettle(options);
 
             var started = Stopwatch.GetTimestamp();
             window.ShowText(text, extension);
             var open = Stopwatch.GetElapsedTime(started);
             var opening = window.Coloring.LastColoring;
-            var tokenizedIn = await WaitUntilTokenized(window);
+            var tokenizedIn = await WaitUntilTokenized(window.Page);
 
-            var pageDown = MeasurePageDown(window, options.PageDownCount);
-            await LetTheWindowSettle();
+            var pageDown = MeasurePageDown(window.Page, options.PageDownCount);
+            await LetTheWindowSettle(options);
             var middle = anchorLines.FirstOrDefault(line => line >= options.LineCount / 2, anchorLines[^1]);
             List<(KeystrokeMethod Method, TimingSeries Opened, TimingSeries Closed, TimingSeries[] Typing)>
                 keystrokes = [];
             foreach (var method in options.KeystrokeMethods) {
                 var (commentOpened, commentClosed) =
-                    MeasureComments(window, method, anchorLines[0], options.CommentCount);
-                await LetTheWindowSettle();
+                    await MeasureComments(window.Page, method, anchorLines[0], options.CommentCount);
+                await LetTheWindowSettle(options);
                 List<TimingSeries> typing = [];
                 foreach (var line in new[] { anchorLines[0], middle, anchorLines[^1] }) {
-                    typing.Add(MeasureTyping(window, method, line, options.KeystrokeCount));
-                    await LetTheWindowSettle();
+                    typing.Add(MeasureTyping(window.Page, method, line, options.KeystrokeCount));
+                    await LetTheWindowSettle(options);
                 }
 
                 keystrokes.Add((method, commentOpened, commentClosed, [.. typing]));
@@ -223,12 +230,13 @@ internal static class ColoringMeasurer {
 
             var withoutBlockComments = WithoutBlockComments(text);
             window.ShowText(withoutBlockComments, extension);
-            await WaitUntilTokenized(window);
+            await WaitUntilTokenized(window.Page);
             var anchorToEnd = FindAnchorLines(withoutBlockComments, language)[0];
             List<KeystrokeMeasurements> measured = [];
             foreach (var (method, opened, closed, typing) in keystrokes) {
-                var (openedToEnd, closedToEnd) = MeasureComments(window, method, anchorToEnd, options.CommentCount);
-                await LetTheWindowSettle();
+                var (openedToEnd, closedToEnd) =
+                    await MeasureComments(window.Page, method, anchorToEnd, options.CommentCount);
+                await LetTheWindowSettle(options);
                 measured.Add(new KeystrokeMeasurements(
                     method,
                     typing[0],
@@ -284,9 +292,9 @@ internal static class ColoringMeasurer {
     /// Scrolls down by a screen <paramref name="count"/> times from the top, timing each until what
     /// came into view is colored.
     /// </summary>
-    private static TimingSeries MeasurePageDown(SpikeWindow window, int count) {
-        var editor = window.Editor;
-        var coloring = window.Coloring;
+    private static TimingSeries MeasurePageDown(EditorPage page, int count) {
+        var editor = page.Editor;
+        var coloring = page.Coloring;
         editor.ShowPosition(0);
         coloring.ColorVisibleLines();
 
@@ -306,16 +314,16 @@ internal static class ColoringMeasurer {
     /// <paramref name="method"/>, with the line at the top of the view, timing each, then puts the
     /// line back as it was, so the next series types on a line as long as this one did.
     /// </summary>
-    private static TimingSeries MeasureTyping(SpikeWindow window, KeystrokeMethod method, int line, int count) {
-        var editor = window.Editor;
+    private static TimingSeries MeasureTyping(EditorPage page, KeystrokeMethod method, int line, int count) {
+        var editor = page.Editor;
         var (start, end) = GetLineBounds(editor.Value, line);
         var original = editor.Value[start..end];
-        ShowLine(window, end);
+        ShowLine(page, end);
         editor.SetSelection(end, end);
 
         List<(TimeSpan, ColoringTimes)> samples = new(count);
         for (var keystroke = 0; keystroke < count; keystroke++) {
-            samples.Add(TimeKeystroke(window, method, TypedText[keystroke % TypedText.Length]));
+            samples.Add(TimeKeystroke(page, method, TypedText[keystroke % TypedText.Length]));
         }
 
         editor.Replace(start, end + count, original);
@@ -325,26 +333,29 @@ internal static class ColoringMeasurer {
     /// <summary>
     /// <paramref name="count"/> times: types <c>/*</c> at the start of <paramref name="line"/> and
     /// <c>*/</c> at its end with <paramref name="method"/>, timing the keystroke that opens the
-    /// comment and the one that closes it, then puts the line back as it was.
+    /// comment and the one that closes it, then puts the line back as it was. After each, it waits
+    /// until the controller has tokenized again, while idle, the lines after the view: the comment
+    /// closed runs as far as it would after a pause in typing, to the end of the file in a sample
+    /// without block comments.
     /// </summary>
     /// <exception cref="InvalidOperationException">The <c>/*</c> opened no comment.</exception>
-    internal static (TimingSeries Opened, TimingSeries Closed) MeasureComments(
-        SpikeWindow window,
+    internal static async Task<(TimingSeries Opened, TimingSeries Closed)> MeasureComments(
+        EditorPage page,
         KeystrokeMethod method,
         int line,
         int count
     ) {
-        var editor = window.Editor;
+        var editor = page.Editor;
         var (start, end) = GetLineBounds(editor.Value, line);
         var original = editor.Value[start..end];
-        ShowLine(window, start);
+        ShowLine(page, start);
 
         List<(TimeSpan, ColoringTimes)> opened = new(count);
         List<(TimeSpan, ColoringTimes)> closed = new(count);
         for (var comment = 0; comment < count; comment++) {
             editor.SetSelection(start, start);
-            TimeKeystroke(window, method, '/');
-            var opening = TimeKeystroke(window, method, '*');
+            TimeKeystroke(page, method, '/');
+            var opening = TimeKeystroke(page, method, '*');
             if (opening.Times.RetokenizedLineCount < 2) {
                 throw new InvalidOperationException(
                     $"Typing /* at the start of line {line + 1} opened no comment: only that line was tokenized again."
@@ -352,12 +363,14 @@ internal static class ColoringMeasurer {
             }
 
             opened.Add(opening);
+            await WaitUntilFullyTokenized(page);
             // The line has grown by the two characters typed at its start.
             editor.SetSelection(end + 2, end + 2);
-            TimeKeystroke(window, method, '*');
-            closed.Add(TimeKeystroke(window, method, '/'));
+            TimeKeystroke(page, method, '*');
+            closed.Add(TimeKeystroke(page, method, '/'));
             // One edit puts the whole line back, and the state after it is as it was.
             editor.Replace(start, end + 4, original);
+            await WaitUntilFullyTokenized(page);
         }
 
         return (TimingSeries.Of(opened), TimingSeries.Of(closed));
@@ -371,12 +384,12 @@ internal static class ColoringMeasurer {
     /// The controller hadn't colored the character when the keystroke returned.
     /// </exception>
     internal static (TimeSpan Total, ColoringTimes Times) TimeKeystroke(
-        SpikeWindow window,
+        EditorPage page,
         KeystrokeMethod method,
         char character
     ) {
-        var editor = window.Editor;
-        var coloring = window.Coloring;
+        var editor = page.Editor;
+        var coloring = page.Coloring;
         var runsBefore = coloring.AppliedRunCount;
         var started = Stopwatch.GetTimestamp();
         switch (method) {
@@ -409,17 +422,17 @@ internal static class ColoringMeasurer {
     /// Scrolls the line holding <paramref name="position"/> to the top of the view and colors what
     /// came into view, untimed.
     /// </summary>
-    private static void ShowLine(SpikeWindow window, int position) {
-        window.Editor.ShowPosition(position);
-        window.Coloring.ColorVisibleLines();
+    private static void ShowLine(EditorPage page, int position) {
+        page.Editor.ShowPosition(position);
+        page.Coloring.ColorVisibleLines();
     }
 
     /// <summary>
     /// Waits until the controller has tokenized every line, and returns how long that took after
     /// loading.
     /// </summary>
-    private static async Task<TimeSpan> WaitUntilTokenized(SpikeWindow window) {
-        var coloring = window.Coloring;
+    private static async Task<TimeSpan> WaitUntilTokenized(EditorPage page) {
+        var coloring = page.Coloring;
         var started = Stopwatch.GetTimestamp();
         while (true) {
             if (coloring.LoadTokenizedIn is { } tokenizedIn) {
@@ -437,8 +450,29 @@ internal static class ColoringMeasurer {
         }
     }
 
-    /// <summary>Lets the event loop run for a moment, so the window repaints and pending events are handled.</summary>
-    private static Task LetTheWindowSettle() => Task.Delay(50);
+    /// <summary>
+    /// Waits until the controller has tokenized every line again, after an edit that left the lines
+    /// after the view to the idle time.
+    /// </summary>
+    private static async Task WaitUntilFullyTokenized(EditorPage page) {
+        var started = Stopwatch.GetTimestamp();
+        while (!page.Coloring.IsFullyTokenized) {
+            if (Stopwatch.GetElapsedTime(started) > TokenizingTimeout) {
+                throw new TimeoutException(
+                    $"The lines weren't all tokenized again within {TokenizingTimeout.TotalSeconds} seconds."
+                );
+            }
+
+            await Task.Delay(1);
+        }
+    }
+
+    /// <summary>
+    /// Lets the event loop run for <paramref name="options"/>' <see cref="MeasuringOptions.SettleTime"/>,
+    /// at least a millisecond, so the window repaints and pending events are handled.
+    /// </summary>
+    private static Task LetTheWindowSettle(MeasuringOptions options) =>
+        Task.Delay(options.SettleTime > TimeSpan.FromMilliseconds(1) ? options.SettleTime : TimeSpan.FromMilliseconds(1));
 
     /// <summary>
     /// The lines of <paramref name="text"/>, a <paramref name="language"/> sample, that start with

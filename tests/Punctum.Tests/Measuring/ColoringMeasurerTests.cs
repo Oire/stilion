@@ -2,6 +2,7 @@ using System.Text.Json;
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
 using Oire.Punctum.Measuring;
+using Oire.Punctum.Tests.Ui;
 using Oire.Punctum.Ui;
 using WxKit;
 using ExitCode = Oire.Punctum.Utils.Constants.ExitCode;
@@ -10,19 +11,26 @@ namespace Oire.Punctum.Tests.Measuring;
 
 /// <summary>
 /// A short measurement run, on the GUI thread as inside <c>Application.Run</c> in the app: one
-/// language, every way of typing, a few hundred lines and a few keystrokes, so it fits in a test.
+/// language, every way of typing, a short sample and a few keystrokes, so it fits in a test.
 /// </summary>
+/// <remarks>
+/// The tests check that the measurer runs and writes what it should, never how fast anything is: a
+/// run's time is all work, and a busy machine took the earlier, longer short run past
+/// <see cref="Gui.Timeout"/>. The run waits a millisecond between series, not the 50 ms of a real one.
+/// </remarks>
 public sealed class ColoringMeasurerTests: IDisposable {
-    private const int LineCount = 300;
+    private const int LineCount = 150;
 
     private static readonly MeasuringOptions ShortRun = new(
         [SampleLanguage.CSharp],
         Enum.GetValues<KeystrokeMethod>(),
         LineCount,
-        KeystrokeCount: 5,
-        CommentCount: 2,
-        PageDownCount: 3
-    );
+        KeystrokeCount: 3,
+        CommentCount: 1,
+        PageDownCount: 2
+    ) {
+        SettleTime = TimeSpan.Zero,
+    };
 
     /// <summary>A folder of this test's own, so the real failure file in %TEMP% is never touched.</summary>
     private readonly string folder = Path.Combine(
@@ -88,15 +96,22 @@ public sealed class ColoringMeasurerTests: IDisposable {
             keystrokes.CommentOpened.Count.Should().Be(ShortRun.CommentCount);
             keystrokes.CommentOpened.LinesRetokenized.P50.Should().BeGreaterThan(1, "the comment runs to the next */");
             keystrokes.CommentOpened.LinesRetokenized.Max.Should().BeLessThan(LineCount / 2);
-            keystrokes.CommentOpenedToEnd.LinesRetokenized.P50
-                .Should().Be(LineCount - anchor, "the comment runs to the end");
+            // The comment runs to the end, and closing it restores every line after it, but only the
+            // lines through the view are tokenized again at once, the rest when idle.
+            keystrokes.CommentOpenedToEnd.LinesRetokenized.P50.Should().BeInRange(2, LineCount - anchor - 1);
             keystrokes.CommentClosedToEnd.LinesRetokenized.P50
-                .Should().Be(LineCount - anchor, "closing it restores every line after it");
+                .Should().Be(keystrokes.CommentOpenedToEnd.LinesRetokenized.P50, "the same lines are in view");
         }
 
         sample.PageDown.Count.Should().Be(ShortRun.PageDownCount);
         sample.PageDown.RunsSet.Max.Should().BePositive("scrolling brings lines to color into the margin");
         sample.PageDown.ReadingMs.Max.Should().Be(0, "scrolling reads no text");
+    }
+
+    [Fact]
+    public void ARealRunSettlesFiftyMillisecondsBetweenSeries() {
+        MeasuringOptions.Budgets.SettleTime.Should().Be(TimeSpan.FromMilliseconds(50));
+        MeasuringOptions.Budgets.LineCount.Should().Be(5_000);
     }
 
     [Fact]
@@ -234,15 +249,16 @@ public sealed class ColoringMeasurerTests: IDisposable {
     // A /* that opens no comment (here, typed inside a verbatim string) would time a keystroke
     // that changes nothing; the measurer says so rather than record it.
     [Fact]
-    public Task FailsWhenTheCommentOpensNoComment() => Gui.Run(() => {
-        SpikeWindow window = new();
+    public Task FailsWhenTheCommentOpensNoComment() => Gui.Run(async () => {
+        var window = MainWindowBuilder.Build();
         try {
-            window.Show();
+            window.ShowWithoutActivating();
             window.ShowText("class Sample {\n    string text = @\"\nnamespace inside\n\";\n}", ".cs");
 
-            var measure = () => ColoringMeasurer.MeasureComments(window, KeystrokeMethod.CharMessage, 2, 1);
+            var measure = () => ColoringMeasurer.MeasureComments(window.Page, KeystrokeMethod.CharMessage, 2, 1);
 
-            measure.Should().Throw<InvalidOperationException>().WithMessage("*line 3 opened no comment*");
+            (await measure.Should().ThrowAsync<InvalidOperationException>())
+                .WithMessage("*line 3 opened no comment*");
         } finally {
             window.Destroy();
         }
@@ -251,13 +267,13 @@ public sealed class ColoringMeasurerTests: IDisposable {
     // A keystroke the controller doesn't color before it returns can't be timed to its color.
     [Fact]
     public Task FailsWhenAKeystrokeIsNotColoredBeforeItReturns() => Gui.Run(() => {
-        SpikeWindow window = new();
+        var window = MainWindowBuilder.Build();
         try {
-            window.Show();
+            window.ShowWithoutActivating();
             window.ShowText("class Sample {}", ".cs");
             window.Coloring.Dispose();
 
-            var time = () => ColoringMeasurer.TimeKeystroke(window, KeystrokeMethod.WriteText, 'x');
+            var time = () => ColoringMeasurer.TimeKeystroke(window.Page, KeystrokeMethod.WriteText, 'x');
 
             time.Should().Throw<InvalidOperationException>().WithMessage("*WriteText wasn't colored*");
         } finally {

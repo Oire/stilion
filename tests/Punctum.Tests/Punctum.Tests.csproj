@@ -37,10 +37,6 @@
 
   <ItemGroup>
     <PackageReference Include="AwesomeAssertions" Version="9.6.0" />
-    <PackageReference Include="coverlet.collector" Version="10.1.1">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
     <PackageReference Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="11.0.100" PrivateAssets="all" />
     <PackageReference Include="xunit.v3" Version="4.0.3" />
   </ItemGroup>
@@ -51,6 +47,11 @@
 
   <ItemGroup>
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The tokens TextMateSharp 2.0.5 gave the sample sources (Coloring/TokenizerCompatibilityTests.cs). -->
+    <EmbeddedResource Include="Coloring\Tokens\*.txt" LogicalName="Tokens.%(Filename).txt" />
   </ItemGroup>
 
   <ItemGroup>

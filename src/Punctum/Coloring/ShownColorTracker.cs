@@ -1,5 +1,5 @@
-using Oire.Punctum.Editing;
-using Oire.Punctum.Utils.Constants;
+using Oire.Punctum.Engine.Text;
+using Oire.Punctum.Engine.Utils.Constants;
 
 namespace Oire.Punctum.Coloring;
 
@@ -37,7 +37,7 @@ internal sealed class ShownColorTracker(LineTokenizer lines) {
 
     /// <summary>
     /// Starts over with the tokenizer's lines, just loaded, shown entirely in
-    /// <paramref name="color"/>, as after <c>TomColorizer.SetDefaultColor</c>, and no line showing
+    /// <paramref name="color"/>, as after <see cref="TextColorizer.SetDefaultColor"/>, and no line showing
     /// its own colors yet.
     /// </summary>
     /// <param name="color">The color all of it shows in.</param>

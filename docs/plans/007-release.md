@@ -161,7 +161,13 @@ Task 1, check each against the code and update this plan where they differ (mark
   mnemonics are unique per menu level and per window and tab in every language (every menu built from
   `CommandCatalog`, every dialog), wxWidgets' stock buttons included.
 - [ ] The settings' interface language lists English and every catalog's language, each in its own name
-  ("Українська", "Русский", "Français").
+  ("Українська", "Русский", "Français"). ➕ Phase 1 built it
+  (`src/Punctum/Utils/InterfaceLanguages.cs`, the General page, "System" first): check it lists the
+  new catalogs, rather than build it.
+- [ ] ➕ WxKit 0.2.0-preview.5's own defaults differ from the layout above: catalogs as
+  `po/<language>.po` with no `WxKitCatalog` items, the template as `po/<domain>.pot`
+  (`WxKitTranslationTemplate` moves it), `-t:WxKitUpdateCatalogs` to merge it into the catalogs, and
+  a catalog check of its own (`WxKitCheckCatalogs`) at build time. Pick one layout before this task.
 - [ ] validation commands pass, including `Check-Catalogs.ps1`
 
 ### Task 4: Translate the interface
@@ -225,7 +231,8 @@ Task 1, check each against the code and update this plan where they differ (mark
 - [ ] `Test-Installer.ps1`: installs the built installer silently into a temporary folder, checks the
   files and the `PATH` entry, that every language server is there with all components, and that a large
   one is left out when its component is unticked (`/COMPONENTS=`), runs the installed `punctum.exe --smoke`, runs `bin\punc.cmd --version`
-  (add `--version` to `StartupOptions` if Phase 1 didn't: prints the version and exits), uninstalls, and
+  (➕ Phase 1 didn't: add `--version` to `StartupOptions` and `Utils/Constants/CommandLine.cs`,
+  printing the version and exiting before `Program.Main` claims the single instance), uninstalls, and
   checks that everything is gone but the user's settings.
 - [ ] validation commands pass, including `./installer/Build-Installer.ps1 -AllowDirty` and
   `./installer/Test-Installer.ps1`
@@ -237,7 +244,9 @@ Task 1, check each against the code and update this plan where they differ (mark
   `src/Punctum/Services/UpdateInfo.cs`, `src/Punctum/Services/UpdateCheckResult.cs`,
   `src/Punctum/Ui/Dialogs/UpdateDialog.cs`, `src/Punctum/Services/Configuration/UpdateSettings.cs`
 - Modify: `src/Punctum/Punctum.csproj`, `CommandCatalog.cs`, `src/Punctum/Utils/Constants/App.cs` (the
-  appcast URL), `src/Punctum/Ui/SettingsPages/GeneralSettingsPage.cs`
+  appcast URL), `src/Punctum/Ui/SettingsPages/GeneralSettingsPage.cs`, ➕
+  `src/Punctum/Services/Configuration/AppSettings.cs` (the `updates` section),
+  `src/Punctum/Services/SettingsJsonContext.cs`
 - Create: `tests/Punctum.Tests/Services/UpdateServiceTests.cs`, `tests/Punctum.Tests/Ui/Dialogs/UpdateDialogTests.cs`
 
 #### Steps
@@ -293,7 +302,9 @@ Task 1, check each against the code and update this plan where they differ (mark
   `CommandCatalog`), troubleshooting (where the logs are, missing language servers, missing ripgrep).
   Accessible HTML: one `h1`, headings in order, tables with headers, no meaning in color alone.
 - [ ] Help, User Manual (F1) opens the shipped manual (`manual\index.html` beside `punctum.exe`) in the default
-  browser, or the online copy when it's not there.
+  browser, or the online copy when it's not there. ➕ Never in-process: no WebView2 in Punctum's
+  process (CLAUDE.md). Phase 1's `CommandCatalog` refuses F1 for every command (`HelpKey`), so this
+  task lets Help, User Manual alone take it.
 - [ ] Generate the shortcut table from `CommandCatalog` (a test that fails when the manual's table and the
   catalog disagree), so the manual can't fall behind the menus.
 - [ ] validation commands pass

@@ -13,4 +13,11 @@ internal static class App {
     /// </summary>
     public const string Name = "Punctum";
     public const string ManufacturerNameShort = "Oire";
+
+    /// <summary>
+    /// The name the running copy of the app claims (<c>WxKit.SingleInstance</c>): a copy started while
+    /// it runs hands it the command line and exits, so one process keeps the session and the backups.
+    /// WxKit adds the user's name to it, so each user has a running copy of their own.
+    /// </summary>
+    public const string InstanceName = "Oire.Punctum";
 }

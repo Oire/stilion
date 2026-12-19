@@ -3,9 +3,30 @@ using System.Runtime.InteropServices;
 namespace Oire.Punctum.Tests.Ui;
 
 /// <summary>
-/// The Win32 functions the spike window's tests call to read the clipboard.
+/// The Win32 functions the interface tests call: the editor's to read the clipboard and press keys,
+/// the announcers' to tell whether a screen reader is running, the main window's to find its menus,
+/// word wrap's to find the caret and the scroll bars.
 /// </summary>
 internal static partial class NativeMethods {
+    /// <summary><c>SPI_GETSCREENREADER</c> (<c>WinUser.h</c>): whether a screen reader is running.</summary>
+    private const uint SpiGetScreenReader = 0x0046;
+
+    /// <summary>
+    /// Whether a screen reader says it's running: <c>SPI_GETSCREENREADER</c>, which JAWS, NVDA and
+    /// Narrator set.
+    /// </summary>
+    internal static bool IsScreenReaderRunning() =>
+        SystemParametersInfo(SpiGetScreenReader, 0, out var running, 0) && running != 0;
+
+    /// <summary>
+    /// <c>SystemParametersInfoW</c> (<c>WinUser.h</c>), for a setting that comes back as a
+    /// <c>BOOL</c> in <paramref name="value"/>.
+    /// </summary>
+    [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SystemParametersInfo(uint action, uint parameter, out int value, uint winIni);
+
     /// <summary>
     /// <c>GetOpenClipboardWindow</c> (<c>WinUser.h</c>): the window that has the clipboard open, or
     /// 0 when it's closed or opened with no window.
@@ -42,4 +63,144 @@ internal static partial class NativeMethods {
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool CloseClipboard();
+
+    /// <summary>
+    /// <c>EnumClipboardFormats</c> (<c>WinUser.h</c>): the format after <paramref name="format"/> on
+    /// the open clipboard, the first after 0; 0 after the last.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial uint EnumClipboardFormats(uint format);
+
+    /// <summary>
+    /// <c>GetClipboardFormatNameW</c> (<c>WinUser.h</c>): a registered format's name, written to
+    /// <paramref name="name"/>; how many characters it has, 0 for a standard format.
+    /// </summary>
+    [LibraryImport("user32.dll", EntryPoint = "GetClipboardFormatNameW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial int GetClipboardFormatName(uint format, [Out] char[] name, int maxCount);
+
+    /// <summary><c>GetClipboardData</c> (<c>WinUser.h</c>): the open clipboard's data in <paramref name="format"/>, or 0.</summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint GetClipboardData(uint format);
+
+    /// <summary>
+    /// <c>SetClipboardData</c> (<c>WinUser.h</c>): puts <paramref name="memory"/> on the open clipboard
+    /// in <paramref name="format"/>, which owns it from then on; 0 when it refused.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint SetClipboardData(uint format, nint memory);
+
+    /// <summary><c>GlobalAlloc</c> (<c>WinBase.h</c>): global memory, as the clipboard takes it.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint GlobalAlloc(uint flags, nuint bytes);
+
+    /// <summary><c>GlobalLock</c> (<c>WinBase.h</c>): where global memory's bytes are, until <see cref="GlobalUnlock"/>.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint GlobalLock(nint memory);
+
+    /// <summary><c>GlobalUnlock</c> (<c>WinBase.h</c>).</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GlobalUnlock(nint memory);
+
+    /// <summary><c>GlobalSize</c> (<c>WinBase.h</c>): how many bytes global memory holds.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nuint GlobalSize(nint memory);
+
+    /// <summary><c>GlobalFree</c> (<c>WinBase.h</c>): frees global memory the clipboard didn't take.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint GlobalFree(nint memory);
+
+    /// <summary>
+    /// <c>GetKeyboardState</c> (<c>WinUser.h</c>): the calling thread's state of every virtual key,
+    /// as <c>GetKeyState</c> reads it.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetKeyboardState([Out] byte[] keyState);
+
+    /// <summary>
+    /// <c>SetKeyboardState</c> (<c>WinUser.h</c>): sets the calling thread's state of every virtual
+    /// key, which <c>GetKeyState</c> reads from then on.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool SetKeyboardState(byte[] keyState);
+
+    /// <summary><c>GetMenu</c> (<c>WinUser.h</c>): the menu bar of a window, or 0 when it has none.</summary>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint GetMenu(nint window);
+
+    /// <summary>
+    /// <c>GetSubMenu</c> (<c>WinUser.h</c>): the menu the item at <paramref name="position"/> of
+    /// <paramref name="menu"/> opens, or 0 when it opens none.
+    /// </summary>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint GetSubMenu(nint menu, int position);
+
+    /// <summary><c>GetCurrentThreadId</c> (<c>processthreadsapi.h</c>).</summary>
+    [LibraryImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial uint GetCurrentThreadId();
+
+    /// <summary>
+    /// <c>FindWindowExW</c> (<c>WinUser.h</c>): the first top-level window, after
+    /// <paramref name="after"/>, of the class and with the title given, or 0.
+    /// </summary>
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint FindWindowEx(nint parent, nint after, string? className, string? title);
+
+    /// <summary><c>IsWindowVisible</c> (<c>WinUser.h</c>).</summary>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool IsWindowVisible(nint window);
+
+    /// <summary>
+    /// <c>IsWindowEnabled</c> (<c>WinUser.h</c>): whether the window takes input; a modal loop
+    /// disables the windows other than its dialog.
+    /// </summary>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool IsWindowEnabled(nint window);
+
+    /// <summary><c>PostMessageW</c> (<c>WinUser.h</c>): queues a message for a window, from any thread.</summary>
+    [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool PostMessage(nint window, int message, nint wParam, nint lParam);
+
+    /// <summary><c>GWL_STYLE</c> (<c>WinUser.h</c>): the window's style, for <see cref="GetWindowLongPtr"/>.</summary>
+    internal const int GwlStyle = -16;
+
+    /// <summary><c>WS_HSCROLL</c> (<c>WinUser.h</c>): the window shows a horizontal scroll bar.</summary>
+    internal const long WsHScroll = 0x00100000;
+
+    /// <summary>
+    /// <c>GetCaretPos</c> (<c>WinUser.h</c>): where this thread's caret is, in its window's client
+    /// coordinates, as a <c>POINT</c>: x in the low 32 bits of <paramref name="point"/>, y in the high.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetCaretPos(out long point);
+
+    /// <summary><c>GetWindowLongPtrW</c> (<c>WinUser.h</c>): one of the window's values, such as <see cref="GwlStyle"/>.</summary>
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint GetWindowLongPtr(nint window, int index);
 }

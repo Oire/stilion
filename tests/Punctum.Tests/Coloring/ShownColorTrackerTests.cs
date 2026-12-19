@@ -1,6 +1,6 @@
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
-using Oire.Punctum.Editing;
+using Oire.Punctum.Engine.Text;
 using TextMateSharp.Grammars;
 
 namespace Oire.Punctum.Tests.Coloring;
@@ -41,7 +41,7 @@ public sealed class ShownColorTrackerTests {
     private void Edit(string newText) {
         var change = changes.Update(newText)!.IncludingSlide(newText);
         tracker.Apply(change);
-        lines.Apply(change, newText);
+        lines.Apply(change, newText, 0);
     }
 
     /// <summary>The stretches of <paramref name="line"/> to color for <paramref name="runs"/>.</summary>
@@ -316,7 +316,7 @@ public sealed class ShownColorTrackerTests {
         Reset(Text);
         lines.LoadLines("one line");
 
-        var apply = () => tracker.Apply(new TextChange(0, 0, "x", 0, 0, 0));
+        var apply = () => tracker.Apply(new TextChange(0, "", "x", 0, 0, 0));
 
         apply.Should().Throw<InvalidOperationException>().WithMessage("*1 lines*4*out of step*");
     }
@@ -348,7 +348,7 @@ public sealed class ShownColorTrackerTests {
     public void RejectsAChangeOutsideTheDocument() {
         Reset("one\ntwo");
 
-        var pastTheEnd = () => tracker.Apply(new TextChange(4, 3, "", 1, 1, 0));
+        var pastTheEnd = () => tracker.Apply(new TextChange(4, "two", "", 1, 1, 0));
 
         pastTheEnd.Should().Throw<ArgumentOutOfRangeException>().WithMessage("*line 2*2 lines*");
     }

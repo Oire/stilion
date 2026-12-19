@@ -5,7 +5,10 @@ using Oire.Punctum.Utils.Constants;
 namespace Oire.Punctum.Coloring.Tom;
 
 /// <summary>
-/// TOM's <c>ITextDocument</c> (<c>tom.h</c>): a RichEdit control's document.
+/// TOM's <c>ITextDocument</c> (<c>tom.h</c>): a RichEdit control's document. Coloring goes through
+/// WxKit's <c>TextCtrl.SetStyles</c>; this stays for what WxKit doesn't offer: the default tab stop
+/// (<see cref="TabStopSetter"/>), and replacing a range without moving the selection
+/// (<see cref="TomDocument.Replace"/>).
 /// </summary>
 /// <remarks>
 /// The source generator builds the vtable in declaration order, so every method of <c>tom.h</c> is
@@ -48,11 +51,14 @@ internal partial interface ITextDocument {
     /// <summary>Slot 12, <c>SetSaved</c>.</summary>
     void UnusedSetSaved();
 
-    /// <summary>Slot 13, <c>GetDefaultTabStop</c>.</summary>
-    void UnusedGetDefaultTabStop();
+    /// <summary>
+    /// Slot 13, <c>GetDefaultTabStop</c>: the distance between the tab stops of paragraphs that set
+    /// none of their own, in points.
+    /// </summary>
+    float GetDefaultTabStop();
 
-    /// <summary>Slot 14, <c>SetDefaultTabStop</c>.</summary>
-    void UnusedSetDefaultTabStop();
+    /// <summary>Slot 14, <c>SetDefaultTabStop</c>: sets <see cref="GetDefaultTabStop"/>, in points.</summary>
+    void SetDefaultTabStop(float value);
 
     /// <summary>Slot 15, <c>New</c>.</summary>
     void UnusedNew();
@@ -96,8 +102,8 @@ internal partial interface ITextDocument {
     /// <paramref name="cpAnchor"/> in either order, clamped to the story.
     /// </summary>
     /// <remarks>
-    /// Every call gets a new wrapper of its own (<see cref="UniqueComInterfaceMarshaller{T}"/>),
-    /// so releasing it at once with <see cref="ComObject.FinalRelease"/> never touches another
+    /// Every call gets a new wrapper of its own (<see cref="UniqueComInterfaceMarshaller{T}"/>), so
+    /// releasing it at once with <see cref="ComObject.FinalRelease"/> never touches another
     /// caller's wrapper, even when a new range reuses a released one's address.
     /// </remarks>
     [return: MarshalUsing(typeof(UniqueComInterfaceMarshaller<ITextRange>))]

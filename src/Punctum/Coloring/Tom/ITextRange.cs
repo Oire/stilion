@@ -5,13 +5,14 @@ using Oire.Punctum.Utils.Constants;
 namespace Oire.Punctum.Coloring.Tom;
 
 /// <summary>
-/// TOM's <c>ITextRange</c> (<c>tom.h</c>): a stretch of a RichEdit document.
+/// TOM's <c>ITextRange</c> (<c>tom.h</c>): a stretch of a RichEdit document, for replacing text
+/// without moving the selection (<see cref="TomDocument.Replace"/>).
 /// </summary>
 /// <remarks>
-/// Declared as <see cref="ITextDocument"/> is: every slot of <c>tom.h</c> up to the last one
-/// called, in its exact place, the ones not called as <c>Unused…</c> placeholders. The comment on
-/// each slot is its vtable index, counting <c>IUnknown</c>'s three. Slots after
-/// <see cref="SetRange"/> are left out: nothing after the last declared slot is ever called.
+/// Declared as <see cref="ITextDocument"/> is: every method of <c>tom.h</c> in its exact place, the
+/// ones Punctum calls typed and every other one a placeholder named <c>Unused…</c>, never called;
+/// <c>IDispatch</c>'s four first. The comment on each slot is its vtable index, counting
+/// <c>IUnknown</c>'s three.
 /// </remarks>
 [GeneratedComInterface]
 [Guid(TextObjectModel.IidTextRange)]
@@ -31,8 +32,12 @@ internal partial interface ITextRange {
     /// <summary>Slot 7, <c>GetText</c>.</summary>
     void UnusedGetText();
 
-    /// <summary>Slot 8, <c>SetText</c>.</summary>
-    void UnusedSetText();
+    /// <summary>
+    /// Slot 8, <c>SetText</c>: replaces the range's text with <paramref name="text"/>, as one
+    /// undoable edit. The selection stays where it was, moved along by what the edit took away or
+    /// added before it.
+    /// </summary>
+    void SetText([MarshalUsing(typeof(BStrStringMarshaller))] string text);
 
     /// <summary>Slot 9, <c>GetChar</c>.</summary>
     void UnusedGetChar();
@@ -61,13 +66,8 @@ internal partial interface ITextRange {
     /// <summary>Slot 17, <c>SetEnd</c>.</summary>
     void UnusedSetEnd();
 
-    /// <summary>
-    /// Slot 18, <c>GetFont</c>: the range's character format. It's live: setting a property on it
-    /// formats the text the range covers.
-    /// </summary>
-    /// <remarks>Each call gets a wrapper of its own, as <see cref="ITextDocument.Range"/>'s does.</remarks>
-    [return: MarshalUsing(typeof(UniqueComInterfaceMarshaller<ITextFont>))]
-    ITextFont GetFont();
+    /// <summary>Slot 18, <c>GetFont</c>.</summary>
+    void UnusedGetFont();
 
     /// <summary>Slot 19, <c>SetFont</c>.</summary>
     void UnusedSetFont();
@@ -96,9 +96,93 @@ internal partial interface ITextRange {
     /// <summary>Slot 27, <c>SetIndex</c>.</summary>
     void UnusedSetIndex();
 
-    /// <summary>
-    /// Slot 28, <c>SetRange</c>: moves the range to cover <paramref name="cpAnchor"/> to
-    /// <paramref name="cpActive"/>, in either order, clamped to the story.
-    /// </summary>
-    void SetRange(int cpAnchor, int cpActive);
+    /// <summary>Slot 28, <c>SetRange</c>.</summary>
+    void UnusedSetRange();
+
+    /// <summary>Slot 29, <c>InRange</c>.</summary>
+    void UnusedInRange();
+
+    /// <summary>Slot 30, <c>InStory</c>.</summary>
+    void UnusedInStory();
+
+    /// <summary>Slot 31, <c>IsEqual</c>.</summary>
+    void UnusedIsEqual();
+
+    /// <summary>Slot 32, <c>Select</c>.</summary>
+    void UnusedSelect();
+
+    /// <summary>Slot 33, <c>StartOf</c>.</summary>
+    void UnusedStartOf();
+
+    /// <summary>Slot 34, <c>EndOf</c>.</summary>
+    void UnusedEndOf();
+
+    /// <summary>Slot 35, <c>Move</c>.</summary>
+    void UnusedMove();
+
+    /// <summary>Slot 36, <c>MoveStart</c>.</summary>
+    void UnusedMoveStart();
+
+    /// <summary>Slot 37, <c>MoveEnd</c>.</summary>
+    void UnusedMoveEnd();
+
+    /// <summary>Slot 38, <c>MoveWhile</c>.</summary>
+    void UnusedMoveWhile();
+
+    /// <summary>Slot 39, <c>MoveStartWhile</c>.</summary>
+    void UnusedMoveStartWhile();
+
+    /// <summary>Slot 40, <c>MoveEndWhile</c>.</summary>
+    void UnusedMoveEndWhile();
+
+    /// <summary>Slot 41, <c>MoveUntil</c>.</summary>
+    void UnusedMoveUntil();
+
+    /// <summary>Slot 42, <c>MoveStartUntil</c>.</summary>
+    void UnusedMoveStartUntil();
+
+    /// <summary>Slot 43, <c>MoveEndUntil</c>.</summary>
+    void UnusedMoveEndUntil();
+
+    /// <summary>Slot 44, <c>FindText</c>.</summary>
+    void UnusedFindText();
+
+    /// <summary>Slot 45, <c>FindTextStart</c>.</summary>
+    void UnusedFindTextStart();
+
+    /// <summary>Slot 46, <c>FindTextEnd</c>.</summary>
+    void UnusedFindTextEnd();
+
+    /// <summary>Slot 47, <c>Delete</c>.</summary>
+    void UnusedDelete();
+
+    /// <summary>Slot 48, <c>Cut</c>.</summary>
+    void UnusedCut();
+
+    /// <summary>Slot 49, <c>Copy</c>.</summary>
+    void UnusedCopy();
+
+    /// <summary>Slot 50, <c>Paste</c>.</summary>
+    void UnusedPaste();
+
+    /// <summary>Slot 51, <c>CanPaste</c>.</summary>
+    void UnusedCanPaste();
+
+    /// <summary>Slot 52, <c>CanEdit</c>.</summary>
+    void UnusedCanEdit();
+
+    /// <summary>Slot 53, <c>ChangeCase</c>.</summary>
+    void UnusedChangeCase();
+
+    /// <summary>Slot 54, <c>GetPoint</c>.</summary>
+    void UnusedGetPoint();
+
+    /// <summary>Slot 55, <c>SetPoint</c>.</summary>
+    void UnusedSetPoint();
+
+    /// <summary>Slot 56, <c>ScrollIntoView</c>.</summary>
+    void UnusedScrollIntoView();
+
+    /// <summary>Slot 57, <c>GetEmbeddedObject</c>.</summary>
+    void UnusedGetEmbeddedObject();
 }

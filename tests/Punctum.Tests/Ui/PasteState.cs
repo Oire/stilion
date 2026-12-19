@@ -1,8 +1,7 @@
 using System.Diagnostics;
-using Oire.Punctum.Coloring.Tom;
 using Oire.Punctum.Utils.Constants;
 using WxKit;
-using TomNativeMethods = Oire.Punctum.Coloring.Tom.NativeMethods;
+using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Tests.Ui;
 
@@ -21,7 +20,6 @@ namespace Oire.Punctum.Tests.Ui;
 /// <param name="EventMask">The control's event mask (<c>EM_GETEVENTMASK</c>), in hexadecimal.</param>
 /// <param name="TextLimit">The most characters the control takes (<c>EM_GETLIMITTEXT</c>).</param>
 /// <param name="TextLength">How many characters the control holds.</param>
-/// <param name="IsFrozen">Whether the control's TOM document is frozen, so it doesn't redraw.</param>
 /// <param name="CanUndo">Whether the control has anything to undo.</param>
 internal sealed record PasteState(
     bool ClipboardHasText,
@@ -33,7 +31,6 @@ internal sealed record PasteState(
     string EventMask,
     int TextLimit,
     int TextLength,
-    bool IsFrozen,
     bool CanUndo
 ) {
     /// <summary>
@@ -48,9 +45,6 @@ internal sealed record PasteState(
     /// </summary>
     private const int EmCanPaste = RichEdit.WmUser + 50;
 
-    /// <summary><c>EM_GETLIMITTEXT</c> (<c>WinUser.h</c>): the most characters the control takes.</summary>
-    private const int EmGetLimitText = 0x00D5;
-
     /// <summary>
     /// Reads the clipboard and <paramref name="control"/>, a <c>MultiLine</c> <c>Rich2</c> text
     /// control.
@@ -59,18 +53,16 @@ internal sealed record PasteState(
         ArgumentNullException.ThrowIfNull(control);
 
         var handle = control.NativeHandle;
-        using var colorizer = TomColorizer.Attach(control);
         return new PasteState(
             Clipboard.HasText,
             Clipboard.HasData(DataFormat.Named(RichTextFormat)),
             FindClipboardOpener(),
             control.CanPaste,
-            TomNativeMethods.SendMessage(handle, EmCanPaste, ClipboardFormat.UnicodeText, 0) != 0,
+            InteropMethods.SendMessage(handle, EmCanPaste, ClipboardFormat.UnicodeText, 0) != 0,
             control.IsEditable,
-            $"0x{TomNativeMethods.SendMessage(handle, RichEdit.EmGetEventMask, 0, 0):X8}",
-            (int)TomNativeMethods.SendMessage(handle, EmGetLimitText, 0, 0),
+            $"0x{InteropMethods.SendMessage(handle, RichEdit.EmGetEventMask, 0, 0):X8}",
+            (int)InteropMethods.SendMessage(handle, Win32Messages.EmGetLimitText, 0, 0),
             control.LastPosition,
-            colorizer.IsFrozen,
             control.CanUndo
         );
     }

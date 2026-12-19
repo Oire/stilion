@@ -15,6 +15,15 @@ internal static class Gui {
     private static readonly List<AssertFailedEventArgs> Assertions = [];
     private static Frame? _keeper;
 
+    /// <summary>The keeper's native window, which any thread may post to.</summary>
+    private static nint _keeperHandle;
+
+    /// <summary><c>WM_NULL</c> (<c>WinUser.h</c>): a message that does nothing.</summary>
+    private const int WmNull = 0x0000;
+
+    /// <summary>The GUI thread's ID, which any thread may read once <see cref="Start"/> has run.</summary>
+    public static uint ThreadId { get; private set; }
+
     /// <summary>How long a GUI body may take before the test fails.</summary>
     public static TimeSpan Timeout { get; } = TimeSpan.FromSeconds(10);
 
@@ -23,7 +32,10 @@ internal static class Gui {
     /// top-level window goes, so a hidden frame outlives every test.
     /// </summary>
     public static void Start() {
+        ThreadId = Ui.NativeMethods.GetCurrentThreadId();
+        Ui.ForegroundBlocker.Install();
         _keeper = new Frame(null, "Punctum tests");
+        _keeperHandle = _keeper.NativeHandle;
         Application.UnhandledException += (_, e) => {
             lock (Unhandled) {
                 Unhandled.Add(e.Exception);
@@ -37,6 +49,15 @@ internal static class Gui {
             }
 
             e.Handled = true;
+        };
+        // A fire-and-forget task that failed, found when it's collected: on whatever thread, at
+        // whatever time, so it's reported with the next test that ends.
+        TaskScheduler.UnobservedTaskException += (_, e) => {
+            lock (Unhandled) {
+                Unhandled.Add(e.Exception);
+            }
+
+            e.SetObserved();
         };
     }
 
@@ -68,15 +89,42 @@ internal static class Gui {
     /// Runs <paramref name="body"/> on the GUI thread, continuations included, and returns its
     /// result. An exception that escapes an event handler while it runs fails the test, since
     /// nothing else would see it, and so does a failed wxWidgets assertion, which means the test,
-    /// or Punctum, called wxWidgets wrongly.
+    /// or Punctum, called wxWidgets wrongly. One that came after an earlier test's body ended, from
+    /// its idle work, posted work or an <c>async void</c> handler's continuation, or a task whose
+    /// failure no one observed, fails the next test, which says so: it's never dropped.
     /// </summary>
+    /// <remarks>
+    /// A body that takes longer than <see cref="Timeout"/> fails the test, but goes on running: an
+    /// <c>await</c> can't be stopped from outside. The test ends only once the body has, or after
+    /// another <see cref="Timeout"/>, so the body doesn't run beside the next test, color in its
+    /// windows or share its grammars, and make it fail too. Every wait in a body has a bound.
+    /// </remarks>
     public static Task<T> Run<T>(Func<Task<T>> body) {
         TaskCompletionSource<T> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Application.Post(async () => {
-            TakeUnhandled();
-            TakeAssertions();
+            var leftUnhandled = TakeUnhandled();
+            var leftAssertions = TakeAssertions();
+            Task<T>? running = null;
             try {
-                var result = await body().WaitAsync(Timeout);
+                if (leftUnhandled.Length > 0) {
+                    throw new AggregateException(
+                        "An event handler threw after an earlier test's body ended, or a task's failure went unobserved.",
+                        leftUnhandled
+                    );
+                }
+
+                if (leftAssertions.Length > 0) {
+                    throw new InvalidOperationException(
+                        "A wxWidgets assertion failed after an earlier test's body ended:\n"
+                            + String.Join("\n", leftAssertions.Select(assertion => assertion.ToString()))
+                    );
+                }
+
+                // Every key up, whatever the user held when a window of the run last had the
+                // foreground: a test's keys come with only the keys it holds itself.
+                Ui.KeyPresser.ReleaseAll();
+                running = body();
+                var result = await running.WaitAsync(Timeout);
                 var unhandled = TakeUnhandled();
                 if (unhandled.Length > 0) {
                     throw new AggregateException("An event handler threw.", unhandled);
@@ -90,6 +138,18 @@ internal static class Gui {
                 }
 
                 completion.SetResult(result);
+            } catch (TimeoutException error) when (running is { IsCompleted: false }) {
+                try {
+                    await running.WaitAsync(Timeout);
+                } catch (Exception) {
+                    // The test has failed already, on the time it took; what the body did after is beside the point.
+                }
+
+                // Still running: its own failure, when it comes, is this test's, which has failed
+                // already, and mustn't fail the next one as unobserved.
+                _ = running.ContinueWith(static task => task.Exception, TaskScheduler.Default);
+
+                completion.SetException(error);
             } catch (Exception error) {
                 completion.SetException(error);
             }
@@ -104,11 +164,19 @@ internal static class Gui {
     public static Task WaitUntil(Func<bool> condition) => WaitUntil(condition, Timeout);
 
     /// <summary>
-    /// Lets the event loop run until <paramref name="condition"/> holds, for up to
+    /// Lets the event loop run, and go idle, until <paramref name="condition"/> holds, for up to
     /// <paramref name="timeout"/>. A wait that may time out without failing the test, inside a
     /// <see cref="Run(Action)"/> body, takes a timeout well under <see cref="Timeout"/>, so it
     /// ends before the body does.
     /// </summary>
+    /// <remarks>
+    /// wxWidgets raises <c>Idle</c> only when a native message has come and left nothing of its
+    /// own queued; the continuation of an <c>await</c> is wxWidgets' own event, after which the
+    /// loop waits for the next message without going idle. In the app, keys, clicks and the
+    /// caret's blinking bring messages; a test's window in the background, with no focus, gets
+    /// none. So each turn posts the keeper an empty message, and the loop goes idle once per turn,
+    /// as it does after each of the user's keys.
+    /// </remarks>
     /// <exception cref="TimeoutException">The condition didn't hold in time.</exception>
     public static async Task WaitUntil(Func<bool> condition, TimeSpan timeout) {
         var deadline = DateTime.UtcNow + timeout;
@@ -117,6 +185,7 @@ internal static class Gui {
                 throw new TimeoutException("The condition did not hold in time.");
             }
 
+            Ui.NativeMethods.PostMessage(_keeperHandle, WmNull, 0, 0);
             await Task.Delay(10);
         }
     }

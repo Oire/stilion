@@ -2,7 +2,6 @@ using System.Diagnostics;
 using AwesomeAssertions;
 using AwesomeAssertions.Execution;
 using Oire.Punctum.Coloring;
-using Oire.Punctum.Coloring.Tom;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Utils.Constants;
 using TextMateSharp.Grammars;
@@ -11,8 +10,9 @@ using WxKit;
 namespace Oire.Punctum.Tests.Accessibility;
 
 /// <summary>
-/// Coloring must raise nothing a screen reader announces, on either channel a screen reader hears
-/// an edit control through: MSAA WinEvents, and UI Automation events. The spike window refuses
+/// Coloring, through WxKit's <see cref="TextCtrl.SetStyles"/> (<see cref="TextColorizer"/>), must
+/// raise nothing a screen reader announces, on either channel a screen reader hears an edit control
+/// through: MSAA WinEvents, and UI Automation events. The editor page refuses
 /// RichEdit's own UI Automation provider (<see cref="UiaProviderBlocker"/>), which raised a text
 /// change and a value change for every color; UI Automation clients read the editor through UI
 /// Automation's own RichEdit proxy (UIAutomationCore) instead. The control tests come first, so a
@@ -29,9 +29,8 @@ namespace Oire.Punctum.Tests.Accessibility;
 /// and on the manual Narrator check.
 /// </para>
 /// <para>
-/// The spike window's coloring is turned off before the text goes in, so the only coloring is the
-/// test's own: its controller would otherwise take the first typed character for the whole text
-/// inserted, and color the view while the control tests listen to typing.
+/// The page's coloring is turned off before the text goes in, so the only coloring is the test's
+/// own: its controller would otherwise color the view while the control tests listen to typing.
 /// </para>
 /// </remarks>
 public sealed class ColoringSilenceTests: IAsyncLifetime {
@@ -54,16 +53,21 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
     private static readonly ThemeColors LightPlus = Catalog.LoadTheme(ThemeName.LightPlus);
     private static readonly ThemeColors DarkPlus = Catalog.LoadTheme(ThemeName.DarkPlus);
 
-    private SpikeWindow? window;
-    private TomColorizer? colorizer;
+    /// <summary>The size the frame holding the page is shown at, in device-independent pixels.</summary>
+    private static readonly Size FrameSize = new(800, 600);
+
+    private Frame? window;
+    private EditorPage? page;
+    private TextColorizer? colorizer;
     private LineTokenizer? tokenizer;
     private nint editorHandle;
 
-    private TextCtrl Editor => window!.Editor;
+    private TextCtrl Editor => page!.Editor;
 
     /// <summary>
-    /// Shows a spike window holding a few hundred lines of C#, focused, with the insertion point on
-    /// a visible line, the way a screen reader user would be reading it.
+    /// Shows an editor page filling a frame at a fixed size, holding a few hundred lines of C#,
+    /// focused, with the insertion point on a visible line, the way a screen reader user would be
+    /// reading it.
     /// </summary>
     public async ValueTask InitializeAsync() {
         var text = SampleSources.Build(SampleLanguage.CSharp, SampleLineCount);
@@ -72,28 +76,26 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
         tokenizer.Load(text);
 
         editorHandle = await Gui.Run(() => {
-            window = new SpikeWindow();
-            window.IsColoringOn = false;
-            window.Show();
-            Editor.ChangeValue(text);
+            window = new Frame(null, nameof(ColoringSilenceTests));
+            window.Size = window.FromDip(FrameSize);
+            page = new EditorPage(window, Catalog, LightPlus) { IsColoringOn = false };
+            window.ShowWithoutActivating();
+            page.SetText(text);
             Editor.EmptyUndoBuffer();
             Editor.DiscardEdits();
             Editor.SetFocus();
             var position = tokenizer.GetLineStart(5) + 4;
             Editor.SetSelection(position, position);
-            colorizer = TomColorizer.Attach(Editor);
+            colorizer = new TextColorizer(Editor);
             return Editor.NativeHandle;
         });
     }
 
-    public async ValueTask DisposeAsync() => await Gui.Run(() => {
-        colorizer?.Dispose();
-        window?.Destroy();
-    });
+    public async ValueTask DisposeAsync() => await Gui.Run(() => window?.Destroy());
 
     // RichEdit's own WinEvents for a typed character are the caret moving and the text selection
     // changing; it raises no EVENT_OBJECT_VALUECHANGE of its own (docs/spikes/coloring.md). They
-    // come with the UI Automation provider refused, as the spike window has it.
+    // come with the UI Automation provider refused, as the page has it.
     [Fact]
     public Task WinEventRecorderHearsAWrittenCharacter() => Gui.Run(async () => {
         using WinEventRecorder recorder = new(editorHandle);
@@ -186,10 +188,10 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
         recorded.EventType == WinEvent.ObjectLocationChange && recorded.ObjectId == ObjectId.Caret;
 
     /// <summary>
-    /// Takes the spike window's refusal away, so UI Automation clients that ask from now on get
+    /// Takes the page's refusal away, so UI Automation clients that ask from now on get
     /// RichEdit's own provider, as they would without <see cref="UiaProviderBlocker"/>.
     /// </summary>
-    private Task HandRichEditsOwnProviderBack() => Gui.Run(() => window!.UiaProviderBlocker.Dispose());
+    private Task HandRichEditsOwnProviderBack() => Gui.Run(() => page!.UiaProviderBlocker.Dispose());
 
     /// <summary>
     /// Expects no event a screen reader announces on either channel while <paramref name="color"/>

@@ -34,6 +34,14 @@ public sealed class SmokeTests: IDisposable {
         File.Exists(FailureFile).Should().BeFalse();
     }
 
+    // The main window, with its menus, colors the sample as the theme says.
+    [Fact]
+    public async Task TheWindowCheckPasses() {
+        var failure = await Gui.Run(Smoke.CheckWindow);
+
+        failure.Should().BeNull();
+    }
+
     [Fact]
     public void ChecksTheLineInsideTheBlockComment() {
         // The line after the one that opens the comment is a comment only if the tokenizer state
@@ -83,12 +91,33 @@ public sealed class SmokeTests: IDisposable {
         File.ReadAllText(FailureFile).Should().Contain("Line 1").And.Contain("doesn't contain");
     }
 
+    // The published build proves the grammars embedded in punctum.exe load; here, the check itself.
+    [Fact]
+    public void CarriedGrammarCheckPassesWithKotlinsKeyword() {
+        Smoke.KotlinLine.Should().StartWith("fun ");
+
+        Smoke.CheckCarriedGrammars().Should().BeNull();
+    }
+
+    // The published build proves imported grammars, JSON and property list, load from their files.
+    [Fact]
+    public void ImportedLanguageCheckPasses() => Smoke.CheckImportedLanguages().Should().BeNull();
+
     [Fact]
     public Task WindowCheckPassesAndClosesItsWindow() => Gui.Run(async () => {
         // Windows other tests destroyed go when wxWidgets next goes idle.
         await Gui.WaitUntil(() => Window.FindWindowByLabel(App.Name) is null);
 
         Smoke.CheckWindow().Should().BeNull();
+
+        await Gui.WaitUntil(() => Window.FindWindowByLabel(App.Name) is null);
+        Gui.TakeUnhandled().Should().BeEmpty();
+    });
+
+    // The published build proves the session's serializer and backups work, kept and restored.
+    [Fact]
+    public Task SessionCheckPassesAndClosesItsWindows() => Gui.Run(async () => {
+        Smoke.CheckSession().Should().BeNull();
 
         await Gui.WaitUntil(() => Window.FindWindowByLabel(App.Name) is null);
         Gui.TakeUnhandled().Should().BeEmpty();
@@ -119,5 +148,20 @@ public sealed class SmokeTests: IDisposable {
 
         exitCode.Should().Be(ExitCode.Error);
         File.ReadAllText(FailureFile).Should().Contain("The window check threw an exception").And.Contain("TOM broke.");
+    }
+
+    [Fact]
+    public async Task StartsPrismWithoutSpeaking() {
+        // The announcer check asks for prism's No Speech backend, which a real screen reader never hears.
+        var failure = await Gui.Run(Smoke.CheckAnnouncer);
+
+        failure.Should().BeNull();
+    }
+
+    [Fact]
+    public void ReadsAWindows1251File() {
+        var failure = Smoke.CheckTextFiles();
+
+        failure.Should().BeNull();
     }
 }

@@ -87,6 +87,15 @@ named or built something differently (mark the changes with "➕").
   Down in the filter box moves the focus into the list, where the screen reader reads the items
   natively; typing a character in the list puts the focus back in the box with that character; Enter
   in either chooses the selected item; Escape closes. Never an announcement per item.
+- ➕ **The search pane's regular expressions are ripgrep's syntax** (Rust's `regex` crate), beside
+  the Find dialog's .NET syntax, which Phase 1 built; the README's "Regular expressions" section
+  already says the two differ.
+- ➕ **The Go menu.** Phase 1 left Go to Line (Ctrl+G) on the Edit menu until this phase: the first
+  task that adds a Go command (Task 7) adds `CommandMenu.Go` after View and moves Go to Line there.
+- ➕ **Shortcuts go through Phase 1's `CommandCatalog`**, which refuses a label without a mnemonic,
+  an id or shortcut taken twice, Ctrl+Alt with a letter or an arrow, F1, Alt+1 to Alt+9, a menu
+  with a single item, and chords of more than two keystrokes (two-keystroke chords, such as Ctrl+K
+  then a key, go through `ChordHandler`).
 
 ## Development approach
 
@@ -199,7 +208,7 @@ named or built something differently (mark the changes with "➕").
 #### Files
 - Create: `src/Punctum/Ui/Panes/BottomPane.cs`
 - Modify: `src/Punctum/Ui/MainWindow.cs`, `src/Punctum/Ui/PaneNavigator.cs`, `CommandCatalog.cs`,
-  the session state (its visibility and height)
+  the session state (`src/Punctum/Services/Session/WindowState.cs`: its visibility and height)
 - Create: `tests/Punctum.Tests/Ui/Panes/BottomPaneTests.cs`
 
 #### Steps
@@ -208,7 +217,9 @@ named or built something differently (mark the changes with "➕").
   current page are kept in the session.
 - [ ] `PaneNavigator`: F6 and Shift+F6 include the bottom pane while it's shown, landing on the current
   page's first control; Escape in it returns to the editor. View, Panel (Ctrl+J, as VS Code) toggles
-  it; the sash has keyboard equivalents beside Phase 1's (View, Taller Panel and Shorter Panel).
+  it; the sash has keyboard equivalents beside Phase 1's Wider and Narrower Side Bar (Ctrl+K Right
+  and Ctrl+K Left): View, Taller Panel and Shorter Panel. ➕ Their shortcuts can't be Ctrl+Alt with
+  an arrow, which the catalog refuses; choose them before this task.
 - [ ] tests: hidden at first; F6 order with it shown; Escape; toggling it while it has the focus moves
   the focus to the editor; the height commands
 - [ ] validation commands pass
@@ -247,13 +258,16 @@ named or built something differently (mark the changes with "➕").
 ### Task 7: Open search results
 
 #### Files
-- Modify: `src/Punctum/Ui/Panes/SearchPane.cs`, `src/Punctum/Search/SearchController.cs`, `CommandCatalog.cs`
+- Modify: `src/Punctum/Ui/Panes/SearchPane.cs`, `src/Punctum/Search/SearchController.cs`,
+  `CommandCatalog.cs`, `src/Punctum/Ui/Commands/CommandMenu.cs`, `src/Punctum/Ui/MainWindow.cs` (Go to Line's menu)
 - Modify: `tests/Punctum.Tests/Ui/Panes/SearchPaneTests.cs`
 
 #### Steps
 - [ ] Enter on a match opens its file (or switches to its tab) and selects the match, the line scrolled
   into view, the focus in the editor; Enter on a file root expands or collapses it. A double click does
   the same, for mouse users.
+- [ ] ➕ Add the Go menu (`CommandMenu.Go`, after View) and move Go to Line (Ctrl+G) onto it from
+  the Edit menu, as the Decisions say.
 - [ ] Go, Next Search Result (F4) and Previous Search Result (Shift+F4), from anywhere in the window:
   open the next or previous match in results order, wrapping with "Wrapped to the first result.", and
   select it in the tree without taking the focus there. With no results, "No search results."
@@ -303,7 +317,8 @@ named or built something differently (mark the changes with "➕").
 - [ ] Go, Go to File (Ctrl+P): a `FilterListDialog` labeled "File name" and "Files"; with an empty
   filter, recently opened files first, then the rest; each item is the file name with its folder as
   the secondary text. Enter opens the file. `name:line` and `name:line:column` open at that line, as
-  the command line does; `:line` alone goes to a line in the current file.
+  the command line does; `:line` alone goes to a line in the current file. ➕ Lines and columns are
+  the text's, through `LineMap`, as Go to Line's are.
 - [ ] With no folder open, it lists the open and recent files only.
 - [ ] tests: the list loads and follows a file created on disk; excludes apply; recent files first;
   `name:12` opens at line 12; `:5` moves in the current file
@@ -353,7 +368,8 @@ named or built something differently (mark the changes with "➕").
 
 #### Steps
 - [ ] README: the search pane, Quick Open and the command palette with their shortcuts;
-  `./scripts/Get-Ripgrep.ps1` under building and testing.
+  `./scripts/Get-Ripgrep.ps1` under building and testing; ➕ the "Regular expressions" section's
+  note on Find in files ("which comes later") now in the present, linking ripgrep's syntax.
 - [ ] CLAUDE.md: ripgrep (where it's found, `Get-Ripgrep.ps1` for tests, tests never skip without it);
   `FilterListDialog` for every filter-and-list dialog; the bottom pane's pages; search results never
   move the focus.

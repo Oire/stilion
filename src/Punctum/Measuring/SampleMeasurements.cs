@@ -8,7 +8,7 @@ namespace Oire.Punctum.Measuring;
 /// </summary>
 /// <param name="Language">The sample's language.</param>
 /// <param name="OpenToVisibleColoredMs">
-/// From showing the file in the window (<c>SpikeWindow.ShowText</c>) until the lines in view and
+/// From showing the file in the window (<c>MainWindow.ShowText</c>) until the lines in view and
 /// their margin are colored.
 /// </param>
 /// <param name="OpenControllerMs">
@@ -22,7 +22,7 @@ namespace Oire.Punctum.Measuring;
 /// Of the controller's part, tokenizing the lines colored (<see cref="ColoringTimes.Tokenizing"/>).
 /// </param>
 /// <param name="OpenApplyingMs">
-/// Of the controller's part, the TOM calls: the default color for the whole text, then the runs
+/// Of the controller's part, the <c>SetStyles</c> calls: the default color for the whole text, then the runs
 /// (<see cref="ColoringTimes.Applying"/>).
 /// </param>
 /// <param name="FullLoadMs">

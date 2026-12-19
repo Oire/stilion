@@ -42,11 +42,13 @@ v1 does five things:
   TextMateSharp working (under Native AOT if possible), coloring RichEdit through TOM fast enough on 5,000 lines, undo
   history and the modified flag left clean, and JAWS reading normally while coloring runs. Its
   verdict: Native AOT, TextMate, and RichEdit with its own UI Automation provider refused.
-- [ ] **Phase 1: local editor core** (`002-local-editor-core.md`). The Engine project and `LocalWorkspace`; main window, menus,
+- [x] **Phase 1: local editor core** (`002-local-editor-core.md`). The Engine project and `LocalWorkspace`; main window, menus,
   status bar; tabs; explorer pane; the editor with encodings, line endings, `.editorconfig`,
   auto-indent, Go to Line, the Find and Replace dialog; coloring from Phase 0 with themes; settings
   dialog; announcements; hot exit and session restore; logging; the command line (open folders
-  and files from a terminal, handed to the running instance).
+  and files from a terminal, handed to the running instance). Built, and its performance budgets met
+  on a quiet machine with JAWS running; the user's manual check with JAWS, NVDA and Narrator is in
+  plan 002's Post-completion.
 - [ ] **Phase 2: navigation and search** (`003-navigation-and-search.md`). The search pane with ripgrep, Quick Open, the command
   palette. (Go to Symbol needs a language server and moves to Phase 3.)
 - [ ] **Phase 3: language servers** (`004-language-servers.md`). The LSP client, completion, signature help, hover, go to
@@ -70,8 +72,9 @@ v1 does five things:
   single-file without it. Windows only for v1; the Engine and the Agent stay portable.
 - Refractor (prism) speaks announcements, and only speaks when a screen reader is running. The app
   talks to an `IAnnouncer` interface, as Ondine does, so tests capture announcements and the
-  backend can change. Ondine announces through WxKit's `LiveRegion` instead; Phase 1 decides
-  whether `LiveRegion` is a fallback when prism finds no screen reader.
+  backend can change. Ondine announces through WxKit's `LiveRegion` instead. Phase 1 made it the
+  fallback when prism finds no screen reader (plan 002, Task 4): prism reaches Narrator only through
+  a backend it never picks by itself, and Narrator hears the live region's UI Automation notification.
 - Ondine's conventions apply: its CLAUDE.md rules, `.editorconfig`, pinned package versions,
   GitVersion, xunit.v3 with AwesomeAssertions, gettext through `_()`, settings in
   `%APPDATA%\Oire\Punctum`, Serilog, Apache 2.0.
@@ -124,6 +127,10 @@ v1 does five things:
 ### Interface
 
 - Menu bar: File, Edit, View, Go, Window, Help; every command is in a menu with its shortcut.
+  Phase 1 built the others from the `CommandCatalog`, which refuses what the house rules forbid
+  (CLAUDE.md, "Commands and menus"); Phase 2 creates the Go menu and moves Go to Line into it, since
+  no menu holds a single item. Alt+F4 is File, Close Window; File, Exit has no shortcut; chords
+  (Ctrl+K then a key) go through the catalog's `ChordHandler`.
   Native status bar: line and column, encoding, line endings, language, connection, problem count.
   The title shows `[WSL: x]` or `[SSH: x]`. One folder per window.
 - Documents are tabs (`Notebook`). Focus stays in the editor; Ctrl+Tab announces the file name, in
@@ -147,8 +154,8 @@ v1 does five things:
   and always asks on a remote, which has no bin; the context menu has New File and New
   Folder; the watcher updates only changed items, never rebuilding the tree or moving focus;
   `.gitignore` and the exclude settings hide folders.
-- Search pane (Ctrl+Shift+F), hidden by default: query, Match case, Whole word, Regular expression,
-  include and exclude patterns. Results are a tree: files as roots with their counts, matches one
+- Search pane (Ctrl+Shift+F), hidden by default: query, Match case, Whole word, Regular expression
+  (ripgrep's syntax, beside the Find dialog's .NET syntax), include and exclude patterns. Results are a tree: files as roots with their counts, matches one
   level down. Results stream in batches, a new search cancels the running one, results stop at
   20,000, and the end is announced as "N results in M files". Enter, or F4 and Shift+F4, opens the
   match with it selected.
@@ -188,9 +195,12 @@ v1 does five things:
   Tree-sitter is the fallback if Phase 0 shows TextMateSharp can't work.
 - The tokenizer keeps its state per line, re-tokenizes from the changed line until a line's state
   matches what it was, and colors only the visible lines plus a margin.
-- Colors go on through RichEdit's TOM (`EM_GETOLEINTERFACE`, `ITextDocument`, `Freeze`,
-  `Undo(tomSuspend)`) with the COM source generator, so they never enter the undo history, never
-  mark the file changed, never move the selection, and never raise change events.
+- Colors go on through RichEdit's TOM (`Freeze`, `Undo(tomSuspend)`), so they never enter the undo
+  history, never mark the file changed, never move the selection, and never raise change events.
+  Phase 0 called TOM through the COM source generator; from Phase 1, WxKit's `TextCtrl.SetStyles`
+  does the same in WxKit's shim (WxKit 0.2.0-preview.5), and Punctum declares only the TOM it still
+  needs (the default tab stop, and replacing a range without moving the selection) until WxKit
+  offers both. TextMateSharp is at 3.0.2, matching with GregsEx, a managed regex engine.
 - RichEdit's own UI Automation provider is refused on every editor (`UiaProviderBlocker`): with
   it, every color raised UI Automation text and value changes and cost 0.6 to 5 ms (Phase 0), so
   the "never raise change events" above holds only with it refused.
@@ -214,7 +224,9 @@ v1 does five things:
 - Binary files (NUL bytes) ask first; files over 5 MB (a setting) open without coloring or a
   language server; text that isn't valid UTF-8 offers Reopen with Encoding.
 - Hot exit: unsaved tabs are backed up every 30 seconds and restored with the session at the next
-  start. Logs go to `%LOCALAPPDATA%`; Help → Open Log Folder.
+  start. Logs and the session go to `%LOCALAPPDATA%\Oire\Punctum`, which stays on the machine;
+  Help → Open Log Folder. Settings and imported themes and grammars roam in
+  `%APPDATA%\Oire\Punctum`; Help → Open Settings Folder (the user's decision, Phase 1).
 
 ### Testing
 
@@ -226,7 +238,7 @@ v1 does five things:
 - A scripted fake language server tests the client; a nightly job smoke-tests the real servers.
 - WxKit's accessibility checks (`AccessibilityInfo`) and captured announcements test what screen
   readers get; each release gets a manual JAWS and NVDA checklist.
-- Performance budgets, measured on the published build by `./scripts/Measure-Coloring.ps1` (not in
+- Performance budgets, measured on the published build by `./scripts/Measure-Performance.ps1` (not in
   CI: the numbers depend on the machine; Phase 0): the window appears in under 300 ms; a
   keystroke reaches a colored screen in under 16 ms on a 5,000-line file; the first search result
   arrives in under 200 ms in a 10,000-file project.

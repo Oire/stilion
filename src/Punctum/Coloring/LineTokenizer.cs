@@ -1,15 +1,15 @@
 using System.Diagnostics;
-using Oire.Punctum.Editing;
-using Oire.Punctum.Utils.Constants;
+using Oire.Punctum.Engine.Text;
+using Oire.Punctum.Engine.Utils.Constants;
 using TextMateSharp.Grammars;
 
 namespace Oire.Punctum.Coloring;
 
 /// <summary>
 /// Tokenizes a document line by line with a TextMate grammar and keeps, for each line, its start in
-/// the document, the tokenizer state at its end and its colors. After an edit it re-tokenizes from
-/// the changed line only until the state settles: once a line after the change ends in the state
-/// it ended in before, every line after it is tokenized as it was.
+/// the document, the tokenizer states at its start and its end, and its colors. After an edit it
+/// tokenizes again from the changed line only until the state settles: once a line after the change
+/// ends in the state it ended in before, every line after it is tokenized as it was.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -21,9 +21,15 @@ namespace Oire.Punctum.Coloring;
 /// <para>
 /// A document can be tokenized in steps: <see cref="LoadLines"/> finds the lines without
 /// tokenizing any, <see cref="GetRuns"/> tokenizes as far as the lines it's asked for, and
-/// <see cref="TokenizeFor"/> goes on from there for a while. The lines tokenized are always the
-/// first <see cref="TokenizedLineCount"/>, since each line starts in the state the one before it
-/// ended in.
+/// <see cref="TokenizeFor"/> goes on from there for a while. An edit, too, tokenizes at once only as
+/// far as it's told (<see cref="Apply"/>, the last line in view), and the lines after it whose
+/// state it changed are tokenized again in steps or when asked for; until then they keep the runs
+/// they had (<c>docs/spikes/coloring.md</c>, "Typing /* and the option for Phase 1"). The lines
+/// whose runs are up to date are always the first <see cref="TokenizedLineCount"/>, since each line
+/// starts in the state the one before it ended in. A line past them that was tokenized from the state
+/// the line before it ends in now, with its text as it is now, is up to date as soon as the lines
+/// before it are, so tokenizing again stops where the state settles, and goes on where the next edit
+/// was.
 /// </para>
 /// </remarks>
 internal sealed class LineTokenizer {
@@ -32,34 +38,94 @@ internal sealed class LineTokenizer {
     /// How long one line may take to tokenize. TextMateSharp stops a line that takes longer and
     /// carries on with the next, so a pathological line can't hang the editor.
     /// </summary>
-    private static readonly TimeSpan LineTimeLimit = TimeSpan.FromMilliseconds(500);
+    /// <remarks>
+    /// The limit is wall-clock time, and a grammar compiles its patterns the first time a line
+    /// reaches them, inside the limit: the first line of a C++ or PHP file took 40 to 80 ms on an
+    /// idle machine, and 1 ms once compiled. On a busy machine such a line can run out of time, and
+    /// its colors and the state after it then differ from what the same text gives another time.
+    /// </remarks>
+    internal static readonly TimeSpan DefaultLineTimeLimit = TimeSpan.FromMilliseconds(500);
 
     private readonly IGrammar grammar;
     private readonly ThemeColors colors;
+    private readonly TimeSpan lineTimeLimit;
     private readonly List<TokenizedLine> lines = [];
     private readonly List<ColorRun> runBuffer = [];
+    private readonly List<LineRange> tokenizedLines = [];
     private string text = String.Empty;
 
-    /// <summary>Tokenizes with <paramref name="grammar"/> and colors with <paramref name="colors"/>.</summary>
+    /// <summary>
+    /// Tokenizes with <paramref name="grammar"/> and colors with <paramref name="colors"/>, each line
+    /// for up to <see cref="DefaultLineTimeLimit"/>.
+    /// </summary>
     /// <param name="grammar">The grammar, from <see cref="GrammarCatalog.FindGrammar"/>.</param>
     /// <param name="colors">The theme, from <see cref="GrammarCatalog.LoadTheme"/>.</param>
-    public LineTokenizer(IGrammar grammar, ThemeColors colors) {
+    public LineTokenizer(IGrammar grammar, ThemeColors colors) : this(grammar, colors, DefaultLineTimeLimit) {
+    }
+
+    /// <summary>
+    /// Tokenizes with <paramref name="grammar"/> and colors with <paramref name="colors"/>, each line
+    /// for up to <paramref name="lineTimeLimit"/>.
+    /// </summary>
+    /// <param name="grammar">The grammar, from <see cref="GrammarCatalog.FindGrammar"/>.</param>
+    /// <param name="colors">The theme, from <see cref="GrammarCatalog.LoadTheme"/>.</param>
+    /// <param name="lineTimeLimit">
+    /// How long one line may take; <see cref="TimeSpan.MaxValue"/> for no limit, so that what the
+    /// tokenizer gives depends on the text alone, not on how busy the machine is.
+    /// </param>
+    public LineTokenizer(IGrammar grammar, ThemeColors colors, TimeSpan lineTimeLimit) {
         ArgumentNullException.ThrowIfNull(grammar);
         ArgumentNullException.ThrowIfNull(colors);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lineTimeLimit, TimeSpan.Zero);
 
         this.grammar = grammar;
         this.colors = colors;
+        this.lineTimeLimit = lineTimeLimit;
         lines.Add(new TokenizedLine());
     }
 
     /// <summary>How many lines the document has.</summary>
     public int LineCount => lines.Count;
 
-    /// <summary>How many lines, from the first, are tokenized; the rest are tokenized when asked for.</summary>
+    /// <summary>
+    /// How many lines, from the first, are tokenized with their runs up to date; the rest are
+    /// tokenized, or tokenized again, in steps or when asked for.
+    /// </summary>
     public int TokenizedLineCount { get; private set; }
 
-    /// <summary>Whether every line is tokenized.</summary>
+    /// <summary>Whether every line is tokenized, its runs up to date.</summary>
     public bool IsFullyTokenized => TokenizedLineCount == lines.Count;
+
+    /// <summary>
+    /// Whether <paramref name="line"/> is tokenized, its runs up to date, so
+    /// <see cref="GetLineRuns"/> gives them without tokenizing anything.
+    /// </summary>
+    /// <param name="line">The line, counted from 0.</param>
+    public bool IsTokenized(int line) {
+        ArgumentOutOfRangeException.ThrowIfNegative(line);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(line, lines.Count);
+
+        return line < TokenizedLineCount;
+    }
+
+    /// <summary>
+    /// The lines tokenized since the last call, <see cref="LoadLines"/> or <see cref="Apply"/>, in
+    /// order and with neighbors merged, forgetting them: their runs may differ from the ones they had.
+    /// </summary>
+    /// <remarks>
+    /// Take them after each call that tokenizes (<see cref="Apply"/>, <see cref="GetRuns"/>,
+    /// <see cref="GetLineRuns"/>, <see cref="TokenizeFor"/>): an edit moves the lines, and
+    /// <see cref="Apply"/> forgets the ones not taken before it.
+    /// </remarks>
+    public LineRange[] TakeTokenizedLines() {
+        if (tokenizedLines.Count == 0) {
+            return [];
+        }
+
+        LineRange[] taken = [.. tokenizedLines];
+        tokenizedLines.Clear();
+        return taken;
+    }
 
     /// <summary>Tokenizes the whole of <paramref name="text"/>, replacing whatever was there.</summary>
     /// <param name="text">The document.</param>
@@ -86,11 +152,12 @@ internal sealed class LineTokenizer {
         }
 
         TokenizedLineCount = 0;
+        tokenizedLines.Clear();
     }
 
     /// <summary>
-    /// Tokenizes the next lines not yet tokenized, for about <paramref name="budget"/>: at least one
-    /// line, and no more once the time is up.
+    /// Tokenizes the next lines not yet tokenized, or whose runs an edit made out of date, for about
+    /// <paramref name="budget"/>: at least one line, and no more once the time is up.
     /// </summary>
     /// <param name="budget">How long to go on.</param>
     /// <returns>Whether every line is tokenized now.</returns>
@@ -108,19 +175,32 @@ internal sealed class LineTokenizer {
 
     /// <summary>
     /// Applies one edit: replaces the line entries the change removed with the ones it inserted,
-    /// shifts the lines after it, and re-tokenizes from <see cref="TextChange.FirstLine"/> until a
-    /// line after the change ends in the state it ended in before.
+    /// shifts the lines after it, and tokenizes again from <see cref="TextChange.FirstLine"/> until a
+    /// line after the change ends in the state it ended in before, but at once only as far as
+    /// <paramref name="lastLine"/>.
     /// </summary>
+    /// <remarks>
+    /// The lines after <paramref name="lastLine"/> whose state the edit may have changed keep the
+    /// runs they had until <see cref="TokenizeFor"/> or a call asking for them gets to them, and
+    /// they aren't <see cref="IsTokenized"/> until then. The lines this call tokenized, and those the
+    /// calls after it tokenize, are in <see cref="TakeTokenizedLines"/>.
+    /// </remarks>
     /// <param name="change">The edit, from <see cref="TextChangeTracker.Update"/>.</param>
     /// <param name="newText">The whole document after the edit.</param>
+    /// <param name="lastLine">
+    /// The last line to tokenize at once, counted from 0 in the document after the edit: the last
+    /// line in view. Past the document's end, every line that needs it is tokenized at once.
+    /// </param>
     /// <returns>
-    /// The lines that were re-tokenized, whose colors may differ from the ones shown: at least the
-    /// lines the change touched, and as many after them as the state took to settle.
+    /// The lines from the change's first to the last one this call tokenized, or to the last one
+    /// the change touched if that's further: the lines whose colors may differ from the ones shown
+    /// now, though the edit may have changed more after them.
     /// </returns>
-    public LineRange Apply(TextChange change, string newText) {
+    public LineRange Apply(TextChange change, string newText, int lastLine) {
         ArgumentNullException.ThrowIfNull(change);
         ArgumentNullException.ThrowIfNull(newText);
         ArgumentOutOfRangeException.ThrowIfNegative(change.FirstLine, nameof(change));
+        ArgumentOutOfRangeException.ThrowIfNegative(lastLine);
         if (change.FirstLine + change.RemovedLineCount >= lines.Count) {
             throw new ArgumentOutOfRangeException(
                 nameof(change),
@@ -129,24 +209,23 @@ internal sealed class LineTokenizer {
             );
         }
 
+        // Taken after each call, or about lines as they were before this edit.
+        tokenizedLines.Clear();
         text = newText;
         var first = change.FirstLine;
         var firstStart = lines[first].Start;
 
-        // Whether the lines the change touched were all tokenized: if not, the change reaches into
-        // the lines not tokenized yet, and the tokenized ones now end where it starts.
-        var reachesUntokenized = first + change.RemovedLineCount >= TokenizedLineCount;
-
-        // The entry of the line the removed text ends on stays: it holds the state that line ended
-        // in, which the last line of the inserted text is compared with. The entries before it
-        // go, and one new entry for each inserted line break goes in before it.
+        // The entry of the line the removed text ends on stays: the line after it was tokenized
+        // from the state it ended in, which the last changed line's new end state is compared with.
+        // The entries before it go, and one new entry for each inserted line break goes in before it.
         lines.RemoveRange(first, change.RemovedLineCount);
         lines.InsertRange(first, Enumerable.Range(0, change.InsertedLineCount).Select(_ => new TokenizedLine()));
         var lastChanged = first + change.InsertedLineCount;
 
         // The changed lines: the first starts where it did, and each of the others after a line
-        // break of the inserted text.
+        // break of the inserted text. None of them holds its text's runs.
         lines[first].Start = firstStart;
+        lines[lastChanged].IsTokenized = false;
         var breakAt = change.InsertedText.IndexOf(ControlText.LineBreak);
         for (var line = first + 1; line <= lastChanged; line++) {
             lines[line].Start = change.Start + breakAt + 1;
@@ -158,32 +237,16 @@ internal sealed class LineTokenizer {
             lines[line].Start += shift;
         }
 
-        if (reachesUntokenized) {
-            // Tokenized when they're asked for, from the line before the change.
-            TokenizedLineCount = Math.Min(TokenizedLineCount, first);
-            return new LineRange(first, lastChanged);
-        }
-
-        TokenizedLineCount += change.InsertedLineCount - change.RemovedLineCount;
-        var state = first == 0 ? null : lines[first - 1].EndState;
-        var current = first;
-        while (true) {
-            var storedEndState = lines[current].EndState;
-            state = Tokenize(current, state);
-            if (current == lines.Count - 1
-                || (current >= lastChanged && Equals(state, storedEndState))
-                || current + 1 == TokenizedLineCount) {
-                // The state settled, or the next line isn't tokenized yet and will start from this one.
-                return new LineRange(first, current);
-            }
-
-            current++;
-        }
+        // The lines before the change are as they were; the first changed line isn't tokenized.
+        TokenizedLineCount = Math.Min(TokenizedLineCount, first);
+        var lastTokenized = TokenizeThrough(Math.Min(lastLine, lines.Count - 1));
+        return new LineRange(first, Math.Max(lastChanged, lastTokenized));
     }
 
     /// <summary>
     /// The colors of the lines from <paramref name="firstLine"/> to <paramref name="lastLine"/>,
-    /// both included, tokenizing first whatever lines up to <paramref name="lastLine"/> aren't yet.
+    /// both included, tokenizing first whatever lines up to <paramref name="lastLine"/> aren't yet,
+    /// or are out of date.
     /// </summary>
     /// <param name="firstLine">The first line, counted from 0.</param>
     /// <param name="lastLine">The last line; not before <paramref name="firstLine"/>.</param>
@@ -207,7 +270,7 @@ internal sealed class LineTokenizer {
 
     /// <summary>
     /// The colors of <paramref name="line"/>, relative to its start, tokenizing first whatever
-    /// lines up to it aren't yet.
+    /// lines up to it aren't yet, or are out of date.
     /// </summary>
     /// <param name="line">The line, counted from 0.</param>
     public IReadOnlyList<ColorRun> GetLineRuns(int line) {
@@ -239,24 +302,50 @@ internal sealed class LineTokenizer {
     /// <summary>Where <paramref name="line"/> ends in the document, before its line break.</summary>
     private int GetLineEnd(int line) => line + 1 < lines.Count ? lines[line + 1].Start - 1 : text.Length;
 
-    /// <summary>Tokenizes the lines not yet tokenized up to <paramref name="lastLine"/>.</summary>
-    private void TokenizeThrough(int lastLine) {
-        var state = TokenizedLineCount == 0 ? null : lines[TokenizedLineCount - 1].EndState;
+    /// <summary>
+    /// Tokenizes the lines up to <paramref name="lastLine"/> that aren't tokenized, or whose runs
+    /// are out of date, from the first of them on.
+    /// </summary>
+    /// <returns>The last line tokenized, or -1 if every line up to it was tokenized already.</returns>
+    private int TokenizeThrough(int lastLine) {
+        var lastTokenized = -1;
         while (TokenizedLineCount <= lastLine) {
-            state = Tokenize(TokenizedLineCount, state);
+            var state = TokenizedLineCount == 0 ? null : lines[TokenizedLineCount - 1].EndState;
+            Tokenize(TokenizedLineCount, state);
+            lastTokenized = TokenizedLineCount;
+            TokenizedLineCount++;
+            SkipLinesUpToDate();
+        }
+
+        return lastTokenized;
+    }
+
+    /// <summary>
+    /// Moves <see cref="TokenizedLineCount"/> past the lines after it whose runs are up to date:
+    /// each tokenized from its text as it is now, in the state the line before it ends in now. This
+    /// is where tokenizing again after an edit stops once the state settles.
+    /// </summary>
+    private void SkipLinesUpToDate() {
+        while (TokenizedLineCount < lines.Count) {
+            var line = lines[TokenizedLineCount];
+            var state = TokenizedLineCount == 0 ? null : lines[TokenizedLineCount - 1].EndState;
+            // The same object when the two were tokenized one after the other.
+            if (!line.IsTokenized || !(ReferenceEquals(line.StartState, state) || Equals(line.StartState, state))) {
+                return;
+            }
+
             TokenizedLineCount++;
         }
     }
 
     /// <summary>
-    /// Tokenizes <paramref name="line"/> from <paramref name="startState"/> and stores its runs and
-    /// end state.
+    /// Tokenizes <paramref name="line"/> from <paramref name="startState"/>, stores its runs and the
+    /// states at its start and its end, and adds it to <see cref="TakeTokenizedLines"/>.
     /// </summary>
-    /// <returns>The state at the end of the line.</returns>
-    private IStateStack Tokenize(int line, IStateStack? startState) {
+    private void Tokenize(int line, IStateStack? startState) {
         var entry = lines[line];
         var length = GetLineEnd(line) - entry.Start;
-        var result = grammar.TokenizeLine(text.AsMemory(entry.Start, length), startState, LineTimeLimit);
+        var result = grammar.TokenizeLine(text.AsMemory(entry.Start, length), startState, lineTimeLimit);
 
         var lineText = text.AsSpan(entry.Start, length);
         runBuffer.Clear();
@@ -283,9 +372,14 @@ internal sealed class LineTokenizer {
         }
 
         entry.Runs = [.. runBuffer];
+        entry.StartState = startState;
         entry.EndState = result.RuleStack;
-
-        return result.RuleStack;
+        entry.IsTokenized = true;
+        if (tokenizedLines.Count > 0 && tokenizedLines[^1].Last == line - 1) {
+            tokenizedLines[^1] = tokenizedLines[^1] with { Last = line };
+        } else {
+            tokenizedLines.Add(new LineRange(line, line));
+        }
     }
 
     /// <summary>

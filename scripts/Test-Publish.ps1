@@ -26,13 +26,13 @@ $log | Write-Host
 if ($LASTEXITCODE -ne 0) { throw "Publishing $name failed." }
 
 # A trim or AOT warning says the published app may not work as it does under the JIT. A linker
-# warning can say the same of the native code: a C runtime mismatch between the static Oniguruma
-# library and WxKit's static libraries shows up as LNK4098 or LNK2038.
+# warning can say the same of the native code: a C runtime mismatch between static libraries linked
+# in (WxKit's wxWidgets, prism) shows up as LNK4098 or LNK2038.
 $warnings = @($log | Select-String "warning (IL|LNK)\d+" | Select-Object -ExpandProperty Line -Unique)
 if ($warnings.Count -gt 0) { throw "Publishing $name gave warnings:`n$($warnings -join "`n")" }
 
-# One executable with nothing beside it but its symbols. A stray libonigwrap.dll would hide a
-# failed static link, since the executable would load it from beside itself.
+# One executable with nothing beside it but its symbols. A stray native DLL would hide a failed
+# static link, since the executable would load it from beside itself.
 $extras = @(Get-ChildItem $output -Force | Where-Object { $_.Name -notin "$name.exe", "$name.pdb" })
 if ($extras.Count -gt 0) { throw "The publish folder holds more than $name.exe: $($extras.Name -join ', ')" }
 

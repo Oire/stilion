@@ -29,4 +29,22 @@ internal static class CommandLine {
     /// failure to.
     /// </summary>
     public const string MeasureColoringFailureFileName = "punctum-measure-coloring.txt";
+
+    /// <summary>
+    /// Followed by a name the copy claims in place of <see cref="App.InstanceName"/>: a Punctum of its
+    /// own, apart from the one in use, which keeps its files in the temporary folder, as a check run
+    /// does. Tests start copies with it, so they never reach a Punctum the user is running.
+    /// </summary>
+    public const string Instance = "--instance";
+
+    /// <summary>
+    /// What an argument that is an option starts with; any other argument is a folder or a file to open.
+    /// </summary>
+    public const string OptionPrefix = "--";
+
+    /// <summary>
+    /// The first string of the message a copy hands the running one (<c>CommandLineRouter</c>), before
+    /// its current folder and the paths: a message without it, from another version, opens nothing.
+    /// </summary>
+    public const string HandOverFormat = "punctum-open-1";
 }
