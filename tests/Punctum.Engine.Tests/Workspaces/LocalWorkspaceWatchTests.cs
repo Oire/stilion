@@ -224,8 +224,17 @@ public sealed class LocalWorkspaceWatchTests: IAsyncDisposable {
 
         Directory.Move(folder, renamed);
 
-        (await recorder.WaitForAsync(renamed, Token)).Should()
-            .Equal(Renamed(folder, renamed));
+        // Windows may also report the folder changed, under its new name, when it gets round to the
+        // folder's last write time, which the file written in it moved: that says nothing against
+        // the rename. A rename told as the folder deleted and another created would.
+        var changes = await recorder.WaitForAsync(renamed, Token);
+        changes.Should().ContainSingle(change => change.Kind == WorkspaceChangeKind.Renamed)
+            .Which.Should().Be(Renamed(folder, renamed));
+        changes.Should().OnlyContain(
+            change => change.Kind == WorkspaceChangeKind.Renamed
+                || (change.Kind == WorkspaceChangeKind.Changed && change.Path == renamed)
+        );
+        recorder.Changes.Should().NotContain(change => change.Path == folder, "the folder was renamed, not deleted");
     }
 
     [Theory]
@@ -299,9 +308,15 @@ public sealed class LocalWorkspaceWatchTests: IAsyncDisposable {
 
         ((LocalWorkspaceWatch)watch).OnError(null, new ErrorEventArgs(new InternalBufferOverflowException()));
 
-        await WatchRecorder.WaitUntilAsync(() => recorder.Batches.Count > 0, Token);
+        var rescan = new WorkspaceChange(WorkspaceChangeKind.Rescan, root);
+        await WatchRecorder.WaitUntilAsync(() => recorder.Changes.Contains(rescan), Token);
         await recorder.SettleAsync(Token);
-        recorder.Changes.Should().Equal(new WorkspaceChange(WorkspaceChangeKind.Rescan, root));
+        // The batch the error lands in is the rescan alone (WorkspaceChangeBatchTests prove it takes
+        // the place of everything else the batch heard). On a slow machine the file's events can
+        // close a batch of their own before the error, or come after the rescan's batch has closed.
+        recorder.Batches.Should().ContainSingle(batch => batch.Contains(rescan))
+            .Which.Should().Equal(rescan);
+        recorder.Changes.Should().OnlyContain(change => change == rescan || change.Path == file);
     }
 
     [Fact]
