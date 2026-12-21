@@ -105,7 +105,7 @@ Machine for the numbers below: 12th Gen Intel Core i7-1270P, Windows 11 build 26
 
 ## Function and method declaration scopes
 
-Phase 3's method navigation (F7, Shift+F7) uses the language server's document symbols, and falls
+Phase 4's method navigation (F7, Shift+F7) uses the language server's document symbols, and falls
 back to grammar scopes with no server only for the languages whose grammar tells a declaration's
 name from a call's. Checked with the bundled grammars:
 

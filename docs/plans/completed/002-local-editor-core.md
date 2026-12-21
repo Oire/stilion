@@ -1,5 +1,10 @@
 # Phase 1: local editor core
 
+> **Phase numbers.** On 2026-12-20 a new Phase 2 (first release, `003-first-release.md`) came in, and
+> the phases after Phase 1 moved one number later. This plan keeps the numbers it was written with:
+> its Phase 2 is now Phase 3 (search), 3 is 4 (language servers), 4 is 5 (agent and WSL), 5 is 6 (SSH)
+> and 6 is 7 (the v1 release); the plan files moved the same way (`003` is now `004`, and so on).
+
 ## Overview
 
 Phase 0 proved the riskiest part, coloring RichEdit through TOM, inside a spike window. This phase

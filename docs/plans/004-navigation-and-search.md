@@ -1,14 +1,14 @@
-# Phase 2: navigation and search
+# Phase 3: navigation and search
 
 ## Overview
 
 Phase 1 made Punctum a local editor. This phase lets the user find things in a project without
 leaving the keyboard: the search pane (Ctrl+Shift+F) searches every file with ripgrep and streams its
 results into a tree; Quick Open (Ctrl+P) finds a file by typing part of its name; the command palette
-(Ctrl+Shift+P) runs any command by name. Go to Symbol needs a language server and comes in Phase 3,
+(Ctrl+Shift+P) runs any command by name. Go to Symbol needs a language server and comes in Phase 4,
 on the filter-and-list dialog this phase builds.
 
-Search goes through `IWorkspace`, so Phase 4's remote workspaces search on the remote machine with
+Search goes through `IWorkspace`, so Phase 5's remote workspaces search on the remote machine with
 the same ripgrep JSON, and the app's side doesn't change.
 
 See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already made" are binding.
@@ -18,7 +18,11 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 `IWorkspace`, `LocalWorkspace`, `CommandCatalog`, `MainWindow`, `EditorTabs`, `PaneNavigator`,
 `DocumentService`, `IAnnouncer`, `CapturingAnnouncer`, `SettingsService`, `IgnoreRules`, `LineMap`,
 `LanguageDialog`. Before Task 1, check each against the code, and update this plan where Phase 1
-named or built something differently (mark the changes with "➕").
+named or built something differently (mark the changes with "➕"). ➕ Phase 2 (`003-first-release.md`,
+added on 2026-12-20, when the phases were renumbered) came in before this one: it builds the bottom
+pane (`BottomPane`), notifications (`NotificationCenter`, the Notifications page) and the installer
+(`installer/punctum.iss`, `Build-Installer.ps1`, `Test-Installer.ps1`), so this plan no longer builds
+the bottom pane, and ships `rg.exe` in that installer.
 
 ## Done when
 
@@ -34,6 +38,10 @@ named or built something differently (mark the changes with "➕").
   runs the one chosen
 - [ ] the first search result arrives in under 200 ms in a 10,000-file project, in the published
   build's measurements
+- [ ] ➕ the installer ships `rg.exe`; when no `rg` is found, a notification offers to download the pinned
+  release, checked against its SHA-256, and search works once it's there
+- [ ] ➕ the pinned tools (ripgrep, and gettext from Phase 2) are listed in one manifest, and a weekly
+  workflow opens a pull request when a newer release of one comes out
 - [ ] all validation commands pass
 
 ## Validation commands
@@ -68,21 +76,39 @@ named or built something differently (mark the changes with "➕").
 ### Decisions already made (do not revisit)
 
 - **Search is ripgrep with `--json`** (master plan). `rg.exe` ships in the installer beside
-  `punctum.exe` (Phase 6); the publish output stays one executable, so `./scripts/Test-Publish.ps1`'s
+  `punctum.exe` (➕ Phase 2's installer; Task 5 adds it); the publish output stays one executable, so `./scripts/Test-Publish.ps1`'s
   check is unchanged. In development and tests, `./scripts/Get-Ripgrep.ps1` downloads a pinned
   release, checked against its SHA-256, into `artifacts/tools/ripgrep/<rid>/`. The Linux build it
-  also fetches (`x86_64-unknown-linux-musl`, static) is what Phase 4 uploads with the agent.
+  also fetches (`x86_64-unknown-linux-musl`, static) is what Phase 5 uploads with the agent.
+  ➕ `rg.exe` is never inside `punctum.exe`: Windows runs an executable only from a file of its own, so
+  an embedded one would have to be written out to disk at run time, which antivirus programs distrust,
+  and would add about 6 MB to an executable that starts in under 300 ms. Beside it, the installer
+  replaces it with each Punctum update.
 - **Where `rg` is found**: the `PUNCTUM_RG` environment variable, then `rg.exe` beside `punctum.exe`,
-  then `artifacts/tools/ripgrep/win-x64/rg.exe` above the executable (development), then `PATH`. When
-  none is found, search says "Search needs ripgrep, which wasn't found." once, and logs where it
-  looked.
+  then ➕ the copy downloaded on request (`%LOCALAPPDATA%\Oire\Punctum\tools\ripgrep\<version>\rg.exe`,
+  the pinned version only), then `artifacts/tools/ripgrep/win-x64/rg.exe` above the executable
+  (development), then `PATH`. When none is found, search says "Search needs ripgrep, which wasn't
+  found." once, and logs where it looked. ➕ It says it through a notification (Phase 2) with a
+  Download Ripgrep action, which downloads the pinned release, checks its SHA-256, and puts `rg.exe`
+  in the tools folder; nothing is downloaded without the user's action.
+- ➕ **Pinned tools are listed in one manifest and kept current** (the user's decision, 2026-12-20: no
+  four-year-old ripgrep at the end): `src/Punctum/Tools/tools.json` names each tool Punctum downloads
+  (its version, and the URL and SHA-256 of each archive per platform). `Get-Ripgrep.ps1` reads it, and
+  so do Phase 2's gettext step and Phase 4's language servers; `punctum.exe` embeds it, for the download
+  on request. `./scripts/Update-Tools.ps1` finds each tool's latest release, downloads its archives,
+  and writes the new version and checksums; a weekly workflow runs it and opens a pull request for each
+  tool that moved, so CI tests the new version before anyone merges it. A tool held back gets its
+  reason in the manifest.
+- ➕ **Ctrl+P is Quick Open.** Punctum doesn't print, in v1 or later as far as anyone plans (the master
+  plan's "Not in v1"), so nothing else wants Ctrl+P.
 - **What search searches**: the files ripgrep would, respecting `.gitignore` (ripgrep's own rules, not
   Phase 1's `IgnoreRules`), plus hidden files, minus `.git` and the exclude settings
   (`--glob !pattern`). Results come from the files on disk; matches in an open file with unsaved
   changes may be on other lines, and the pane says so when such a file is in the results.
-- **The search pane** is in the bottom pane, a `Notebook` under the editor tabs, which Phase 3 also
-  uses for Problems and References. Hidden by default; F6 includes it while it's shown.
-- **Filter-and-list dialogs** (Quick Open, the command palette, Change Language, Phase 3's Go to
+- **The search pane** is in the bottom pane, a `Notebook` under the editor tabs, which Phase 4 also
+  uses for Problems and References. Hidden by default; F6 includes it while it's shown. ➕ Phase 2
+  built the bottom pane, with its Notifications page.
+- **Filter-and-list dialogs** (Quick Open, the command palette, Change Language, Phase 4's Go to
   Symbol) share one `FilterListDialog`: a labeled filter box above a labeled list. Typing filters;
   Down in the filter box moves the focus into the list, where the screen reader reads the items
   natively; typing a character in the list puts the focus back in the box with that character; Enter
@@ -100,6 +126,8 @@ named or built something differently (mark the changes with "➕").
 ## Development approach
 
 - One task at a time; the validation commands pass before the next task starts.
+- ➕ A task that adds or changes a string the user sees translates it in every catalog in the same task
+  (Phase 2's Decisions), so no catalog falls behind.
 - Code changes come with tests for the new and changed behavior, success and error paths. Interface
   changes add `AccessibilityInfo` checks and captured announcements (`CapturingAnnouncer`).
 - A test that can't pass until a later task is written anyway, with `Skip = "Until Task N"`.
@@ -110,26 +138,37 @@ named or built something differently (mark the changes with "➕").
 
 ## Implementation steps
 
-### Task 1: Get ripgrep for development, tests and CI
+### Task 1: Get ripgrep for development, tests and CI, and keep it current
 
 #### Files
-- Create: `scripts/Get-Ripgrep.ps1`, `src/Punctum.Engine/Search/RipgrepLocator.cs`
-- Modify: `.github/workflows/dotnet.yml`, `.gitignore` (if `artifacts/` isn't ignored already)
+- Create: `src/Punctum/Tools/tools.json`, `scripts/Get-Ripgrep.ps1`, `scripts/Update-Tools.ps1`,
+  `.github/workflows/tool-updates.yml`, `src/Punctum.Engine/Search/RipgrepLocator.cs`
+- Modify: `.github/workflows/dotnet.yml` (ripgrep, and Phase 2's gettext step reading the manifest),
+  `.gitignore` (if `artifacts/` isn't ignored already)
 - Create: `tests/Punctum.Engine.Tests/Search/RipgrepLocatorTests.cs`
 
 #### Steps
-- [ ] `Get-Ripgrep.ps1`: downloads the ripgrep release pinned in the script (the latest stable when this
-  task starts; write its version and the SHA-256 of each archive into the script) for
-  `x86_64-pc-windows-msvc` and `x86_64-unknown-linux-musl` from
+- [ ] ➕ `tools.json`: the manifest the Decisions describe, with ripgrep (the latest stable release when
+  this task starts) for `x86_64-pc-windows-msvc` and `x86_64-unknown-linux-musl`, and Phase 2's gettext
+  moved into it from the workflow.
+- [ ] `Get-Ripgrep.ps1`: downloads the ripgrep release the manifest pins from
   `github.com/BurntSushi/ripgrep/releases`, checks each archive's SHA-256 before extracting, and puts
   `rg.exe` and `rg` under `artifacts/tools/ripgrep/<rid>/`. It does nothing when the right version is
   already there, and fails loudly on a checksum mismatch. PowerShell 7, runs on Windows and Linux.
+- [ ] ➕ `Update-Tools.ps1 [-Tool <id>]`: for each tool in the manifest, finds its latest stable release
+  (GitHub's releases API; Phase 4 adds npm's registry), skips one held back, downloads the new archives,
+  computes their SHA-256 and rewrites the manifest's entry. `tool-updates.yml`, weekly (`schedule`, plus
+  `workflow_dispatch`): runs it, and for each tool that moved opens a pull request ("Update ripgrep to
+  X.Y.Z") with the release notes' link, on which CI runs as on any other; it never merges.
 - [ ] `RipgrepLocator`: finds `rg` in the order the Decisions give, for the platform it runs on
-  (`rg.exe` or `rg`), and says where it looked when it finds nothing.
+  (`rg.exe` or `rg`), the downloaded copy's folder handed in by the app (the Engine knows no app
+  folders), and says where it looked when it finds nothing.
 - [ ] CI: both jobs run `./scripts/Get-Ripgrep.ps1` (with `shell: pwsh`) before the tests.
-- [ ] tests: the environment variable wins; beside the executable next; the development path; `PATH`;
-  none found gives the places looked at
-- [ ] validation commands pass
+- [ ] tests: the environment variable wins; beside the executable next; the downloaded copy; the
+  development path; `PATH`; none found gives the places looked at; a downloaded copy of another version
+  than the pinned one is passed over
+- [ ] validation commands pass, and `tool-updates.yml` runs with `workflow_dispatch` (opening no pull
+  request when nothing moved)
 
 ### Task 2: Parse ripgrep's JSON into search results
 
@@ -191,7 +230,7 @@ named or built something differently (mark the changes with "➕").
 
 #### Steps
 - [ ] `IWorkspace.SearchAsync(SearchQuery, IReadOnlyList<string> excludes, CancellationToken)` returning
-  `IAsyncEnumerable<SearchBatch>`, with the summary in the last batch (Phase 4 sends the same over the
+  `IAsyncEnumerable<SearchBatch>`, with the summary in the last batch (Phase 5 sends the same over the
   wire).
 - [ ] `IWorkspace.ListFilesAsync(IReadOnlyList<string> excludes, CancellationToken)`: the project's
   files, as `rg --files` lists them with the same `.gitignore`, hidden-file and exclude rules, in
@@ -203,26 +242,36 @@ named or built something differently (mark the changes with "➕").
   (`PUNCTUM_RG` pointing nowhere and an empty `PATH` for the test) gives `ToolMissing`
 - [ ] validation commands pass
 
-### Task 5: Add the bottom pane
+### ➕ Task 5: Download ripgrep on request, and ship it in the installer
+
+The bottom pane this task used to add came with Phase 2.
 
 #### Files
-- Create: `src/Punctum/Ui/Panes/BottomPane.cs`
-- Modify: `src/Punctum/Ui/MainWindow.cs`, `src/Punctum/Ui/PaneNavigator.cs`, `CommandCatalog.cs`,
-  the session state (`src/Punctum/Services/Session/WindowState.cs`: its visibility and height)
-- Create: `tests/Punctum.Tests/Ui/Panes/BottomPaneTests.cs`
+- Create: `src/Punctum/Tools/ToolManifest.cs` (and its records, one per file), `ToolDownloader.cs`,
+  `ToolsJsonContext.cs`
+- Modify: `src/Punctum/Punctum.csproj` (`tools.json` embedded), `src/Punctum/Utils/AppFolders.cs` (the
+  `tools` folder), `installer/punctum.iss`, `installer/Build-Installer.ps1`, `installer/Test-Installer.ps1`
+- Create: `tests/Punctum.Tests/Tools/ToolDownloaderTests.cs`
 
 #### Steps
-- [ ] `BottomPane`: a `Notebook` in the splitter under the editor tabs, hidden by default, its pages
-  added by their owners (Search here; Problems and References in Phase 3). Its visibility, height and
-  current page are kept in the session.
-- [ ] `PaneNavigator`: F6 and Shift+F6 include the bottom pane while it's shown, landing on the current
-  page's first control; Escape in it returns to the editor. View, Panel (Ctrl+J, as VS Code) toggles
-  it; the sash has keyboard equivalents beside Phase 1's Wider and Narrower Side Bar (Ctrl+K Right
-  and Ctrl+K Left): View, Taller Panel and Shorter Panel. ➕ Their shortcuts can't be Ctrl+Alt with
-  an arrow, which the catalog refuses; choose them before this task.
-- [ ] tests: hidden at first; F6 order with it shown; Escape; toggling it while it has the focus moves
-  the focus to the editor; the height commands
-- [ ] validation commands pass
+- [ ] `ToolDownloader`: downloads a tool's archive for this platform from the embedded manifest to a
+  temporary file, checks its SHA-256 (a mismatch deletes it and says so), extracts it (zip, or tar.gz
+  through `System.Formats.Tar`, both AOT-safe) into `%LOCALAPPDATA%\Oire\Punctum\tools\<tool>\<version>\`
+  through a temporary folder and a rename, so a half-written tool is never found, and removes the
+  tool's older versions there. It reports progress, can be canceled, and logs what it did.
+- [ ] The missing-ripgrep notification's Download Ripgrep action runs it, with the progress on the status
+  bar; when it's done, "Ripgrep is ready. Search again." is announced and the notification goes; a
+  failure replaces the notification with one saying what went wrong in a sentence, with Try Again.
+- [ ] The installer ships `rg.exe` beside `punctum.exe`: `Build-Installer.ps1` runs `Get-Ripgrep.ps1`
+  and takes `rg.exe` from `artifacts/tools/ripgrep/win-x64/`; `Test-Installer.ps1` checks it's
+  installed and that the installed app finds it. The uninstaller's
+  "Also remove my settings" removes the downloaded tools with the rest of `%LOCALAPPDATA%\Oire\Punctum`.
+- [ ] tests: a download from a local test server (an `HttpListener` on a loopback port) checked and
+  extracted into a temporary tools folder; a checksum mismatch leaves nothing behind; canceling leaves
+  nothing behind; older versions removed; the notification's action and its announcement; the locator
+  finds the downloaded copy
+- [ ] validation commands pass, including `./installer/Build-Installer.ps1 -AllowDirty` and
+  `./installer/Test-Installer.ps1`
 
 ### Task 6: Build the search pane
 
@@ -248,8 +297,8 @@ named or built something differently (mark the changes with "➕").
   batch).
 - [ ] When the search ends, announce once: "N results in M files.", "No results.", or "Stopped at
   20,000 results in M files."; a bad regular expression announces ripgrep's message and shows it beside
-  the field; a missing `rg` says the Decisions' message. While it runs, a line in the pane says
-  "Searching..." (shown, not announced).
+  the field; a missing `rg` says the Decisions' message (➕ the notification from Task 5). While it
+  runs, a line in the pane says "Searching..." (shown, not announced).
 - [ ] tests: the fields' MSAA names and roles in order; batches fill the tree without the selection or
   the focus moving (the focus in "Search for" stays there); a second search cancels the first; each
   end announcement through `CapturingAnnouncer`; the session keeps the fields
@@ -332,7 +381,7 @@ named or built something differently (mark the changes with "➕").
 - Create: `tests/Punctum.Tests/Ui/Dialogs/CommandPaletteDialogTests.cs`
 
 #### Steps
-- [ ] View, Command Palette (Ctrl+Shift+P only; F1 stays free for Help, User Manual, in Phase 6): a
+- [ ] View, Command Palette (Ctrl+Shift+P only; F1 stays free for Help, User Manual, in Phase 7): a
   `FilterListDialog` labeled "Command" and "Commands", listing every command enabled right now as "Menu: Label" ("File: Save
   As") with its shortcut as the secondary text; recently used first with an empty filter.
 - [ ] Choosing a command closes the dialog, returns the focus to where it was, then runs the command,
@@ -371,9 +420,11 @@ named or built something differently (mark the changes with "➕").
   `./scripts/Get-Ripgrep.ps1` under building and testing; ➕ the "Regular expressions" section's
   note on Find in files ("which comes later") now in the present, linking ripgrep's syntax.
 - [ ] CLAUDE.md: ripgrep (where it's found, `Get-Ripgrep.ps1` for tests, tests never skip without it);
-  `FilterListDialog` for every filter-and-list dialog; the bottom pane's pages; search results never
-  move the focus.
-- [ ] Tick Phase 2 in `docs/plans/000-master-plan.md`, and change later phases if this one changed
+  ➕ `tools.json`, `Update-Tools.ps1` and the weekly pull requests; the `tools` folder in "Where the
+  app's files live" and `ToolDownloader` (downloads only on the user's action, checked, never beside
+  `punctum.exe`); `FilterListDialog` for every filter-and-list dialog; the bottom pane's pages; search
+  results never move the focus.
+- [ ] Tick Phase 3 in `docs/plans/000-master-plan.md`, and change later phases if this one changed
   them.
 - [ ] validation commands pass
 
@@ -412,6 +463,7 @@ and NVDA read "Search for, edit", "Match case, check box, not checked", and so o
 
 - **Manual check with JAWS and NVDA, by the user**: search a real project, move through the results
   tree while results still arrive (the selection doesn't jump), F4 and Shift+F4, Quick Open and the
-  command palette (Down into the list, typing back into the box, the count announced once).
-- Phase 3's plan (`004-language-servers.md`) was written before this phase landed: check its names
+  command palette (Down into the list, typing back into the box, the count announced once); ➕ with
+  `rg.exe` renamed away, the notification and its download.
+- Phase 4's plan (`005-language-servers.md`) was written before this phase landed: check its names
   against what this phase built, and update it before it starts.

@@ -1,0 +1,165 @@
+# Phase 7: v1 release
+
+## Overview
+
+Phase 2 made Punctum installable and updatable, with previews released from tags. Phases 3 to 6 built
+the rest of the editor. This phase ships v1: the user manual, in English and in every interface
+language, a last pass over the translations, the release checklist run with JAWS and NVDA on the
+installed build, and v1.0.0 released. It ends with the master plan's "Done when" checked and the master
+plan moved to `completed/`.
+
+The release work used to be one phase. It was split on 2026-12-20 (the user's decision): the trademark
+search, the repository's readiness to go public, the catalogs and translations, the `bin` commands, the
+installer, NetSparkle updates and releasing by hand moved to Phase 2 (`003-first-release.md`), so
+daily use could start early. This plan keeps what only makes sense at the end.
+
+See `docs/plans/000-master-plan.md` for the binding decisions; its "Done when" is this phase's finish
+line too.
+
+**Written before Phases 2 to 6 landed.** This plan relies on what their plans (`003` to `007`, or their
+copies in `completed/`) create: the installer and `./installer/Build-Installer.ps1` and
+`./installer/Test-Installer.ps1`, `-Appcast` and `-Deploy`, CLAUDE.md's "Releasing", the catalogs and glossaries (Phase 2);
+`./scripts/Measure-Performance.ps1`; `docs/language-servers.md`; `CommandCatalog`. Before Task 1, check
+each against the code and update this plan where they differ (mark the changes with "➕").
+
+## Done when
+
+- [ ] the user manual exists in English and in every interface language, opens from Help, User Manual
+  (F1) in the interface language, and ships with the installer
+- [ ] every catalog is complete for v1's strings, with no fuzzy or empty entries and unique mnemonics
+- [ ] the release checklist has been run with JAWS and NVDA on the installed build, and the performance
+  budgets hold in its measurements
+- [ ] v1.0.0 is released by hand, as CLAUDE.md's "Releasing" says (Phase 2), and tagged with its
+  four-part version
+- [ ] the master plan's "Done when" is ticked, and the master plan is in `docs/plans/completed/`
+- [ ] all validation commands pass
+
+## Validation commands
+
+- build: `dotnet build Punctum.slnx`
+- test: `dotnet test --project tests/Punctum.Tests`
+- Engine and agent tests: `dotnet test --project tests/Punctum.Engine.Tests`
+- format check: `dotnet format Punctum.slnx --verify-no-changes`
+- catalogs: the check Phase 2 set up
+- publish and smoke run: `./scripts/Test-Publish.ps1`
+- installer: `./installer/Build-Installer.ps1 -AllowDirty`, then `./installer/Test-Installer.ps1`
+- measurements (not in CI, with JAWS running): `./scripts/Measure-Performance.ps1`
+
+## Context
+
+### Read first
+
+- `CLAUDE.md` (Versioning; Localization; the installer and notifications, from Phase 2).
+- `docs/plans/completed/003-first-release.md` (the installer, updates and the release steps this
+  phase uses).
+- The `write-manual` skill, which writes the manual and translates it.
+
+### Decisions already made (do not revisit)
+
+- **The manual** is accessible HTML, written in English with the `write-manual` skill and translated into
+  every interface language (the user's decision, 2026-12-20). It opens in the user's browser, never in
+  Punctum's process (CLAUDE.md: no WebView2), in the interface language, falling back to English.
+- **v1 is `v1.0.0`**: the three-part tag `v1.0.0` opens its cycle; the release commit gets its four-part
+  tag (CLAUDE.md, "Versioning").
+- Everything in Phase 2's Decisions (the installer, updates, languages, notifications) holds.
+
+## Development approach
+
+- One task at a time; the validation commands pass before the next task starts.
+- Code changes come with tests for the new and changed behavior, success and error paths; interface
+  changes add `AccessibilityInfo` checks and captured announcements.
+- Follow CLAUDE.md throughout. When scope changes, update this plan: new tasks get a "➕" prefix,
+  blockers a "⚠️" prefix.
+
+## Implementation steps
+
+### Task 1: Write the user manual
+
+#### Files
+- Create: `docs/manual/` (the manual's source and built HTML, a folder per language)
+- Modify: `CommandCatalog.cs` (Help, User Manual), `installer/punctum.iss` and `Build-Installer.ps1`
+  (ship it)
+
+#### Steps
+- [ ] Write the manual with the `write-manual` skill, in English: getting started, installing and
+  updating, the window and its panes, notifications, editing, files and encodings, Find and Replace,
+  search, Quick Open and the command palette, IntelliSense and the language servers (bundled,
+  downloaded, the user's own), WSL and SSH, the command line, settings, keyboard shortcuts (every command
+  from `CommandCatalog`), troubleshooting (where the logs are, missing language servers, missing
+  ripgrep). Accessible HTML: one `h1`, headings in order, tables with headers, no meaning in color alone.
+- [ ] Translate it with the same skill into every interface language, following each language's glossary
+  (`docs/glossaries/<code>.json`) so the manual names menus and commands exactly as the translated
+  interface does; Hebrew right to left (`dir="rtl"`).
+- [ ] Help, User Manual (F1) opens the shipped manual in the interface language (`manual\<code>\index.html`
+  beside `punctum.exe`, English when there's none) in the default browser, or the online copy when it's
+  not there. Never in-process: no WebView2 in Punctum's process (CLAUDE.md). Phase 1's `CommandCatalog`
+  refuses F1 for every command (`HelpKey`), so this task lets Help, User Manual alone take it.
+- [ ] tests: F1 opens the right language's manual and falls back to English (a fake browser starter);
+  F1 is refused for every other command
+- [ ] validation commands pass
+
+### Task 2: Keep the manual's shortcuts in step with the menus
+
+#### Files
+- Create: the shortcut table's generator and its test
+
+#### Steps
+- [ ] Generate the shortcut table from `CommandCatalog`, in every language (labels from the catalogs), and
+  a test that fails when a manual's table and the catalog disagree, so no manual can fall behind the
+  menus.
+- [ ] validation commands pass
+
+### Task 3: Go over the translations for v1
+
+#### Steps
+- [ ] Every catalog is complete for v1's strings (the catalog check and `TranslationCatalogTests`), its
+  mnemonics unique (`MnemonicTests`), its glossary followed; read through each for wording that drifted
+  across phases, and fix it.
+- [ ] Start the app in each language and check by ear with JAWS or NVDA that what Phases 3 to 6 added
+  (the search pane, Quick Open, the palette, IntelliSense, problems, WSL and SSH, the dialogs) reads
+  naturally; record anything awkward and fix it.
+- [ ] validation commands pass
+
+### Task 4: Write the release checklist and the changelog
+
+#### Files
+- Create: `docs/release/checklist.md`
+- Modify: `CHANGELOG.md`
+
+#### Steps
+- [ ] `checklist.md`: before a release (versions, the template up to date, catalogs complete, pinned
+  tools and servers current or held back for a recorded reason, budgets measured), the manual check with
+  JAWS and with NVDA on the installed build (gathered from every phase's post-completion check: the
+  editor and coloring, tabs, explorer, Find and Replace, notifications, search, Quick Open, the palette,
+  IntelliSense, problems, method navigation, a server downloaded on request, WSL, SSH, `punc`, hot exit,
+  updates, each translation's menus and Hebrew's layout, the manual in each language), Narrator for the
+  editor and the dialogs, and tagging and publishing as CLAUDE.md says.
+- [ ] `CHANGELOG.md`: v1's notes, in plain sentences, for users, after the previews' notes.
+- [ ] validation commands pass
+
+### Task 5: Run the checklist and close v1
+
+#### Files
+- Modify: `docs/plans/000-master-plan.md` (then moved to `docs/plans/completed/`),
+  `docs/release/checklist.md` (results), the measurements' document
+
+#### Steps
+- [ ] Run `./scripts/Measure-Performance.ps1` with JAWS running on the release candidate; every budget
+  (window under 300 ms, keystroke under 16 ms on 5,000 lines, first search result under 200 ms on 10,000
+  files) holds, or the miss is recorded and the user decides.
+- [ ] The user runs the checklist with JAWS and NVDA on the installed build; a sighted person runs the
+  master plan's scenario (open a local, a WSL and an SSH project, edit with coloring and completions,
+  search, save, without help). Record both, with what each found and what was fixed.
+- [ ] Release v1.0.0 by hand, as CLAUDE.md's "Releasing" says (Phase 2), the key from `keys/` on the
+  maintainer's machine.
+- [ ] Tick the master plan's "Done when" items that hold, and Phase 7; then move the master plan to
+  `docs/plans/completed/000-master-plan.md`, and update what points at it (CLAUDE.md, README, the plans).
+- [ ] validation commands pass
+
+## Post-completion
+
+- If the repository isn't public yet, it goes public when the user decides (it could from Phase 2 on);
+  check that CI, the release steps and the README read right for strangers.
+- Announce the release where the user chooses (screen reader communities, the Oire site).
+- Report the findings recorded during v1 upstream if not done yet: to Vispero (JAWS), to wxWidgets and
+  WxKit, to TextMateSharp.

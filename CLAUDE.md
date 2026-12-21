@@ -95,7 +95,7 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
 ## Layering
 
 - The projects are App (`src/Punctum`), Engine (`src/Punctum.Engine`) and their tests
-  (`tests/Punctum.Tests`, `tests/Punctum.Engine.Tests`). The Agent project comes with Phase 4 (see
+  (`tests/Punctum.Tests`, `tests/Punctum.Engine.Tests`). The Agent project comes with Phase 5 (see
   the master plan); don't split into more projects for organization's sake.
 - The Engine (`Oire.Punctum.Engine`, `net10.0`, `IsAotCompatible`) holds what the Agent will share
   on Linux: text files (encodings, line endings), change tracking (`Engine.Text`), `.editorconfig`,
@@ -108,7 +108,7 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
 
 ## Files, lines and the session
 
-- **The user's folders and files go through `IWorkspace`**, even locally, so Phase 4's
+- **The user's folders and files go through `IWorkspace`**, even locally, so Phase 5's
   `RemoteWorkspace` slots in: opening, saving, the explorer's listing, renaming, new files and
   folders, deleting, and watching (`IWorkspace.Watch(folder, includeSubfolders)`). A document keeps
   the workspace it was read through, to save through: the open folder's, or a `LocalWorkspace` on

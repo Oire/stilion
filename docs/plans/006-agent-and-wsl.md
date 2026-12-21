@@ -1,4 +1,4 @@
-# Phase 4: agent and WSL
+# Phase 5: agent and WSL
 
 ## Overview
 
@@ -6,7 +6,7 @@ Until now every folder is local. This phase opens folders inside WSL distributio
 a small Linux program, built from the same Engine as the app, that Punctum uploads and starts on the
 other side and talks to over one stdin and stdout pipe. The app's `RemoteWorkspace` implements the same
 `IWorkspace` as `LocalWorkspace`, so the explorer, the editor, search and language servers work
-remotely without knowing it. Phase 5 adds SSH on top of the same agent; only the transport differs.
+remotely without knowing it. Phase 6 adds SSH on top of the same agent; only the transport differs.
 
 The phase also brings the `punc` command to the remote side: typing `punc file.cs` in a WSL terminal
 opens the file in the Punctum window connected to that distribution.
@@ -14,14 +14,17 @@ opens the file in the Punctum window connected to that distribution.
 See `docs/plans/000-master-plan.md`, "Architecture", for the binding design: the wire's framing and
 channels, the bootstrap, the remote `punc`, and the error handling for lost connections.
 
-**Written before Phases 1 to 3 landed.** This plan names types their plans (`002` to `004`, or their
+**Written before Phases 1 to 4 landed.** This plan names types their plans (`002` to `005`, or their
 copies in `completed/`) create: `IWorkspace` and its operations (files, `Watch`, `SearchAsync`,
 `ListFilesAsync`, `StartProcessAsync`, `ToUri`), `LocalWorkspace`, `WorkspaceException` and
 `WorkspaceError`, `JsonRpcEndpoint` and `IMessageFraming`, `RipgrepLocator`, `MainWindow`,
 `ExplorerPane`, `DocumentService`, `DiskChangeWatcher`, `LanguageServerManager`, `CommandLineRouter`,
 `SessionService`, `IAnnouncer`, the second test project `tests/Punctum.Engine.Tests` and the
 `engine-linux` CI job. Before Task 1, check each against the code and update this plan where they
-differ (mark the changes with "➕").
+differ (mark the changes with "➕"). ➕ Phase 2 (`003-first-release.md`, added on 2026-12-20) built the
+bottom pane, notifications (`NotificationCenter`), the installer and the release script; Phase 3
+built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
+(`LanguageServerCatalog.json`).
 
 ## Done when
 
@@ -62,7 +65,7 @@ differ (mark the changes with "➕").
 ### Read first
 
 - `CLAUDE.md`, the master plan's "Architecture" and "Error handling", and the Decisions of the Phase 1
-  to Phase 3 plans.
+  to Phase 4 plans.
 - .NET on Linux: Native AOT needs `clang` and `zlib1g-dev` (or their equivalents) on the build machine;
   a linux-musl-x64 AOT build is made on Alpine (`mcr.microsoft.com/dotnet/sdk:10.0-alpine` with `clang`,
   `build-base`, `zlib-dev`); linux-arm64 on an arm64 runner (`ubuntu-24.04-arm`) or by cross-compiling
@@ -80,7 +83,7 @@ differ (mark the changes with "➕").
   single-file; record which in this plan. Its tests live in `tests/Punctum.Engine.Tests`, which
   references the Agent too.
 - **The wire** (master plan): one stdin and stdout pipe, binary frames of channel number, length,
-  payload. Channel 0 is JSON-RPC 2.0 (Phase 3's `JsonRpcEndpoint` with a `ChannelFraming`), its
+  payload. Channel 0 is JSON-RPC 2.0 (Phase 4's `JsonRpcEndpoint` with a `ChannelFraming`), its
   messages through a source-generated `ProtocolJsonContext`; channels 1 and up are raw bytes, each a
   language server's (or another process's) standard input and output, passed through without parsing.
   Remote paths stay Linux paths; nothing translates them.
@@ -88,21 +91,22 @@ differ (mark the changes with "➕").
   1 MiB per frame (longer writes are split). A zero-length frame on a channel closes that direction of
   the channel. Standard error of a remote process goes on channel 0 as `process/stderr`
   notifications (logged, never shown raw).
-- **One connection per machine**: an `AgentConnection` (one agent process) per WSL distribution (Phase 5:
+- **One connection per machine**: an `AgentConnection` (one agent process) per WSL distribution (Phase 6:
   per SSH host), shared by every window connected to it; each window's `RemoteWorkspace` is a folder on
   that connection.
 - **The connection stack is portable**: `IAgentTransport`, `AgentBootstrapper`, `AgentBinaries`,
   `AgentConnection` and `RemoteWorkspace` live in the Engine (`Oire.Punctum.Engine.Remote`), so their
-  tests run on Linux too, and Phase 5 tests SSH there against a containerized sshd. Only what is
+  tests run on Linux too, and Phase 6 tests SSH there against a containerized sshd. Only what is
   Windows or interface goes in the app (`Oire.Punctum.Remote`): `WslTransport`, `WslDistributions`,
   `ConnectionManager`, `Reconnector`, the dialogs.
-- **The bootstrap is one session** on the transport (Phase 5's SSH would ask for a password once per
+- **The bootstrap is one session** on the transport (Phase 6's SSH would ask for a password once per
   session): a short POSIX `sh` script, passed as the transport's command, that prints the machine's
   kind, says which files are missing, reads each missing file's bytes from standard input with a size
   given first, makes it executable, links `punc`, then `exec`s the agent, which takes over the same
   standard input and output. Details in Technical details.
 - **Where the agent binaries come from**: `agent\<rid>\punctum-agent` and `agent\<rid>\rg` beside
-  `punctum.exe` (the installer puts them there, Phase 6), else `artifacts/agent/<rid>/` and
+  `punctum.exe` (➕ Phase 2's installer, which this phase teaches to ship them, Task 13), else
+  `artifacts/agent/<rid>/` and
   `artifacts/tools/ripgrep/<rid>/` above the executable during development. The publish output of the
   app stays one executable.
 - **Versions**: the agent's version is the app's (one repository, one version, `X.Y.Z.N` from
@@ -117,6 +121,8 @@ differ (mark the changes with "➕").
 ## Development approach
 
 - One task at a time; the validation commands pass before the next task starts.
+- ➕ A task that adds or changes a string the user sees translates it in every catalog in the same task
+  (Phase 2's Decisions), so no catalog falls behind.
 - Code changes come with tests for the new and changed behavior, success and error paths. The agent is
   tested over streams with no transport at all (in-process, on Windows and Linux), and the real Linux
   binary on the Linux runner; interface changes add `AccessibilityInfo` checks and captured
@@ -173,7 +179,7 @@ differ (mark the changes with "➕").
   ends the reading side; closing the multiplexer ends every channel. A slow reader on one channel doesn't
   stop the others: each channel buffers up to 16 MiB, then the multiplexer reports an overflow on that
   channel and closes it, rather than blocking the wire.
-- [ ] `ChannelFraming`: Phase 3's `IMessageFraming` on a channel, one JSON-RPC message per frame (or per
+- [ ] `ChannelFraming`: Phase 4's `IMessageFraming` on a channel, one JSON-RPC message per frame (or per
   run of frames ending with a frame shorter than 1 MiB, for messages longer than one frame).
 - [ ] tests: round trips; a message split across many frames; channels interleaved; closing one channel
   leaves the others working; an overflowing channel is closed without stopping channel 0; a truncated
@@ -262,7 +268,7 @@ differ (mark the changes with "➕").
   "ssh:host") that windows and `punc` routing compare.
 - [ ] `RemoteWorkspace`: every `IWorkspace` member over the connection, with Linux path helpers (➕
   `Combine`, `GetParent`, `GetName`, `GetRelativePath`, `IsUnder`; `/` only, letter case counting)
-  and `ToUri` from Linux paths; `Kind` `Wsl` (Phase 5 uses `Ssh`; ➕ `WorkspaceKind` has both since
+  and `ToUri` from Linux paths; `Kind` `Wsl` (Phase 6 uses `Ssh`; ➕ `WorkspaceKind` has both since
   Phase 1); `DisplayName` the folder with `[WSL: Ubuntu]`; `DeleteAsync` with `RecycleBin` throws, so
   callers ask and delete permanently; every call while the connection isn't up throws
   `WorkspaceException(NotConnected)` at once, without waiting.
@@ -291,7 +297,7 @@ differ (mark the changes with "➕").
   temporary name, `chmod +x`, renames it into place; makes the `punc` links (Task 12); and `exec`s the
   agent with `--stdio`. POSIX `sh` only, no bash; every path quoted.
 - [ ] `IAgentTransport`: starts a command on the machine and gives its standard input, output and error
-  (WSL in Task 8, SSH in Phase 5). `AgentBootstrapper`: runs the script through it with the version
+  (WSL in Task 8, SSH in Phase 6). `AgentBootstrapper`: runs the script through it with the version
   substituted, reads the lines, picks the binaries for the machine (`AgentBinaries`: `Linux x86_64` with
   glibc is linux-x64, with musl linux-musl-x64, `Linux aarch64` linux-arm64; anything else fails with
   "Punctum doesn't support this machine (FreeBSD amd64)."), sends the missing ones, then hands the
@@ -341,7 +347,7 @@ differ (mark the changes with "➕").
 - [ ] `ConnectionManager`: one `AgentConnection` per `MachineIdentity`, created on first use and shared
   by the windows on that machine, closed when the last of them closes.
 - [ ] File, Connect (Ctrl+K R, if free): `ConnectDialog`, with labeled lists "WSL distributions" and
-  "Recent remote folders" (and "SSH hosts", empty and hidden until Phase 5), a Connect button; Escape
+  "Recent remote folders" (and "SSH hosts", empty and hidden until Phase 6), a Connect button; Escape
   closes. While connecting, a line in the dialog says "Connecting to Ubuntu..." and the result is
   announced once ("Connected to Ubuntu." or the failure in one sentence).
 - [ ] `RemoteFolderDialog` (after connecting to a distribution, or from a window already connected, File,
@@ -374,6 +380,13 @@ differ (mark the changes with "➕").
   Windows programs and aren't used there. A missing one says the remote's install command ("The C#
   language server isn't installed in Ubuntu. To install it there, run: ..."), with Linux defaults where
   the commands differ.
+- [ ] ➕ For a server the catalog can download (Phase 4) that has a Linux build, the remote's missing
+  server notification offers Download, as locally (asked on 2026-12-20): the app downloads the build for
+  the machine's kind (`uname -sm`) and checks it, as `ToolDownloader` does, then uploads it through the
+  connection, as the bootstrap uploads the agent, into `~/.punctum/servers/<language>/<version>/`, where
+  the remote's server search looks after the user's command and before `PATH`. This works on a machine
+  with no internet of its own. A server that comes with its language's tools keeps its install command
+  to copy: Punctum never runs a package manager on the remote either, which may want `sudo`.
 - [ ] The session restores remote windows: at start, each reconnects (with the bootstrap) and reopens its
   folder and tabs; a backup of an unsaved remote tab restores even when the connection fails, and the
   window waits for a reconnect (Task 11). ➕ Phase 1's session keeps a window's `Folder` as a local
@@ -381,7 +394,8 @@ differ (mark the changes with "➕").
   (`MachineIdentity`) beside it.
 - [ ] tests, against an in-process agent: the explorer's delete question and permanent delete; open and
   save round trips with each encoding; Save As in the remote folder dialog; session restore of a remote
-  window with an unsaved tab
+  window with an unsaved tab; ➕ a downloaded server uploaded into `~/.punctum/servers/` (from a local
+  test server) and found there
 - [ ] validation commands pass
 
 ### Task 11: Survive a lost connection
@@ -397,15 +411,21 @@ differ (mark the changes with "➕").
 - [ ] The connection is lost when the transport's process exits, the wire ends, or a `ping` gets no answer
   in 10 seconds (one every 15 seconds while idle). An agent crash is the same.
 - [ ] On loss: the status bar's connection field says "WSL: Ubuntu, disconnected"; it's announced once
-  per window group ("Lost the connection to Ubuntu. Your changes are kept."); open documents stay
+  per window group ("Lost the connection to Ubuntu. Your changes are kept.") ➕ through a notification
+  (Phase 2) for each window on that machine, with Retry Now, which tries at once, as File, Reconnect
+  does; while retrying, the same notification (by its key) says when the next try is, silently; open
+  documents stay
   editable; Save says "Not connected, your changes are kept." and keeps the modified flag; the explorer
   keeps what it showed; searches end with the same message.
 - [ ] `Reconnector`: tries after 1, 2, 5 and 10 seconds, then every 30 seconds, with the bootstrap each
   time; File, Reconnect tries at once. On success: watches start again, language servers restart and
   reopen their documents, the explorer reloads its loaded folders in place, every open document is
   checked against disk the way `DiskChangeWatcher` does (quiet reload when unchanged here, the question
-  when changed on both sides), and it's announced once ("Reconnected to Ubuntu.").
-- [ ] tests (in-process agent whose pipes are cut): the state, status bar and one announcement on loss;
+  when changed on both sides), and it's announced once ("Reconnected to Ubuntu."); ➕ the notification
+  is replaced by "Reconnected to Ubuntu.", which the user can dismiss. (The Notifications page itself,
+  the user's idea from 2026-12-20, came in Phase 2, where updates use it too.)
+- [ ] tests (in-process agent whose pipes are cut): the state, status bar, ➕ the notification with Retry
+  Now and one announcement on loss;
   Save while disconnected; the retry schedule (a fake clock); reconnecting restores watches and servers
   and checks documents; a document changed on both sides asks
 - [ ] validation commands pass
@@ -445,11 +465,12 @@ differ (mark the changes with "➕").
   machine and one local window
 - [ ] validation commands pass, on Linux too
 
-### Task 13: Test the real agent on Linux
+### Task 13: Test the real agent on Linux, ➕ and ship it in the installer
 
 #### Files
 - Create: `tests/Punctum.Engine.Tests/Agent/PublishedAgentTests.cs`
-- Modify: `.github/workflows/dotnet.yml`
+- Modify: `.github/workflows/dotnet.yml`, ➕ `installer/punctum.iss`, `installer/Build-Installer.ps1`,
+  `installer/Test-Installer.ps1`
 
 #### Steps
 - [ ] `PublishedAgentTests` (trait `PublishedAgent`, run where `artifacts/agent/<rid>/punctum-agent`
@@ -461,7 +482,15 @@ differ (mark the changes with "➕").
 - [ ] CI: the `agent-linux` job runs `./scripts/Get-Ripgrep.ps1`, publishes linux-x64, then runs the
   Engine tests with the `PublishedAgent` trait. The arm64 and musl jobs run `--version` and the trait if
   the runner allows (musl in the Alpine container).
-- [ ] validation commands pass, and CI's Linux jobs pass
+- [ ] ➕ The installer ships the agents: `agent\linux-x64\`, `agent\linux-arm64\` and
+  `agent\linux-musl-x64\`, each with `punctum-agent` and `rg`. `Build-Installer.ps1` takes the agents
+  from `artifacts/agent/<rid>/` (built by `Publish-Agent.ps1`, or the Linux jobs' workflow artifacts
+  for the release commit, fetched with `gh run download` into `-AgentArtifacts <folder>`) and fails if
+  any RID is missing, and the Linux `rg` builds from `Get-Ripgrep.ps1`; `Test-Installer.ps1` checks
+  they're installed. Releases stay by hand (Phase 2): CI builds the agents, never the release, and the
+  release steps in CLAUDE.md gain fetching them.
+- [ ] validation commands pass, and CI's Linux jobs pass, ➕ and `./installer/Build-Installer.ps1
+  -AllowDirty -AgentArtifacts <folder>` and `./installer/Test-Installer.ps1` pass
 
 ### Task 14: Update documentation
 
@@ -471,7 +500,7 @@ differ (mark the changes with "➕").
   the .NET SDK and `clang`).
 - [ ] CLAUDE.md: the Agent project and its tests; the wire (frames, channel 0, raw channels); one
   connection per machine; remote failures keep text; the bootstrap is one session; `punc`'s socket rules.
-- [ ] Tick Phase 4 in `docs/plans/000-master-plan.md`, and change Phase 5 if this one changed it.
+- [ ] Tick Phase 5 in `docs/plans/000-master-plan.md`, and change Phase 6 if this one changed it.
 - [ ] validation commands pass
 
 ## Technical details
@@ -530,5 +559,5 @@ aarch64-unknown-linux-gnu (add it to `Get-Ripgrep.ps1`). Anything else isn't sup
   dialog, browse to a folder, edit and save, search, use a language server installed in WSL, cut the
   connection (`wsl --terminate <distro>`) and hear the loss once, edit while disconnected, reconnect,
   and use `punc` from a WSL terminal.
-- Phase 5's plan (`006-ssh.md`) was written before this phase landed: check its names against what this
+- Phase 6's plan (`007-ssh.md`) was written before this phase landed: check its names against what this
   phase built, and update it before it starts.
