@@ -46,7 +46,7 @@ internal sealed class PrismAnnouncer: IAnnouncer, IDisposable {
     /// <exception cref="InvalidOperationException">Not on the GUI thread.</exception>
     internal PrismAnnouncer(Func<Prism, Backend> createBackend, Registry? registry, ILogger? logger) {
         ArgumentNullException.ThrowIfNull(createBackend);
-        VerifyGuiThread();
+        Application.VerifyAccess();
 
         this.createBackend = createBackend;
         this.logger = (logger ?? Log.Logger).ForContext<PrismAnnouncer>();
@@ -86,7 +86,7 @@ internal sealed class PrismAnnouncer: IAnnouncer, IDisposable {
     /// <exception cref="InvalidOperationException">Not on the GUI thread.</exception>
     public bool TryAnnounce(string message, AnnouncementPriority priority) {
         ArgumentNullException.ThrowIfNull(message);
-        VerifyGuiThread();
+        Application.VerifyAccess();
 
         if (backend is null) {
             return false;
@@ -122,7 +122,7 @@ internal sealed class PrismAnnouncer: IAnnouncer, IDisposable {
     /// <summary>Stops prism and its polling, and releases the backend.</summary>
     /// <exception cref="InvalidOperationException">Not on the GUI thread.</exception>
     public void Dispose() {
-        VerifyGuiThread();
+        Application.VerifyAccess();
         if (disposed) {
             return;
         }
@@ -152,22 +152,19 @@ internal sealed class PrismAnnouncer: IAnnouncer, IDisposable {
     /// backend is picked again on the GUI thread.
     /// </summary>
     internal void OnAvailabilityChanged(BackendId id, string name, bool isAvailable) {
-        try {
-            Application.Post(() => {
-                if (disposed) {
-                    return;
-                }
+        // Not posted once the application has stopped: there's nothing left to announce in.
+        Application.TryPost(() => {
+            if (disposed) {
+                return;
+            }
 
-                logger.Information(
-                    "Announcer: {Name} became {State}; picking the best backend again",
-                    name,
-                    isAvailable ? "available" : "unavailable"
-                );
-                StartBackend();
-            });
-        } catch (InvalidOperationException) {
-            // The application has stopped; there's nothing left to announce in.
-        }
+            logger.Information(
+                "Announcer: {Name} became {State}; picking the best backend again",
+                name,
+                isAvailable ? "available" : "unavailable"
+            );
+            StartBackend();
+        });
     }
 
     /// <summary>Has <see cref="createBackend"/> pick a backend, keeping it only if it's a screen reader.</summary>
@@ -205,11 +202,5 @@ internal sealed class PrismAnnouncer: IAnnouncer, IDisposable {
     private void ReleaseBackend() {
         backend?.Dispose();
         backend = null;
-    }
-
-    private static void VerifyGuiThread() {
-        if (!Application.IsGuiThread) {
-            throw new InvalidOperationException("The announcer must be used on the GUI thread.");
-        }
     }
 }

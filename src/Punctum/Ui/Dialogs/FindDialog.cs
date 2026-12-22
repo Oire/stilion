@@ -32,6 +32,15 @@ internal sealed class FindDialog: Dialog {
     /// <summary>The width the message wraps at, in device-independent pixels.</summary>
     private const int MessageWidth = 320;
 
+    /// <summary>The Replace field and its label, shown in Replace mode alone.</summary>
+    private readonly BoxSizer replaceRow;
+
+    /// <summary>The row of buttons that find and replace.</summary>
+    private readonly BoxSizer actions;
+
+    /// <summary>Replace and Replace All, in <see cref="actions"/>, shown in Replace mode alone.</summary>
+    private readonly BoxSizer replaceButtons;
+
     /// <summary>Creates the dialog over <paramref name="parent"/>, hidden, in Find mode.</summary>
     public FindDialog(Window parent) : base(parent, _("Find")) {
         // Each label first: a field takes its accessible name from the StaticText just before it.
@@ -59,10 +68,9 @@ internal sealed class FindDialog: Dialog {
         ReplaceButton.Click += (_, _) => ReplaceRequested?.Invoke(this, EventArgs.Empty);
         ReplaceAllButton.Click += (_, _) => ReplaceAllRequested?.Invoke(this, EventArgs.Empty);
         CloseButton.Click += (_, _) => HideAndRaiseClosed();
-        // The title bar's close button and Alt+F4: hidden, kept for the next Find, unless Windows is
-        // ending the session, when wxWidgets closes every window and one that stays would refuse it.
+        // The title bar's close button and Alt+F4: hidden, kept for the next Find.
         Closing += (_, e) => {
-            if (!e.CanCancel || IsClosable) {
+            if (!e.CanCancel) {
                 e.Skip();
                 return;
             }
@@ -89,16 +97,20 @@ internal sealed class FindDialog: Dialog {
         sizer.Add(FindLabel, new SizerFlags().Border(Direction.Left | Direction.Right | Direction.Top, border));
         sizer.Add(FindField, new SizerFlags().Expand().Border(Direction.Left | Direction.Right | Direction.Top, border));
         sizer.Add(Message, new SizerFlags().Expand().Border(Direction.Left | Direction.Right | Direction.Top, border));
-        sizer.Add(ReplaceLabel, new SizerFlags().Border(Direction.Left | Direction.Right | Direction.Top, border));
-        sizer.Add(ReplaceField, new SizerFlags().Expand().Border(Direction.Left | Direction.Right | Direction.Top, border));
+        replaceRow = new BoxSizer(Orientation.Vertical);
+        replaceRow.Add(ReplaceLabel, new SizerFlags().Border(Direction.Left | Direction.Right | Direction.Top, border));
+        replaceRow.Add(ReplaceField, new SizerFlags().Expand().Border(Direction.Left | Direction.Right | Direction.Top, border));
+        sizer.Add(replaceRow, new SizerFlags().Expand());
         sizer.Add(MatchCaseBox, new SizerFlags().Border(Direction.Left | Direction.Right | Direction.Top, border));
         sizer.Add(WholeWordBox, new SizerFlags().Border(Direction.Left | Direction.Right | Direction.Top, gap));
         sizer.Add(RegularExpressionBox, new SizerFlags().Border(Direction.Left | Direction.Right | Direction.Top, gap));
-        BoxSizer actions = new(Orientation.Horizontal);
+        actions = new BoxSizer(Orientation.Horizontal);
         actions.Add(FindNextButton, new SizerFlags().Border(Direction.Right, gap));
         actions.Add(FindPreviousButton, new SizerFlags().Border(Direction.Right, gap));
-        actions.Add(ReplaceButton, new SizerFlags().Border(Direction.Right, gap));
-        actions.Add(ReplaceAllButton, new SizerFlags());
+        replaceButtons = new BoxSizer(Orientation.Horizontal);
+        replaceButtons.Add(ReplaceButton, new SizerFlags().Border(Direction.Right, gap));
+        replaceButtons.Add(ReplaceAllButton, new SizerFlags());
+        actions.Add(replaceButtons, new SizerFlags());
         sizer.Add(actions, new SizerFlags().Border(Direction.Left | Direction.Right | Direction.Top, border));
         StdDialogButtonSizer buttons = new();
         buttons.AddButton(CloseButton);
@@ -124,13 +136,6 @@ internal sealed class FindDialog: Dialog {
 
     /// <summary>Raised once the dialog is hidden by Escape, Close or the title bar's close button.</summary>
     public event EventHandler? Closed;
-
-    /// <summary>
-    /// Whether closing it closes it for good rather than hiding it: once Windows is ending the session,
-    /// when wxWidgets closes every top-level window, and a dialog that hid instead would refuse the end
-    /// of the session.
-    /// </summary>
-    internal bool IsClosable { get; set; }
 
     /// <summary>The label before the Find field, which names it.</summary>
     internal StaticText FindLabel { get; }
@@ -196,10 +201,8 @@ internal sealed class FindDialog: Dialog {
     internal void SetMode(bool isReplace) {
         IsReplaceMode = isReplace;
         Title = isReplace ? _("Replace") : _("Find");
-        ReplaceLabel.Show(isReplace);
-        ReplaceField.Show(isReplace);
-        ReplaceButton.Show(isReplace);
-        ReplaceAllButton.Show(isReplace);
+        Sizer!.Show(replaceRow, isReplace);
+        actions.Show(replaceButtons, isReplace);
         Layout();
         Fit();
     }

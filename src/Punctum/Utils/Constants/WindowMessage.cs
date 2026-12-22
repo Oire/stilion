@@ -1,22 +1,10 @@
 namespace Oire.Punctum.Utils.Constants;
 
 /// <summary>
-/// Window messages, from <c>WinUser.h</c>, that the editor's text control and the main windows are
-/// sent, answered or watched for. The edit and RichEdit messages are in <see cref="RichEdit"/>.
+/// Window messages, from <c>WinUser.h</c>, that the editor's text control is sent, answered or watched
+/// for. The edit and RichEdit messages are in <see cref="RichEdit"/>.
 /// </summary>
 internal static class WindowMessage {
-    /// <summary>
-    /// <c>WM_QUERYENDSESSION</c> (<c>WinUser.h</c>): Windows asks each top-level window whether the
-    /// session may end, as the user signs out, restarts or shuts down.
-    /// </summary>
-    public const int WmQueryEndSession = 0x0011;
-
-    /// <summary>
-    /// <c>WM_ENDSESSION</c> (<c>WinUser.h</c>): Windows tells each top-level window whether the session
-    /// ends, <c>wParam</c> true when it does; the process may end as soon as the message is handled.
-    /// </summary>
-    public const int WmEndSession = 0x0016;
-
     /// <summary>
     /// <c>WM_GETOBJECT</c> (<c>WinUser.h</c>): an accessibility client asks for an object of the
     /// window; <c>lParam</c>, read as a 32-bit value, says which, such as

@@ -1,7 +1,7 @@
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
-using Oire.Punctum.Coloring.Tom;
 using Oire.Punctum.Services.Configuration;
+using Oire.Punctum.Tests.Editing;
 using Oire.Punctum.Ui;
 using TextMateSharp.Grammars;
 using WxKit;
@@ -72,13 +72,16 @@ public sealed class EditorFontTests {
             .Should().Be(new EditorFont(EditorSettings.FallbackFontFace, 13));
     }
 
+    /// <summary>The face text is shown in when the settings name <paramref name="faceName"/>.</summary>
+    private static string FaceShownFor(string faceName) =>
+        EditorFont.From(new EditorSettings { FontFace = faceName }).FaceName;
+
     [Fact]
     public Task FindsInstalledFaces() => Gui.Run(() => {
-        FontFaces.IsInstalled("Consolas").Should().BeTrue("Windows has had it since Vista");
-        FontFaces.IsInstalled("consolas").Should().BeTrue("GDI ignores the case");
-        FontFaces.IsInstalled("No Such Face Anywhere").Should().BeFalse();
-        FontFaces.IsInstalled(String.Empty).Should().BeFalse();
-        FontFaces.IsInstalled(new string('x', 40)).Should().BeFalse("a face name holds 31 characters at most");
+        FaceShownFor("Consolas").Should().Be("Consolas", "Windows has had it since Vista");
+        FaceShownFor("consolas").Should().Be("consolas", "Windows ignores the case");
+        FaceShownFor("No Such Face Anywhere").Should().Be(EditorSettings.FallbackFontFace);
+        FaceShownFor(String.Empty).Should().Be(EditorSettings.FallbackFontFace);
         EditorFont.Default.FaceName.Should().BeOneOf(EditorSettings.DefaultFontFace, EditorSettings.FallbackFontFace);
     });
 
@@ -142,17 +145,12 @@ public sealed class EditorFontTests {
     [Fact]
     public Task ChangingTheFontSetsTheTabStopInIt() => WithPage(".cs", page => {
         page.ShowText("\tx", ".cs");
+        var before = TabStopReader.ReadWidth(page);
 
         page.TextFont = Courier;
 
-        TabStopSetter.Get(page.Editor).Should().BeApproximately(
-            TabStopSetter.WidthInPoints(page.Editor, "    ", Courier.FaceName, Courier.Size),
-            0.01f
-        );
-        TabStopSetter.WidthInPoints(page.Editor, "    ", Courier.FaceName, Courier.Size).Should().BeGreaterThan(
-            TabStopSetter.WidthInPoints(page.Editor, "    ", Courier.FaceName, 7),
-            "a bigger font has wider spaces"
-        );
+        TabStopReader.ReadWidth(page).Should().BeCloseTo(TabStopReader.WidthOf(page, 4), TabStopReader.Tolerance);
+        TabStopReader.ReadWidth(page).Should().BeGreaterThan(before + TabStopReader.Tolerance, "a bigger font has wider spaces");
     });
 
     [Fact]

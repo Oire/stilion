@@ -13,9 +13,9 @@ namespace Oire.Punctum.Ui.Commands;
 /// </summary>
 /// <remarks>
 /// <para>
-/// WxKit's menus can't take an item away or put one between others, so when the themes change, as
-/// an import adds one, the View menu is built again and put in place of the old one
-/// (<see cref="MenuBar.Replace"/>), as <see cref="WindowMenu"/> does with the Window menu.
+/// When the themes change, as an import adds one, their items are taken off the submenu and put on it
+/// again between Follow Windows and Import Theme (<see cref="Relist"/>); the rest of the View menu
+/// stays as it is.
 /// </para>
 /// <para>
 /// A theme's item has no mnemonic: the themes are too many for a letter each, and Windows takes an
@@ -33,14 +33,12 @@ internal sealed class ThemeMenu {
     /// <summary>How many themes the menu lists at most: as many as ids are left up to 32767.</summary>
     internal const int MaxThemeCount = 32767 - FirstThemeId + 1;
 
-    private readonly Frame frame;
     private readonly CommandCatalog catalog;
     private readonly ThemeCatalog themes;
     private readonly Func<AppearanceSettings> getAppearance;
     private readonly Action<string> chooseTheme;
     private readonly List<MenuItem> themeItems = [];
     private List<ColorTheme> listed = [];
-    private MenuItem? followItem;
 
     /// <summary>Puts View, Theme on <paramref name="frame"/>'s View menu, and keeps it so.</summary>
     /// <param name="frame">The frame, its menu bar built from <paramref name="catalog"/> (<see cref="MenuBuilder"/>).</param>
@@ -64,22 +62,32 @@ internal sealed class ThemeMenu {
         ArgumentNullException.ThrowIfNull(getAppearance);
         ArgumentNullException.ThrowIfNull(chooseTheme);
 
-        this.frame = frame;
         this.catalog = catalog;
         this.themes = themes;
         this.getAppearance = getAppearance;
         this.chooseTheme = chooseTheme;
-        Rebuild();
+        if (MenuBuilder.PositionOf(frame, CommandMenu.View) is not { } position) {
+            return;
+        }
+
+        Submenu = new Menu();
+        FollowWindowsItem = AppendCommand(Submenu, CommandId.FollowWindowsTheme);
+        Submenu.AppendSeparator();
+        AppendCommand(Submenu, CommandId.ImportTheme);
+        Relist();
+        var menu = frame.MenuBar!.Menus[position];
+        menu.AppendSeparator();
+        menu.AppendSubMenu(Submenu, Title);
     }
 
     /// <summary>The submenu's title, with its mnemonic.</summary>
     internal static string Title => _("&Theme");
 
-    /// <summary>The Theme submenu as it is now, or null when the frame has no View menu.</summary>
-    internal Menu? Submenu { get; private set; }
+    /// <summary>The Theme submenu, or null when the frame has no View menu.</summary>
+    internal Menu? Submenu { get; }
 
     /// <summary>Follow Windows' item, or null when the frame has no View menu.</summary>
-    internal MenuItem? FollowWindowsItem => followItem;
+    internal MenuItem? FollowWindowsItem { get; }
 
     /// <summary>The themes' items, in the order of <see cref="ThemeCatalog.Themes"/>.</summary>
     internal IReadOnlyList<MenuItem> ThemeItems => themeItems;
@@ -87,34 +95,34 @@ internal sealed class ThemeMenu {
     /// <summary>The themes the items stand for, in their order.</summary>
     internal IReadOnlyList<ColorTheme> ListedThemes => listed;
 
-    /// <summary>Builds the View menu again with the themes as they are now, in place of the one on the bar.</summary>
-    internal void Rebuild() {
-        if (MenuBuilder.PositionOf(frame, CommandMenu.View) is not { } position) {
+    /// <summary>
+    /// Lists the themes as they are now, after Follow Windows and in the same radio group, in place of
+    /// those listed before.
+    /// </summary>
+    internal void Relist() {
+        if (Submenu is null) {
             return;
         }
 
-        // The menu is on the bar, so the catalog has commands for it.
-        var menu = MenuBuilder.BuildMenu(catalog, CommandMenu.View)
-            ?? throw new InvalidOperationException("The catalog has no command for the View menu.");
-        menu.AppendSeparator();
+        foreach (var item in themeItems) {
+            Submenu.Delete(item);
+        }
 
-        Menu submenu = new();
-        followItem = AppendCommand(submenu, CommandId.FollowWindowsTheme);
         themeItems.Clear();
         listed = [.. themes.Themes.Take(MaxThemeCount)];
         for (var i = 0; i < listed.Count; i++) {
-            var item = submenu.Append(FirstThemeId + i, MenuText.Escape(listed[i].DisplayName), kind: MenuItemKind.Radio);
+            // Follow Windows is the first item.
+            var item = Submenu.Insert(
+                i + 1,
+                FirstThemeId + i,
+                MenuText.Escape(listed[i].DisplayName),
+                kind: MenuItemKind.Radio
+            );
             var name = listed[i].Name;
             item.Click += (_, _) => chooseTheme(name);
             themeItems.Add(item);
         }
 
-        submenu.AppendSeparator();
-        AppendCommand(submenu, CommandId.ImportTheme);
-        menu.AppendSubMenu(submenu, Title);
-        Submenu = submenu;
-
-        frame.MenuBar!.Replace(position, menu, MenuBuilder.TitleOf(CommandMenu.View))?.Dispose();
         ShowChecks();
     }
 
@@ -123,13 +131,13 @@ internal sealed class ThemeMenu {
     /// if a theme of its name is listed.
     /// </summary>
     internal void ShowChecks() {
-        if (followItem is null) {
+        if (FollowWindowsItem is null) {
             return;
         }
 
         var appearance = getAppearance();
         if (appearance.ThemeMode == ThemeMode.FollowWindows) {
-            followItem.IsChecked = true;
+            FollowWindowsItem.IsChecked = true;
             return;
         }
 

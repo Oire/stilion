@@ -46,6 +46,15 @@ internal sealed record PasteState(
     private const int EmCanPaste = RichEdit.WmUser + 50;
 
     /// <summary>
+    /// <c>EM_GETEVENTMASK</c> (<c>richedit.h</c>, <c>WM_USER + 59</c>): the notifications the
+    /// control sends its parent, as <c>ENM_*</c> flags.
+    /// </summary>
+    private const int EmGetEventMask = RichEdit.WmUser + 59;
+
+    /// <summary><c>CF_UNICODETEXT</c> (<c>WinUser.h</c>): UTF-16 text, with no formats.</summary>
+    private const int UnicodeText = 13;
+
+    /// <summary>
     /// Reads the clipboard and <paramref name="control"/>, a <c>MultiLine</c> <c>Rich2</c> text
     /// control.
     /// </summary>
@@ -58,9 +67,9 @@ internal sealed record PasteState(
             Clipboard.HasData(DataFormat.Named(RichTextFormat)),
             FindClipboardOpener(),
             control.CanPaste,
-            InteropMethods.SendMessage(handle, EmCanPaste, ClipboardFormat.UnicodeText, 0) != 0,
+            InteropMethods.SendMessage(handle, EmCanPaste, UnicodeText, 0) != 0,
             control.IsEditable,
-            $"0x{InteropMethods.SendMessage(handle, RichEdit.EmGetEventMask, 0, 0):X8}",
+            $"0x{InteropMethods.SendMessage(handle, EmGetEventMask, 0, 0):X8}",
             (int)InteropMethods.SendMessage(handle, Win32Messages.EmGetLimitText, 0, 0),
             control.LastPosition,
             control.CanUndo

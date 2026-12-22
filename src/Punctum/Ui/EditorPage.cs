@@ -11,7 +11,6 @@ using TextMateSharp.Grammars;
 using Indentation = Oire.Punctum.Engine.EditorConfig.Indentation;
 using WxKit;
 using static WxKit.Gettext;
-using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 using ControlText = Oire.Punctum.Engine.Utils.Constants.ControlText;
 
 namespace Oire.Punctum.Ui;
@@ -30,8 +29,8 @@ namespace Oire.Punctum.Ui;
 /// edit would then be taken for everything that differs from the text the tracker last saw.
 /// </para>
 /// <para>
-/// Every paste and every drop is plain text (<see cref="OleCallback"/> takes a drop's plain text
-/// alone), and nothing typed or pasted is a soft line break (VT), which RichEdit counts as a line
+/// Every paste and every drop is plain text (<see cref="TextCtrl.AcceptsOnlyPlainText"/>), and
+/// nothing typed or pasted is a soft line break (VT), which RichEdit counts as a line
 /// of its own while the text, the tokenizer and the tracker don't: Shift+Enter types a line break
 /// as Enter does, and a pasted VT or <c>\r</c> becomes <c>\n</c>. A file, or text dropped, may
 /// still hold one; every line the user sees comes from <see cref="Lines"/>, which counts it as an
@@ -46,6 +45,9 @@ internal sealed class EditorPage: Panel {
     /// </summary>
     private const int EditMargin = 64;
 
+    /// <summary>Millimeters in an inch.</summary>
+    private const double MillimetersPerInch = 25.4;
+
     private readonly GrammarCatalog catalog;
     private readonly TextColorizer colorizer;
     private readonly TextChangeTracker changes = new(String.Empty);
@@ -56,7 +58,6 @@ internal sealed class EditorPage: Panel {
     private int selectionStart;
     private int selectionLength;
     private bool canRedo;
-    private bool isWordWrapped;
     private Indentation indentation = Indentation.Default;
     private EditorFont textFont = EditorFont.Default;
 
@@ -107,16 +108,13 @@ internal sealed class EditorPage: Panel {
         // Before anything can ask for it: RichEdit's own UI Automation provider makes every color
         // noisy and slow once a client has it (docs/spikes/coloring.md).
         UiaProviderBlocker = UiaProviderBlocker.Attach(Editor);
-        // The editor has no label before it, and wxWidgets' SetAccessibleName would replace
-        // RichEdit's MSAA object, whose role would then read as a client area rather than text.
-        Namer = AccessibleNamer.Attach(Editor);
         // Unwrapped, RichEdit scrolls one character and repaints per key past the edge; by thirds, as
         // the Edit control does, the keys in between scroll nothing.
         SidewaysScroller = SidewaysScroller.Attach(Editor);
-        // In place of wxWidgets' own: a drop comes in as plain text, as a paste does.
-        OleCallback = RichEditOleCallback.Attach(Editor);
+        // A paste goes through OnPaste, a drop through this alone.
+        Editor.AcceptsOnlyPlainText = true;
         Document = new Document(Editor, _("Untitled"));
-        Namer.SetName(Document.Name);
+        NameEditor();
         Indenter = new AutoIndenter(this);
         colorizer = new TextColorizer(Editor);
         Viewport = new Viewport(Editor, Lines);
@@ -131,20 +129,13 @@ internal sealed class EditorPage: Panel {
         Editor.Cutting += OnCut;
         // Beside the coloring controller's: each skips the event, so both run.
         Editor.Idle += OnIdle;
-        // Every paste is plain text, in the format of the text around it.
+        // A paste's line breaks and VT become \n.
         Editor.Pasting += OnPaste;
 
-        // RichEdit holds 32,767 characters unless told otherwise. wxWidgets raises the limit only
-        // when text put in or typed reaches it, and a key typed at the limit is lost; 0 raises it
-        // to the most RichEdit takes (EM_EXLIMITTEXT), before any text goes in.
-        Editor.SetMaxLength(0);
         ApplyFont(0, Editor.LastPosition);
         SetTabStop();
 
         Restart();
-        // wxWidgets leaves a multiline RichEdit control marked modified once it's created, with no
-        // text in it; nothing has been edited yet.
-        Editor.IsModified = false;
     }
 
     /// <summary>Raised after each edit of the text, typed, pasted, undone or redone, with what changed.</summary>
@@ -191,20 +182,11 @@ internal sealed class EditorPage: Panel {
     /// </summary>
     internal UiaProviderBlocker UiaProviderBlocker { get; }
 
-    /// <summary>Names the editor for screen readers after its document.</summary>
-    internal AccessibleNamer Namer { get; }
-
     /// <summary>
     /// Scrolls the editor sideways by a third of its width ahead of the caret, while lines don't
     /// wrap (<see cref="IsWordWrapped"/>).
     /// </summary>
     internal SidewaysScroller SidewaysScroller { get; }
-
-    /// <summary>
-    /// The editor's OLE callback, in place of wxWidgets': text dragged in and dropped comes in as
-    /// plain text, and RichEdit shows no context menu of its own.
-    /// </summary>
-    internal RichEditOleCallback OleCallback { get; }
 
     /// <summary>
     /// The editor's context menu, which the window gives it, since its items run the window's
@@ -220,7 +202,7 @@ internal sealed class EditorPage: Panel {
 
     /// <summary>
     /// How the text is indented: what Tab puts in and Shift+Tab takes away, and how wide a tab shows,
-    /// which the editor's default tab stop follows (<see cref="TabStopSetter"/>). 4 spaces, and a tab
+    /// which the editor's default tab stop follows (<see cref="TextCtrl.SetDefaultTabInterval"/>). 4 spaces, and a tab
     /// 4 columns wide, until the document's <c>.editorconfig</c> says otherwise
     /// (<see cref="ApplyEditorConfig"/>).
     /// </summary>
@@ -228,8 +210,11 @@ internal sealed class EditorPage: Panel {
         get => indentation;
         set {
             ArgumentNullException.ThrowIfNull(value);
+            var isSameWidth = value.TabWidth == indentation.TabWidth;
             indentation = value;
-            SetTabStop();
+            if (!isSameWidth) {
+                SetTabStop();
+            }
         }
     }
 
@@ -256,9 +241,8 @@ internal sealed class EditorPage: Panel {
     internal Viewport Viewport { get; }
 
     /// <summary>
-    /// Whether the editor wraps long lines to its window, through <c>EM_SETTARGETDEVICE</c>:
-    /// wxWidgets can't change <see cref="TextCtrlStyle.DontWrap"/> once the control exists, and
-    /// RichEdit takes no notice of the styles it gives. Off when the page is created; the window
+    /// Whether the editor wraps long lines to its window, through
+    /// <see cref="TextCtrlStyle.DontWrap"/>. Off when the page is created; the window
     /// sets it from the settings. Changing it keeps the text line at the top of the view at the top,
     /// and leaves the text, the selection, the undo history and the modified flag as they are,
     /// raising no <see cref="Edited"/>. Wrapped, the horizontal scroll bar, with nothing to scroll,
@@ -266,17 +250,14 @@ internal sealed class EditorPage: Panel {
     /// colored at once.
     /// </summary>
     internal bool IsWordWrapped {
-        get => isWordWrapped;
+        get => !Editor.Style.HasFlag(TextCtrlStyle.DontWrap);
         set {
-            if (value == isWordWrapped) {
+            if (value == IsWordWrapped) {
                 return;
             }
 
             var firstLine = Viewport.FirstVisibleLine;
-            isWordWrapped = value;
-            var handle = Editor.NativeHandle;
-            InteropMethods.SendMessage(handle, RichEdit.EmSetTargetDevice, 0, value ? 0 : 1);
-            InteropMethods.SendMessage(handle, RichEdit.EmShowScrollBar, RichEdit.SbHorz, value ? 0 : 1);
+            Editor.Style = value ? Editor.Style & ~TextCtrlStyle.DontWrap : Editor.Style | TextCtrlStyle.DontWrap;
             Viewport.ScrollToLine(firstLine);
             SidewaysScroller.IsOn = !value;
             // The first line and the selection stay, so the idle check would find nothing moved.
@@ -298,7 +279,7 @@ internal sealed class EditorPage: Panel {
         get => Document.UntitledName;
         set {
             Document.UntitledName = value;
-            Namer.SetName(Document.Name);
+            NameEditor();
         }
     }
 
@@ -443,8 +424,16 @@ internal sealed class EditorPage: Panel {
     /// </summary>
     internal void SetFile(IWorkspace workspace, string path) {
         Document.SetFile(workspace, path);
-        Namer.SetName(Document.Name);
+        NameEditor();
     }
+
+    /// <summary>
+    /// Names the editor for screen readers after its document: it has no label before it. Not through
+    /// <see cref="Window.AccessibleName"/>, which tells screen readers of each change: JAWS and NVDA
+    /// would say the name again as the document in the focused editor gets another, such as when a file
+    /// opens in the blank tab or is saved under a new name.
+    /// </summary>
+    private void NameEditor() => AccessibleNamer.SetName(Editor.NativeHandle, Document.Name);
 
     /// <summary>
     /// After its file was renamed or moved: gives the document <paramref name="path"/> in
@@ -492,11 +481,10 @@ internal sealed class EditorPage: Panel {
         changes.Reset(Editor.Value);
         RememberSelection();
         canRedo = Editor.CanRedo;
-        // New text comes in the control's own font, which isn't the editor's.
-        ApplyFont(0, Editor.LastPosition);
-        // New text takes the document's default tab stop, but whether RichEdit keeps it through
-        // WM_SETTEXT isn't documented.
+        // New text comes in the control's own font, which isn't the editor's, and with RichEdit's own
+        // tab stop.
         SetTabStop();
+        ApplyFont(0, Editor.LastPosition);
     }
 
     /// <summary>
@@ -763,7 +751,7 @@ internal sealed class EditorPage: Panel {
     /// lies between the selection remembered before it and the selection after it, widened by the
     /// characters it took away, since Backspace and Delete take them from either side. With
     /// <see cref="EditMargin"/> characters more on each side, the page reads that stretch of the
-    /// control's text (<c>EM_GETTEXTRANGE</c>), and the tracker compares it with what it held there
+    /// control's text (<see cref="TextCtrl.GetRange"/>), and the tracker compares it with what it held there
     /// (<see cref="TextChangeTracker.UpdateWithin"/>), finding the same change, slide and all, as
     /// comparing the whole text would.
     /// </summary>
@@ -798,8 +786,9 @@ internal sealed class EditorPage: Panel {
             return false;
         }
 
-        var window = ReadRange(start, windowLength);
-        if (window is null) {
+        // Reads the range alone, however long the text.
+        var window = Editor.GetRange(start..(start + windowLength));
+        if (window.Length != windowLength) {
             return false;
         }
 
@@ -814,35 +803,6 @@ internal sealed class EditorPage: Panel {
 
         change = changes.UpdateWithin(start, end - start, window, selectionStart, selectionLength);
         return true;
-    }
-
-    /// <summary>
-    /// The <paramref name="length"/> characters of the control's text at <paramref name="start"/>,
-    /// as <see cref="TextCtrl.Value"/> has them, with <c>\n</c> for RichEdit's <c>\r</c>; null if
-    /// the control gave fewer.
-    /// </summary>
-    /// <remarks>
-    /// Through <c>EM_GETTEXTRANGE</c> rather than WxKit's <see cref="TextCtrl.GetRange"/>: wxWidgets
-    /// gives a RichEdit control's range a buffer as long as the whole text, whatever the range.
-    /// </remarks>
-    private unsafe string? ReadRange(int start, int length) {
-        if (length == 0) {
-            return String.Empty;
-        }
-
-        var buffer = new char[length + 1];
-        int copied;
-        fixed (char* text = buffer) {
-            TextRangeW range = new(start, start + length, (nint)text);
-            copied = (int)InteropMethods.SendMessage(Editor.NativeHandle, RichEdit.EmGetTextRange, 0, (nint)(&range));
-        }
-
-        if (copied != length) {
-            return null;
-        }
-
-        buffer.AsSpan(0, length).Replace('\r', ControlText.LineBreak);
-        return new string(buffer, 0, length);
     }
 
     /// <summary>
@@ -893,8 +853,30 @@ internal sealed class EditorPage: Panel {
     /// </summary>
     private void ApplyFont(int start, int end) => colorizer.SetFont(start, end, textFont.FaceName, textFont.Size);
 
-    /// <summary>Makes a tab <see cref="Indentation"/>'s tab width wide, in <see cref="TextFont"/>.</summary>
-    private void SetTabStop() => TabStopSetter.Set(Editor, indentation.TabWidth, textFont.FaceName, textFont.Size);
+    /// <summary>
+    /// Makes a tab <see cref="Indentation"/>'s tab width wide, in <see cref="TextFont"/>: out of the
+    /// undo history, the modified flag kept, and raising no <see cref="TextCtrl.TextChanged"/>. The
+    /// stop is a length, so it holds at any DPI, and it's set again whenever the font changes, and
+    /// after other text is put in. Each time, the lines in view are laid out again.
+    /// </summary>
+    /// <remarks>
+    /// The spaces are measured all at once, so a space's width, a fraction of a pixel, isn't rounded
+    /// once per column. The control's own font isn't the text's, which is styled in its font through
+    /// <see cref="TextCtrl.SetStyles"/>, so they're measured in a font made for it.
+    /// </remarks>
+    private void SetTabStop() {
+        using Font font = new(
+            textFont.Size,
+            FontFamily.Teletype,
+            FontStyle.Normal,
+            FontWeight.Normal,
+            faceName: textFont.FaceName
+        );
+        using ClientDC context = new(Editor);
+        context.Font = font;
+        var pixels = context.GetTextExtent(new string(' ', indentation.TabWidth)).Width;
+        Editor.SetDefaultTabInterval(pixels * MillimetersPerInch / Editor.Dpi.Width);
+    }
 
     /// <summary>
     /// Before the control handles a key, which may paste or type over the selection: remembers the
@@ -1039,12 +1021,10 @@ internal sealed class EditorPage: Panel {
     }
 
     /// <summary>
-    /// Pastes the clipboard's text alone, written as typing writes it, so it takes the format of the
-    /// text around it. Left to itself, RichEdit pastes the richest format on the clipboard, the rich
-    /// text Visual Studio, WordPad and Word put there, with its colors, background, font, size, bold
-    /// and italic, which coloring doesn't set back and a screen reader may announce. Its line breaks
-    /// become <c>\n</c>, as a file's do when it opens, and so does a VT, which RichEdit would keep as
-    /// a soft line break.
+    /// Pastes the clipboard's text, written as typing writes it, so it takes the format of the text
+    /// around it. Its line breaks become <c>\n</c>, as a file's do when it opens, and so does a VT, which
+    /// RichEdit would keep as a soft line break: <see cref="TextCtrl.AcceptsOnlyPlainText"/>, which
+    /// takes the plain text of a paste too, leaves the text as it is.
     /// </summary>
     /// <remarks>
     /// Ctrl+V, Shift+Insert and the context menu's Paste all go through wxWidgets' Paste, which

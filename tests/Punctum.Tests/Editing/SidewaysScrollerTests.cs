@@ -312,7 +312,7 @@ public sealed class SidewaysScrollerTests {
         scroller.IsOn.Should().BeFalse("a disposed scroller stays off");
         SidewaysScroller.IsSubclassed(page.Editor.NativeHandle).Should().BeFalse();
         UiaProviderBlocker.IsSubclassed(page.Editor.NativeHandle).Should().BeTrue("the other subclasses stay");
-        page.Namer.IsAttached.Should().BeTrue();
+        MsaaReader.Read(page.Editor.NativeHandle, ObjectId.Client).Name.Should().Be("Untitled");
     });
 
     // Destroying the control with the subclass in place is fine, and setting or disposing

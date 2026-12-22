@@ -201,6 +201,33 @@ public sealed class ThemeMenuTests: IDisposable {
     });
 
     [Fact]
+    public Task ImportingAThemeKeepsTheMenusOrderAndItsRadioGroup() => WithWindow(Light, (window, _, _) => {
+        ChooseFromMenu(window, "Monokai");
+        var view = window.MenuBar!.Menus[2];
+        var viewItems = view.Items.Select(item => item.Id).ToList();
+        var path = Path.Combine(root, "owl.json");
+        File.WriteAllText(path, """{ "name": "Night Owl", "colors": { "editor.background": "#011627" } }""");
+        window.ChooseThemeFile = () => path;
+
+        window.Commands.Run(CommandId.ImportTheme).Should().BeTrue();
+
+        view.Items.Select(item => item.Id).Should().Equal(viewItems, "only the Theme submenu's items change");
+        List<string> Checked() => [.. window.ThemeMenu.Submenu!.Items.Where(item => item.IsChecked).Select(item => item.Label)];
+        var items = window.ThemeMenu.Submenu!.Items;
+        items[0].Id.Should().Be((int)CommandId.FollowWindowsTheme);
+        items.Skip(1).Take(items.Count - 3).Select(item => item.Label)
+            .Should().Equal(window.Themes.Themes.Select(theme => theme.DisplayName));
+        items[^2].IsSeparator.Should().BeTrue();
+        items[^1].Id.Should().Be((int)CommandId.ImportTheme);
+        Checked().Should().Equal("Monokai");
+
+        ChooseFromMenu(window, "Night Owl");
+        Checked().Should().Equal("Night Owl");
+        window.Commands.Run(CommandId.FollowWindowsTheme).Should().BeTrue();
+        Checked().Should().Equal(items[0].Label);
+    });
+
+    [Fact]
     public Task ImportingAFileThatIsNotAThemeSaysSo() => WithWindow(Light, (window, _, announcer) => {
         var path = Path.Combine(root, "notes.json");
         File.WriteAllText(path, """{ "todo": "buy milk" }""");

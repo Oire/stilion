@@ -14,17 +14,17 @@ using WpfDataObject = System.Windows.DataObject;
 namespace Oire.Punctum.Tests.Editing;
 
 /// <summary>
-/// The editor's own OLE callback: text dragged in and dropped comes in as plain text, in the format
-/// of the text around it, data with no text is refused, and RichEdit shows no context menu of its own.
+/// Text dragged in and dropped into the editor comes in as plain text, in the format of the text around
+/// it, and data with no text is refused (<see cref="TextCtrl.AcceptsOnlyPlainText"/>).
 /// </summary>
 /// <remarks>
 /// A real drag needs the mouse, held down and moved, which a test run can't count on, so the tests
 /// drop as the drag's end does, through the editor's OLE drop target, which RichEdit registered,
 /// with a WPF data object, which offers its formats through COM as an application's does.
-/// <c>IRichEditOle::ImportDataObject</c>, the other way in a test could drive, asks the callback
-/// nothing, so it can't show what a drop does.
+/// <c>IRichEditOle::ImportDataObject</c>, the other way in a test could drive, asks the control's
+/// OLE callback nothing, so it can't show what a drop does.
 /// </remarks>
-public sealed class RichEditOleCallbackTests {
+public sealed class PlainTextDropTests {
     private static readonly GrammarCatalog Catalog = new();
     private static readonly ThemeColors LightPlus = Catalog.LoadTheme(ThemeName.LightPlus);
 
@@ -57,7 +57,7 @@ public sealed class RichEditOleCallbackTests {
     /// <paramref name="body"/>, and destroys the frame.
     /// </summary>
     private static Task WithPage(Action<EditorPage> body) => Gui.Run(() => {
-        Frame frame = new(null, nameof(RichEditOleCallbackTests));
+        Frame frame = new(null, nameof(PlainTextDropTests));
         try {
             frame.Size = frame.FromDip(FrameSize);
             EditorPage page = new(frame, Catalog, LightPlus);
@@ -122,7 +122,7 @@ public sealed class RichEditOleCallbackTests {
     }
 
     // RichEdit takes the richest format a drop offers, rich text before plain text, with its colors,
-    // background, font and bold; the callback asks for the plain text, which takes the format of the
+    // background, font and bold; the editor takes the plain text, which takes the format of the
     // text before it, here the comment's.
     [Fact]
     public Task ADropOfRichTextComesInAsPlainText() => WithPage(page => {
@@ -136,7 +136,6 @@ public sealed class RichEditOleCallbackTests {
 
         Drop(editor, data, position).Should().NotBe(NoEffect);
 
-        page.OleCallback.DataQueries.Should().BePositive("RichEdit asks the editor's callback, not wxWidgets'");
         var dropped = editor.Value.IndexOf(TestClipboard.PastedText, StringComparison.Ordinal);
         dropped.Should().BeInRange(position - 1, position + 1, "the text goes where it's dropped");
         editor.Value.Should().Be(Sample.Insert(dropped, TestClipboard.PastedText));
@@ -150,11 +149,11 @@ public sealed class RichEditOleCallbackTests {
         editor.CanUndo.Should().BeTrue("the drop is undoable");
     });
 
-    // The control for the test above: with wxWidgets' own callback, the same drop comes in rich,
+    // The control for the test above: left as it's made, a text control takes the same drop in rich,
     // bold, so a drop that kept its formats would fail it.
     [Fact]
-    public Task WithWxWidgetsCallbackADropOfRichTextComesInRich() => Gui.Run(() => {
-        Frame frame = new(null, nameof(RichEditOleCallbackTests));
+    public Task WithoutAcceptsOnlyPlainTextADropOfRichTextComesInRich() => Gui.Run(() => {
+        Frame frame = new(null, nameof(PlainTextDropTests));
         try {
             frame.Size = frame.FromDip(FrameSize);
             TextCtrl editor = new(frame, style: TextCtrlStyle.MultiLine | TextCtrlStyle.Rich2);
@@ -199,7 +198,6 @@ public sealed class RichEditOleCallbackTests {
         Drop(page.Editor, DataOf((WpfDataFormats.Rtf, TestClipboard.PastedRichText)), position).Should().Be(NoEffect);
 
         page.Editor.Value.Should().Be(Sample);
-        page.OleCallback.DataQueries.Should().BePositive();
     });
 
     // RichEdit takes its drop target away while it's read-only, so nothing can be dropped there,
@@ -215,30 +213,5 @@ public sealed class RichEditOleCallbackTests {
         var position = Sample.IndexOf("a comment", StringComparison.Ordinal);
         Drop(page.Editor, DataOf((WpfDataFormats.UnicodeText, TestClipboard.PastedText)), position).Should().NotBe(NoEffect);
         page.Editor.Value.Should().Contain(TestClipboard.PastedText);
-    });
-
-    // With no context menu of the window's (a page in a bare frame), the context menu key reaches
-    // RichEdit, which asks the callback for its menu and gets none: wxWidgets' callback built one.
-    [Fact]
-    public async Task RichEditShowsNoContextMenuOfItsOwn() {
-        var read = PopupMenuCloser.ReadAndPressWhenShown(KeyPresser.Escape, TimeSpan.FromSeconds(1));
-        await WithPage(page => KeyPresser.OpenContextMenuFromTheKeyboard(page.Editor.NativeHandle));
-
-        (await read).Should().BeNull();
-    }
-
-    // A plain multiline text control is an Edit control, which has no OLE callback to set.
-    [Fact]
-    public Task AttachRefusesAControlThatIsntRichEdit() => Gui.Run(() => {
-        Frame frame = new(null, nameof(RichEditOleCallbackTests));
-        try {
-            TextCtrl editor = new(frame, style: TextCtrlStyle.MultiLine);
-
-            var attach = () => RichEditOleCallback.Attach(editor);
-
-            attach.Should().Throw<InvalidOperationException>().WithMessage("*EM_SETOLECALLBACK*");
-        } finally {
-            frame.Destroy();
-        }
     });
 }

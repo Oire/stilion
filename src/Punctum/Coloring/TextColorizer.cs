@@ -1,6 +1,3 @@
-using Oire.Punctum.Coloring.Tom;
-using Oire.Punctum.Interop;
-using Oire.Punctum.Utils.Constants;
 using WxKit;
 
 namespace Oire.Punctum.Coloring;
@@ -17,13 +14,9 @@ namespace Oire.Punctum.Coloring;
 /// <para>
 /// On Windows, WxKit's native shim does it through the control's Text Object Model: one range moved
 /// from run to run, the document frozen, undo suspended, the modified flag saved and put back, and
-/// <c>ENM_CHANGE</c> off, each undone however coloring ends (trypsynth/wxkit#38). It releases what it
-/// takes from the control itself.
-/// </para>
-/// <para>
-/// Coloring text in view drops the part of a line the control is scrolled into, as dragging the scroll
-/// box leaves it: RichEdit puts the first line in view at the top when the document is unfrozen. The
-/// colorizer puts the scroll position back then.
+/// <c>ENM_CHANGE</c> off, each undone however coloring ends (trypsynth/wxkit#38). A view scrolled part
+/// way into a line stays there, and a read-only control stays read-only. It releases what it takes
+/// from the control itself.
 /// </para>
 /// <para>
 /// Every member must be called on the GUI thread, as every WxKit member is.
@@ -84,7 +77,7 @@ internal sealed class TextColorizer(TextCtrl control) {
     /// Shows the text from <paramref name="start"/> to <paramref name="end"/> in a font, through
     /// <see cref="TextCtrl.SetStyles"/>, as a color is set: its colors stay as they are. Never through
     /// the control's own font, which wxWidgets sets with <c>WM_SETFONT</c> and <c>EM_SETCHARFORMAT</c>,
-    /// marking the control modified (wxWidgets/wxWidgets#27564).
+    /// through the undo history.
     /// </summary>
     /// <param name="start">Where the text starts, from 0.</param>
     /// <param name="end">Where it ends, up to <see cref="TextCtrl.LastPosition"/>.</param>
@@ -129,37 +122,11 @@ internal sealed class TextColorizer(TextCtrl control) {
         return style;
     }
 
-    /// <remarks>
-    /// RichEdit's TOM styles no text of a read-only control, so a read-only one is made editable
-    /// while it's styled, then read-only again (a file opened anyway though it looked binary is
-    /// colored before it's made read-only, which keeps this to a theme changed afterwards).
-    /// </remarks>
     private void Style(IEnumerable<TextStyleRange> styled) {
-        var window = control.NativeHandle;
-        NativeMethods.SendMessageForPoint(window, RichEdit.EmGetScrollPos, 0, out var scrolled);
-        var isReadOnly = !control.IsEditable;
-        if (isReadOnly) {
-            control.IsEditable = true;
-        }
-
-        bool isStyled;
-        try {
-            isStyled = control.SetStyles(styled);
-        } finally {
-            if (isReadOnly) {
-                control.IsEditable = false;
-            }
-        }
-
-        if (!isStyled) {
+        if (!control.SetStyles(styled)) {
             throw new InvalidOperationException(
                 "Coloring: the text control can't style its text; it isn't a multi-line Rich2 control."
             );
-        }
-
-        NativeMethods.SendMessageForPoint(window, RichEdit.EmGetScrollPos, 0, out var after);
-        if (after != scrolled) {
-            NativeMethods.SendMessage(window, RichEdit.EmSetScrollPos, 0, scrolled);
         }
     }
 }

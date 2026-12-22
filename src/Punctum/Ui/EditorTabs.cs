@@ -405,8 +405,9 @@ internal sealed class EditorTabs: Panel {
                 // First, so the focus goes from one editor to the other and never falls between.
                 Select(recentlyUsed[0]);
             } else if (recentlyUsed.Count > 0) {
-                // wxNotebook takes the focus as its selection changes, wherever the focus was, unless
-                // it's hidden (wxNotebook::UpdateSelection on Windows); the focus is outside it.
+                // A focus outside the notebook stays there, but one in the page closing would go to the
+                // page shown next, as wxNotebook moves it, unless the notebook is hidden: closing every
+                // tab, it would pass through each editor in turn, and a screen reader read each.
                 Book.Show(false);
                 Book.SelectedIndex = IndexOf(recentlyUsed[0]);
                 Book.Show(true);

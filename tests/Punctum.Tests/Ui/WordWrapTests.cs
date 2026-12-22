@@ -159,6 +159,22 @@ public sealed class WordWrapTests {
         return Task.CompletedTask;
     });
 
+    // The wrapping is a style of the control, set with the others it has.
+    [Fact]
+    public Task KeepsAReadOnlyEditorReadOnly() => WithPage((_, page) => {
+        page.Document.IsReadOnly = true;
+
+        page.IsWordWrapped = true;
+
+        DisplayLineCount(page.Editor).Should().BeGreaterThan(LineCount + 50);
+        page.Editor.IsEditable.Should().BeFalse();
+        page.IsWordWrapped = false;
+        page.Editor.IsEditable.Should().BeFalse();
+        page.Document.IsReadOnly = false;
+        page.Editor.IsEditable.Should().BeTrue();
+        return Task.CompletedTask;
+    });
+
     [Fact]
     public Task KeepsWrappingWhenOtherTextIsShown() => WithPage((_, page) => {
         page.IsWordWrapped = true;

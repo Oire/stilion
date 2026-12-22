@@ -48,7 +48,7 @@ internal sealed class SettingsDialog: Dialog {
         var current = settings.Current;
 
         // The label first, though the list is the book's own child: the book is named after it
-        // through the label, and its list through SetAccessibleName.
+        // through the label, and its list through AccessibleName.
         PagesLabel = new StaticText(this, _("&Pages:"));
         Pages = new Listbook(this);
         PageList = Pages.ListView ?? throw new InvalidOperationException("The list book has no list.");

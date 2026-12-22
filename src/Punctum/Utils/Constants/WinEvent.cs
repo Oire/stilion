@@ -21,6 +21,9 @@ internal static class WinEvent {
     /// </summary>
     public const uint ObjectLocationChange = 0x800B;
 
+    /// <summary><c>EVENT_OBJECT_NAMECHANGE</c> (<c>WinUser.h</c>): an object's name changed.</summary>
+    public const uint ObjectNameChange = 0x800C;
+
     /// <summary>
     /// <c>EVENT_OBJECT_VALUECHANGE</c> (<c>WinUser.h</c>): an object's value, an edit control's
     /// text, changed.

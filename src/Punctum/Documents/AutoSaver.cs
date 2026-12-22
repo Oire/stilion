@@ -282,12 +282,9 @@ internal sealed class AutoSaver: IDisposable {
                 return;
             }
 
-            try {
-                // Once the focus has gone where it's going, a dialog over the window included.
-                Application.Post(() => _ = SaveOnFocusChangeAsync(page));
-            } catch (InvalidOperationException) {
-                // The application is exiting.
-            }
+            // Once the focus has gone where it's going, a dialog over the window included; not at all
+            // when the application is exiting.
+            Application.TryPost(() => _ = SaveOnFocusChangeAsync(page));
         };
     }
 

@@ -14,7 +14,7 @@ namespace Oire.Punctum.Ui;
 /// It opens on wxWidgets' context menu event, once for each right click, Shift+F10 or Applications
 /// key: wxWidgets raises the event for a right click itself, on the button's release, which then
 /// never reaches RichEdit, and for the keys from <c>WM_CONTEXTMENU</c>, which it handles before
-/// RichEdit would; the editor's <c>RichEditOleCallback</c> gives RichEdit no menu of its own. From
+/// RichEdit would, so neither RichEdit nor wxWidgets shows a menu of its own. From
 /// the mouse it opens where the click was, from the keyboard below the insertion point, or at the
 /// editor's top left corner when the insertion point is out of view.
 /// </para>

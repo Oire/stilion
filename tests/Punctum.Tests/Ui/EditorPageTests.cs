@@ -27,6 +27,11 @@ public sealed class EditorPageTests {
     /// <summary>The size the frame holding the page is shown at, in device-independent pixels.</summary>
     private static readonly Size FrameSize = new(800, 600);
 
+    /// <summary>
+    /// How long to wait for events that don't come: silence can't be waited for, only given time to
+    /// break.
+    /// </summary>
+    private static readonly TimeSpan QuietPeriod = TimeSpan.FromMilliseconds(500);
 
     /// <summary>
     /// A keyword, an operator in the default color, a comment and a string, on lines that all fit
@@ -104,8 +109,7 @@ public sealed class EditorPageTests {
     }
 
     // JAWS and NVDA read RichEdit through MSAA. The name comes through Dynamic Annotation, which
-    // leaves RichEdit's own object, and with it the role and the text, in place: wxWidgets'
-    // SetAccessibleName would replace it, and the role would read as a client area.
+    // leaves RichEdit's own object, and with it the role and the text, in place.
     [Fact]
     public Task NamesItsEditorUntitledAndKeepsItEditableText() => WithPage(page => {
         page.ShowText(Sample, ".cs");
@@ -120,13 +124,11 @@ public sealed class EditorPageTests {
         client.Value!.ReplaceLineEndings("\n").TrimEnd('\n').Should().Be(Sample);
         MsaaReader.Read(handle, ObjectId.Caret).Role.Should().Be(MsaaReader.RoleCaret);
         page.DocumentName.Should().Be("Untitled");
-        page.Namer.Name.Should().Be("Untitled");
         var editor = AccessibilityInfo.Of(page.Editor);
         editor.Role.Should().Be(AccessibleRole.Text, editor.ToString());
         editor.Name.Should().Be("Untitled", editor.ToString());
     });
 
-    // wxWidgets leaves a multiline RichEdit control marked modified once it's created.
     [Fact]
     public Task StartsUnmodified() => WithPage(page => {
         page.Editor.IsModified.Should().BeFalse();
@@ -146,13 +148,38 @@ public sealed class EditorPageTests {
         var client = MsaaReader.Read(page.Editor.NativeHandle, ObjectId.Client);
         client.Name.Should().Be("notes.cs");
         client.Role.Should().Be(MsaaReader.RoleText);
-        page.Namer.Name.Should().Be("notes.cs");
         page.DocumentName.Should().Be("notes.cs");
         page.Document.IsUntitled.Should().BeFalse();
         page.Document.Workspace.Should().BeSameAs(workspace);
 
         page.UntitledName = "Untitled 4";
         page.DocumentName.Should().Be("notes.cs", "a document with a file goes by the file's name");
+    });
+
+    // A file opened in the blank tab, or saved under a new name, renames the editor that has the focus:
+    // JAWS and NVDA would say the new name for each name change told (EVENT_OBJECT_NAMECHANGE).
+    [Fact]
+    public Task RenamingTheEditorTellsScreenReadersNothing() => WithPage(async page => {
+        page.Editor.SetFocus();
+        await Gui.WaitUntil(() => Window.FindFocus() == page.Editor);
+        using WinEventRecorder recorder = new(page.Editor.NativeHandle);
+        await WaitForIdle(page.Editor);
+        await Task.Delay(QuietPeriod);
+        recorder.Clear();
+
+        page.UntitledName = "Untitled 3";
+        await WaitForIdle(page.Editor);
+        await Task.Delay(QuietPeriod);
+
+        MsaaReader.Read(page.Editor.NativeHandle, ObjectId.Client).Name.Should().Be("Untitled 3");
+        recorder.Announced.Should().BeEmpty();
+
+        // The recorder hears a name change told: WxKit's own property tells one.
+        page.Editor.AccessibleName = "Untitled 4";
+        await Gui.WaitUntil(() => recorder.Announced.Any(recorded => recorded.EventType == WinEvent.ObjectNameChange));
+        var client = MsaaReader.Read(page.Editor.NativeHandle, ObjectId.Client);
+        client.Name.Should().Be("Untitled 4");
+        client.Role.Should().Be(MsaaReader.RoleText, "RichEdit's object stays in place that way too");
     });
 
     [Fact]

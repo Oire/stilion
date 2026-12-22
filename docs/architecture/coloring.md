@@ -12,17 +12,17 @@ needs for JAWS. Read it before changing how the editor is colored.
   (`TextColorizer`), the theme's default color included (`TextColorizer.SetDefaultColor`), and so
   does the editor's font (`TextColorizer.SetFont`, `EditorPage.TextFont`); the background goes
   through `BackgroundColor`, which leaves the modified flag alone. Never
-  through `TextCtrl.SetStyle`, which is undoable and marks the control modified, nor wxWidgets'
-  `SetFont` or `SetDefaultStyle`, which go through the selection and `EM_SETCHARFORMAT`: moving the
-  selection makes screen readers announce it. On Windows, WxKit's native shim colors through
+  through `TextCtrl.SetStyle`, which is undoable, nor the control's own `Font`, which goes into the
+  undo history, nor `SetDefaultStyle`, which goes through the selection (trypsynth/wxkit#42): moving
+  the selection makes screen readers announce it. On Windows, WxKit's native shim colors through
   RichEdit's Text Object Model, one range moved from run to run (trypsynth/wxkit#38).
 - **Coloring leaves editing alone.** `SetStyles` freezes the document, suspends undo
   (`tomSuspend`, then `tomResume`), keeps the modified flag, turns `ENM_CHANGE` off and draws the
   control once, when every color is set. The text, the selection (a backward one with its caret at
   its start too), the insertion point and the scroll position stay as they were, and an undo right
-  after coloring undoes only the user's last edit. A run outside the text colors nothing. Unfrozen,
-  RichEdit puts the first line in view at the top, dropping a scroll position part way into a line,
-  so `TextColorizer` scrolls back. `ColoringLeavesEditingAloneTests` prove each of these in the editor as Punctum builds it; keep it
+  after coloring undoes only the user's last edit. A run outside the text colors nothing. A view
+  scrolled part way into a line stays there, and a read-only editor is colored and stays read-only.
+  `ColoringLeavesEditingAloneTests` prove each of these in the editor as Punctum builds it; keep it
   that way.
 - **`TextChanged` during coloring.** RichEdit sends `EN_CHANGE` for every color it sets, even with
   undo suspended; with `ENM_CHANGE` off while `SetStyles` colors, the control raises no
@@ -31,17 +31,18 @@ needs for JAWS. Read it before changing how the editor is colored.
   final paragraph mark after it, and text written after a final line break, or into an empty
   editor, takes that mark's format: the control's own color and font. The controller colors all
   written text anyway; with no controller, `EditorPage` colors text an edit adds at the end, and
-  it puts the font on such text either way. The tab stop is measured in the editor's font, so it's
-  set again when the font changes.
+  it puts the font on such text either way (trypsynth/wxkit#42). The tab stop
+  (`TextCtrl.SetDefaultTabInterval`) is measured in the editor's font, so it's set again when the font
+  changes, and after other text is put in, which brings RichEdit's own back.
 - **COM objects released at once.** WxKit releases the TOM objects its shim takes; coloring holds
-  none of its own. A COM object Punctum does take (TOM's `ITextDocument` and `ITextRange`, for the
-  default tab stop, `TabStopSetter`, and for replacing a range without moving the selection,
-  `TomDocument.Replace`, until WxKit offers both: "Waiting upstream") gets a wrapper of its own (`UniqueComInterfaceMarshaller`, or `CreateObjectFlags.UniqueInstance`)
+  none of its own. A COM object Punctum does take (TOM's `ITextDocument` and `ITextRange`, for
+  replacing a range without moving the selection, `TomDocument.Replace`, until WxKit offers it:
+  "Waiting upstream") gets a wrapper of its own (`UniqueComInterfaceMarshaller`, or `CreateObjectFlags.UniqueInstance`)
   and is released with `ComObject.FinalRelease` as soon as it's used, not left to the finalizer.
 - **COM vtables.** `[GeneratedComInterface]` builds the vtable in declaration order, so a missing
   or misplaced method calls the wrong slot and crashes or, worse, silently does something else.
   Every COM interface Punctum declares (`ITextDocument` in `Coloring/Tom`, and any other, such as
-  `IAccPropServices` for the editor's name) declares every method of its header in its exact
+  `IAccPropServices` for the editor's and the rename field's name) declares every method of its header in its exact
   place, `IDispatch`'s four first when it derives from it: the ones Punctum calls typed, the rest
   placeholders named `Unused<header name>`, each with its slot number (counting `IUnknown`'s three)
   in its doc comment. `tom.h`'s `long` is `int`. Check a new method's slot against the header

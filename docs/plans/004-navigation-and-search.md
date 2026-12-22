@@ -295,7 +295,7 @@ The bottom pane this task used to add came with Phase 2.
 - [ ] `SearchPane`, a page of the bottom pane: labeled fields created in reading order, each label
   immediately before its control: "Search for" (text), Match case, Whole word, Regular expression
   (check boxes with mnemonics), "Files to include" and "Files to exclude" (comma-separated globs), a
-  Search button, and the results `TreeCtrl` labeled "Results" (`SetAccessibleName` too). Enter in any
+  Search button, and the results `TreeCtrl` labeled "Results" (`AccessibleName` too). Enter in any
   field searches.
 - [ ] Ctrl+Shift+F shows the bottom pane on the search page and focuses "Search for", filled with the
   selection when it's on one line, all of it selected. The fields' values are kept in the session.

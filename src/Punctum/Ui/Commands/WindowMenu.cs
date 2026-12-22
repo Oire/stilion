@@ -9,9 +9,9 @@ namespace Oire.Punctum.Ui.Commands;
 /// </summary>
 /// <remarks>
 /// <para>
-/// WxKit's menus can't take an item away, so when the number of documents changes, the menu is built
-/// again and put in place of the old one (<see cref="MenuBar.Replace"/>), which also gives wxWidgets'
-/// accelerators the new items' shortcuts; when it doesn't, the items' labels and checks change in place.
+/// When the number of documents changes, items are added at the end of the menu or taken off it, with
+/// their shortcuts; the other items' labels and checks change in place, so the menu, and the catalog's
+/// commands on it, are never built again.
 /// </para>
 /// <para>
 /// Alt and a digit opens no menu, since every menu's mnemonic is a letter, so no mnemonic is lost;
@@ -31,21 +31,23 @@ internal sealed class WindowMenu {
     internal const int ShortcutCount = 9;
 
     private readonly Frame frame;
-    private readonly CommandCatalog catalog;
     private readonly EditorTabs tabs;
     private readonly List<MenuItem> fileItems = [];
 
+    /// <summary>The line between the catalog's commands and the documents, while any is open.</summary>
+    private MenuItem? separator;
+
     /// <summary>Lists the documents of <paramref name="tabs"/> on <paramref name="frame"/>'s Window menu, and keeps it so.</summary>
-    /// <param name="frame">The frame, its menu bar built from <paramref name="catalog"/> (<see cref="MenuBuilder"/>).</param>
-    /// <param name="catalog">The commands, which come first on the menu.</param>
+    /// <param name="frame">
+    /// The frame, its menu bar built from the command catalog (<see cref="MenuBuilder"/>), whose commands
+    /// come first on the menu.
+    /// </param>
     /// <param name="tabs">The open documents.</param>
-    public WindowMenu(Frame frame, CommandCatalog catalog, EditorTabs tabs) {
+    public WindowMenu(Frame frame, EditorTabs tabs) {
         ArgumentNullException.ThrowIfNull(frame);
-        ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(tabs);
 
         this.frame = frame;
-        this.catalog = catalog;
         this.tabs = tabs;
         tabs.PagesChanged += (_, _) => Refresh();
         tabs.CurrentChanged += (_, _) => Refresh();
@@ -53,13 +55,12 @@ internal sealed class WindowMenu {
     }
 
     /// <summary>The Window menu as it is now.</summary>
-    internal Menu? Menu => Position is { } position ? frame.MenuBar?.Menus[position] : null;
+    internal Menu? Menu => MenuBuilder.PositionOf(frame, CommandMenu.Window) is { } position
+        ? frame.MenuBar?.Menus[position]
+        : null;
 
     /// <summary>The documents' items, in the order of their tabs.</summary>
     internal IReadOnlyList<MenuItem> FileItems => fileItems;
-
-    /// <summary>Where the Window menu is on the menu bar, or null when the bar has none.</summary>
-    private int? Position => MenuBuilder.PositionOf(frame, CommandMenu.Window);
 
     /// <summary>
     /// The item's text for the document at <paramref name="index"/>, from 0, shown as
@@ -78,16 +79,12 @@ internal sealed class WindowMenu {
 
     /// <summary>Lists the documents again, as they are now.</summary>
     internal void Refresh() {
-        if (Position is not { } position) {
+        if (Menu is not { } menu) {
             return;
         }
 
         var pages = tabs.Pages;
-        if (fileItems.Count != pages.Count) {
-            Rebuild(position, pages);
-            return;
-        }
-
+        MatchCount(menu, pages);
         for (var i = 0; i < pages.Count; i++) {
             var item = fileItems[i];
             var text = ItemText(i, EditorTabs.LabelOf(pages[i]));
@@ -102,25 +99,33 @@ internal sealed class WindowMenu {
         }
     }
 
-    /// <summary>Builds the menu again, the catalog's commands then the documents, in place of the one at <paramref name="position"/>.</summary>
-    private void Rebuild(int position, IReadOnlyList<EditorPage> pages) {
-        // The menu is on the bar, so the catalog has commands for it.
-        var menu = MenuBuilder.BuildMenu(catalog, CommandMenu.Window)
-            ?? throw new InvalidOperationException("The catalog has no command for the Window menu.");
-        fileItems.Clear();
-        if (pages.Count > 0) {
-            menu.AppendSeparator();
+    /// <summary>
+    /// Adds items to <paramref name="menu"/>, or takes the last ones off it, until it has one for each of
+    /// <paramref name="pages"/>, with a separator before the first.
+    /// </summary>
+    private void MatchCount(Menu menu, IReadOnlyList<EditorPage> pages) {
+        while (fileItems.Count > pages.Count) {
+            menu.Delete(fileItems[^1]);
+            fileItems.RemoveAt(fileItems.Count - 1);
         }
 
-        for (var i = 0; i < pages.Count; i++) {
-            var item = menu.Append(FirstFileId + i, ItemText(i, EditorTabs.LabelOf(pages[i])), kind: MenuItemKind.Check);
-            item.IsChecked = ReferenceEquals(pages[i], tabs.Current);
-            var index = i;
+        if (pages.Count == 0 && separator is not null) {
+            menu.Delete(separator);
+            separator = null;
+        } else if (pages.Count > 0) {
+            separator ??= menu.AppendSeparator();
+        }
+
+        while (fileItems.Count < pages.Count) {
+            var index = fileItems.Count;
+            var item = menu.Append(
+                FirstFileId + index,
+                ItemText(index, EditorTabs.LabelOf(pages[index])),
+                kind: MenuItemKind.Check
+            );
             item.Click += (_, _) => Choose(index);
             fileItems.Add(item);
         }
-
-        frame.MenuBar!.Replace(position, menu, MenuBuilder.TitleOf(CommandMenu.Window))?.Dispose();
     }
 
     /// <summary>Switches to the document at <paramref name="index"/>, if it's still open.</summary>

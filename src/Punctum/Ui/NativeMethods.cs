@@ -4,9 +4,9 @@ namespace Oire.Punctum.Ui;
 
 /// <summary>
 /// The Win32 functions the interface reads the keyboard, the input method, the high contrast
-/// setting, the system's colors and the installed fonts through.
+/// setting and the system's colors through.
 /// </summary>
-internal static unsafe partial class NativeMethods {
+internal static partial class NativeMethods {
     /// <summary>
     /// <c>GetKeyState</c> (<c>WinUser.h</c>): the state of a virtual key as of the keyboard message
     /// the thread took last, its high bit set (a negative value) while the key is down.
@@ -28,31 +28,6 @@ internal static unsafe partial class NativeMethods {
     [LibraryImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     internal static partial uint GetSysColor(int index);
-
-    /// <summary><c>GetDC</c> (<c>WinUser.h</c>): the screen's device context, given 0.</summary>
-    [LibraryImport("user32.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    internal static partial nint GetDC(nint window);
-
-    /// <summary><c>ReleaseDC</c> (<c>WinUser.h</c>): gives back what <see cref="GetDC"/> took.</summary>
-    [LibraryImport("user32.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    internal static partial int ReleaseDC(nint window, nint deviceContext);
-
-    /// <summary>
-    /// <c>EnumFontFamiliesExW</c> (<c>wingdi.h</c>): calls <paramref name="callback"/> for each font
-    /// matching <paramref name="font"/>'s face name and character set, until it returns 0, and
-    /// returns what it returned last.
-    /// </summary>
-    [LibraryImport("gdi32.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    internal static partial int EnumFontFamiliesExW(
-        nint deviceContext,
-        LogFontW* font,
-        delegate* unmanaged<LogFontW*, void*, uint, nint, int> callback,
-        nint parameter,
-        uint flags
-    );
 
     /// <summary>
     /// <c>ImmGetContext</c> (<c>imm.h</c>): the input method context of <paramref name="window"/>, or 0

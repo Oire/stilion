@@ -47,12 +47,11 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   it; WxKit takes a control's accessible name from the `StaticText` created just before it. Check
   boxes, radio buttons and buttons carry their own label, with a mnemonic: a `StaticText` before
   one doesn't name it on Windows. Lists
-  also get `Window.SetAccessibleName`, with the label's words. Not a RichEdit editor: wxWidgets'
-  `SetAccessibleName` replaces its MSAA object, and its role then reads as a client area rather than
-  text. `EditorPage` names its editor after its document through MSAA's Dynamic Annotation
-  (`AccessibleNamer`), which keeps the role editable text, until a WxKit release's
-  `SetAccessibleName` does that itself (wxWidgets/wxWidgets#27563, carried by trypsynth/wxkit#45).
-  The explorer's rename field is named the same way (wxWidgets/wxWidgets#27580).
+  also get `Window.AccessibleName`, with the label's words. Not the editor: `EditorPage` names it after
+  its document, and `AccessibleName` tells screen readers of each new name, which JAWS and NVDA say
+  when the control has the focus, as a file opens in the blank tab or is saved under a new name. It
+  goes through MSAA's Dynamic Annotation instead (`AccessibleNamer`), which says nothing. So does the
+  explorer's rename field, which WxKit doesn't wrap in time (wxWidgets/wxWidgets#27580).
 - **No WebView2 in Punctum's process.** On Windows 11, once a process has created a WebView2,
   names set through Dynamic Annotation stop showing for every window in it, and screen readers lose
   the editor's name (found in WxKit's CI, trypsynth/wxkit#45). Show HTML, such as a manual or a

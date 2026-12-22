@@ -15,12 +15,6 @@ internal static class Gui {
     private static readonly List<AssertFailedEventArgs> Assertions = [];
     private static Frame? _keeper;
 
-    /// <summary>The keeper's native window, which any thread may post to.</summary>
-    private static nint _keeperHandle;
-
-    /// <summary><c>WM_NULL</c> (<c>WinUser.h</c>): a message that does nothing.</summary>
-    private const int WmNull = 0x0000;
-
     /// <summary>The GUI thread's ID, which any thread may read once <see cref="Start"/> has run.</summary>
     public static uint ThreadId { get; private set; }
 
@@ -35,7 +29,6 @@ internal static class Gui {
         ThreadId = Ui.NativeMethods.GetCurrentThreadId();
         Ui.ForegroundBlocker.Install();
         _keeper = new Frame(null, "Punctum tests");
-        _keeperHandle = _keeper.NativeHandle;
         Application.UnhandledException += (_, e) => {
             lock (Unhandled) {
                 Unhandled.Add(e.Exception);
@@ -170,12 +163,8 @@ internal static class Gui {
     /// ends before the body does.
     /// </summary>
     /// <remarks>
-    /// wxWidgets raises <c>Idle</c> only when a native message has come and left nothing of its
-    /// own queued; the continuation of an <c>await</c> is wxWidgets' own event, after which the
-    /// loop waits for the next message without going idle. In the app, keys, clicks and the
-    /// caret's blinking bring messages; a test's window in the background, with no focus, gets
-    /// none. So each turn posts the keeper an empty message, and the loop goes idle once per turn,
-    /// as it does after each of the user's keys.
+    /// The loop goes idle once per turn, after the <c>await</c> resumes, as it does after each of the
+    /// user's keys, even for a window in the background, which gets no message of its own.
     /// </remarks>
     /// <exception cref="TimeoutException">The condition didn't hold in time.</exception>
     public static async Task WaitUntil(Func<bool> condition, TimeSpan timeout) {
@@ -185,7 +174,6 @@ internal static class Gui {
                 throw new TimeoutException("The condition did not hold in time.");
             }
 
-            Ui.NativeMethods.PostMessage(_keeperHandle, WmNull, 0, 0);
             await Task.Delay(10);
         }
     }

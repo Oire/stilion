@@ -16,7 +16,6 @@ using Serilog;
 using Serilog.Events;
 using WxKit;
 using CodePage = Oire.Punctum.Engine.Utils.Constants.CodePage;
-using WindowMessage = Oire.Punctum.Utils.Constants.WindowMessage;
 
 namespace Oire.Punctum.Tests.Services;
 
@@ -40,6 +39,18 @@ public sealed class SessionServiceTests: IDisposable {
 
     /// <summary><c>SC_CLOSE</c> (<c>WinUser.h</c>): the system menu's Close, the title bar's close button.</summary>
     private const int CloseCommand = 0xF060;
+
+    /// <summary>
+    /// <c>WM_QUERYENDSESSION</c> (<c>WinUser.h</c>): Windows asks each top-level window whether the
+    /// session may end, as the user signs out, restarts or shuts down.
+    /// </summary>
+    private const int QueryEndSession = 0x0011;
+
+    /// <summary>
+    /// <c>WM_ENDSESSION</c> (<c>WinUser.h</c>): Windows tells each top-level window whether the session
+    /// ends, <c>wParam</c> true when it does.
+    /// </summary>
+    private const int EndSession = 0x0016;
 
     /// <summary>The test's own folder: its files, and under <c>Local</c> its session.</summary>
     private readonly string folder = Path.Combine(
@@ -1218,28 +1229,84 @@ public sealed class SessionServiceTests: IDisposable {
         }
     });
 
+    // Windows' own messages, as every top-level window gets them.
     [Fact]
-    public Task WindowsEndingTheSessionWritesItAndLetsEveryWindowClose() => WithSession(async (session, window) => {
+    public Task WindowsAskingToEndTheSessionWritesItAndKeepsEveryWindowOpen() => WithSession(async (session, window) => {
         window.Page.Editor.WriteText("before shutdown");
         window.FindReplace.ShowFind();
-        var dialog = window.FindReplace.Dialog!;
-        dialog.Hide();
+        window.FindReplace.Dialog!.Hide();
+        window.AskToSaveWindow = _ => throw new InvalidOperationException("Windows ending the session asks nothing.");
+        string KeptText() => File.ReadAllText(Path.Combine(BackupsFolder, ReadSession().Windows[0].Tabs[0].Backup!));
 
-        session.EndSession();
+        NativeMethods.SendMessage(window.NativeHandle, QueryEndSession, 0, 0)
+            .Should().Be(1, "the session may end");
 
-        session.IsExiting.Should().BeTrue();
-        dialog.IsClosable.Should().BeTrue("a dialog that hid would refuse the end of the session");
-        var tab = ReadSession().Windows[0].Tabs[0];
-        File.ReadAllText(Path.Combine(BackupsFolder, tab.Backup!)).Should().Be("before shutdown");
-        ((ManualDelayTimer)session.Timer).IsRunning.Should().BeFalse();
+        KeptText().Should().Be("before shutdown");
+        window.IsBeingDeleted.Should().BeFalse();
+        window.IsShown.Should().BeTrue();
 
-        // Another program refused: the session goes on, and so do the backups. A wxWidgets window takes
-        // WM_ENDSESSION with wParam 0 for nothing more than that.
-        NativeMethods.SendMessage(window.NativeHandle, WindowMessage.WmEndSession, 0, 0);
+        // Another program refused: the app goes on as it was, and so do the backups. A wxWidgets window
+        // takes WM_ENDSESSION with wParam 0 for nothing more than that.
+        NativeMethods.SendMessage(window.NativeHandle, EndSession, 0, 0);
 
         session.IsExiting.Should().BeFalse();
-        ((ManualDelayTimer)session.Timer).IsRunning.Should().BeTrue();
+        var timer = (ManualDelayTimer)session.Timer;
+        timer.IsRunning.Should().BeTrue();
+        window.Page.Editor.WriteText(", and after");
+        await session.BackUpAsync();
+        KeptText().Should().Be("before shutdown, and after");
+
+        // Asked again later, it writes again.
+        window.Page.Editor.WriteText(" it");
+        NativeMethods.SendMessage(window.NativeHandle, QueryEndSession, 0, 0).Should().Be(1);
+        KeptText().Should().Be("before shutdown, and after it");
+        NativeMethods.SendMessage(window.NativeHandle, EndSession, 0, 0);
+    });
+
+    // Not through WM_ENDSESSION, whose handling ends the process.
+    [Fact]
+    public Task WindowsEndingTheSessionWritesWhatWasTypedSinceItAsked() => WithSession(async (session, window) => {
+        var ended = 0;
+        session.SessionEnded += (_, _) => ended++;
+        window.Page.Editor.WriteText("one");
+        NativeMethods.SendMessage(window.NativeHandle, QueryEndSession, 0, 0);
+        NativeMethods.SendMessage(window.NativeHandle, EndSession, 0, 0);
+        window.Page.Editor.WriteText(" two");
+
+        session.EndSession();
+        session.EndSession();
+
+        ended.Should().Be(1);
+        session.IsExiting.Should().BeTrue();
+        ((ManualDelayTimer)session.Timer).IsRunning.Should().BeFalse();
+        var tab = ReadSession().Windows[0].Tabs[0];
+        File.ReadAllText(Path.Combine(BackupsFolder, tab.Backup!)).Should().Be("one two");
         await Task.CompletedTask;
+    });
+
+    // The next service of the run, and one with no window left, answers for its own windows alone.
+    [Fact]
+    public Task ADisposedSessionHearsNothingOfWindowsEndingIt() => Gui.Run(() => {
+        var session = CreateSession();
+        var window = CreateWindow();
+        session.Attach(window);
+        window.Page.Editor.WriteText("unsaved");
+        session.Dispose();
+        window.AskToSaveWindow = _ => SaveChangesAnswer.Cancel;
+        EventHandler<SessionEndingEventArgs> refuse = (_, e) => {
+            e.Handled.Should().BeFalse("the disposed session answers nothing");
+            e.Handled = true;
+        };
+        Application.SessionEnding += refuse;
+        try {
+            NativeMethods.SendMessage(window.NativeHandle, QueryEndSession, 0, 0).Should().Be(1);
+            NativeMethods.SendMessage(window.NativeHandle, EndSession, 0, 0);
+
+            File.Exists(SessionFile).Should().BeFalse();
+        } finally {
+            Application.SessionEnding -= refuse;
+            window.Destroy();
+        }
     });
 
     [Fact]

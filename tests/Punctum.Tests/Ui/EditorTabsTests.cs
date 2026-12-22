@@ -416,6 +416,26 @@ public sealed class EditorTabsTests: IDisposable {
     });
 
     [Fact]
+    public Task TheWindowMenuListsNoDocumentOnceEveryTabIsClosedAndListsTheNext() => WithWindow(async window => {
+        var menu = window.WindowMenu.Menu!;
+        var withOne = menu.Items.Count;
+
+        await window.Tabs.CloseAsync(window.Page);
+
+        window.WindowMenu.FileItems.Should().BeEmpty();
+        menu.Items.Should().HaveCount(withOne - 2, "the document's item goes, and the separator before it");
+        menu.Items[^1].IsSeparator.Should().BeFalse();
+
+        window.Commands.Run(CommandId.New);
+
+        window.WindowMenu.Menu.Should().BeSameAs(menu, "the menu is never built again");
+        menu.Items.Should().HaveCount(withOne);
+        menu.Items[^2].IsSeparator.Should().BeTrue();
+        menu.Items[^1].Label.Should().Be("&1 Untitled 1\tAlt+1");
+        window.ProcessCommand(WindowMenu.FirstFileId).Should().BeTrue();
+    });
+
+    [Fact]
     public Task NumbersTheFirstNineDocumentsAndTheTenth() => Gui.Run(() => {
         WindowMenu.ItemText(0, "a.cs").Should().Be("&1 a.cs\tAlt+1");
         WindowMenu.ItemText(8, "i.cs").Should().Be("&9 i.cs\tAlt+9");
@@ -436,6 +456,44 @@ public sealed class EditorTabsTests: IDisposable {
         items[11].Label.Should().Be("Untitled 12");
         items.Count(item => item.IsChecked).Should().Be(1);
         items[11].IsChecked.Should().BeTrue();
+    });
+
+    // Closing several tabs in turn, the caller puts the focus where it goes at the end: an editor that
+    // took it on the way would be read by a screen reader.
+    [Fact]
+    public Task ClosingTabsWithoutMovingTheFocusGivesItToNoEditorOnTheWay() => WithWindow(async window => {
+        window.Commands.Run(CommandId.New);
+        window.Commands.Run(CommandId.New);
+        await Gui.WaitUntil(() => Window.FindFocus() == window.Editor);
+        List<string> focused = [];
+        foreach (var page in window.Tabs.Pages) {
+            page.Editor.GotFocus += (_, e) => {
+                e.Skip();
+                focused.Add(page.DocumentName);
+            };
+        }
+
+        foreach (var page in window.Tabs.Pages.Reverse().Take(2).ToList()) {
+            await window.Tabs.CloseAsync(page, moveFocus: false);
+        }
+
+        await Task.Delay(200);
+        window.Tabs.Count.Should().Be(1);
+        focused.Should().BeEmpty();
+    });
+
+    [Fact]
+    public Task ClosingATabFromOutsideTheTabsLeavesTheFocusWhereItIs() => WithWindow(async window => {
+        window.Commands.Run(CommandId.New);
+        window.Explorer.Tree.SetFocus();
+        await Gui.WaitUntil(() => Window.FindFocus() == window.Explorer.Tree);
+
+        window.Tabs.CloseKeepingFocus(window.Page);
+        await Task.Delay(200);
+
+        window.Tabs.Count.Should().Be(1);
+        window.Tabs.Current.Should().BeSameAs(window.Tabs.Pages[0]);
+        Window.FindFocus().Should().BeSameAs(window.Explorer.Tree);
     });
 
     [Fact]

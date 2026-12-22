@@ -175,7 +175,7 @@ internal static class Program {
     private static SessionService? CreateSession(AppFolders folders) {
         try {
             SessionService session = new(folders);
-            // Windows ends the process once WM_ENDSESSION is handled, past the end of Main.
+            // Windows ends the process once every handler returned, past the end of Main.
             session.SessionEnded += (_, _) => LoggingService.Stop();
             return session;
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {

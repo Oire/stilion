@@ -1,6 +1,5 @@
 using AwesomeAssertions;
 using Oire.Punctum.Coloring;
-using Oire.Punctum.Coloring.Tom;
 using Oire.Punctum.Editing;
 using Oire.Punctum.Engine.EditorConfig;
 using Oire.Punctum.Tests.Ui;
@@ -293,37 +292,24 @@ public sealed class AutoIndenterTests {
         page.Editor.Value.Should().Be("    a");
     });
 
-    /// <summary>How wide <paramref name="text"/> is in the page's font, in points.</summary>
-    private static float WidthOf(EditorPage page, string text) =>
-        TabStopSetter.WidthInPoints(page.Editor, text, page.TextFont.FaceName, page.TextFont.Size);
-
-    /// <summary>How wide <paramref name="text"/> is in the page's font, in the editor's pixels.</summary>
-    private static int PixelsOf(EditorPage page, string text) =>
-        (int)Math.Round(WidthOf(page, text) * page.Editor.Dpi.Width / 72f);
+    /// <summary>Checks that the tab the page's text starts with is as wide as <paramref name="columns"/> spaces.</summary>
+    private static void ShouldBeAsWideAs(EditorPage page, int columns) =>
+        TabStopReader.ReadWidth(page).Should().BeCloseTo(TabStopReader.WidthOf(page, columns), TabStopReader.Tolerance);
 
     [Fact]
     public Task TheTabStopsFollowTheTabWidthAndChangeNothingElse() => WithPage("\tx\n", page => {
         var edits = CollectEdits(page);
-        var handle = page.Editor.NativeHandle;
 
         page.Indentation = new Indentation(IndentStyle.Space, 2, 8);
 
-        TabStopSetter.Get(page.Editor).Should()
-            .BeApproximately(WidthOf(page, "        "), 0.01f);
+        // The x after the tab is drawn 8 spaces in.
+        ShouldBeAsWideAs(page, 8);
         page.Editor.IsModified.Should().BeFalse();
         page.Editor.CanUndo.Should().BeFalse();
         edits.Should().BeEmpty();
 
-        // The x after the tab is drawn 8 spaces in.
-        InteropMethods.SendMessage(handle, RichEdit.EmPosFromChar, out var tabAt, 0);
-        InteropMethods.SendMessage(handle, RichEdit.EmPosFromChar, out var xAt, 1);
-        var eightSpaces = PixelsOf(page, "        ");
-        (xAt.X - tabAt.X).Should().BeCloseTo(eightSpaces, 2);
-
         page.Indentation = new Indentation(IndentStyle.Space, 4, 4);
-        InteropMethods.SendMessage(handle, RichEdit.EmPosFromChar, out tabAt, 0);
-        InteropMethods.SendMessage(handle, RichEdit.EmPosFromChar, out xAt, 1);
-        (xAt.X - tabAt.X).Should().BeCloseTo(PixelsOf(page, "    "), 2);
+        ShouldBeAsWideAs(page, 4);
     });
 
     [Fact]
@@ -332,26 +318,24 @@ public sealed class AutoIndenterTests {
 
         page.ShowText("\tnew text", ".txt");
 
-        TabStopSetter.Get(page.Editor).Should().BeApproximately(WidthOf(page, "   "), 0.01f);
+        ShouldBeAsWideAs(page, 3);
     });
 
     [Fact]
-    public Task TheEditorConfigSetsTheIndentation() => WithPage(String.Empty, page => {
+    public Task TheEditorConfigSetsTheIndentation() => WithPage("\tx", page => {
         page.ApplyEditorConfig(EditorConfigProperties.From(
             new Dictionary<string, string> { ["indent_style"] = "tab", ["tab_width"] = "8" }
         ));
 
         page.Indentation.Should().Be(new Indentation(IndentStyle.Tab, 8, 8));
         page.Document.EditorConfig.IndentStyle.Should().Be(IndentStyle.Tab);
-        TabStopSetter.Get(page.Editor).Should()
-            .BeApproximately(WidthOf(page, "        "), 0.01f);
+        ShouldBeAsWideAs(page, 8);
     });
 
     [Fact]
-    public Task ANewPageIsIndentedWithFourSpaces() => WithPage(String.Empty, page => {
+    public Task ANewPageIsIndentedWithFourSpaces() => WithPage("\tx", page => {
         page.Indentation.Should().Be(Indentation.Default);
-        TabStopSetter.Get(page.Editor).Should()
-            .BeApproximately(WidthOf(page, "    "), 0.01f);
+        ShouldBeAsWideAs(page, 4);
     });
 
     // Ctrl+Tab goes through the window's accelerators, before the editor has the key: it chooses the

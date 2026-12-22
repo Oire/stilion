@@ -38,7 +38,7 @@ says so, marked "➕".
   a conflict
 - [ ] committed files name no private repository, private tool or local path, or the user has chosen
   how the plans are handled; Claude has told the user that the repository can go public (Task 3)
-- [ ] Punctum uses WxKit 0.2.0-preview.7 or later, and every workaround it makes moot is gone
+- [x] Punctum uses WxKit 0.2.0-preview.7 or later, and every workaround it makes moot is gone
 - [ ] the bottom pane exists (View, Panel), with a Notifications page (View, Notifications, Ctrl+K N)
   whose notifications carry their own actions; a new notification is announced once and never moves the
   focus; while no Punctum window is active it comes as a Windows notification instead, unless the user
@@ -230,12 +230,14 @@ many members.
   `ITextDocument` and `ITextRange` stay whole, for `TomDocument.Replace`.
 
 #### Steps
-- [ ] Read the release notes of 0.2.0-preview.6 and preview.7, move the package, and fix the renames
+- [x] Read the release notes of 0.2.0-preview.6 and preview.7, move the package, and fix the renames
   before removing anything, so a failure has one cause. Among them: `SetAccessibleName` is the property
   `AccessibleName`; `DiscardEdits()` is `IsModified = false`; `SetSelection`, `Replace`, `Remove` and
   `GetRange` take a `Range`; `Veto()` is `Cancel = true`; `SelectedIndex` replaces `Selection` on lists
   and notebooks; `SingleInstance`'s message is `Arguments`. Ondine has made the same move (#11).
-- [ ] Remove, one at a time with the tests passing after each: `TabStopSetter` for `SetDefaultTabInterval`
+  ➕ A copy started later now waits until the first one's GUI thread takes its command line, so the smoke
+  run's hand-over check claims the name again off that thread, and the smoke run is asynchronous.
+- [x] Remove, one at a time with the tests passing after each: `TabStopSetter` for `SetDefaultTabInterval`
   (wxkit#40); `FontFaces` for `FontEnumerator` (#41); `PrismAnnouncer`'s own check and catch for
   `Application.TryPost` (#43); `EditorPage`'s `DiscardEdits` after creating its editor (#47);
   `WindowMenu`'s rebuilding of the whole menu for `Menu.Insert` and `Delete` (#48); making a read-only
@@ -247,22 +249,48 @@ many members.
   `Children` list can go);
   `EndSessionListener` for `Application.SessionEnding` and `SessionEnded` (#61);
   the early disposing of `SingleInstance` (#63); `TextColorizer`'s scrolling back (#66).
-- [ ] The editor's name: `AccessibleName` keeps RichEdit's own accessible object now (#45), so the editor no
+  ➕ All gone but two. `ExplorerNode.Children` stays: a child found through `TreeCtrl.GetChildren` in a
+  folder of 5,000 took 76 ms in a Debug build, against 0.05 ms, and each change on disk looks for several.
+  `SingleInstance` is still disposed as the last window goes: until `Application.Run` returns, the first
+  copy goes on taking command lines nothing can open any more (shown with a small program), and WxKit's
+  documentation asks for it.
+  ➕ Gone too, being the same workarounds: View, Theme's rebuilding of the View menu (#48), the catches
+  around `Application.Post` in `AutoSaver`, `DiskChangeWatcher`, `ExplorerPane` and `MainWindow` (#43), and
+  the empty message the tests' `Gui.WaitUntil` posted (#58).
+  ➕ wxWidgets raises nothing when the session goes on after another program refused to end it, so
+  `SessionService` writes the session as Windows asks and keeps every window open. A shutdown refused
+  elsewhere no longer closes Punctum. Checked on the published build with Windows' own messages.
+- [x] The editor's name: `AccessibleName` keeps RichEdit's own accessible object now (#45), so the editor no
   longer needs `AccessibleNamer`. The explorer's rename field still does (wxWidgets#27580); keep only
   what it uses.
-- [ ] Keep what still waits: the end-of-text recoloring (wxkit#42), `TomDocument.Replace`
+  ➕ `AccessibleNamer` is one method now, and the editor keeps it: `AccessibleName` tells screen readers of
+  each new name, which it should, and JAWS and NVDA say the new name of the control that has the focus.
+  They would say the file's name once more as a file opens in the blank tab or is saved under a new name.
+  Nothing to post upstream.
+- [x] Keep what still waits: the end-of-text recoloring (wxkit#42), `TomDocument.Replace`
   (wxWidgets#27571), the subclassing by `UiaProviderBlocker` and `SidewaysScroller` (wxkit#52), the
   chord's no-break space (wxWidgets#27578), `EditorTabs.CloseKeepingFocus` (#27579), `SettingsDialog`'s
   Ctrl+Tab (#27581), `Viewport`'s fallback (#27500). Check each issue's state again first.
-- [ ] A removal that changes what a screen reader hears, loses an editing guarantee
+  ➕ All open on 2026-12-22. WxKit carries another fix for the notebook (wxWidgets#27557), and closing a tab
+  from outside no longer needs `EditorTabs`' hiding of the notebook. Closing every tab from an editor still
+  does: the focus would pass through each editor in turn, and a new test shows it.
+- [x] A removal that changes what a screen reader hears, loses an editing guarantee
   (`ColoringLeavesEditingAloneTests`) or makes coloring slower is undone, and the finding goes upstream.
-- [ ] CLAUDE.md: the pinned version. CLAUDE.md and `docs/architecture/`: every rule that described a
+  ➕ What was undone is above; none of it is a defect of WxKit's or wxWidgets', so nothing was posted.
+- [x] CLAUDE.md: the pinned version. CLAUDE.md and `docs/architecture/`: every rule that described a
   workaround now gone. Use the new
   member names in this plan and the later ones as they are carried out.
-- [ ] tests: the canary tests that waited for a fix become plain tests of the new behavior; the silence
+- [x] tests: the canary tests that waited for a fix become plain tests of the new behavior; the silence
   tests pass with JAWS running
-- [ ] validation commands pass, including `./scripts/Test-Publish.ps1`, and
+- [x] validation commands pass, including `./scripts/Test-Publish.ps1`, and
   `./scripts/Measure-Performance.ps1` shows coloring and startup no slower
+  ➕ The old and the new build measured in turn, JAWS running, the processor 8 to 26% busy: a file opens
+  colored in the same time (72 and 71 ms on average over the four languages), a key typed is colored in
+  4.5 ms at the median in both, under 12 ms at the 95th percentile. An empty session starts in 238 and
+  245 ms, one of eight tabs in 545 and 551 ms, against differences of 15 ms and more from run to run: about
+  half of it is `FontEnumerator`, which lists every installed font the first time it's asked for one.
+  `SetDefaultTabInterval` lays out the lines in view each time, about 0.5 ms more than setting it with the
+  document frozen, so `EditorPage` sets it only when the tab width changes or other text is put in.
 
 ### Task 2: Search for trademarks on the name (gate)
 
@@ -368,7 +396,7 @@ many members.
   notifications field ("2 notifications", empty with none) silently; it never opens the pane nor moves
   the focus or the selection.
 - [ ] `NotificationsPane`, a page of the bottom pane: a list labeled "Notifications" (also
-  `SetAccessibleName`), newest first, each item its sentence and time; under it, a button for each of
+  `AccessibleName`), newest first, each item its sentence and time; under it, a button for each of
   the selected notification's actions, then Dismiss and Clear All, each with a mnemonic. Enter in the
   list runs the first action, Delete dismisses, and the list's context menu (Shift+F10, the Applications
   key, a right click) holds the same commands. View, Notifications (Ctrl+K N, the user's choice,

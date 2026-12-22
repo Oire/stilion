@@ -239,7 +239,6 @@ internal sealed class DocumentService {
         page.ShowText(shown, name);
         var isKept = KeepsShownText(page, shown);
         page.ApplyEditorConfig(editorConfig);
-        // Once its color is set: RichEdit's TOM styles no text of a read-only control.
         document.IsReadOnly = isBinary;
         ShowMessage(String.Empty);
         DocumentChanged?.Invoke(this, page);
@@ -444,7 +443,6 @@ internal sealed class DocumentService {
             Show(page, shown, name);
             KeepsShownText(page, shown);
             page.ApplyEditorConfig(editorConfig);
-            // Once its color is set: RichEdit's TOM styles no text of a read-only control.
             document.IsReadOnly = isBinary;
         } else {
             document.Format = format;
@@ -709,7 +707,7 @@ internal sealed class DocumentService {
         document.DiskContent = content;
         document.IsBinary = file.Has(TextFileProblem.Binary);
         document.IsLossy = file.Has(TextFileProblem.Lossy);
-        // Editable while its text goes in and its color is set, which TOM refuses a read-only control.
+        // Editable while its text goes in.
         document.IsReadOnly = false;
         tabs.Select(page);
         var shown = document.IsBinary ? ShowNulCharacters(file.Text) : file.Text;

@@ -5,6 +5,7 @@ using Oire.Punctum.Services.Session;
 using Oire.Punctum.Ui;
 using Oire.Punctum.Utils;
 using Serilog;
+using WxKit;
 using CodePage = Oire.Punctum.Engine.Utils.Constants.CodePage;
 
 namespace Oire.Punctum.Services;
@@ -25,8 +26,9 @@ namespace Oire.Punctum.Services;
 /// <para>
 /// Exiting writes it all at once, on the GUI thread, and writes nothing after: File, Exit
 /// (<see cref="ExitAllAsync"/>), closing the last window (<see cref="Exit"/>), and Windows ending the
-/// session (<see cref="EndSession"/>, which an <see cref="EndSessionListener"/> on each window hears),
-/// when nothing may be shown and little time is left.
+/// session (<see cref="EndSession"/>), when nothing may be shown and little time is left. As Windows asks
+/// whether the session may end (<see cref="Application.SessionEnding"/>), it's written too, and every
+/// window stays open: when another program refuses, the app goes on as it was.
 /// </para>
 /// <para>
 /// Every file goes through a temporary file in the same folder, flushed to the disk, then renamed
@@ -59,7 +61,6 @@ internal sealed class SessionService: IDisposable {
     private readonly ILogger logger;
     private readonly List<MainWindow> windows = [];
     private readonly Dictionary<MainWindow, string> windowIds = [];
-    private readonly Dictionary<MainWindow, EndSessionListener> listeners = [];
 
     /// <summary>The windows being restored, each with how far it has come. GUI thread only.</summary>
     private readonly Dictionary<MainWindow, RestoreProgress> restoring = [];
@@ -94,9 +95,7 @@ internal sealed class SessionService: IDisposable {
     private IDelayTimer timer;
     private Task writing = Task.CompletedTask;
     private int backupsWritten;
-    private bool hasSessionEnded;
     private bool writesBlocked;
-    private bool isEnding;
     private bool isEnded;
     private bool isDisposed;
 
@@ -114,6 +113,8 @@ internal sealed class SessionService: IDisposable {
         this.logger = (logger ?? Log.Logger).ForContext<SessionService>();
         timer = new DelayTimer();
         timer.Elapsed += OnTimerElapsed;
+        Application.SessionEnding += OnSessionEnding;
+        Application.SessionEnded += OnSessionEnded;
     }
 
     /// <summary>Raised once Windows ends the session, just before the process ends.</summary>
@@ -135,7 +136,7 @@ internal sealed class SessionService: IDisposable {
     /// Whether the app is exiting or Windows is ending the session: the session is written, closing a
     /// window asks nothing and writes nothing more.
     /// </summary>
-    internal bool IsExiting => isEnding || isEnded;
+    internal bool IsExiting => isEnded;
 
     /// <summary>
     /// Whether the windows are being restored from the session: nothing is backed up in the background
@@ -251,8 +252,8 @@ internal sealed class SessionService: IDisposable {
 
     /// <summary>
     /// Keeps the session of <paramref name="window"/>, until it's destroyed: its tabs are backed up
-    /// with the others, File, New Window gives the new window to the session too, and Windows ending
-    /// the session is heard on it. Starts the backups' timer.
+    /// with the others, and File, New Window gives the new window to the session too. Starts the
+    /// backups' timer.
     /// </summary>
     internal void Attach(MainWindow window) {
         ArgumentNullException.ThrowIfNull(window);
@@ -263,12 +264,6 @@ internal sealed class SessionService: IDisposable {
         windows.Add(window);
         windowIds[window] = NewId();
         window.Session = this;
-        try {
-            listeners[window] = EndSessionListener.Attach(window.NativeHandle, EndSession, OnSessionEnded);
-        } catch (InvalidOperationException error) {
-            logger.Warning(error, "Unable to hear Windows end the session on a window");
-        }
-
         window.Disposed += (_, _) => Forget(window);
         if (!isEnded && !timer.IsRunning) {
             timer.Start(BackupInterval);
@@ -341,7 +336,7 @@ internal sealed class SessionService: IDisposable {
     /// </summary>
     /// <returns>A task that completes once it's written, or at once when the app is exiting.</returns>
     internal Task BackUpAsync() {
-        if (isEnded || isEnding || isDisposed || writesBlocked || IsRestoring) {
+        if (isEnded || isDisposed || writesBlocked || IsRestoring) {
             return Task.CompletedTask;
         }
 
@@ -425,53 +420,39 @@ internal sealed class SessionService: IDisposable {
     }
 
     /// <summary>
-    /// Windows asks whether the session may end (<c>WM_QUERYENDSESSION</c>): the session is written at
-    /// once, and closing a window from now on asks nothing, since wxWidgets closes every one of them
-    /// next. Shows nothing.
+    /// Windows asks whether the session may end: the session is written at once, and the end allowed
+    /// with every window left open, since wxWidgets would close them otherwise, and another program may
+    /// still refuse. Shows nothing.
     /// </summary>
-    internal void EndSession() {
-        if (isEnding || isEnded) {
+    private void OnSessionEnding(object? sender, SessionEndingEventArgs e) {
+        if (windows.Count == 0) {
             return;
         }
 
-        logger.Information("Windows is ending the session");
-        foreach (var window in windows) {
-            if (!window.IsDisposed) {
-                window.PrepareForSessionEnd();
-            }
+        e.Handled = true;
+        if (!isEnded) {
+            logger.Information("Windows asks to end the session");
+            WriteNow();
+        }
+    }
+
+    /// <summary>Windows ends the session: the process ends as soon as every handler returned.</summary>
+    private void OnSessionEnded(object? sender, SessionEndedEventArgs e) => EndSession();
+
+    /// <summary>
+    /// Writes the session as Windows ends it, with what was typed since it asked, or all of it when it
+    /// ends without asking, as a forced shutdown may, and nothing after; shows nothing.
+    /// </summary>
+    internal void EndSession() {
+        if (isEnded) {
+            return;
         }
 
         WriteNow();
-        isEnding = true;
+        isEnded = true;
         timer.Stop();
-    }
-
-    /// <summary>
-    /// Windows says whether the session ends (<c>WM_ENDSESSION</c>): when it does, the process ends as
-    /// soon as it's handled; when another program refused, the app goes on, and so do the backups.
-    /// </summary>
-    private void OnSessionEnded(bool isEndingNow) {
-        if (isEndingNow) {
-            if (hasSessionEnded) {
-                return;
-            }
-
-            // Ending with no question first, as a forced shutdown may: written now, or never.
-            EndSession();
-            hasSessionEnded = true;
-            isEnded = true;
-            logger.Information("Windows ends the session");
-            SessionEnded?.Invoke(this, EventArgs.Empty);
-            return;
-        }
-
-        if (isEnding && !isEnded) {
-            logger.Information("The session goes on: another program refused to end it");
-            isEnding = false;
-            if (windows.Exists(window => !window.IsDisposed)) {
-                timer.Start(BackupInterval);
-            }
-        }
+        logger.Information("Windows ends the session");
+        SessionEnded?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Stops the backups' timer and waits for a write under way.</summary>
@@ -485,11 +466,8 @@ internal sealed class SessionService: IDisposable {
         timer.Dispose();
         WaitForWriting();
         isDisposed = true;
-        foreach (var listener in listeners.Values) {
-            listener.Dispose();
-        }
-
-        listeners.Clear();
+        Application.SessionEnding -= OnSessionEnding;
+        Application.SessionEnded -= OnSessionEnded;
     }
 
     /// <summary>
@@ -764,10 +742,6 @@ internal sealed class SessionService: IDisposable {
 
         windowIds.Remove(window);
         restoring.Remove(window);
-        if (listeners.Remove(window, out var listener)) {
-            listener.Dispose();
-        }
-
         if (isDisposed) {
             return;
         }

@@ -8,11 +8,12 @@ namespace Oire.Punctum.Tests.Accessibility;
 /// <param name="ChildId">The child of that object, or <c>CHILDID_SELF</c>.</param>
 internal sealed record RecordedWinEvent(uint EventType, int ObjectId, int ChildId) {
     /// <summary>
-    /// Whether a screen reader acts on this event for an edit control: a value change, a selection
-    /// or text-selection change, the caret moving, or the content scrolling.
+    /// Whether a screen reader acts on this event for an edit control: a value or a name change, a
+    /// selection or text-selection change, the caret moving, or the content scrolling.
     /// </summary>
     public bool IsAnnounced => EventType switch {
         WinEvent.ObjectValueChange
+            or WinEvent.ObjectNameChange
             or WinEvent.ObjectSelection
             or WinEvent.ObjectTextSelectionChanged
             or WinEvent.ObjectContentScrolled => true,
@@ -27,6 +28,7 @@ internal sealed record RecordedWinEvent(uint EventType, int ObjectId, int ChildI
     public override string ToString() {
         var name = EventType switch {
             WinEvent.ObjectValueChange => "EVENT_OBJECT_VALUECHANGE",
+            WinEvent.ObjectNameChange => "EVENT_OBJECT_NAMECHANGE",
             WinEvent.ObjectSelection => "EVENT_OBJECT_SELECTION",
             WinEvent.ObjectTextSelectionChanged => "EVENT_OBJECT_TEXTSELECTIONCHANGED",
             WinEvent.ObjectContentScrolled => "EVENT_OBJECT_CONTENTSCROLLED",

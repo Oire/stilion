@@ -50,7 +50,11 @@ internal sealed class ExplorerNode {
     /// <summary>The loading of its children while it runs; null otherwise.</summary>
     public Task? Loading { get; set; }
 
-    /// <summary>Its children once loaded, in the order the tree shows them.</summary>
+    /// <summary>
+    /// Its children once loaded, in the order the tree shows them. Kept here rather than read from the
+    /// tree (<see cref="TreeCtrl.GetChildren"/>), which takes tens of milliseconds in a folder of
+    /// thousands: each change on disk looks for several items.
+    /// </summary>
     public List<ExplorerNode> Children { get; } = [];
 
     /// <summary>

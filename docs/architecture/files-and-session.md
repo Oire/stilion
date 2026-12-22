@@ -21,9 +21,12 @@ these files.
   (`--instance <name>`) keep everything under `%TEMP%` (`AppFolders.ForCheckRun`), never in the
   user's folders. Tests use a folder of their run's own (`TestFolders`), never the check runs'.
 - **Hot exit** (`SessionService`): exiting never asks. File, Exit, closing the last window and
-  Windows ending the session (`EndSessionListener`) back up every unsaved tab and write the session,
+  Windows ending the session back up every unsaved tab and write the session,
   which the next start restores, still unsaved; tabs changed since are backed up every 30 seconds in
-  the background. Closing a tab asks to save, and so does closing a window while another stays open,
+  the background. As Windows asks whether the session may end (`Application.SessionEnding`), the
+  session is written and every window stays open (`Handled`; wxWidgets would close them), so when
+  another program refuses, Punctum goes on as it was; as it ends (`SessionEnded`), it's written
+  again, with what was typed since. Closing a tab asks to save, and so does closing a window while another stays open,
   since its session isn't kept. When a backup or `session.json` can't be written, or the session
   couldn't be read at startup, the last window and File, Exit ask instead, as without a session
   (only Windows ending the session goes on regardless). A backup the restore can't read is never
@@ -32,7 +35,9 @@ these files.
   the other tabs come back behind it, never taking the focus.
 - **The command line and the single instance.** `Program.Main` claims WxKit's `SingleInstance`
   before anything else; a copy started later hands over its current folder and paths
-  (`CommandLineRouter.CreateMessage`) and exits at once. `CommandLineRouter` opens `<folder>` or
+  (`CommandLineRouter.CreateMessage`) and exits once the first's GUI thread took them. The instance is
+  disposed as the last window goes, not once `Application.Run` returns: a command line taken in
+  between would be lost, and the copy that sent it would exit with success. `CommandLineRouter` opens `<folder>` or
   `<file>[:line[:column]]` (`StartupOptions.ResolvePath`) in the window that has it, or else as the
   master plan says, only once the session is restored, and brings that window to the front: the
   user asked for it. A check run never claims the instance nor keeps a session. A Debug build is

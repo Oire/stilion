@@ -103,6 +103,24 @@ public sealed class FindDialogTests {
     });
 
     [Fact]
+    public Task TheReplaceRowTakesRoomInReplaceModeAlone() => WithDialog((dialog, _) => {
+        var height = dialog.Size.Height;
+
+        dialog.SetMode(isReplace: true);
+
+        dialog.Size.Height.Should().BeGreaterThan(height);
+        dialog.ReplaceLabel.IsShown.Should().BeTrue();
+        dialog.ReplaceButton.IsShown.Should().BeTrue();
+
+        dialog.SetMode(isReplace: false);
+
+        dialog.Size.Height.Should().Be(height);
+        dialog.ReplaceLabel.IsShown.Should().BeFalse();
+        dialog.ReplaceButton.IsShown.Should().BeFalse();
+        dialog.ReplaceAllButton.IsShown.Should().BeFalse();
+    });
+
+    [Fact]
     public Task GivesEveryControlItsOwnMnemonic() => WithDialog((dialog, _) => {
         dialog.SetMode(isReplace: true);
         Window[] labeled = [

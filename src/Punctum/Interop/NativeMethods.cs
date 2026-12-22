@@ -6,7 +6,7 @@ namespace Oire.Punctum.Interop;
 /// <summary>
 /// The Win32 functions more than one area of the app calls: messages to a window, such as the text
 /// control or the explorer's tree, the focus and the caret, comctl32's window subclasses (the
-/// editor's, the main window's for the end of the session) and creating a COM object. Each area's
+/// editor's, the explorer's rename field's) and creating a COM object. Each area's
 /// own functions stay in a <c>NativeMethods</c> of its own.
 /// </summary>
 internal static partial class NativeMethods {

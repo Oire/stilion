@@ -6,9 +6,8 @@ namespace Oire.Punctum.Coloring.Tom;
 
 /// <summary>
 /// TOM's <c>ITextDocument</c> (<c>tom.h</c>): a RichEdit control's document. Coloring goes through
-/// WxKit's <c>TextCtrl.SetStyles</c>; this stays for what WxKit doesn't offer: the default tab stop
-/// (<see cref="TabStopSetter"/>), and replacing a range without moving the selection
-/// (<see cref="TomDocument.Replace"/>).
+/// WxKit's <c>TextCtrl.SetStyles</c>; this stays for what WxKit doesn't offer: replacing a range
+/// without moving the selection (<see cref="TomDocument.Replace"/>).
 /// </summary>
 /// <remarks>
 /// The source generator builds the vtable in declaration order, so every method of <c>tom.h</c> is
@@ -51,14 +50,11 @@ internal partial interface ITextDocument {
     /// <summary>Slot 12, <c>SetSaved</c>.</summary>
     void UnusedSetSaved();
 
-    /// <summary>
-    /// Slot 13, <c>GetDefaultTabStop</c>: the distance between the tab stops of paragraphs that set
-    /// none of their own, in points.
-    /// </summary>
-    float GetDefaultTabStop();
+    /// <summary>Slot 13, <c>GetDefaultTabStop</c>.</summary>
+    void UnusedGetDefaultTabStop();
 
-    /// <summary>Slot 14, <c>SetDefaultTabStop</c>: sets <see cref="GetDefaultTabStop"/>, in points.</summary>
-    void SetDefaultTabStop(float value);
+    /// <summary>Slot 14, <c>SetDefaultTabStop</c>.</summary>
+    void UnusedSetDefaultTabStop();
 
     /// <summary>Slot 15, <c>New</c>.</summary>
     void UnusedNew();
@@ -69,16 +65,11 @@ internal partial interface ITextDocument {
     /// <summary>Slot 17, <c>Save</c>.</summary>
     void UnusedSave();
 
-    /// <summary>
-    /// Slot 18, <c>Freeze</c>: stops the control from redrawing until as many <see cref="Unfreeze"/>
-    /// calls as <c>Freeze</c> calls.
-    /// </summary>
-    /// <returns>The freeze count after this call.</returns>
-    int Freeze();
+    /// <summary>Slot 18, <c>Freeze</c>.</summary>
+    void UnusedFreeze();
 
-    /// <summary>Slot 19, <c>Unfreeze</c>: undoes one <see cref="Freeze"/>; the control redraws at 0.</summary>
-    /// <returns>The freeze count after this call.</returns>
-    int Unfreeze();
+    /// <summary>Slot 19, <c>Unfreeze</c>.</summary>
+    void UnusedUnfreeze();
 
     /// <summary>Slot 20, <c>BeginEditCollection</c>.</summary>
     void UnusedBeginEditCollection();
@@ -86,13 +77,8 @@ internal partial interface ITextDocument {
     /// <summary>Slot 21, <c>EndEditCollection</c>.</summary>
     void UnusedEndEditCollection();
 
-    /// <summary>
-    /// Slot 22, <c>Undo</c>: undoes <paramref name="count"/> operations, or, given
-    /// <see cref="TextObjectModel.Suspend"/> or <see cref="TextObjectModel.Resume"/>, suspends or resumes
-    /// undo collection.
-    /// </summary>
-    /// <returns>How many operations were undone.</returns>
-    int Undo(int count);
+    /// <summary>Slot 22, <c>Undo</c>.</summary>
+    void UnusedUndo();
 
     /// <summary>Slot 23, <c>Redo</c>.</summary>
     void UnusedRedo();

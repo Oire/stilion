@@ -704,8 +704,7 @@ internal sealed class ExplorerPane: Panel {
         }
 
         // The tree made its field before asking, and focuses it once the handler returns; WxKit wraps
-        // it only then. Dynamic Annotation, as the editor's name: wxWidgets' SetAccessibleName would
-        // make its role a client area rather than editable text (wxWidgets/wxWidgets#27501).
+        // it only then (wxWidgets/wxWidgets#27580).
         var field = InteropMethods.SendMessage(Tree.NativeHandle, TreeView.GetEditControl, 0, 0);
         if (field == 0) {
             return;
@@ -713,7 +712,7 @@ internal sealed class ExplorerPane: Panel {
 
         try {
             // It goes with the field, whose destruction clears the name.
-            AccessibleNamer.Attach(field).SetName(_("Rename {0}", node.Name));
+            AccessibleNamer.SetName(field, _("Rename {0}", node.Name));
         } catch (InvalidOperationException error) {
             logger.Warning(error, "Unable to name the rename field of {Path}", node.Path);
         }
@@ -819,20 +818,17 @@ internal sealed class ExplorerPane: Panel {
     /// <summary>A batch of changes on disk, on a thread pool thread: applied on the GUI thread, after those before it.</summary>
     private void OnWatchChanged(object? sender, WorkspaceChangesEventArgs e) {
         var changes = e.Changes;
-        try {
-            Application.Post(async () => {
-                // The folder shown may have changed, or the window closed, since the batch was raised.
-                if (!IsDisposed && sender is not null && ReferenceEquals(sender, watch)) {
-                    if (Workspace is { } workspace) {
-                        ChangesOnDisk?.Invoke(workspace, changes);
-                    }
-
-                    await ApplyChangesAsync(changes);
+        // Not posted when the application is exiting, and nothing is shown any more.
+        Application.TryPost(async () => {
+            // The folder shown may have changed, or the window closed, since the batch was raised.
+            if (!IsDisposed && sender is not null && ReferenceEquals(sender, watch)) {
+                if (Workspace is { } workspace) {
+                    ChangesOnDisk?.Invoke(workspace, changes);
                 }
-            });
-        } catch (InvalidOperationException) {
-            // The application is exiting, and nothing is shown any more.
-        }
+
+                await ApplyChangesAsync(changes);
+            }
+        });
     }
 
     /// <summary>Applies <paramref name="changes"/> to the tree, one after the other.</summary>

@@ -7,8 +7,9 @@ using WxKit;
 namespace Oire.Punctum.Tests.Editing;
 
 /// <summary>
-/// The namer gives a RichEdit control's MSAA object a name through Dynamic Annotation, and leaves
-/// the object, its role and its text, the control's own, as JAWS and NVDA read it.
+/// The namer gives a native window's MSAA object a name through Dynamic Annotation, and leaves the
+/// object, its role and its text, the window's own, as JAWS and NVDA read it. The windows here are
+/// RichEdit controls, whose MSAA object is their own, as the explorer's rename field's is.
 /// </summary>
 public sealed class AccessibleNamerTests {
     private const string Text = "class Sample {}";
@@ -32,84 +33,46 @@ public sealed class AccessibleNamerTests {
     private static MsaaObject ReadClient(TextCtrl editor) => MsaaReader.Read(editor.NativeHandle, ObjectId.Client);
 
     [Fact]
-    public Task NamesTheControlAndKeepsItsRoleAndText() => WithEditor(editor => {
+    public Task NamesTheWindowAndKeepsItsRoleAndText() => WithEditor(editor => {
         ReadClient(editor).Name.Should().BeNullOrEmpty("the control has no name of its own");
-        using var namer = AccessibleNamer.Attach(editor);
 
-        namer.SetName("Untitled");
+        AccessibleNamer.SetName(editor.NativeHandle, "Rename a.txt");
 
         var client = ReadClient(editor);
-        client.Name.Should().Be("Untitled");
+        client.Name.Should().Be("Rename a.txt");
         client.Role.Should().Be(MsaaReader.RoleText, "the object is still RichEdit's own");
         client.Value!.TrimEnd('\r').Should().Be(Text);
-        namer.Name.Should().Be("Untitled");
-        namer.IsAttached.Should().BeTrue();
     });
 
     [Fact]
-    public Task NamesTheControlAgain() => WithEditor(editor => {
-        using var namer = AccessibleNamer.Attach(editor);
-        namer.SetName("Untitled");
+    public Task NamesTheWindowAgain() => WithEditor(editor => {
+        AccessibleNamer.SetName(editor.NativeHandle, "Rename a.txt");
 
-        namer.SetName("sample.cs");
+        AccessibleNamer.SetName(editor.NativeHandle, "Rename b.txt");
 
-        ReadClient(editor).Name.Should().Be("sample.cs");
-        namer.Name.Should().Be("sample.cs");
-    });
-
-    [Fact]
-    public Task DisposeTakesTheNameAway() => WithEditor(editor => {
-        var namer = AccessibleNamer.Attach(editor);
-        namer.SetName("Untitled");
-
-        namer.Dispose();
-        namer.Dispose();
-
-        var client = ReadClient(editor);
-        client.Name.Should().BeNullOrEmpty();
-        client.Role.Should().Be(MsaaReader.RoleText);
-        namer.Name.Should().BeNull();
-        namer.IsAttached.Should().BeFalse();
-        ((Action)(() => namer.SetName("again"))).Should().Throw<ObjectDisposedException>();
+        ReadClient(editor).Name.Should().Be("Rename b.txt");
     });
 
     // The name is cleared on WM_NCDESTROY, while the window is still there; once it's gone there's
-    // no handle left to ask about it, so this checks that destroying the control with the name in
-    // place raises nothing, and that the namer knows it's done.
+    // no handle left to ask about it, so this checks that destroying the window with the name in
+    // place raises nothing.
     [Fact]
-    public Task TheControlCanBeDestroyedWithTheNameInPlace() => Gui.Run(async () => {
-        Frame frame = new(null, nameof(TheControlCanBeDestroyedWithTheNameInPlace));
+    public Task TheWindowCanBeDestroyedWithTheNameInPlace() => Gui.Run(async () => {
+        Frame frame = new(null, nameof(TheWindowCanBeDestroyedWithTheNameInPlace));
         TextCtrl editor = new(frame, style: TextCtrlStyle.MultiLine | TextCtrlStyle.Rich2);
-        var namer = AccessibleNamer.Attach(editor);
-        namer.SetName("Untitled");
+        AccessibleNamer.SetName(editor.NativeHandle, "Rename a.txt");
 
         frame.Destroy();
         await Gui.WaitUntil(() => editor.IsDisposed);
 
-        namer.IsAttached.Should().BeFalse();
-        namer.Name.Should().BeNull("the name went with the window");
-        namer.Dispose();
-        ((Action)(() => namer.SetName("again"))).Should().Throw<ObjectDisposedException>();
         Gui.TakeUnhandled().Should().BeEmpty();
-    });
-
-    // WxKit's AccessibleName names RichEdit's own MSAA object the same way (wxWidgets/wxWidgets#27563).
-    [Fact]
-    public Task AccessibleNameKeepsRichEditsObject() => WithEditor(editor => {
-        editor.AccessibleName = "Untitled";
-
-        var client = ReadClient(editor);
-        client.Name.Should().Be("Untitled");
-        client.Role.Should().Be(MsaaReader.RoleText, "the object is still RichEdit's own");
-        client.Value!.TrimEnd('\r').Should().Be(Text);
     });
 
     [Fact]
     public Task RejectsMissingArguments() => WithEditor(editor => {
-        ((Action)(() => AccessibleNamer.Attach(null!))).Should().Throw<ArgumentNullException>();
-        using var namer = AccessibleNamer.Attach(editor);
-        ((Action)(() => namer.SetName(""))).Should().Throw<ArgumentException>();
-        ((Action)(() => namer.SetName(null!))).Should().Throw<ArgumentException>();
-        namer.Name.Should().BeNull();
+        ((Action)(() => AccessibleNamer.SetName(0, "Rename a.txt"))).Should().Throw<InvalidOperationException>();
+        ((Action)(() => AccessibleNamer.SetName(editor.NativeHandle, ""))).Should().Throw<ArgumentException>();
+        ((Action)(() => AccessibleNamer.SetName(editor.NativeHandle, null!))).Should().Throw<ArgumentException>();
+        ReadClient(editor).Name.Should().BeNullOrEmpty();
     });
 }

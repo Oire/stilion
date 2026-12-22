@@ -7,10 +7,9 @@ using WxKit;
 namespace Oire.Punctum.Coloring.Tom;
 
 /// <summary>
-/// A RichEdit text control's Text Object Model document, for what WxKit doesn't offer: the default
-/// tab stop (<see cref="TabStopSetter"/>), and replacing a range of text as one undoable edit
-/// without moving the selection (<see cref="Replace"/>). Held only while it's used, and released
-/// with <see cref="Dispose"/>.
+/// A RichEdit text control's Text Object Model document, for what WxKit doesn't offer: replacing a
+/// range of text as one undoable edit without moving the selection (<see cref="Replace"/>). Held only
+/// while it's used, and released with <see cref="Dispose"/>.
 /// </summary>
 /// <remarks>
 /// Every member must be called on the GUI thread, as every WxKit member is. Every range TOM hands out
@@ -21,13 +20,9 @@ internal sealed class TomDocument: IDisposable {
     /// <summary>Wraps the document pointer TOM gives into an <see cref="ITextDocument"/>.</summary>
     private static readonly StrategyBasedComWrappers ComWrappers = new();
 
-    private readonly nint handle;
     private ITextDocument? document;
 
-    private TomDocument(nint handle, ITextDocument document) {
-        this.handle = handle;
-        this.document = document;
-    }
+    private TomDocument(ITextDocument document) => this.document = document;
 
     /// <summary>The document, until <see cref="Dispose"/>.</summary>
     /// <exception cref="ObjectDisposedException">It was disposed.</exception>
@@ -74,7 +69,7 @@ internal sealed class TomDocument: IDisposable {
                 documentPointer,
                 CreateObjectFlags.UniqueInstance
             );
-            return new TomDocument(handle, document);
+            return new TomDocument(document);
         } finally {
             // The wrapper holds its own reference; the two raw ones are released here.
             if (documentPointer != 0) {
@@ -105,37 +100,6 @@ internal sealed class TomDocument: IDisposable {
             range.SetText(text);
         } finally {
             Release(range);
-        }
-    }
-
-    /// <summary>
-    /// Runs <paramref name="change"/> with the document frozen, undo collection suspended, the
-    /// modified flag saved and <c>ENM_CHANGE</c> off, and puts all four back however
-    /// <paramref name="change"/> ends: for a change to the document that isn't an edit, which the
-    /// undo history, the modified flag and <see cref="TextCtrl.TextChanged"/> must not see.
-    /// </summary>
-    public void Quietly(Action change) {
-        ArgumentNullException.ThrowIfNull(change);
-
-        var document = Document;
-        document.Freeze();
-        try {
-            document.Undo(TextObjectModel.Suspend);
-            try {
-                var modified = NativeMethods.SendMessage(handle, RichEdit.EmGetModify, 0, 0) != 0;
-                var eventMask = NativeMethods.SendMessage(handle, RichEdit.EmGetEventMask, 0, 0);
-                NativeMethods.SendMessage(handle, RichEdit.EmSetEventMask, 0, eventMask & ~RichEdit.EnmChange);
-                try {
-                    change();
-                } finally {
-                    NativeMethods.SendMessage(handle, RichEdit.EmSetEventMask, 0, eventMask);
-                    NativeMethods.SendMessage(handle, RichEdit.EmSetModify, modified ? 1 : 0, 0);
-                }
-            } finally {
-                document.Undo(TextObjectModel.Resume);
-            }
-        } finally {
-            document.Unfreeze();
         }
     }
 

@@ -243,7 +243,7 @@ internal sealed class MainWindow: Frame {
         AddCommands();
         MenuBuilder.Attach(this, Commands);
         ExplorerMenu = new ExplorerContextMenu(Explorer, Commands);
-        WindowMenu = new WindowMenu(this, Commands, Tabs);
+        WindowMenu = new WindowMenu(this, Tabs);
         ThemeMenu = new ThemeMenu(this, Commands, themes, () => this.settings.Current.Appearance, ChooseTheme);
         Chords = new ChordHandler(Commands, ShowMessage, Announcer);
         // Every key, before the focused control has it: a chord's keys go no further.
@@ -974,16 +974,6 @@ internal sealed class MainWindow: Frame {
     }
 
     /// <summary>
-    /// Windows is ending the session: nothing may refuse to close now, the Find dialog, which hides
-    /// rather than closes, included.
-    /// </summary>
-    internal void PrepareForSessionEnd() {
-        if (FindReplace.Dialog is { IsDisposed: false } dialog) {
-            dialog.IsClosable = true;
-        }
-    }
-
-    /// <summary>
     /// Before the window closes. Exiting, or Windows ending the session, asks nothing: the session is
     /// written already. The last window writes it, every unsaved tab backed up, and closes without
     /// asking. Any other window, a window with no session, and the last window when the session
@@ -1013,19 +1003,14 @@ internal sealed class MainWindow: Frame {
             return;
         }
 
-        isConfirmingClose = true;
-        try {
-            Application.Post(async () => {
-                try {
-                    await ConfirmCloseAsync();
-                } finally {
-                    isConfirmingClose = false;
-                }
-            });
-        } catch (InvalidOperationException) {
-            // The application is exiting.
-            isConfirmingClose = false;
-        }
+        // Not posted when the application is exiting.
+        isConfirmingClose = Application.TryPost(async () => {
+            try {
+                await ConfirmCloseAsync();
+            } finally {
+                isConfirmingClose = false;
+            }
+        });
     }
 
     /// <summary>
@@ -1720,7 +1705,7 @@ internal sealed class MainWindow: Frame {
         switch (e.Section) {
             case SettingsSection.Appearance:
                 if (themes.Refresh()) {
-                    ThemeMenu.Rebuild();
+                    ThemeMenu.Relist();
                 }
 
                 ApplyTheme();
@@ -1745,7 +1730,7 @@ internal sealed class MainWindow: Frame {
         dialog.Appearance.ShowError = ShowError;
         ShowSettingsDialog(dialog);
         if (dialog.Appearance.HasImported && !IsDisposed) {
-            ThemeMenu.Rebuild();
+            ThemeMenu.Relist();
         }
     }
 
@@ -1777,7 +1762,7 @@ internal sealed class MainWindow: Frame {
         if (path is not null) {
             try {
                 var names = themes.Import(path);
-                ThemeMenu.Rebuild();
+                ThemeMenu.Relist();
                 Announcer.Announce(_("Imported {0}.", String.Join(", ", names)), AnnouncementPriority.Medium);
             } catch (InvalidDataException error) {
                 logger.Warning(error, "Unable to import the theme {Path}", path);

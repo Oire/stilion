@@ -3,32 +3,31 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Oire.Punctum.Editing.Oleacc;
 using Oire.Punctum.Utils.Constants;
-using WxKit;
 using InteropMethods = Oire.Punctum.Interop.NativeMethods;
 
 namespace Oire.Punctum.Editing;
 
 /// <summary>
-/// Names a control for screen readers through MSAA's Dynamic Annotation
-/// (<c>IAccPropServices::SetHwndPropStr</c> with <c>PROPID_ACC_NAME</c>, on the control's
+/// Names a native window for screen readers through MSAA's Dynamic Annotation
+/// (<c>IAccPropServices::SetHwndPropStr</c> with <c>PROPID_ACC_NAME</c>, on the window's
 /// <c>OBJID_CLIENT</c>, <c>CHILDID_SELF</c>), which gives its MSAA object a name and leaves the
-/// object itself, with its role and its text, the control's own.
+/// object itself, with its role and its text, the window's own.
 /// </summary>
 /// <remarks>
 /// <para>
-/// For the RichEdit editor, which has no label before it: wxWidgets' <c>SetAccessibleName</c>
-/// replaces RichEdit's MSAA object with one of its own, whose role reads as a client area rather
-/// than editable text (wxWidgets/wxWidgets#27501). This stays until a WxKit release names a native
-/// control this way itself.
+/// WxKit's <see cref="WxKit.Window.AccessibleName"/> names a control with an MSAA object of its own the
+/// same way, and tells screen readers of it (<c>EVENT_OBJECT_NAMECHANGE</c>), which they read when the
+/// control has the focus. This says nothing, so it's for the editor, whose name changes with its
+/// document while it has the focus; and for a window no WxKit window wraps yet, the field the
+/// explorer's tree edits a label in, while the tree creates it (wxWidgets/wxWidgets#27580).
 /// </para>
 /// <para>
 /// The annotation lives with the window until it is cleared, so the namer subclasses the window and
-/// clears it on <c>WM_NCDESTROY</c>, while the window is still there: the control may be destroyed
-/// without <see cref="Dispose"/>. Every member must be called on the GUI thread, where wxWidgets has
-/// initialized COM.
+/// clears it on <c>WM_NCDESTROY</c>, while the window is still there. Every member must be called on
+/// the GUI thread, where wxWidgets has initialized COM.
 /// </para>
 /// </remarks>
-internal sealed unsafe class AccessibleNamer: IDisposable {
+internal static unsafe class AccessibleNamer {
     /// <summary>The subclass's ID, which with the procedure names it to comctl32.</summary>
     private const nuint SubclassId = 1;
 
@@ -38,122 +37,41 @@ internal sealed unsafe class AccessibleNamer: IDisposable {
     /// <summary><c>PROPID_ACC_NAME</c>.</summary>
     private static readonly Guid NameProperty = new(ActiveAccessibility.PropIdAccName);
 
-    private readonly Window? control;
-    private readonly nint handle;
-    private IAccPropServices? services;
-    private GCHandle self;
-
-    private AccessibleNamer(Window? control, nint handle, IAccPropServices services) {
-        this.control = control;
-        this.handle = handle;
-        this.services = services;
-    }
-
-    /// <summary>The name given, or null before <see cref="SetName"/> and once the namer is detached.</summary>
-    public string? Name { get; private set; }
-
     /// <summary>
-    /// Whether the namer can still name the control: neither <see cref="Dispose"/> nor the control's
-    /// destruction has come.
-    /// </summary>
-    public bool IsAttached => services is not null && control?.IsDisposed != true;
-
-    /// <summary>Gets ready to name <paramref name="control"/>; it keeps the name it has until <see cref="SetName"/>.</summary>
-    /// <exception cref="InvalidOperationException">
-    /// The control has no window, the annotation object couldn't be created, or the window couldn't
-    /// be subclassed.
-    /// </exception>
-    public static AccessibleNamer Attach(Window control) {
-        ArgumentNullException.ThrowIfNull(control);
-
-        return Attach(control, control.NativeHandle);
-    }
-
-    /// <summary>
-    /// Gets ready to name the native window <paramref name="handle"/>, which no WxKit window wraps
-    /// yet, such as the field a tree's label is edited in while the tree creates it; it keeps the name
-    /// it has until <see cref="SetName"/>, and loses it with the window.
+    /// Gives the MSAA object of the native window <paramref name="handle"/> <paramref name="name"/>, in
+    /// place of the name it had, until the window is destroyed.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The handle is 0, the annotation object couldn't be created, or the window couldn't be subclassed.
+    /// The handle is 0, the annotation object couldn't be created, MSAA refused the name, or the window
+    /// couldn't be subclassed.
     /// </exception>
-    public static AccessibleNamer Attach(nint handle) => Attach(null, handle);
-
-    private static AccessibleNamer Attach(Window? control, nint handle) {
-        if (handle == 0) {
-            throw new InvalidOperationException("Naming the control: it has no window handle.");
-        }
-
-        AccessibleNamer namer = new(control, handle, CreateServices());
-        namer.self = GCHandle.Alloc(namer);
-        if (!InteropMethods.SetWindowSubclass(handle, &SubclassProc, SubclassId, (nuint)GCHandle.ToIntPtr(namer.self))) {
-            namer.Detach(isSubclassed: false);
-            throw new InvalidOperationException("Naming the control: SetWindowSubclass failed.");
-        }
-
-        return namer;
-    }
-
-    /// <summary>Gives the control's MSAA object <paramref name="name"/>, in place of the name it had.</summary>
-    /// <exception cref="ObjectDisposedException">The namer was disposed, or the control destroyed.</exception>
-    /// <exception cref="InvalidOperationException">MSAA refused the name.</exception>
-    public void SetName(string name) {
+    public static void SetName(nint handle, string name) {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        ObjectDisposedException.ThrowIf(!IsAttached, this);
+        if (handle == 0) {
+            throw new InvalidOperationException("Naming the window: it has no handle.");
+        }
 
-        var result = services!.SetHwndPropStr(
-            handle,
-            ObjectId.Client,
-            ActiveAccessibility.ChildIdSelf,
-            NameProperty,
-            name
+        // First, so a name given always goes with the window; naming it again changes nothing here.
+        if (!InteropMethods.SetWindowSubclass(handle, &SubclassProc, SubclassId, 0)) {
+            throw new InvalidOperationException("Naming the window: SetWindowSubclass failed.");
+        }
+
+        ThrowIfFailed(
+            WithServices(services => services.SetHwndPropStr(
+                handle,
+                ObjectId.Client,
+                ActiveAccessibility.ChildIdSelf,
+                NameProperty,
+                name
+            ))
         );
-        if (result < 0) {
-            throw new InvalidOperationException(
-                $"Naming the control: SetHwndPropStr failed (0x{result:X8}).",
-                Marshal.GetExceptionForHR(result)
-            );
-        }
-
-        Name = name;
     }
 
     /// <summary>
-    /// Takes the name away, so the control's MSAA object reports its own again, and stops. Nothing
-    /// happens once the control is destroyed: the name went with it.
+    /// Runs <paramref name="use"/> with MSAA's annotation object (<c>CLSID_AccPropServices</c>), released
+    /// at once after, and returns its <c>HRESULT</c>, or that of creating the object when it failed.
     /// </summary>
-    public void Dispose() {
-        if (services is not null) {
-            // A window of its own handle is still there: its WM_NCDESTROY would have detached the namer.
-            Detach(isSubclassed: control?.IsDisposed != true);
-        }
-    }
-
-    /// <summary>
-    /// Clears the name while the window is there, takes the subclass away when
-    /// <paramref name="isSubclassed"/>, and releases what the namer holds.
-    /// </summary>
-    private void Detach(bool isSubclassed) {
-        var held = services;
-        services = null;
-        Name = null;
-        if (held is null) {
-            return;
-        }
-
-        if (isSubclassed) {
-            held.ClearHwndProps(handle, ObjectId.Client, ActiveAccessibility.ChildIdSelf, in NameProperty, 1);
-            InteropMethods.RemoveWindowSubclass(handle, &SubclassProc, SubclassId);
-        }
-
-        ((ComObject)(object)held).FinalRelease();
-        if (self.IsAllocated) {
-            self.Free();
-        }
-    }
-
-    /// <summary>Creates MSAA's annotation object (<c>CLSID_AccPropServices</c>), with a wrapper of its own.</summary>
-    private static IAccPropServices CreateServices() {
+    private static int WithServices(Func<IAccPropServices, int> use) {
         Guid classId = new(ActiveAccessibility.ClsidAccPropServices);
         Guid interfaceId = new(ActiveAccessibility.IidAccPropServices);
         var result = InteropMethods.CoCreateInstance(
@@ -163,21 +81,34 @@ internal sealed unsafe class AccessibleNamer: IDisposable {
             in interfaceId,
             out var pointer
         );
-        if (result < 0 || pointer == 0) {
-            throw new InvalidOperationException(
-                $"Naming the control: creating MSAA's annotation object failed (0x{result:X8}).",
-                Marshal.GetExceptionForHR(result)
-            );
+        if (result < 0) {
+            return result;
         }
 
+        IAccPropServices services;
         try {
             // A wrapper of its own, so the final release touches no one else's.
-            return (IAccPropServices)ComWrappers.GetOrCreateObjectForComInstance(
+            services = (IAccPropServices)ComWrappers.GetOrCreateObjectForComInstance(
                 pointer,
                 CreateObjectFlags.UniqueInstance
             );
         } finally {
             Marshal.Release(pointer);
+        }
+
+        try {
+            return use(services);
+        } finally {
+            ((ComObject)(object)services).FinalRelease();
+        }
+    }
+
+    private static void ThrowIfFailed(int result) {
+        if (result < 0) {
+            throw new InvalidOperationException(
+                $"Naming the window: MSAA's annotation failed (0x{result:X8}).",
+                Marshal.GetExceptionForHR(result)
+            );
         }
     }
 
@@ -191,13 +122,16 @@ internal sealed unsafe class AccessibleNamer: IDisposable {
         nuint referenceData
     ) {
         // The window is still there on WM_NCDESTROY, the last message it gets: the name is cleared
-        // and the subclass removed then, as comctl32 asks.
+        // and the subclass removed then, as comctl32 asks. A failure leaves nothing to do.
         if (message == WindowMessage.WmNcDestroy) {
-            if (GCHandle.FromIntPtr((nint)referenceData).Target is AccessibleNamer namer) {
-                namer.Detach(isSubclassed: true);
-            } else {
-                InteropMethods.RemoveWindowSubclass(window, &SubclassProc, subclassId);
-            }
+            WithServices(services => services.ClearHwndProps(
+                window,
+                ObjectId.Client,
+                ActiveAccessibility.ChildIdSelf,
+                in NameProperty,
+                1
+            ));
+            InteropMethods.RemoveWindowSubclass(window, &SubclassProc, subclassId);
         }
 
         return InteropMethods.DefSubclassProc(window, message, wParam, lParam);

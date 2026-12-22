@@ -263,11 +263,8 @@ internal sealed class DiskChangeWatcher: IDisposable {
             return;
         }
 
-        try {
-            Application.Post(ShowNotice);
-        } catch (InvalidOperationException) {
-            // The application is exiting.
-        }
+        // Not posted when the application is exiting.
+        Application.TryPost(ShowNotice);
     }
 
     /// <summary>Stops every watch and every check.</summary>
@@ -533,16 +530,13 @@ internal sealed class DiskChangeWatcher: IDisposable {
     /// <summary>A batch from a watch of this watcher's own, on a thread pool thread: checked on the GUI thread.</summary>
     private void OnWatchChanged(IWorkspaceWatch watch, IWorkspace workspace, string parent, WorkspaceChangesEventArgs e) {
         var changes = e.Changes;
-        try {
-            Application.Post(async () => {
-                // Stopped since the batch was raised.
-                if (!isDisposed && watches.ContainsValue(watch)) {
-                    await ApplyFolderChangesAsync(workspace, parent, changes);
-                }
-            });
-        } catch (InvalidOperationException) {
-            // The application is exiting.
-        }
+        // Not posted when the application is exiting.
+        Application.TryPost(async () => {
+            // Stopped since the batch was raised.
+            if (!isDisposed && watches.ContainsValue(watch)) {
+                await ApplyFolderChangesAsync(workspace, parent, changes);
+            }
+        });
     }
 
     private void OnPagesChanged(object? sender, EventArgs e) => Refresh();
