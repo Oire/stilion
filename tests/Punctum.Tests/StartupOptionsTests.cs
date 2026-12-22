@@ -117,7 +117,7 @@ public sealed class StartupOptionsTests: IDisposable {
     [Fact]
     public void APathThereAsTypedWinsOverALine() {
         // On Windows a name can't hold a colon, so a path there as typed with a colon and a number is an
-        // NTFS stream of the file; elsewhere (the agent, Phase 4) it's a file named so.
+        // NTFS stream of the file; elsewhere (the agent, Phase 5) it's a file named so.
         var path = WriteFile("notes.txt");
         File.WriteAllText(path + ":12", "a stream");
 

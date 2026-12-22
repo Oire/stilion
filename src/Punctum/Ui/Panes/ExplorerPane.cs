@@ -446,7 +446,7 @@ internal sealed class ExplorerPane: Panel {
             return false;
         }
 
-        // A remote workspace (Phase 4) has no bin, so it always asks, whatever the setting.
+        // A remote workspace (Phase 5) has no bin, so it always asks, whatever the setting.
         var isLocal = workspace.Kind == WorkspaceKind.Local;
         if (settings.Current.Files.ConfirmDelete || !isLocal) {
             var (isYes, isChecked) = ConfirmDelete(node.Name);

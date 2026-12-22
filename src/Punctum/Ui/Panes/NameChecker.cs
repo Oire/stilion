@@ -5,7 +5,7 @@ namespace Oire.Punctum.Ui.Panes;
 /// <summary>
 /// Says what's wrong with a name typed for a new or renamed file or folder, in a short sentence, or
 /// nothing when the file system takes it: Windows' rules for a local workspace on Windows, and a
-/// slash and the NUL character alone elsewhere (Phase 4's Linux workspaces).
+/// slash and the NUL character alone elsewhere (Phase 5's Linux workspaces).
 /// </summary>
 internal static class NameChecker {
     /// <summary>The characters no name may hold on Windows, as Windows Explorer lists them.</summary>

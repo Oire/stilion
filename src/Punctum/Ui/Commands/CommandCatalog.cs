@@ -2,7 +2,7 @@ namespace Oire.Punctum.Ui.Commands;
 
 /// <summary>
 /// Every command of a window, each an <see cref="AppCommand"/>: the menus are built from it
-/// (<see cref="MenuBuilder"/>), and Phase 2's command palette lists it. A command is added only
+/// (<see cref="MenuBuilder"/>), and Phase 3's command palette lists it. A command is added only
 /// once it works.
 /// </summary>
 /// <remarks>
@@ -11,7 +11,7 @@ namespace Oire.Punctum.Ui.Commands;
 /// letter (on layouts with AltGr, Ctrl+Alt is AltGr, and the shortcut would swallow a letter the
 /// user types, as AltGr+O is ó in Polish), Ctrl+Alt with an arrow (some graphics drivers rotate the
 /// screen with it, and NVDA and JAWS move through tables with it), F1, which is kept for Help, User
-/// Manual (Phase 6), and Alt+1 to Alt+9, which are kept for the open documents on the Window menu
+/// Manual (Phase 7), and Alt+1 to Alt+9, which are kept for the open documents on the Window menu
 /// (<see cref="WindowMenu"/>).
 /// A shortcut may be a chord of two keystrokes, such as "Ctrl+K S", which <see cref="ChordHandler"/>
 /// waits for; a keystroke that starts a chord is no command's shortcut of its own. A command's extra

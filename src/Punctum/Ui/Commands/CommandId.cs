@@ -83,7 +83,7 @@ internal enum CommandId {
 
     /// <summary>
     /// Go to Line: asks for a line of the file, or a line and a column, and moves the caret there; on
-    /// the Edit menu, where Notepad has it, until Phase 2's Go menu.
+    /// the Edit menu, where Notepad has it, until Phase 3's Go menu.
     /// </summary>
     GoToLine,
 

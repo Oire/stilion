@@ -2,7 +2,7 @@ namespace Oire.Punctum.Engine.Workspaces;
 
 /// <summary>
 /// A folder the user works in, and everything the interface does to its folders and files: the
-/// interface goes through it even locally, so a remote workspace (Phase 4) slots in. Paths are
+/// interface goes through it even locally, so a remote workspace (Phase 5) slots in. Paths are
 /// strings in the workspace's own form, Windows paths locally and Linux paths remotely; the
 /// workspace joins and splits them, never the caller.
 /// </summary>

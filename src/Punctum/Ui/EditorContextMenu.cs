@@ -7,7 +7,7 @@ namespace Oire.Punctum.Ui;
 /// The editor's context menu: Undo and Redo, then Cut, Copy, Paste and Delete, then Select All, each
 /// running its command from the window's <see cref="CommandCatalog"/>, so it does what its item on
 /// the Edit menu does, Paste in plain text included. Later phases' items (Go to Definition and the
-/// rest, Phase 3) join it from the catalog.
+/// rest, Phase 4) join it from the catalog.
 /// </summary>
 /// <remarks>
 /// <para>

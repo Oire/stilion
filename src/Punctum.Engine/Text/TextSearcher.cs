@@ -6,7 +6,7 @@ namespace Oire.Punctum.Engine.Text;
 /// <summary>
 /// Finds a query in a text, the next or the previous match from the selection, going on from the
 /// other end of the text when it reaches one, and replaces one match or every match. Plain .NET, so
-/// the Agent and Phase 2 can share it.
+/// the Agent and Phase 3 can share it.
 /// </summary>
 /// <remarks>
 /// <para>

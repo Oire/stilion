@@ -28,6 +28,10 @@ See `docs/plans/000-master-plan.md` for the binding decisions.
 Before Task 1, check each against the code and update this plan where they differ (mark the changes
 with "➕").
 
+➕ Checked on 2026-12-22 (Task 1): each of these exists under the name given here. Where a later task
+named a file or a member differently from the code, or left out one that it has to change, the task now
+says so, marked "➕".
+
 ## Done when
 
 - [ ] the name Punctum has passed a trademark search, recorded, or the user has chosen what to do about
@@ -195,12 +199,14 @@ with "➕").
   phase (`src/`, `tests/`, `scripts/`)
 
 #### Steps
-- [ ] Check every type and file this plan names against the code (see "Written after Phase 1 landed"),
+- [x] Check every type and file this plan names against the code (see "Written after Phase 1 landed"),
   and mark what differs with "➕".
-- [ ] The phases were renumbered on 2026-12-20 (this phase came in as Phase 2): every comment in the code
+- [x] The phases were renumbered on 2026-12-20 (this phase came in as Phase 2): every comment in the code
   that names Phase 2 to 6 meant the old numbers. Read each, and change it to the new number (search
-  became Phase 3, language servers 4, agent and WSL 5, SSH 6, the release 7).
-- [ ] validation commands pass
+  became Phase 3, language servers 4, agent and WSL 5, SSH 6, the release 7). ➕ The four comments about
+  the bottom pane (`MainWindow`, `PaneNavigator`, `SideBarSplitter`, `PaneNavigatorTests`) still say
+  Phase 2: it moved out of search into this phase.
+- [x] validation commands pass
 
 ### ➕ Task 1a: Move to the latest WxKit prerelease and drop the workarounds it makes moot
 
@@ -216,6 +222,12 @@ many members.
 - Delete, as the steps say: `src/Punctum/Coloring/Tom/TabStopSetter.cs`, `src/Punctum/Ui/FontFaces.cs`,
   `src/Punctum/Editing/RichEditOleCallback.cs`, `src/Punctum/Services/Session/EndSessionListener.cs`, and
   the tests of what goes
+- ➕ What only those use goes with them: `src/Punctum/Editing/RichEditOle/` (three types) and
+  `Utils/Constants/DataTransfer.cs` with `RichEditOleCallback`; `src/Punctum/Ui/LogFontW.cs` and its
+  `NativeMethods` import with `FontFaces`; `src/Punctum/Coloring/Tom/TextRangeW.cs` with
+  `EM_GETTEXTRANGE`. Check each for other uses first. `AutoIndenterTests` and `EditorFontTests` measure
+  the tab stop through `TabStopSetter.Get` and `WidthInPoints`, so they need another way to read it.
+  `ITextDocument` and `ITextRange` stay whole, for `TomDocument.Replace`.
 
 #### Steps
 - [ ] Read the release notes of 0.2.0-preview.6 and preview.7, move the package, and fix the renames
@@ -230,7 +242,9 @@ many members.
   editor editable while it's colored (#50); `SetMaxLength(0)` (#51); word wrap's own messages (#53);
   `EM_GETTEXTRANGE` (#54); `RichEditOleCallback` for `AcceptsOnlyPlainText` (#55), keeping the paste
   handler's turning VT and `\r` into `\n`; `FindDialog`'s hiding of windows for `Sizer.Show` (#56);
-  `ExplorerPane`'s own nodes for `TreeCtrl.GetChildren` (#59), if nothing else needs them;
+  `ExplorerPane`'s own nodes for `TreeCtrl.GetChildren` (#59), if nothing else needs them (➕ `ExplorerNode`
+  also holds each item's path, name, kind and whether it's loaded, and sorts the tree, so at most its
+  `Children` list can go);
   `EndSessionListener` for `Application.SessionEnding` and `SessionEnded` (#61);
   the early disposing of `SingleInstance` (#63); `TextColorizer`'s scrolling back (#66).
 - [ ] The editor's name: `AccessibleName` keeps RichEdit's own accessible object now (#45), so the editor no
@@ -284,6 +298,8 @@ many members.
 - [ ] What that search did find: `docs/plans/completed/001-coloring-spike.md`'s post-completion still says
   Ondine is private; and `C:\repos\punctum` is the example path in `RecentMenu`'s doc comment, its tests,
   `SettingsServiceTests` and plan 002, which becomes a neutral one, such as `C:\projects\punctum`.
+  ➕ The tests are in `tests/Punctum.Tests/Ui/RecentHistoryTests.cs`; the doc comment and plan 002 have
+  it as "punctum in C:\repos", so search for `C:\repos`; and this plan names it here.
 - [ ] Search every commit for secrets (keys, tokens, passwords), since going public shows the history too.
 - [ ] Check that GitHub shows Oire's organization-wide security policy, contributing guide and code of
   conduct for the repository; the README links to them rather than to files of its own.
@@ -300,6 +316,11 @@ many members.
 - Modify: `src/Punctum/Ui/MainWindow.cs`, `src/Punctum/Ui/PaneNavigator.cs`, `CommandCatalog.cs`,
   the session state (`src/Punctum/Services/Session/WindowState.cs`: its visibility and height)
 - Create: `tests/Punctum.Tests/Ui/Panes/BottomPaneTests.cs`
+- ➕ The real paths, for every later task too: `src/Punctum/Ui/Commands/CommandCatalog.cs` only holds the
+  commands; a new one is an id in `src/Punctum/Ui/Commands/CommandId.cs` and an `AppCommand` in
+  `MainWindow.AddCommands`. `WindowState` is filled by `MainWindow.CaptureState`, put back by
+  `MainWindow.RestoreAsync` and checked by `SessionService.Normalize`. The panes F6 goes through are the
+  `NavigatedPane` list `MainWindow` gives `PaneNavigator`; the bottom pane comes after the editor.
 
 #### Steps
 - [ ] `BottomPane`: a `Notebook` in a splitter under the editor tabs, hidden by default, its pages added
@@ -329,6 +350,9 @@ many members.
   `src/Punctum/Services/Configuration/AppSettings.cs`, `src/Punctum/Services/SettingsJsonContext.cs`,
   `src/Punctum/Ui/SettingsPages/GeneralSettingsPage.cs`, `src/Punctum/Utils/Constants/App.cs`
   (`AppUserModelId`, the shortcut's path)
+- ➕ Also modify, for the new settings section: `src/Punctum/Services/Configuration/SettingsSection.cs` and
+  `src/Punctum/Services/SettingsService.cs` (`Normalize` and `ChangedSections`). A new `StatusBarField`
+  needs its width in `MainWindow.FieldWidths`.
 - Create: `tests/Punctum.Tests/Notifications/NotificationCenterTests.cs`,
   `tests/Punctum.Tests/Notifications/ToastTests.cs`,
   `tests/Punctum.Tests/Ui/Panes/NotificationsPaneTests.cs`
@@ -386,7 +410,8 @@ many members.
 - Create: `tests/Punctum.Tests/Localization/TranslationCatalogTests.cs`, `MnemonicTests.cs`
 
 #### Steps
-- [ ] WxKit 0.2.0-preview.5's own defaults differ from Ondine's layout: catalogs as `po/<language>.po`
+- [ ] ➕ (Task 1a moves WxKit on: check these against the version pinned by then. Preview 7 has the same
+  targets.) WxKit 0.2.0-preview.5's own defaults differ from Ondine's layout: catalogs as `po/<language>.po`
   with no `WxKitCatalog` items, the template as `po/<domain>.pot` (`WxKitTranslationTemplate` moves
   it), `-t:WxKitUpdateCatalogs` to merge it into the catalogs, and a catalog check of its own
   (`WxKitCheckCatalogs`) at build time. CLAUDE.md already says `po/`. Pick one layout first, and keep
@@ -411,6 +436,8 @@ many members.
 - [ ] `InterfaceLanguages.Apply` sets `Application.LayoutDirection` from the language, after the catalogs
   and before any window, as Ondine's `InterfaceLanguage.Apply` does; the editor (`EditorPage`'s text
   control) and the fields that hold code, paths, globs or shortcuts set left to right for themselves.
+  ➕ Phase 1 already sets it in `InterfaceLanguages.Apply`, in this order, with no test of it: what's left
+  is that test, and the editor and the fields.
 - [ ] The settings' interface language lists English and every catalog's language, each in its own name
   ("Українська", "Русский", "Français", "עברית"). Phase 1 built it (`InterfaceLanguages`, the General
   page, "System" first): check it lists the new catalogs, rather than build it.
@@ -497,7 +524,10 @@ many members.
   and the uninstaller when `installer/signing.json` exists. Later phases add their parts to it (ripgrep,
   the language servers, the agents).
 - [ ] `--version` (Phase 1 has none): add it to `StartupOptions` and `Utils/Constants/CommandLine.cs`,
-  printing the version and exiting before `Program.Main` claims the single instance.
+  printing the version and exiting before `Program.Main` claims the single instance. ➕ `MainWindow.VersionOf`
+  already reads the version GitVersion gave the build. `punctum.exe` is a GUI program (`WinExe`), which
+  has no console of its own, and the `bin` commands don't wait for it (Task 8): check that what it prints
+  reaches the terminal, or the file it's redirected to, before `Test-Installer.ps1` relies on it.
 - [ ] `Test-Installer.ps1`: installs the built installer silently into a temporary folder, for all users
   (it asks for administrator rights) and with `/CURRENTUSER`, checks the files and the `PATH` entry,
   runs the installed `punctum.exe --smoke`, runs `bin\punc.cmd --version`, uninstalls, and checks that
@@ -516,7 +546,8 @@ many members.
 - Modify: `src/Punctum/Punctum.csproj`, `CommandCatalog.cs`, `src/Punctum/Utils/Constants/App.cs` (the
   appcast URL and the public key's place), `src/Punctum/Ui/SettingsPages/GeneralSettingsPage.cs`,
   `src/Punctum/Services/Configuration/AppSettings.cs` (the `updates` section),
-  `src/Punctum/Services/SettingsJsonContext.cs`
+  `src/Punctum/Services/SettingsJsonContext.cs`, ➕ `src/Punctum/Services/Configuration/SettingsSection.cs`,
+  `src/Punctum/Services/SettingsService.cs` (`Normalize` and `ChangedSections`)
 - Create, from SIC!'s: `src/Punctum/Services/LocalizedAppCastGenerator.cs`,
   `src/Punctum/Utils/ReleaseNotes.cs`
 - Create: `tests/Punctum.Tests/Services/UpdateServiceTests.cs`,
@@ -548,7 +579,9 @@ many members.
   This Version; Escape is Remind Me Later. Install downloads with a progress bar whose value the screen
   reader can read, then saves every window's session and backups (hot exit), starts the installer
   silently with a flag that restarts Punctum after it, and exits. For a per-machine install, Windows
-  asks for administrator rights first; the dialog says so beside the Install button.
+  asks for administrator rights first; the dialog says so beside the Install button. ➕ Saving the
+  session is `SessionService.Exit`, which says whether it was kept, and `ExitAllAsync` closes every
+  window after it, or asks about unsaved tabs when it wasn't.
 - [ ] tests: a signed test appcast (a test key generated in the test) with a newer, the same and an
   older version; a bad signature refused; a failed download keeps the app running; the background
   check's notification and its actions; the notes in the exact language, in the primary one, in English

@@ -20,9 +20,9 @@ internal enum StatusBarField {
     /// <summary>The file's language, such as "C#", or "Plain Text".</summary>
     Language,
 
-    /// <summary>The connection of a remote workspace; empty locally, and until Phase 4.</summary>
+    /// <summary>The connection of a remote workspace; empty locally, and until Phase 5.</summary>
     Connection,
 
-    /// <summary>The problems a language server found; empty until Phase 3.</summary>
+    /// <summary>The problems a language server found; empty until Phase 4.</summary>
     Problems,
 }

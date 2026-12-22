@@ -5,7 +5,7 @@ using Oire.Punctum.Engine.Utils.Constants;
 namespace Oire.Punctum.Engine.Workspaces;
 
 /// <summary>
-/// A folder on this machine, on Windows or, for the Agent (Phase 4), on Linux. Paths are the
+/// A folder on this machine, on Windows or, for the Agent (Phase 5), on Linux. Paths are the
 /// platform's own full paths.
 /// </summary>
 public sealed class LocalWorkspace: IWorkspace {

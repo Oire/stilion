@@ -14,7 +14,7 @@ public enum WorkspaceError {
     /// <summary>A file or folder with that name is already there.</summary>
     AlreadyExists,
 
-    /// <summary>The workspace's connection is down (remote workspaces, Phases 4 and 5).</summary>
+    /// <summary>The workspace's connection is down (remote workspaces, Phases 5 and 6).</summary>
     NotConnected,
 
     /// <summary>

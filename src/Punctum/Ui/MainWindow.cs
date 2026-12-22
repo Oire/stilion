@@ -1156,7 +1156,7 @@ internal sealed class MainWindow: Frame {
             Menu = CommandMenu.File,
             Group = 0,
             Label = _("Open &Folder..."),
-            // VS Code's chord, the user's decision: Ctrl+Shift+O is Phase 3's Go to Symbol in File.
+            // VS Code's chord, the user's decision: Ctrl+Shift+O is Phase 4's Go to Symbol in File.
             Shortcut = "Ctrl+K Ctrl+O",
             Run = async () => await ChooseAndOpenFolderAsync(),
         });
@@ -1391,7 +1391,7 @@ internal sealed class MainWindow: Frame {
         });
         Commands.Add(new AppCommand {
             Id = CommandId.GoToLine,
-            // Go, Go to Line, once Phase 2 gives the Go menu more: no menu holds a single item.
+            // Go, Go to Line, once Phase 3 gives the Go menu more: no menu holds a single item.
             Menu = CommandMenu.Edit,
             Group = 2,
             Label = _("&Go to Line..."),
