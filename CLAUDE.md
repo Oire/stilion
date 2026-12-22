@@ -182,7 +182,7 @@ run `dotnet format Punctum.slnx` before pushing.
 ## Dependencies
 
 - Every package is pinned to an exact version, never floating. Moving one is a deliberate change.
-- `WxKit` is pinned to `0.2.0-preview.5`; its positions are `int`.
+- `WxKit` is pinned to `0.2.0-preview.7`; its positions are `int`.
 - `PublishAot` is true: one `punctum.exe` with nothing beside it. `SelfContained` stays false
   because a self-contained app can't be referenced by the framework-dependent test executable
   (NETSDK1151). `PublishSelfContained` is true, because the SDK refuses a Native AOT publish that

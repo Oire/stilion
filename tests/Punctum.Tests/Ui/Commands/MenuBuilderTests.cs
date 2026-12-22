@@ -71,7 +71,7 @@ public sealed class MenuBuilderTests {
             Command(CommandId.Cut, CommandMenu.File, 0, "Cu&t"),
         ],
         bar => {
-            var items = bar.GetMenu(0)!.Items;
+            var items = bar.Menus[0].Items;
             items.Select(item => item.IsSeparator ? "-" : item.Label)
                 .Should().Equal("&Open...\tCtrl+O", "Cu&t", "-", "E&xit\tAlt+F4");
             items[0].Id.Should().Be((int)CommandId.Open);
@@ -86,7 +86,7 @@ public sealed class MenuBuilderTests {
             Command(CommandId.Open, CommandMenu.File, 0, "&Open..."),
             Command(CommandId.Exit, CommandMenu.File, 1, "E&xit"),
         ],
-        bar => Enumerable.Range(0, bar.MenuCount).Select(bar.GetMenuLabel).Should().Equal("&File", "&Help")
+        bar => Enumerable.Range(0, bar.Menus.Count).Select(bar.GetMenuLabel).Should().Equal("&File", "&Help")
     );
 
     [Fact]
@@ -136,7 +136,7 @@ public sealed class MenuBuilderTests {
             Command(CommandId.DeleteItem, CommandMenu.Explorer, 0, "&Delete", "Delete"),
         ];
         return WithBar(commands, bar => {
-            bar.MenuCount.Should().Be(1);
+            bar.Menus.Count.Should().Be(1);
             bar.FindItem((int)CommandId.RenameItem).Should().BeNull();
 
             CommandCatalog catalog = new();
@@ -169,7 +169,7 @@ public sealed class MenuBuilderTests {
             Radio(CommandId.LineEndingCrLf, "&CRLF", () => false),
         ],
         bar => {
-            var items = bar.GetMenu(0)!.Items;
+            var items = bar.Menus[0].Items;
             items.Select(item => item.IsSeparator ? "-" : item.Label)
                 .Should().Equal("&Open...", "-", "Line &Endings", "-", "E&xit");
             var submenu = items[2].SubMenu!;

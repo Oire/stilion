@@ -24,7 +24,7 @@ public sealed class SmokeTests: IDisposable {
     public void Dispose() => Directory.Delete(folder, recursive: true);
 
     private Task<int> Run(IReadOnlyList<SmokeExpectation> expectations) =>
-        Gui.Run(() => Smoke.Run(expectations, FailureFile));
+        Gui.Run(() => Smoke.RunAsync(expectations, FailureFile));
 
     [Fact]
     public async Task PassesWithTheBuiltInExpectations() {
@@ -133,7 +133,7 @@ public sealed class SmokeTests: IDisposable {
             return "Window, line 9: a window failure.";
         }
 
-        var exitCode = await Gui.Run(() => Smoke.Run([new(1, "namespace", "keyword")], FailureFile, CheckWindow));
+        var exitCode = await Gui.Run(() => Smoke.RunAsync([new(1, "namespace", "keyword")], FailureFile, CheckWindow));
 
         exitCode.Should().Be(ExitCode.Error);
         windowChecks.Should().Be(1);
@@ -144,7 +144,7 @@ public sealed class SmokeTests: IDisposable {
     public async Task FailsWhenOnlyTheWindowCheckFails() {
         static string? CheckWindow() => throw new InvalidOperationException("TOM broke.");
 
-        var exitCode = await Gui.Run(() => Smoke.Run(Smoke.BuiltInExpectations, FailureFile, CheckWindow));
+        var exitCode = await Gui.Run(() => Smoke.RunAsync(Smoke.BuiltInExpectations, FailureFile, CheckWindow));
 
         exitCode.Should().Be(ExitCode.Error);
         File.ReadAllText(FailureFile).Should().Contain("The window check threw an exception").And.Contain("TOM broke.");

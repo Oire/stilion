@@ -212,7 +212,7 @@ internal sealed class AutoIndenter(EditorPage page) {
         }
 
         page.ReplaceRange(blockStart, blockEnd, replacement);
-        page.Editor.SetSelection(newStart, newEnd);
+        page.Editor.Select(newStart..newEnd);
         return count;
     }
 

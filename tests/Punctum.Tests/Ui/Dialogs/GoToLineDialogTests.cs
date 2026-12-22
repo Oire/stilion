@@ -233,7 +233,7 @@ public sealed class GoToLineDialogTests {
     [Fact]
     public Task EnterGoesToTheLineFilledIn() => WithPage(async (frame, page) => {
         var (line, start) = LongLineOf(page);
-        page.Editor.SetSelection(start + 1, start + 3);
+        page.Editor.Select((start + 1)..(start + 3));
         var enter = DialogCloser.PressWhenShown(KeyPresser.Return, DialogTimeout, Title, null);
 
         var went = GoToLineDialog.Ask(frame, page, new CapturingAnnouncer());
@@ -248,7 +248,7 @@ public sealed class GoToLineDialogTests {
     [Fact]
     public Task EscapeCancelsAndLeavesTheCaret() => WithPage(async (frame, page) => {
         var (_, start) = LongLineOf(page);
-        page.Editor.SetSelection(start + 1, start + 3);
+        page.Editor.Select((start + 1)..(start + 3));
         var escape = DialogCloser.PressWhenShown(KeyPresser.Escape, DialogTimeout, Title, null);
 
         var went = GoToLineDialog.Ask(frame, page, new CapturingAnnouncer());
@@ -261,7 +261,7 @@ public sealed class GoToLineDialogTests {
 
     [Fact]
     public Task ScrollsALineOutOfViewIntoViewAndLeavesOneInViewWhereItIs() => WithPage((_, page) => {
-        page.Editor.SetSelection(0, 0);
+        page.Editor.Select(0..0);
         var firstLine = page.Viewport.FirstVisibleLine;
 
         page.GoToPosition(page.Lines.GetLineStart(3));
@@ -308,7 +308,7 @@ public sealed class GoToLineDialogTests {
 
             var expected = page.Lines.GetLineStart(149) + 2;
             page.Editor.InsertionPoint.Should().Be(expected);
-            page.Editor.GetRange(page.Lines.GetLineStart(149), expected + 1)
+            page.Editor.GetRange(page.Lines.GetLineStart(149)..(expected + 1))
                 .Should().Be(text.Split('\n')[149][..3], "it's the file's line 150");
             page.Viewport.GetVisibleLines(page.Lines.LineCount).Contains(149).Should().BeTrue();
 

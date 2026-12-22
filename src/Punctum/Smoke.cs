@@ -183,14 +183,14 @@ internal static class Smoke {
     /// Where to write what failed. It's deleted first, so it exists only after a failed run.
     /// </param>
     /// <returns><see cref="ExitCode.Success"/>, or <see cref="ExitCode.Error"/> when a check failed.</returns>
-    public static int Run(IReadOnlyList<SmokeExpectation> expectations, string failureFile) =>
-        Run(expectations, failureFile, CheckWindow);
+    public static Task<int> RunAsync(IReadOnlyList<SmokeExpectation> expectations, string failureFile) =>
+        RunAsync(expectations, failureFile, CheckWindow);
 
     /// <summary>
-    /// <see cref="Run(IReadOnlyList{SmokeExpectation}, String)"/> with <paramref name="checkWindow"/>
+    /// <see cref="RunAsync(IReadOnlyList{SmokeExpectation}, String)"/> with <paramref name="checkWindow"/>
     /// in place of <see cref="CheckWindow"/>, so a test can see it runs and reports.
     /// </summary>
-    internal static int Run(
+    internal static async Task<int> RunAsync(
         IReadOnlyList<SmokeExpectation> expectations,
         string failureFile,
         Func<string?> checkWindow
@@ -268,7 +268,7 @@ internal static class Smoke {
 
         string? handOverFailure;
         try {
-            handOverFailure = CheckHandOver();
+            handOverFailure = await CheckHandOverAsync();
         } catch (Exception ex) {
             // WxKit's named pipe, its message frame or the command line's generated regex failing there throws here.
             handOverFailure = $"The hand-over check threw an exception: {ex}";
@@ -491,7 +491,7 @@ internal static class Smoke {
                 }
             }
 
-            if (window.MenuBar is not { MenuCount: > 0 }) {
+            if (window.MenuBar is not { Menus.Count: > 0 }) {
                 failures.AppendLine("Window: the main window has no menus.");
             }
 
@@ -627,13 +627,13 @@ internal static class Smoke {
     /// <summary>
     /// Claims a single instance of a name of its own, never the app's, then claims it again as a copy
     /// started later would, with a command line (<see cref="CommandLineRouter.CreateMessage"/>), which
-    /// returns only once the first took the message over WxKit's named pipe; and reads
+    /// returns only once the first's GUI thread took the message over WxKit's named pipe; and reads
     /// <c>file:line:column</c> of a file in a folder of its own (<see cref="StartupOptions.ResolvePath"/>).
     /// Proves the hand-over between two copies, and the command line's parsing, work in the build that
-    /// runs it.
+    /// runs it. Must be called on the GUI thread.
     /// </summary>
     /// <returns>What failed, or null when the message was taken and the path read.</returns>
-    internal static string? CheckHandOver() {
+    internal static async Task<string?> CheckHandOverAsync() {
         var root = Path.Combine(Path.GetTempPath(), $"punctum-smoke-{Guid.NewGuid():N}");
         try {
             Directory.CreateDirectory(root);
@@ -649,7 +649,10 @@ internal static class Smoke {
                 return "Hand-over: a name no copy held was taken already.";
             }
 
-            using var second = SingleInstance.Claim(name, CommandLineRouter.CreateMessage(root, ["a.cs:12:5"]));
+            // Off the GUI thread, as another process is: it waits for the GUI thread to take the message.
+            using var second = await Task.Run(
+                () => SingleInstance.Claim(name, CommandLineRouter.CreateMessage(root, ["a.cs:12:5"]))
+            );
             return second is null ? null : "Hand-over: a copy started later didn't reach the first, and became one itself.";
         } finally {
             Directory.Delete(root, recursive: true);

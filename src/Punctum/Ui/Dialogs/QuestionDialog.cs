@@ -27,7 +27,8 @@ internal static class QuestionDialog {
         }
 
         using MessageDialog dialog = new(parent, question.Text, App.Name, style);
-        dialog.SetOkCancelLabels(question.YesLabel, question.NoLabel);
+        dialog.OkLabel = question.YesLabel;
+        dialog.CancelLabel = question.NoLabel;
         return dialog.ShowModal() == StandardId.Ok;
     }
 
@@ -51,7 +52,8 @@ internal static class QuestionDialog {
         }
 
         using RichMessageDialog dialog = new(parent, question.Text, App.Name, style);
-        dialog.SetOkCancelLabels(question.YesLabel, question.NoLabel);
+        dialog.OkLabel = question.YesLabel;
+        dialog.CancelLabel = question.NoLabel;
         dialog.ShowCheckBox(checkBoxLabel, false);
         var isYes = dialog.ShowModal() == StandardId.Ok;
         return (isYes, dialog.IsCheckBoxChecked);

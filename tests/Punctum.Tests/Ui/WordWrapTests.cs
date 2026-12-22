@@ -101,7 +101,7 @@ public sealed class WordWrapTests {
         page.Viewport.ScrollToLine(100);
         await Gui.WaitUntil(() => page.Viewport.FirstVisibleLine == 100);
         var start = page.Lines.GetLineStart(103) + 3;
-        page.Editor.SetSelection(start, start + 10);
+        page.Editor.Select(start..(start + 10));
 
         page.IsWordWrapped = true;
 
@@ -139,9 +139,9 @@ public sealed class WordWrapTests {
 
     [Fact]
     public Task KeepsTheTextTheUndoHistoryAndTheModifiedFlagAndRaisesNoEdit() => WithPage((_, page) => {
-        page.Editor.SetSelection(5, 5);
+        page.Editor.Select(5..5);
         page.Editor.WriteText("x");
-        page.Editor.DiscardEdits();
+        page.Editor.IsModified = false;
         var value = page.Editor.Value;
         List<EditedEventArgs> edits = [];
         page.Edited += (_, e) => edits.Add(e);
@@ -178,7 +178,7 @@ public sealed class WordWrapTests {
         page.Viewport.ScrollToLine(100);
         await Gui.WaitUntil(() => page.Viewport.FirstVisibleLine == 100);
         var start = page.Lines.GetLineStart(102) + 3;
-        page.Editor.SetSelection(start, start);
+        page.Editor.Select(start..start);
         using WinEventRecorder recorder = new(page.Editor.NativeHandle);
         await WaitUntilIdle(frame);
         await Task.Delay(QuietPeriod);

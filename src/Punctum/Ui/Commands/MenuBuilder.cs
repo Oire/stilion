@@ -160,7 +160,7 @@ internal static class MenuBuilder {
         }
 
         var title = TitleOf(kind);
-        for (var position = 0; position < bar.MenuCount; position++) {
+        for (var position = 0; position < bar.Menus.Count; position++) {
             if (String.Equals(bar.GetMenuLabel(position), title, StringComparison.Ordinal)) {
                 return position;
             }

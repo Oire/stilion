@@ -55,7 +55,7 @@ internal sealed class TextColorizer(TextCtrl control) {
         try {
             foreach (var run in runs) {
                 if (run.Length > 0) {
-                    ranges.Add(new TextStyleRange(run.Start, run.Start + run.Length, StyleOf(run.Color)));
+                    ranges.Add(new TextStyleRange(run.Start..(run.Start + run.Length), StyleOf(run.Color)));
                 }
             }
 
@@ -78,7 +78,7 @@ internal sealed class TextColorizer(TextCtrl control) {
     /// </remarks>
     /// <param name="color">The color as a <c>COLORREF</c> (<c>0x00BBGGRR</c>).</param>
     /// <exception cref="InvalidOperationException">The control isn't a multi-line Rich2 control.</exception>
-    public void SetDefaultColor(int color) => Style([new TextStyleRange(0, control.LastPosition, StyleOf(color))]);
+    public void SetDefaultColor(int color) => Style([new TextStyleRange(0..control.LastPosition, StyleOf(color))]);
 
     /// <summary>
     /// Shows the text from <paramref name="start"/> to <paramref name="end"/> in a font, through
@@ -101,7 +101,7 @@ internal sealed class TextColorizer(TextCtrl control) {
             fontStyle = style;
         }
 
-        Style([new TextStyleRange(start, end, style)]);
+        Style([new TextStyleRange(start..end, style)]);
     }
 
     /// <summary>Reads back the color of the character at <paramref name="position"/>.</summary>

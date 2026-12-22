@@ -107,9 +107,9 @@ internal static class Program {
             var loopResult = Application.Run(() => {
                 if (options.IsSmoke) {
                     // Inside the event loop, as the window needs it, once the loop has started.
-                    Application.Post(() => {
+                    Application.Post(async () => {
                         try {
-                            runResult = Smoke.Run(
+                            runResult = await Smoke.RunAsync(
                                 Smoke.BuiltInExpectations,
                                 Path.Combine(Path.GetTempPath(), CommandLine.SmokeFailureFileName)
                             );
@@ -227,7 +227,7 @@ internal static class Program {
             if (instance is not null) {
                 // Messages that came while the app was starting wait for this; they're routed after
                 // the restore, as the command line of this copy is.
-                instance.MessageReceived += (_, e) => _ = starter.Router.RouteAsync(e.Message);
+                instance.MessageReceived += (_, e) => _ = starter.Router.RouteAsync(e.Arguments);
             }
 
             starter.Start(commandLine);

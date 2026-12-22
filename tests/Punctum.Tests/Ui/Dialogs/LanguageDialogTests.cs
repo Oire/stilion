@@ -84,15 +84,15 @@ public sealed class LanguageDialogTests {
         dialog.Shown.Should().HaveCount(Catalog.Languages.Count + 1);
         dialog.Shown[0].Should().BeNull("Plain Text comes first");
         dialog.Shown.Skip(1).Should().Equal(Catalog.Languages);
-        dialog.List.Strings[0].Should().Be("Plain Text");
-        dialog.List.Strings.Skip(1).Should().Equal(Catalog.Languages.Select(language => language.Name));
+        dialog.List.Items[0].Should().Be("Plain Text");
+        dialog.List.Items.Skip(1).Should().Equal(Catalog.Languages.Select(language => language.Name));
         dialog.Chosen.Should().Be(new LanguageChoice(null), "the document is plain text");
     });
 
     [Fact]
     public Task SelectsTheDocumentsLanguage() => WithDialog(Kotlin, (dialog, _) => {
         dialog.Chosen.Should().Be(new LanguageChoice(Kotlin));
-        dialog.List.StringSelection.Should().Be("Kotlin");
+        dialog.List.SelectedItem.Should().Be("Kotlin");
     });
 
     [Fact]
@@ -128,7 +128,7 @@ public sealed class LanguageDialogTests {
 
     [Fact]
     public Task MarksImportedLanguagesAndEnablesRemoveForThemAlone() => WithImportedDialog(_ => [], (dialog, _) => {
-        dialog.List.Strings.Should().Contain("Punk (imported)").And.Contain("Kotlin");
+        dialog.List.Items.Should().Contain("Punk (imported)").And.Contain("Kotlin");
         dialog.RemoveButton.IsEnabled.Should().BeFalse("Plain Text is selected");
 
         dialog.Filter.Value = "punk";
@@ -164,7 +164,7 @@ public sealed class LanguageDialogTests {
                     return true;
                 };
                 dialog.Filter.Value = "punk";
-                dialog.List.Selection = dialog.Shown.ToList().IndexOf(Punk);
+                dialog.List.SelectedIndex = dialog.Shown.ToList().IndexOf(Punk);
 
                 ClickRemove(dialog);
 
@@ -252,7 +252,7 @@ public sealed class LanguageDialogTests {
         dialog.Filter.Value = "script";
         // Not the first TypeScript, which the filter would select anyway.
         var typeScriptReact = Catalog.FindLanguageById("typescriptreact")!;
-        dialog.List.Selection = dialog.Shown.ToList().IndexOf(typeScriptReact);
+        dialog.List.SelectedIndex = dialog.Shown.ToList().IndexOf(typeScriptReact);
 
         dialog.Filter.Value = "types";
 

@@ -48,7 +48,7 @@ public sealed class EditorFontTests {
 
     /// <summary>Writes <paramref name="text"/> at <paramref name="position"/> as typing does.</summary>
     private static void Type(TextCtrl editor, int position, string text) {
-        editor.SetSelection(position, position);
+        editor.Select(position..position);
         editor.WriteText(text);
     }
 
@@ -109,7 +109,7 @@ public sealed class EditorFontTests {
         page.ShowText(Sample, ".cs");
         var editor = page.Editor;
         Type(editor, 6, "Big");
-        editor.SetSelection(2, 12);
+        editor.Select(2..12);
         List<string> changes = [];
         editor.TextChanged += (_, e) => {
             e.Skip();
@@ -161,7 +161,7 @@ public sealed class EditorFontTests {
         var editor = page.Editor;
         const string Comment = " // a comment";
         var start = editor.Value.IndexOf(Comment, StringComparison.Ordinal);
-        editor.Remove(start, start + Comment.Length);
+        editor.Remove(start..(start + Comment.Length));
 
         page.TextFont = Courier;
         page.Undo();

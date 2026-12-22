@@ -35,13 +35,13 @@ internal sealed class GeneralSettingsPage: SettingsPanel {
         shownLanguageIndex = InterfaceLanguages.Resolve(settings.InterfaceLanguage) is { } code
             ? languages.IndexOf(code)
             : 0;
-        Language.Selection = shownLanguageIndex;
+        Language.SelectedIndex = shownLanguageIndex;
         LanguageNote = AddNote(RestartNote);
 
         OrderLabel = AddLabel(_("Ctrl+Tab &order:"));
         Order = new Choice(this, [_("The tab used last first"), _("The order the tabs stand in")]);
         AddField(Order);
-        Order.Selection = Math.Max(0, Array.IndexOf(Orders, settings.CtrlTabOrder));
+        Order.SelectedIndex = Math.Max(0, Array.IndexOf(Orders, settings.CtrlTabOrder));
         Finish();
     }
 
@@ -67,9 +67,9 @@ internal sealed class GeneralSettingsPage: SettingsPanel {
     internal Choice Order { get; }
 
     /// <summary>The language chosen, as the settings keep it: empty for System, or a code such as <c>en</c>.</summary>
-    internal string LanguageSetting => Language.Selection == shownLanguageIndex
+    internal string LanguageSetting => Language.SelectedIndex == shownLanguageIndex
         ? shownLanguage
-        : languages[Math.Clamp(Language.Selection, 0, languages.Count - 1)];
+        : languages[Math.Clamp(Language.SelectedIndex, 0, languages.Count - 1)];
 
     /// <inheritdoc/>
     public override AppSettings WriteTo(AppSettings settings) {
@@ -78,7 +78,7 @@ internal sealed class GeneralSettingsPage: SettingsPanel {
         return settings with {
             General = settings.General with {
                 InterfaceLanguage = LanguageSetting,
-                CtrlTabOrder = Orders[Math.Clamp(Order.Selection, 0, Orders.Length - 1)],
+                CtrlTabOrder = Orders[Math.Clamp(Order.SelectedIndex, 0, Orders.Length - 1)],
             },
         };
     }

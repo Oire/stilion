@@ -72,9 +72,9 @@ public sealed class ThemeMenuTests: IDisposable {
     private static EditorPage AddEditedPage(MainWindow window) {
         var page = window.Tabs.AddUntitled();
         page.ShowText(Sample, ".cs");
-        page.Editor.SetSelection(6, 6);
+        page.Editor.Select(6..6);
         page.Editor.WriteText("Big");
-        page.Editor.SetSelection(2, 9);
+        page.Editor.Select(2..9);
         return page;
     }
 

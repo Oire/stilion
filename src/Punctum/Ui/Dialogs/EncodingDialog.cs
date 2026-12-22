@@ -67,11 +67,11 @@ internal sealed class EncodingDialog: Dialog {
         // The label first: a control takes its accessible name from the StaticText just before it.
         StaticText label = new(this, _("&Encoding:"));
         List = new ListBox(this, choices.Select(choice => choice.Name), style: ListBoxStyle.Single);
-        List.SetAccessibleName(_("Encoding"));
+        List.AccessibleName = _("Encoding");
         List.MinSize = FromDip(ListSize);
         var index = current is null ? -1 : IndexOf(choices, current);
-        List.Selection = index >= 0 ? index : 0;
-        List.EnsureVisible(List.Selection);
+        List.SelectedIndex = index >= 0 ? index : 0;
+        List.EnsureVisible(List.SelectedIndex);
         List.ItemDoubleClicked += (_, _) => EndModal(StandardId.Ok);
 
         var border = FromDip(10);
@@ -95,7 +95,7 @@ internal sealed class EncodingDialog: Dialog {
     internal ListBox List { get; }
 
     /// <summary>The encoding selected, or null when none is.</summary>
-    public EncodingChoice? Chosen => List.Selection is var index and >= 0 && index < Choices.Count ? Choices[index] : null;
+    public EncodingChoice? Chosen => List.SelectedIndex is var index and >= 0 && index < Choices.Count ? Choices[index] : null;
 
     /// <summary>
     /// Asks for an encoding over <paramref name="parent"/>, with <paramref name="current"/>'s

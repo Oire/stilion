@@ -38,7 +38,7 @@ internal sealed class FilesSettingsPage: SettingsPanel {
         AutoSaveLabel = AddLabel(_("&Save files automatically:"));
         AutoSave = new Choice(this, [_("Off"), _("After a delay"), _("When the focus leaves the editor")]);
         AddField(AutoSave);
-        AutoSave.Selection = Math.Max(0, Array.IndexOf(Modes, settings.AutoSave));
+        AutoSave.SelectedIndex = Math.Max(0, Array.IndexOf(Modes, settings.AutoSave));
         AutoSave.SelectionChanged += (_, _) => ShowEnabled();
 
         // TRANSLATORS: {0} and {1} are the shortest and the longest delay, in milliseconds.
@@ -78,7 +78,7 @@ internal sealed class FilesSettingsPage: SettingsPanel {
     internal TextCtrl Delay { get; }
 
     /// <summary>The mode chosen.</summary>
-    internal AutoSaveMode ChosenMode => Modes[Math.Clamp(AutoSave.Selection, 0, Modes.Length - 1)];
+    internal AutoSaveMode ChosenMode => Modes[Math.Clamp(AutoSave.SelectedIndex, 0, Modes.Length - 1)];
 
     /// <summary>The patterns in <paramref name="text"/>: each line's, trimmed, without empty lines.</summary>
     internal static List<string> SplitPatterns(string text) {

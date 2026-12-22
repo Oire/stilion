@@ -62,12 +62,12 @@ internal sealed class FindDialog: Dialog {
         // The title bar's close button and Alt+F4: hidden, kept for the next Find, unless Windows is
         // ending the session, when wxWidgets closes every window and one that stays would refuse it.
         Closing += (_, e) => {
-            if (!e.CanVeto || IsClosable) {
+            if (!e.CanCancel || IsClosable) {
                 e.Skip();
                 return;
             }
 
-            e.Veto(true);
+            e.Cancel = true;
             HideAndRaiseClosed();
         };
         // The main window's shortcuts for these, which its accelerators don't take while the focus

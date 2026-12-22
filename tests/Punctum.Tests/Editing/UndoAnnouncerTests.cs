@@ -122,7 +122,7 @@ public sealed class UndoAnnouncerTests {
     [Fact]
     public Task UndoAndRedoSayWhatTypingPutInAtMediumPriority() => WithWindow((window, announcer) => {
         var position = Sample.IndexOf("hello", StringComparison.Ordinal);
-        window.Editor.SetSelection(position, position);
+        window.Editor.Select(position..position);
         window.Editor.WriteText("big ");
         announcer.Announced.Should().BeEmpty("typing says nothing");
 
@@ -140,7 +140,7 @@ public sealed class UndoAnnouncerTests {
     [Fact]
     public Task UndoAndRedoSayWhatADeleteTookAway() => WithWindow((window, announcer) => {
         var position = Sample.IndexOf("hello", StringComparison.Ordinal);
-        window.Editor.SetSelection(position, position + "hello".Length);
+        window.Editor.Select(position..(position + "hello".Length));
         window.Commands.Run(CommandId.Delete).Should().BeTrue();
 
         window.Commands.Run(CommandId.Undo);
@@ -152,7 +152,7 @@ public sealed class UndoAnnouncerTests {
     [Fact]
     public Task UndoAndRedoSayWhatReplacedWhat() => WithWindow((window, announcer) => {
         var position = Sample.IndexOf("hello", StringComparison.Ordinal);
-        window.Editor.SetSelection(position, position + "hello".Length);
+        window.Editor.Select(position..(position + "hello".Length));
         window.Editor.WriteText("world");
 
         window.Commands.Run(CommandId.Undo);
@@ -165,7 +165,7 @@ public sealed class UndoAnnouncerTests {
     public Task ALongMultiLineUndoIsCut() => WithWindow((window, announcer) => {
         var first = "// " + new string('x', 100);
         var pasted = first + "\nint a = 1;\nint b = 2;\n";
-        window.Editor.SetSelection(0, 0);
+        window.Editor.Select(0..0);
         window.Editor.WriteText(pasted);
 
         window.Commands.Run(CommandId.Undo);
@@ -190,7 +190,7 @@ public sealed class UndoAnnouncerTests {
     // The shortcuts reach the frame as its menu item's id, which runs the command through the catalog.
     [Fact]
     public Task UndoesFromTheMenuItemsIdAsItsShortcutSendsIt() => WithWindow((window, announcer) => {
-        window.Editor.SetSelection(0, 0);
+        window.Editor.Select(0..0);
         window.Editor.WriteText("x");
 
         window.ProcessCommand((int)CommandId.Undo).Should().BeTrue();
@@ -217,7 +217,7 @@ public sealed class UndoAnnouncerTests {
     // An accelerator's WM_COMMAND says it came from one with 1 in the high word.
     [Fact]
     public Task RedoesFromItsAcceleratorsCommand() => WithWindow((window, announcer) => {
-        window.Editor.SetSelection(0, 0);
+        window.Editor.Select(0..0);
         window.Editor.WriteText("x");
         window.Commands.Run(CommandId.Undo);
         announcer.Clear();
@@ -232,7 +232,7 @@ public sealed class UndoAnnouncerTests {
     // before RichEdit, which would do nothing with it.
     [Fact]
     public Task RedoesWithCtrlShiftZ() => WithWindow(async (window, announcer) => {
-        window.Editor.SetSelection(0, 0);
+        window.Editor.Select(0..0);
         window.Editor.WriteText("x");
         window.Commands.Run(CommandId.Undo);
         announcer.Clear();

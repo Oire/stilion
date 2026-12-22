@@ -442,7 +442,7 @@ public sealed class CommandLineRouterTests: IDisposable {
         var name = $"Oire.Punctum.Tests-{Guid.NewGuid():N}";
         using var first = SingleInstance.Claim(name, []);
         first.Should().NotBeNull();
-        first!.MessageReceived += (_, e) => _ = router.RouteAsync(e.Message);
+        first!.MessageReceived += (_, e) => _ = router.RouteAsync(e.Arguments);
 
         // Off the GUI thread, as another process is: it waits for the first to take the message.
         var second = await Task.Run(() => SingleInstance.Claim(name, Message(Path.Combine(Files, "loose"), "m.txt:2")));
@@ -460,7 +460,7 @@ public sealed class CommandLineRouterTests: IDisposable {
         List<IReadOnlyList<string>> received = [];
         using var first = SingleInstance.Claim(name, []);
         first.Should().NotBeNull("the test's copy is the first of its own name");
-        first!.MessageReceived += (_, e) => received.Add(e.Message);
+        first!.MessageReceived += (_, e) => received.Add(e.Arguments);
         var current = Path.Combine(Files, "loose");
         ProcessStartInfo start = new(Path.Combine(AppContext.BaseDirectory, "punctum.exe")) {
             WorkingDirectory = current,

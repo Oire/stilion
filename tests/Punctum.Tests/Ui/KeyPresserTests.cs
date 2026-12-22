@@ -33,7 +33,7 @@ public sealed class KeyPresserTests {
             TextCtrl editor = new(frame, style: TextCtrlStyle.MultiLine | TextCtrlStyle.Rich2);
             frame.ShowWithoutActivating();
             editor.ChangeValue(Text);
-            editor.SetSelection(0, 0);
+            editor.Select(0..0);
             LeaveDown(stuck);
             body(editor);
         } finally {

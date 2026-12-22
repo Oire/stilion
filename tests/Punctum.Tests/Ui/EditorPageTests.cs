@@ -82,7 +82,7 @@ public sealed class EditorPageTests {
     /// <see cref="TextCtrl.TextChanged"/>.
     /// </summary>
     private static void Type(TextCtrl editor, int position, string text) {
-        editor.SetSelection(position, position);
+        editor.Select(position..position);
         editor.WriteText(text);
     }
 
@@ -185,7 +185,7 @@ public sealed class EditorPageTests {
         edits[0].IsUndoOrRedo.Should().BeFalse();
         edits[0].Text.Should().Be(page.Editor.Value);
 
-        page.Editor.Remove(position, position + 1);
+        page.Editor.Remove(position..(position + 1));
 
         edits.Should().HaveCount(2);
         edits[1].Change!.RemovedText.Should().Be("x");
@@ -217,7 +217,7 @@ public sealed class EditorPageTests {
         var edits = CollectEdits(page);
         const string Selected = "string text = \"hello\";";
         var start = Sample.IndexOf(Selected, StringComparison.Ordinal);
-        page.Editor.SetSelection(start, start + Selected.Length);
+        page.Editor.Select(start..(start + Selected.Length));
         await WaitForIdle(page.Editor);
 
         page.Editor.WriteText(Selected);
@@ -347,7 +347,7 @@ public sealed class EditorPageTests {
         page.ShowText(Sample, ".cs");
         var edits = CollectEdits(page);
         var position = Sample.IndexOf("int", StringComparison.Ordinal);
-        page.Editor.SetSelection(position, position);
+        page.Editor.Select(position..position);
 
         KeyPresser.PressWithShift(page.Editor.NativeHandle, KeyPresser.Return, '\r');
 
@@ -371,7 +371,7 @@ public sealed class EditorPageTests {
             TextCtrl editor = new(frame, style: TextCtrlStyle.MultiLine | TextCtrlStyle.Rich2);
             frame.ShowWithoutActivating();
             editor.ChangeValue("ab");
-            editor.SetSelection(1, 1);
+            editor.Select(1..1);
 
             KeyPresser.PressWithShift(editor.NativeHandle, KeyPresser.Return, '\r');
 
@@ -431,9 +431,9 @@ public sealed class EditorPageTests {
     public Task ChangingTheLanguageRecolorsTheTextAndLeavesTheEditingAlone() => WithPage(page => {
         page.ShowText(Sample, "notes.txt");
         var editor = page.Editor;
-        editor.SetSelection(editor.LastPosition, editor.LastPosition);
+        editor.Select(editor.LastPosition..editor.LastPosition);
         editor.WriteText("\n");
-        editor.SetSelection(2, 9);
+        editor.Select(2..9);
         var text = editor.Value;
         page.Language.Should().BeNull();
         ShownColors(page, RunsOf(LightPlus)).Should().OnlyContain(color => color == LightPlus.DefaultForeground);
@@ -476,9 +476,9 @@ public sealed class EditorPageTests {
     public Task SwitchingTheThemeOrColoringLeavesTheEditingAlone() => WithPage(page => {
         page.ShowText(Sample, ".cs");
         var editor = page.Editor;
-        editor.SetSelection(6, 6);
+        editor.Select(6..6);
         editor.WriteText("Big");
-        editor.SetSelection(2, 9);
+        editor.Select(2..9);
 
         page.Theme = DarkPlus;
         page.IsColoringOn = false;
@@ -502,7 +502,7 @@ public sealed class EditorPageTests {
     private static void DeleteTheStringLine(TextCtrl editor) {
         const string Line = "    string text = \"hello\";\n";
         var start = editor.Value.IndexOf(Line, StringComparison.Ordinal);
-        editor.Remove(start, start + Line.Length);
+        editor.Remove(start..(start + Line.Length));
         editor.Value.Should().Be(Sample.Replace(Line, "", StringComparison.Ordinal));
         editor.CanUndo.Should().BeTrue();
     }
@@ -571,7 +571,7 @@ public sealed class EditorPageTests {
         }
 
         var end = editor.LastPosition;
-        editor.SetSelection(end, end);
+        editor.Select(end..end);
         editor.WriteText("value");
         shown.GetColor(end).Should().Be(Expected(end));
         shown.GetColor(end).Should().NotBe(0x000000, "the text isn't in the control's own black");
@@ -645,7 +645,7 @@ public sealed class EditorPageTests {
             var editor = page.Editor;
             var position = Sample.IndexOf("a comment", StringComparison.Ordinal);
             var before = editor.GetStyle(position - 1);
-            editor.SetSelection(position, position);
+            editor.Select(position..position);
 
             await PasteUntilTheTextChanges(editor, Sample);
 
@@ -668,7 +668,7 @@ public sealed class EditorPageTests {
             page.ShowText(Sample, ".cs");
             var editor = page.Editor;
             var position = Sample.IndexOf("string text", StringComparison.Ordinal);
-            editor.SetSelection(position, position + "string text = \"hello\";".Length);
+            editor.Select(position..(position + "string text = \"hello\";".Length));
             await PasteUntilTheTextChanges(editor, Sample);
             page.Theme = DarkPlus;
 
@@ -689,7 +689,7 @@ public sealed class EditorPageTests {
             var edits = CollectEdits(page);
             var editor = page.Editor;
             var position = Sample.IndexOf("int", StringComparison.Ordinal);
-            editor.SetSelection(position, position);
+            editor.Select(position..position);
 
             await PasteUntilTheTextChanges(editor, Sample);
 
@@ -724,16 +724,16 @@ public sealed class EditorPageTests {
         page.Document.IsModified.Should().BeFalse();
     });
 
-    // A canary for WxKit: TOM styles no text of a read-only RichEdit control, so SetStyles refuses it,
-    // and TextColorizer makes the control editable while it styles. Once a WxKit release styles a
-    // read-only control, this fails: then TextColorizer's workaround goes.
     [Fact]
-    public Task SetStylesStillRefusesAReadOnlyControl() => WithPage(page => {
+    public Task SetStylesStylesAReadOnlyControlAndLeavesItReadOnly() => WithPage(page => {
         page.Editor.ChangeValue(Sample);
         page.Editor.IsEditable = false;
 
-        page.Editor.SetStyles([new TextStyleRange(0, 5, new TextStyle { ForegroundColor = new Color(255, 0, 0) })])
-            .Should().BeFalse();
+        page.Editor.SetStyles([new TextStyleRange(0..5, new TextStyle { ForegroundColor = new Color(255, 0, 0) })])
+            .Should().BeTrue();
+
+        page.Editor.IsEditable.Should().BeFalse();
+        page.Editor.GetStyle(0)!.ForegroundColor.Should().Be(new Color(255, 0, 0));
     });
 
     /// <summary>
@@ -791,7 +791,7 @@ public sealed class EditorPageTests {
     /// </summary>
     private static Func<int> BeginEditCheck(EditorPage page, int selectionStart, int selectionLength) {
         var editor = page.Editor;
-        editor.SetSelection(selectionStart, selectionStart + selectionLength);
+        editor.Select(selectionStart..(selectionStart + selectionLength));
         var before = editor.Value;
         var foundBefore = page.EditsFoundNearSelection;
         var edits = CollectEditsAndTexts(page);
@@ -909,7 +909,7 @@ public sealed class EditorPageTests {
                 "end" => ManyLines.Length,
                 _ => Middle,
             };
-            page.Editor.SetSelection(position, position);
+            page.Editor.Select(position..position);
             var foundBefore = page.EditsFoundNearSelection;
             var edits = CollectEditsAndTexts(page);
 

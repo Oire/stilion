@@ -51,7 +51,7 @@ internal sealed class EditorTabs: Panel {
         EmptyMessage = _("No file is open. Press Ctrl+N for a new file, or Ctrl+O to open one.");
         StaticText message = new(EmptyArea, EmptyMessage);
         // Nothing in it takes the focus, so the panel does, and a screen reader reads its name.
-        EmptyArea.SetAccessibleName(EmptyMessage);
+        EmptyArea.AccessibleName = EmptyMessage;
         BoxSizer emptySizer = new(Orientation.Vertical);
         emptySizer.Add(message, new SizerFlags().Border(Direction.All, FromDip(12)));
         EmptyArea.Sizer = emptySizer;
@@ -210,8 +210,8 @@ internal sealed class EditorTabs: Panel {
     /// <summary>Makes <paramref name="page"/> current, shows its tab, and gives its editor the focus.</summary>
     internal void Select(EditorPage page) {
         var index = IndexOf(page);
-        if (Book.Selection != index) {
-            Book.Selection = index;
+        if (Book.SelectedIndex != index) {
+            Book.SelectedIndex = index;
         }
 
         FollowSelection();
@@ -378,7 +378,7 @@ internal sealed class EditorTabs: Panel {
     /// <see cref="CurrentChanged"/> is raised when it's another than before.
     /// </summary>
     private void FollowSelection() {
-        var selection = Book.Selection;
+        var selection = Book.SelectedIndex;
         var shown = selection >= 0 && selection < pages.Count ? pages[selection] : null;
         if (shown is not null) {
             recentlyUsed.Remove(shown);
@@ -408,7 +408,7 @@ internal sealed class EditorTabs: Panel {
                 // wxNotebook takes the focus as its selection changes, wherever the focus was, unless
                 // it's hidden (wxNotebook::UpdateSelection on Windows); the focus is outside it.
                 Book.Show(false);
-                Book.Selection = IndexOf(recentlyUsed[0]);
+                Book.SelectedIndex = IndexOf(recentlyUsed[0]);
                 Book.Show(true);
             } else {
                 ShowEmptyArea(true);

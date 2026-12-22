@@ -71,7 +71,7 @@ internal sealed class ExplorerPane: Panel {
         // The label first: a control takes its accessible name from the StaticText just before it.
         Heading = new StaticText(this, Title);
         Tree = new ExplorerTree(this, TreeCtrlStyle.HasButtons | TreeCtrlStyle.LinesAtRoot | TreeCtrlStyle.EditLabels);
-        Tree.SetAccessibleName(Title);
+        Tree.AccessibleName = Title;
 
         BoxSizer sizer = new(Orientation.Vertical);
         sizer.Add(Heading, new SizerFlags().Border(Direction.All, FromDip(4)));
@@ -98,8 +98,8 @@ internal sealed class ExplorerPane: Panel {
             }
         };
         Tree.ItemKeyDown += OnItemKeyDown;
-        Tree.BeginLabelEdit += OnBeginLabelEdit;
-        Tree.EndLabelEdit += OnEndLabelEdit;
+        Tree.LabelEditStarting += OnLabelEditStarting;
+        Tree.LabelEditEnding += OnLabelEditEnding;
         Disposed += (_, _) => Cancel();
     }
 
@@ -668,7 +668,7 @@ internal sealed class ExplorerPane: Panel {
         }
 
         // Before anything is awaited: the tree reads the veto as the handler returns.
-        e.Veto();
+        e.Cancel = true;
         await ExpandAsync(folder);
     }
 
@@ -696,9 +696,9 @@ internal sealed class ExplorerPane: Panel {
     /// The open folder itself isn't renamed in the explorer. Any other item's rename field is named
     /// "Rename X" for screen readers, before it takes the focus.
     /// </summary>
-    private void OnBeginLabelEdit(object? sender, TreeEventArgs e) {
+    private void OnLabelEditStarting(object? sender, TreeEventArgs e) {
         if (e.Item is not { } item || NodeOf(item) is not { Parent: not null } node) {
-            e.Veto();
+            e.Cancel = true;
             RefuseRoot();
             return;
         }
@@ -724,9 +724,9 @@ internal sealed class ExplorerPane: Panel {
     /// opens the field again, the name typed in it; any other name renames the item. The tree never
     /// takes the name itself: the label changes once the item is renamed on disk.
     /// </summary>
-    private async void OnEndLabelEdit(object? sender, TreeEventArgs e) {
+    private async void OnLabelEditEnding(object? sender, TreeEventArgs e) {
         // Before anything is awaited: the tree reads the veto as the handler returns.
-        e.Veto();
+        e.Cancel = true;
         if (e.IsEditCanceled || e.Label is not { } name || e.Item is not { } item || NodeOf(item) is not { } node) {
             return;
         }

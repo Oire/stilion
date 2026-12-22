@@ -167,7 +167,7 @@ internal sealed class FindReplaceController {
             var newStart = replaced.MapPosition(start);
             var newEnd = Math.Max(newStart, replaced.MapPosition(end));
             if (page.Editor.SelectionStart != newStart || page.Editor.SelectionStart + page.Editor.SelectionLength != newEnd) {
-                page.Editor.SetSelection(newStart, newEnd);
+                page.Editor.Select(newStart..newEnd);
             }
         }
 

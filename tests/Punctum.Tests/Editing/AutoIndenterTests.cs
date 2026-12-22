@@ -70,7 +70,7 @@ public sealed class AutoIndenterTests {
     [InlineData("none", "none\n")]
     public Task EnterKeepsTheLinesIndentation(string text, string expected) => WithPage(text, page => {
         var edits = CollectEdits(page);
-        page.Editor.SetSelection(text.Length, text.Length);
+        page.Editor.Select(text.Length..text.Length);
 
         PressEnter(page);
 
@@ -82,7 +82,7 @@ public sealed class AutoIndenterTests {
 
     [Fact]
     public Task EnterKeepsOnlyTheIndentationBeforeTheInsertionPoint() => WithPage("        x", page => {
-        page.Editor.SetSelection(2, 2);
+        page.Editor.Select(2..2);
 
         PressEnter(page);
 
@@ -92,7 +92,7 @@ public sealed class AutoIndenterTests {
 
     [Fact]
     public Task EnterReplacesTheSelectionWithTheLineBreakAndTheIndentation() => WithPage("    a = b;", page => {
-        page.Editor.SetSelection(6, 7);
+        page.Editor.Select(6..7);
 
         PressEnter(page);
 
@@ -103,7 +103,7 @@ public sealed class AutoIndenterTests {
     [Fact]
     public Task EnterKeepsTheIndentationOnALaterLine() => WithPage("first\n  second\n      third", page => {
         var end = page.Editor.LastPosition;
-        page.Editor.SetSelection(end, end);
+        page.Editor.Select(end..end);
 
         PressEnter(page);
 
@@ -117,7 +117,7 @@ public sealed class AutoIndenterTests {
     [InlineData("abcd", 4, "abcd    ")]
     [InlineData("\tx", 2, "\tx   ")]
     public Task TabPutsInSpacesToTheNextLevel(string text, int position, string expected) => WithPage(text, page => {
-        page.Editor.SetSelection(position, position);
+        page.Editor.Select(position..position);
 
         PressTab(page);
 
@@ -129,7 +129,7 @@ public sealed class AutoIndenterTests {
     [Fact]
     public Task TabPutsInATabWhenTheEditorConfigSaysTabs() => WithPage("ab", page => {
         page.Indentation = new Indentation(IndentStyle.Tab, 4, 4);
-        page.Editor.SetSelection(1, 1);
+        page.Editor.Select(1..1);
 
         PressTab(page);
 
@@ -139,7 +139,7 @@ public sealed class AutoIndenterTests {
 
     [Fact]
     public Task TabReplacesASelectionWithinOneLine() => WithPage("int value;", page => {
-        page.Editor.SetSelection(4, 9);
+        page.Editor.Select(4..9);
 
         PressTab(page);
 
@@ -153,7 +153,7 @@ public sealed class AutoIndenterTests {
         return WithPage(text, page => {
             var edits = CollectEdits(page);
             // From the start of "a" into "c": "d" is left alone.
-            page.Editor.SetSelection(0, 8);
+            page.Editor.Select(0..8);
 
             PressTab(page);
 
@@ -163,7 +163,7 @@ public sealed class AutoIndenterTests {
             edits.Should().ContainSingle();
             UndoOnceGivesBack(page, text);
 
-            page.Editor.SetSelection(0, 8);
+            page.Editor.Select(0..8);
             PressTab(page);
             PressShiftTab(page);
 
@@ -176,7 +176,7 @@ public sealed class AutoIndenterTests {
 
     [Fact]
     public Task ASelectionEndingAtALinesStartLeavesThatLineOut() => WithPage("one\ntwo\nthree", page => {
-        page.Editor.SetSelection(0, 8);
+        page.Editor.Select(0..8);
 
         PressTab(page);
 
@@ -185,7 +185,7 @@ public sealed class AutoIndenterTests {
 
     [Fact]
     public Task TheSelectionsEndsMoveWithTheTextInsideALine() => WithPage("    one\n    two", page => {
-        page.Editor.SetSelection(6, 13);
+        page.Editor.Select(6..13);
 
         PressShiftTab(page);
 
@@ -196,7 +196,7 @@ public sealed class AutoIndenterTests {
 
     [Fact]
     public Task ShiftTabOutdentsByATabOrUpToALevelOfSpaces() => WithPage("\t\ta\n      b\n  c\nd", page => {
-        page.Editor.SetSelection(0, page.Editor.LastPosition);
+        page.Editor.Select(0..page.Editor.LastPosition);
 
         PressShiftTab(page);
 
@@ -205,7 +205,7 @@ public sealed class AutoIndenterTests {
 
     [Fact]
     public Task ShiftTabWithASelectionWithinOneLineOutdentsTheLine() => WithPage("        x = 1;", page => {
-        page.Editor.SetSelection(8, 9);
+        page.Editor.Select(8..9);
 
         PressShiftTab(page);
 
@@ -225,7 +225,7 @@ public sealed class AutoIndenterTests {
         string expected,
         int expectedPosition
     ) => WithPage(text, page => {
-        page.Editor.SetSelection(position, position);
+        page.Editor.Select(position..position);
 
         PressShiftTab(page);
 
@@ -237,7 +237,7 @@ public sealed class AutoIndenterTests {
     [Fact]
     public Task ShiftTabAfterTextTakesNothingAway() => WithPage("    ab", page => {
         var edits = CollectEdits(page);
-        page.Editor.SetSelection(6, 6);
+        page.Editor.Select(6..6);
 
         PressShiftTab(page);
 
@@ -251,11 +251,11 @@ public sealed class AutoIndenterTests {
         List<string> said = [];
         page.Indenter.Announce = said.Add;
 
-        page.Editor.SetSelection(0, page.Editor.LastPosition);
+        page.Editor.Select(0..page.Editor.LastPosition);
         PressTab(page);
         PressShiftTab(page);
         PressShiftTab(page);
-        page.Editor.SetSelection(0, 0);
+        page.Editor.Select(0..0);
         PressTab(page);
         PressShiftTab(page);
         PressShiftTab(page);
@@ -274,7 +274,7 @@ public sealed class AutoIndenterTests {
     public Task ShiftTabOverOneLineSaysOneLine() => WithPage("    one", page => {
         List<string> said = [];
         page.Indenter.Announce = said.Add;
-        page.Editor.SetSelection(4, 7);
+        page.Editor.Select(4..7);
 
         PressShiftTab(page);
 
@@ -285,7 +285,7 @@ public sealed class AutoIndenterTests {
     [Fact]
     public Task AReadOnlyEditorLeavesTheKeysToRichEdit() => WithPage("    a", page => {
         page.Editor.IsEditable = false;
-        page.Editor.SetSelection(5, 5);
+        page.Editor.Select(5..5);
 
         PressEnter(page);
         PressTab(page);

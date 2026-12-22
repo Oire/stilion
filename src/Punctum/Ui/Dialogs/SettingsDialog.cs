@@ -52,7 +52,7 @@ internal sealed class SettingsDialog: Dialog {
         PagesLabel = new StaticText(this, _("&Pages:"));
         Pages = new Listbook(this);
         PageList = Pages.ListView ?? throw new InvalidOperationException("The list book has no list.");
-        PageList.SetAccessibleName(PagesName);
+        PageList.AccessibleName = PagesName;
         General = new GeneralSettingsPage(Pages, current.General);
         Editor = new EditorSettingsPage(Pages, current.Editor);
         Appearance = new AppearanceSettingsPage(Pages, current.Appearance, themes, announcer);
@@ -62,7 +62,7 @@ internal sealed class SettingsDialog: Dialog {
             Pages.AddPage(page, page.Title);
         }
 
-        Pages.Selection = 0;
+        Pages.SelectedIndex = 0;
 
         var buttons = CreateStdDialogButtonSizer(DialogButtons.Ok | DialogButtons.Cancel | DialogButtons.Apply);
         OkButton = buttons.AffirmativeButton ?? throw new InvalidOperationException("The dialog has no OK button.");
@@ -160,7 +160,7 @@ internal sealed class SettingsDialog: Dialog {
                 continue;
             }
 
-            Pages.Selection = Pages.FindPage(page);
+            Pages.SelectedIndex = Pages.FindPage(page);
             ShowProblem(error.Message);
             error.Field.SetFocus();
             if (error.Field is TextCtrl field) {

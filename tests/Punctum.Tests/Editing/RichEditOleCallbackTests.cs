@@ -94,7 +94,7 @@ public sealed class RichEditOleCallbackTests {
         var dataObject = Marshal.GetComInterfaceForObject<WpfDataObject, ComDataObject>(data);
         try {
             // A little inside the character, in screen coordinates.
-            var at = editor.ClientToScreen(editor.PositionToCoords(position));
+            var at = editor.ClientToScreen(editor.PositionToCoords(position)!.Value);
             var point = ((long)(at.Y + 3) << 32) | (uint)(at.X + 1);
             var effect = CopyOrMove;
             target.DragEnter(dataObject, LeftButton, point, ref effect).Should().Be(0);

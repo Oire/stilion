@@ -41,7 +41,7 @@ internal sealed class EditorContextMenu {
 
         this.editor = editor;
         this.catalog = catalog;
-        editor.ContextMenu += OnContextMenu;
+        editor.ContextMenuRequested += OnContextMenu;
     }
 
     /// <summary>How many times the menu has opened, for tests.</summary>
@@ -84,17 +84,14 @@ internal sealed class EditorContextMenu {
     /// insertion point, or the top left corner when the insertion point is out of view.
     /// </summary>
     internal Point FindKeyboardPosition() {
-        var caret = editor.PositionToCoords(editor.InsertionPoint);
         var client = editor.ClientSize;
-        var below = new Point(caret.X, caret.Y + editor.CharHeight);
-        var isInView = caret != Point.Default
-            && caret.X >= 0 && caret.X < client.Width
-            && caret.Y >= 0 && caret.Y < client.Height;
-        if (!isInView) {
+        if (editor.PositionToCoords(editor.InsertionPoint) is not { } caret
+            || caret.X < 0 || caret.X >= client.Width
+            || caret.Y < 0 || caret.Y >= client.Height) {
             return new Point(0, 0);
         }
 
-        return below with { Y = Math.Min(below.Y, Math.Max(0, client.Height - 1)) };
+        return caret with { Y = Math.Min(caret.Y + editor.CharHeight, Math.Max(0, client.Height - 1)) };
     }
 
     /// <summary>

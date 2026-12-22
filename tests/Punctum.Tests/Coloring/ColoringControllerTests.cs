@@ -115,7 +115,7 @@ public sealed class ColoringControllerTests {
     /// <see cref="TextCtrl.TextChanged"/>.
     /// </summary>
     private static void Type(TextCtrl editor, int position, string text) {
-        editor.SetSelection(position, position);
+        editor.Select(position..position);
         editor.WriteText(text);
     }
 
@@ -125,7 +125,7 @@ public sealed class ColoringControllerTests {
     /// paste or the typing that replaces it.
     /// </summary>
     private static async Task SelectAndWaitForIdle(TextCtrl editor, int start, int end) {
-        editor.SetSelection(start, end);
+        editor.Select(start..end);
         await WaitForIdle(editor);
     }
 
@@ -248,7 +248,7 @@ public sealed class ColoringControllerTests {
 
         coloring.IdleLookCount.Should().Be(looks, "neither the selection nor the view moved");
 
-        page.Editor.SetSelection(10, 10);
+        page.Editor.Select(10..10);
         await WaitForIdle(page.Editor);
         await WaitForIdle(page.Editor);
 
@@ -277,7 +277,7 @@ public sealed class ColoringControllerTests {
         WithPage(SampleSources.Build(SampleLanguage.CSharp, LineCount), page => {
             var editor = page.Editor;
             var position = editor.Value.IndexOf("var total = 0m;", StringComparison.Ordinal) + "var tot".Length;
-            editor.SetSelection(position, position);
+            editor.Select(position..position);
             page.Coloring.ColorVisibleLines();
 
             editor.WriteText("x");
@@ -436,7 +436,7 @@ public sealed class ColoringControllerTests {
             // which gives -1 for a line not laid out yet, the first time (docs/spikes/coloring.md).
             var line = editor.Value.AsSpan(0, position).Count('\n');
             // Placing the insertion point may scroll it into view, bringing lines into the margin.
-            editor.SetSelection(position, position);
+            editor.Select(position..position);
             page.Coloring.ColorVisibleLines();
             ColoredLines(page).Contains(line).Should().BeTrue("the line is in view");
             var before = page.Coloring.AppliedRunCount;
@@ -595,7 +595,7 @@ public sealed class ColoringControllerTests {
             ShouldNotBeColored(page, original, first);
             var start = original.GetLineStart(first);
             var end = original.GetLineStart(last + 1) - 1;
-            editor.SetSelection(start, end);
+            editor.Select(start..end);
             editor.WriteText("x" + text[start..end]);
             await ScrollToAndWait(page, Expected(editor), start);
             ShouldShowTheirColors(page, Expected(editor), new LineRange(first, last));
@@ -712,7 +712,7 @@ public sealed class ColoringControllerTests {
             var editor = page.Editor;
             var text = editor.Value;
             editor.EmptyUndoBuffer();
-            editor.DiscardEdits();
+            editor.IsModified = false;
             var position = text.IndexOf("namespace", StringComparison.Ordinal);
 
             Type(editor, position, "/*");

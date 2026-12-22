@@ -379,7 +379,7 @@ internal sealed class DocumentService {
             untitled.Document.Format = format;
             Show(untitled, backup ?? String.Empty, untitled.UntitledName);
             if (backup is not null) {
-                untitled.Editor.MarkDirty();
+                untitled.Editor.IsModified = true;
             }
 
             tabs.ShowLabel(untitled);
@@ -461,7 +461,7 @@ internal sealed class DocumentService {
                 document.DiskContent = ContentFingerprint.Of(bytes);
                 document.IsLossy = false;
             } else {
-                page.Editor.MarkDirty();
+                page.Editor.IsModified = true;
             }
         }
 
@@ -851,7 +851,7 @@ internal sealed class DocumentService {
         }
 
         document.Format = document.Format with { LineEnding = lineEnding };
-        page.Editor.MarkDirty();
+        page.Editor.IsModified = true;
         tabs.ShowLabel(page);
         DocumentChanged?.Invoke(this, page);
     }
@@ -965,7 +965,7 @@ internal sealed class DocumentService {
             Tell(_("{0} had mixed line endings. They're all LF now.", document.Name));
         }
 
-        page.Editor.DiscardEdits();
+        page.Editor.IsModified = false;
         tabs.ShowLabel(page);
         DocumentChanged?.Invoke(this, page);
         logger.Information(
@@ -988,7 +988,7 @@ internal sealed class DocumentService {
         document.IsDeletedFromDisk = true;
         // A binary file opened anyway is never saved, so it's never modified either.
         if (document.CanSave) {
-            page.Editor.MarkDirty();
+            page.Editor.IsModified = true;
         }
 
         tabs.ShowLabel(page);
@@ -1009,7 +1009,7 @@ internal sealed class DocumentService {
         if (document.IsModified && document.DiskContent is { } known
             && TextFileEncoder.TryEncodeExactly(page.Text, document.Format) is { } bytes
             && ContentFingerprint.Of(bytes) == known) {
-            page.Editor.DiscardEdits();
+            page.Editor.IsModified = false;
         }
 
         tabs.ShowLabel(page);
@@ -1371,7 +1371,7 @@ internal sealed class DocumentService {
         page.ApplyEditorConfig(editorConfig);
         // The editor shows what was written, tidied as the file is.
         if (isUnchanged && isFormatWritten) {
-            page.Editor.DiscardEdits();
+            page.Editor.IsModified = false;
         }
 
         tabs.ShowLabel(page);

@@ -53,7 +53,7 @@ internal sealed class WindowMenu {
     }
 
     /// <summary>The Window menu as it is now.</summary>
-    internal Menu? Menu => Position is { } position ? frame.MenuBar?.GetMenu(position) : null;
+    internal Menu? Menu => Position is { } position ? frame.MenuBar?.Menus[position] : null;
 
     /// <summary>The documents' items, in the order of their tabs.</summary>
     internal IReadOnlyList<MenuItem> FileItems => fileItems;

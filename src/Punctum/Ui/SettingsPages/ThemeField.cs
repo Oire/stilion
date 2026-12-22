@@ -34,7 +34,7 @@ internal sealed class ThemeField(Choice choice, string shownName, string default
 
     /// <summary>The theme selected; null while none is listed.</summary>
     private ColorTheme? Selected =>
-        Choice.Selection >= 0 && Choice.Selection < listed.Count ? listed[Choice.Selection] : null;
+        Choice.SelectedIndex >= 0 && Choice.SelectedIndex < listed.Count ? listed[Choice.SelectedIndex] : null;
 
     /// <summary>Lists <paramref name="themes"/>, keeping the theme selected, or selecting the settings' the first time.</summary>
     public void List(IReadOnlyList<ColorTheme> themes) {
@@ -48,7 +48,7 @@ internal sealed class ThemeField(Choice choice, string shownName, string default
             index = IndexOf(defaultName);
         }
 
-        Choice.Selection = Math.Max(index, listed.Count > 0 ? 0 : -1);
+        Choice.SelectedIndex = Math.Max(index, listed.Count > 0 ? 0 : -1);
         firstSelected ??= Selected?.Name;
     }
 

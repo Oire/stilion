@@ -64,8 +64,8 @@ public sealed class ColoringLeavesEditingAloneTests {
             window.ShowWithoutActivating();
             editor.ChangeValue(text);
             editor.EmptyUndoBuffer();
-            editor.DiscardEdits();
-            editor.SetSelection(0, 0);
+            editor.IsModified = false;
+            editor.Select(0..0);
 
             await body(editor, new TextColorizer(editor));
         } finally {
@@ -182,7 +182,7 @@ public sealed class ColoringLeavesEditingAloneTests {
         WithEditor(Text + "\n", (editor, colorizer) => {
             colorizer.SetDefaultColor(Gray);
             var end = editor.LastPosition;
-            editor.SetSelection(end, end);
+            editor.Select(end..end);
 
             editor.WriteText("x");
 
@@ -209,7 +209,7 @@ public sealed class ColoringLeavesEditingAloneTests {
 
     [Fact]
     public Task UndoesAWrittenCharacterOnItsOwnWithoutColoring() => WithEditor((editor, _) => {
-        editor.SetSelection(13, 13);
+        editor.Select(13..13);
         editor.WriteText("x");
         editor.Value.Should().Be(Text.Insert(13, "x"));
 
@@ -220,9 +220,9 @@ public sealed class ColoringLeavesEditingAloneTests {
 
     [Fact]
     public Task AnUndoRightAfterColoringUndoesOnlyTheLastEdit() => WithEditor((editor, colorizer) => {
-        editor.SetSelection(13, 13);
+        editor.Select(13..13);
         editor.WriteText("x");
-        editor.SetSelection(0, 0);
+        editor.Select(0..0);
         editor.WriteText("y");
 
         ColorBoth(colorizer);
@@ -244,7 +244,7 @@ public sealed class ColoringLeavesEditingAloneTests {
 
     [Fact]
     public Task LeavesASetModifiedFlagSet() => WithEditor((editor, colorizer) => {
-        editor.MarkDirty();
+        editor.IsModified = true;
         editor.IsModified.Should().BeTrue("the baseline is a modified control");
 
         ColorBoth(colorizer);
@@ -254,7 +254,7 @@ public sealed class ColoringLeavesEditingAloneTests {
 
     [Fact]
     public Task LeavesTheSelectionWhereItWas() => WithEditor((editor, colorizer) => {
-        editor.SetSelection(3, 30);
+        editor.Select(3..30);
         var start = editor.SelectionStart;
         var length = editor.SelectionLength;
         var insertionPoint = editor.InsertionPoint;
@@ -275,7 +275,7 @@ public sealed class ColoringLeavesEditingAloneTests {
         editor.SetFocus();
         await Gui.WaitUntil(() => Window.FindFocus() == editor);
 
-        editor.SetSelection(3, 30);
+        editor.Select(3..30);
         NativeMethods.GetCaretPos(out var forwardCaret).Should().BeTrue();
         InteropMethods.SendMessage(editor.NativeHandle, Win32Messages.EmSetSel, 30, 3);
         NativeMethods.GetCaretPos(out var backwardCaret).Should().BeTrue();
@@ -291,7 +291,7 @@ public sealed class ColoringLeavesEditingAloneTests {
 
     [Fact]
     public Task LeavesTheInsertionPointWhereItWas() => WithEditor((editor, colorizer) => {
-        editor.SetSelection(27, 27);
+        editor.Select(27..27);
 
         ColorBoth(colorizer);
 

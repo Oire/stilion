@@ -69,7 +69,7 @@ internal sealed class ExplorerContextMenu {
         }
 
         var position = e.Position;
-        if (position == Point.Default && tree.TryGetBoundingRect(item, out var label, true)) {
+        if (position == Point.Default && tree.GetBoundingRect(item, true) is { } label) {
             position = new Point(label.X, label.Y + label.Height);
         }
 

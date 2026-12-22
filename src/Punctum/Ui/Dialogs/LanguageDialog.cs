@@ -65,7 +65,7 @@ internal sealed class LanguageDialog: Dialog {
         Filter = new TextCtrl(this);
         ListLabel = new StaticText(this, _("&Language:"));
         List = new ListBox(this, [], style: ListBoxStyle.Single);
-        List.SetAccessibleName(_("Language"));
+        List.AccessibleName = _("Language");
         List.MinSize = FromDip(ListSize);
         List.ItemDoubleClicked += (_, _) => EndModal(StandardId.Ok);
         List.SelectionChanged += (_, e) => {
@@ -153,7 +153,7 @@ internal sealed class LanguageDialog: Dialog {
 
     /// <summary>The language selected, or null when none is, such as when nothing matches the filter.</summary>
     public LanguageChoice? Chosen =>
-        List.Selection is var index and >= 0 && index < shown.Count ? new LanguageChoice(shown[index]) : null;
+        List.SelectedIndex is var index and >= 0 && index < shown.Count ? new LanguageChoice(shown[index]) : null;
 
     /// <summary>
     /// Asks over <paramref name="parent"/> for the language a document is colored as, with
@@ -236,9 +236,9 @@ internal sealed class LanguageDialog: Dialog {
             return;
         }
 
-        var index = Math.Clamp(List.Selection + step, 0, shown.Count - 1);
-        if (index != List.Selection) {
-            List.Selection = index;
+        var index = Math.Clamp(List.SelectedIndex + step, 0, shown.Count - 1);
+        if (index != List.SelectedIndex) {
+            List.SelectedIndex = index;
             List.EnsureVisible(index);
             ShowCanRemove();
         }
@@ -320,8 +320,8 @@ internal sealed class LanguageDialog: Dialog {
         List.Set(shown.Select(NameOf));
         if (shown.Count > 0) {
             var index = shown.IndexOf(selected);
-            List.Selection = index >= 0 ? index : 0;
-            List.EnsureVisible(List.Selection);
+            List.SelectedIndex = index >= 0 ? index : 0;
+            List.EnsureVisible(List.SelectedIndex);
         }
 
         // Setting the selection raises no SelectionChanged.

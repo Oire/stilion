@@ -93,17 +93,15 @@ public sealed class AccessibleNamerTests {
         Gui.TakeUnhandled().Should().BeEmpty();
     });
 
-    // Why the namer exists (wxWidgets/wxWidgets#27501): wxWidgets' SetAccessibleName puts an MSAA
-    // object of its own in place of RichEdit's, whose role reads as a client area rather than
-    // editable text. When a WxKit release keeps the role, this fails: the page can call
-    // SetAccessibleName, and the namer goes.
+    // WxKit's AccessibleName names RichEdit's own MSAA object the same way (wxWidgets/wxWidgets#27563).
     [Fact]
-    public Task WxWidgetsSetAccessibleNameStillReplacesRichEditsObject() => WithEditor(editor => {
-        editor.SetAccessibleName("Untitled");
+    public Task AccessibleNameKeepsRichEditsObject() => WithEditor(editor => {
+        editor.AccessibleName = "Untitled";
 
         var client = ReadClient(editor);
         client.Name.Should().Be("Untitled");
-        client.Role.Should().NotBe(MsaaReader.RoleText, "wxWidgets' object replaces RichEdit's");
+        client.Role.Should().Be(MsaaReader.RoleText, "the object is still RichEdit's own");
+        client.Value!.TrimEnd('\r').Should().Be(Text);
     });
 
     [Fact]

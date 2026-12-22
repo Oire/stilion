@@ -745,7 +745,7 @@ public sealed class SessionServiceTests: IDisposable {
             window => {
                 shown.Should().ContainSingle().Which.Should().Equal(["b.cs"], "the window showed with the current tab alone");
                 window.Tabs.Pages.Select(page => page.DocumentName).Should().Equal("a.txt", "b.cs", "Untitled 1", "c.txt");
-                Enumerable.Range(0, window.Tabs.Book.PageCount).Select(window.Tabs.Book.GetPageText)
+                Enumerable.Range(0, window.Tabs.Book.Pages.Count).Select(window.Tabs.Book.GetPageText)
                     .Should().Equal("a.txt", "b.cs", "*Untitled 1", "c.txt");
                 window.Page.DocumentName.Should().Be("b.cs", "it stays current");
                 Window.FindFocus().Should().BeSameAs(window.Page.Editor, "no tab restored behind it took the focus");

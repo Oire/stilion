@@ -128,11 +128,11 @@ internal sealed class EditorPage: Panel {
         Editor.TextChanged += OnTextChanged;
         Editor.KeyDown += OnKeyDown;
         Editor.CharTyped += OnCharTyped;
-        Editor.TextCut += OnCut;
+        Editor.Cutting += OnCut;
         // Beside the coloring controller's: each skips the event, so both run.
         Editor.Idle += OnIdle;
         // Every paste is plain text, in the format of the text around it.
-        Editor.Bind(EventType.ControlTextPaste, OnPaste);
+        Editor.Pasting += OnPaste;
 
         // RichEdit holds 32,767 characters unless told otherwise. wxWidgets raises the limit only
         // when text put in or typed reaches it, and a key typed at the limit is lost; 0 raises it
@@ -144,7 +144,7 @@ internal sealed class EditorPage: Panel {
         Restart();
         // wxWidgets leaves a multiline RichEdit control marked modified once it's created, with no
         // text in it; nothing has been edited yet.
-        Editor.DiscardEdits();
+        Editor.IsModified = false;
     }
 
     /// <summary>Raised after each edit of the text, typed, pasted, undone or redone, with what changed.</summary>
@@ -394,7 +394,7 @@ internal sealed class EditorPage: Panel {
         Editor.EmptyUndoBuffer();
         // Nothing can come back in a font from before.
         hasFontChanged = false;
-        Editor.DiscardEdits();
+        Editor.IsModified = false;
         Editor.InsertionPoint = 0;
         RememberSelection();
         canRedo = false;
@@ -588,7 +588,7 @@ internal sealed class EditorPage: Panel {
         var newStart = PositionOf(startLine, startColumn);
         var newEnd = Math.Max(newStart, PositionOf(endLine, endColumn));
         if (Editor.SelectionStart != newStart || Editor.SelectionStart + Editor.SelectionLength != newEnd) {
-            Editor.SetSelection(newStart, newEnd);
+            Editor.Select(newStart..newEnd);
         }
 
         if (Viewport.FirstVisibleLine != firstLine) {
@@ -626,7 +626,7 @@ internal sealed class EditorPage: Panel {
         var newStart = tidied.MapPosition(start);
         var newEnd = tidied.MapPosition(end);
         if (Editor.SelectionStart != newStart || Editor.SelectionStart + Editor.SelectionLength != newEnd) {
-            Editor.SetSelection(newStart, newEnd);
+            Editor.Select(newStart..newEnd);
         }
 
         RememberSelection();
@@ -975,7 +975,7 @@ internal sealed class EditorPage: Panel {
 
         RememberSelection();
         isEditExpected = true;
-        Editor.Remove(selectionStart, selectionStart + selectionLength);
+        Editor.Remove(selectionStart..(selectionStart + selectionLength));
     }
 
     /// <summary>
@@ -988,7 +988,7 @@ internal sealed class EditorPage: Panel {
         var lines = Lines;
         var start = Math.Clamp(selectionStart, 0, lines.Length);
         var end = Math.Clamp((long)start + Math.Max(0, selectionLength), start, lines.Length);
-        Editor.SetSelection(start, (int)end);
+        Editor.Select(start..(int)end);
         Viewport.ScrollToLine(Math.Clamp(firstVisibleLine, 0, lines.LineCount - 1));
         RememberSelection();
     }
@@ -1022,7 +1022,7 @@ internal sealed class EditorPage: Panel {
         }
 
         // Scrolls the caret into view, sideways too, if it isn't.
-        Editor.SetSelection(start, end);
+        Editor.Select(start..end);
         RememberSelection();
     }
 

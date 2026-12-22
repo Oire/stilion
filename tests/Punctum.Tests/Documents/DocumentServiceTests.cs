@@ -166,7 +166,7 @@ public sealed class DocumentServiceTests: IDisposable {
         window.Page.Text.Should().Be("int a;\n\f\nvar b = \"x\u0085y\";\nend\n");
         window.Page.Document.IsModified.Should().BeFalse();
         window.Page.Document.IsLossy.Should().BeFalse();
-        window.Editor.SetSelection(0, 0);
+        window.Editor.Select(0..0);
         window.Editor.WriteText("// top\n");
 
         (await window.Documents.SaveAsync(window.Page)).Should().BeTrue();
@@ -205,7 +205,7 @@ public sealed class DocumentServiceTests: IDisposable {
             [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes("first\r\nsecond\r\n")]
         );
         await window.OpenAsync(path);
-        window.Editor.SetSelection(0, 0);
+        window.Editor.Select(0..0);
         window.Editor.WriteText("new\n");
         window.Page.Document.IsModified.Should().BeTrue();
 
@@ -621,7 +621,7 @@ public sealed class DocumentServiceTests: IDisposable {
         ChooseEncoding(window, 1252);
         (await window.Documents.ReopenWithEncodingAsync(window.Page)).Should().BeTrue();
         window.GetStatusText(StatusBarField.Encoding).Should().Be("Windows-1252");
-        window.Editor.SetSelection(0, 0);
+        window.Editor.Select(0..0);
         window.Editor.WriteText("Ж");
         var asked = AnswerQuestions(window, false);
 
@@ -831,7 +831,7 @@ public sealed class DocumentServiceTests: IDisposable {
         WriteEditorConfig("[*]\ntrim_trailing_whitespace = true\ninsert_final_newline = true\n");
         var path = WriteFile("notes.txt", "first  \nsecond\t\nlast"u8.ToArray());
         await window.OpenAsync(path);
-        window.Editor.SetSelection(6, 6);
+        window.Editor.Select(6..6);
 
         (await window.Documents.SaveAsync(window.Page)).Should().BeTrue();
 
@@ -1135,7 +1135,7 @@ public sealed class DocumentServiceTests: IDisposable {
                 // document's text, which is unmodified.
                 File.WriteAllText(path, page.Text);
                 page.Document.DiskContent = ContentFingerprint.Of(File.ReadAllBytes(path));
-                page.Editor.DiscardEdits();
+                page.Editor.IsModified = false;
                 return true;
             };
             announcer.Clear();

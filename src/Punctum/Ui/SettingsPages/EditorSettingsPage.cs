@@ -158,7 +158,7 @@ internal sealed class EditorSettingsPage: SettingsPanel {
                 FontEncoding.Default
             ),
             RestrictSelection = FontRestriction.FixedPitch,
-            EnableEffects = false,
+            ShowEffects = false,
             AllowSymbols = false,
         };
         data.SetRange(MinimumFontSize, MaximumFontSize);

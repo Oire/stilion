@@ -64,7 +64,7 @@ public sealed class FindReplaceControllerTests {
 
     [Fact]
     public Task SeedsTheDialogWithTheSelection() => WithWindow("a cat sat", (window, _) => {
-        window.Editor.SetSelection(2, 5);
+        window.Editor.Select(2..5);
 
         window.FindReplace.ShowFind();
 
@@ -95,7 +95,7 @@ public sealed class FindReplaceControllerTests {
     [InlineData(4, 11, null)]
     public Task FindsTheSeed(int start, int length, string? expected) =>
         WithWindow("concat dog_2 \nимя", (window, _) => {
-            window.Editor.SetSelection(start, start + length);
+            window.Editor.Select(start..(start + length));
 
             FindReplaceController.FindSeed(window.Page).Should().Be(expected);
         });
@@ -103,7 +103,7 @@ public sealed class FindReplaceControllerTests {
     [Fact]
     public Task KeepsTheQueryWithNothingToSeedAndEscapesASeedForARegularExpression() =>
         WithWindow("a.b \n x", (window, _) => {
-            window.Editor.SetSelection(0, 3);
+            window.Editor.Select(0..3);
             window.FindReplace.ShowFind();
             var dialog = window.FindReplace.Dialog!;
             dialog.FindField.Value.Should().Be("a.b");
@@ -112,14 +112,14 @@ public sealed class FindReplaceControllerTests {
             window.FindReplace.ShowFind();
             dialog.FindField.Value.Should().Be(@"a\.b", "the selection is found as it is");
 
-            window.Editor.SetSelection(3, 6);
+            window.Editor.Select(3..6);
             window.FindReplace.ShowFind();
             dialog.FindField.Value.Should().Be(@"a\.b", "a selection over two lines seeds nothing");
         });
 
     [Fact]
     public Task SelectsTheNextMatchAndSaysItsLine() => WithWindow(LinesWithNeedle(300, 250), (window, announcer) => {
-        window.Editor.SetSelection(0, 0);
+        window.Editor.Select(0..0);
         OpenWith(window, announcer, "NEEDLE");
 
         window.FindReplace.FindNext();
@@ -137,7 +137,7 @@ public sealed class FindReplaceControllerTests {
 
     [Fact]
     public Task WrapsBothWaysAndSaysSo() => WithWindow("cat\ndog\ncat", (window, announcer) => {
-        window.Editor.SetSelection(8, 11);
+        window.Editor.Select(8..11);
         OpenWith(window, announcer, "cat");
 
         window.FindReplace.FindNext();
@@ -163,7 +163,7 @@ public sealed class FindReplaceControllerTests {
 
     [Fact]
     public Task SaysWhatItCantFind() => WithWindow("cat dog", (window, announcer) => {
-        window.Editor.SetSelection(1, 1);
+        window.Editor.Select(1..1);
         OpenWith(window, announcer, "zebra");
 
         window.FindReplace.FindNext();
@@ -218,7 +218,7 @@ public sealed class FindReplaceControllerTests {
 
     [Fact]
     public Task F3WithNothingToFindOpensTheDialog() => WithWindow("cat", (window, _) => {
-        window.Editor.SetSelection(3, 3);
+        window.Editor.Select(3..3);
 
         window.ProcessCommand((int)CommandId.FindNext).Should().BeTrue();
 
@@ -232,7 +232,7 @@ public sealed class FindReplaceControllerTests {
         OpenWith(window, announcer, "cat");
         window.FindReplace.Dialog!.Hide();
         window.Editor.SetFocus();
-        window.Editor.SetSelection(0, 0);
+        window.Editor.Select(0..0);
 
         window.ProcessCommand((int)CommandId.FindNext).Should().BeTrue();
         window.ProcessCommand((int)CommandId.FindNext).Should().BeTrue();
@@ -251,7 +251,7 @@ public sealed class FindReplaceControllerTests {
         OpenWith(window, announcer, "cat");
         window.FindReplace.Dialog!.Hide();
         window.FindReplace.IsMatchAnnouncedFromEditor = false;
-        window.Editor.SetSelection(0, 0);
+        window.Editor.Select(0..0);
 
         window.FindReplace.FindNext();
 
@@ -275,7 +275,7 @@ public sealed class FindReplaceControllerTests {
 
     [Fact]
     public Task ReplacesTheMatchSelectedThenShowsTheNext() => WithWindow("cat dog cat", (window, announcer) => {
-        window.Editor.SetSelection(0, 3);
+        window.Editor.Select(0..3);
         OpenWith(window, announcer, "cat", isReplace: true);
         window.FindReplace.Dialog!.ReplaceField.Value = "cow";
 
@@ -304,7 +304,7 @@ public sealed class FindReplaceControllerTests {
 
     [Fact]
     public Task FindsBeforeReplacingASelectionThatIsNotAMatch() => WithWindow("cat dog cat", (window, announcer) => {
-        window.Editor.SetSelection(4, 7);
+        window.Editor.Select(4..7);
         OpenWith(window, announcer, "cat", isReplace: true);
         window.FindReplace.Dialog!.ReplaceField.Value = "cow";
 
@@ -319,7 +319,7 @@ public sealed class FindReplaceControllerTests {
     [Fact]
     public Task ReplacesEveryMatchInOneUndoableEdit() => WithWindow("a cat\nthe dog\na cat.", (window, announcer) => {
         // "dog" selected, between the matches.
-        window.Editor.SetSelection(10, 13);
+        window.Editor.Select(10..13);
         OpenWith(window, announcer, "cat", isReplace: true);
         window.FindReplace.Dialog!.ReplaceField.Value = "lion";
 
@@ -329,7 +329,7 @@ public sealed class FindReplaceControllerTests {
         announcer.Announced.Should().Equal(("Replaced 2 matches.", AnnouncementPriority.Medium));
         window.FindReplace.Dialog.Message.Label.Should().Be("Replaced 2 matches.");
         SelectionOf(window).Should().Be((11, 14), "the selection stays on the same text");
-        window.Editor.GetRange(11, 14).Should().Be("dog");
+        window.Editor.GetRange(11..14).Should().Be("dog");
         window.Page.Document.IsModified.Should().BeTrue();
 
         announcer.Clear();
@@ -387,7 +387,7 @@ public sealed class FindReplaceControllerTests {
     [Fact]
     public Task RefusesToReplaceInAReadOnlyFile() => WithWindow("cat", (window, announcer) => {
         window.Editor.IsEditable = false;
-        window.Editor.SetSelection(0, 3);
+        window.Editor.Select(0..3);
         OpenWith(window, announcer, "cat", isReplace: true);
         window.FindReplace.Dialog!.ReplaceField.Value = "dog";
 
@@ -414,7 +414,7 @@ public sealed class FindReplaceControllerTests {
         window.Tabs.Current.Should().BeSameAs(second);
         window.FindReplace.Dialog.Message.Label.Should().BeEmpty("it was about the other tab");
         second.ShowText("the second cat", ".txt");
-        second.Editor.SetSelection(0, 0);
+        second.Editor.Select(0..0);
         window.FindReplace.Dialog.FindField.Value = "cat";
         announcer.Clear();
 
@@ -441,7 +441,7 @@ public sealed class FindReplaceControllerTests {
 
     [Fact]
     public Task PutsTheCommandsOnTheEditMenuBeforeGoToLine() => WithWindow("cat", (window, _) => {
-        var edit = window.MenuBar!.GetMenu(1)!;
+        var edit = window.MenuBar!.Menus[1];
         var ids = edit.Items.Where(item => !item.IsSeparator).Select(item => item.Id).ToList();
         var find = ids.IndexOf((int)CommandId.Find);
 
@@ -471,7 +471,7 @@ public sealed class FindReplaceControllerTests {
 
     [Fact]
     public Task FindsFromTheDialogsKeys() => WithWindow("cat dog cat", async (window, announcer) => {
-        window.Editor.SetSelection(0, 0);
+        window.Editor.Select(0..0);
         OpenWith(window, announcer, "cat");
         var field = window.FindReplace.Dialog!.FindField;
 

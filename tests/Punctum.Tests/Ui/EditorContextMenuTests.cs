@@ -142,7 +142,7 @@ public sealed class EditorContextMenuTests {
 
         role.Should().Be(MsaaReader.RoleMenuPopup);
         items.Select(item => item.Role == MsaaReader.RoleSeparator ? null : item.Name).Should().Equal(ItemNames);
-        var caret = editor.PositionToCoords(position);
+        var caret = editor.PositionToCoords(position)!.Value;
         MenuOf(window).LastPosition.Should().Be(new Point(caret.X, caret.Y + editor.CharHeight));
         await Task.Delay(SettleTime);
         MenuOf(window).TimesShown.Should().Be(1);
@@ -210,7 +210,7 @@ public sealed class EditorContextMenuTests {
     [Fact]
     public Task EnablesItemsAsTheirCommandsCanBeDone() => WithWindow(async window => {
         var editor = window.Editor;
-        editor.SetSelection(0, 0);
+        editor.Select(0..0);
 
         var opened = EnabledItems((await OpenFromTheKeyboard(window, KeyPresser.Escape)).Items);
         opened["Undo"].Should().BeFalse("nothing was edited");
@@ -221,7 +221,7 @@ public sealed class EditorContextMenuTests {
         opened["Select All"].Should().BeTrue("there is text to select");
 
         editor.WriteText("x");
-        editor.SetSelection(0, 5);
+        editor.Select(0..5);
         opened = EnabledItems((await OpenFromTheKeyboard(window, KeyPresser.Escape)).Items);
         opened["Undo"].Should().BeTrue("text was typed");
         opened["Redo"].Should().BeFalse();
@@ -234,7 +234,7 @@ public sealed class EditorContextMenuTests {
         opened["Redo"].Should().BeTrue("the typing was undone");
 
         window.Page.Document.IsReadOnly = true;
-        editor.SetSelection(0, 5);
+        editor.Select(0..5);
         opened = EnabledItems((await OpenFromTheKeyboard(window, KeyPresser.Escape)).Items);
         opened["Cut"].Should().BeFalse("the editor is read-only");
         opened["Paste"].Should().BeFalse("the editor is read-only");
@@ -246,7 +246,7 @@ public sealed class EditorContextMenuTests {
     public Task DeleteDeletesTheSelectionUndoably() => WithWindow(async window => {
         var editor = window.Editor;
         var position = Sample.IndexOf("sum ", StringComparison.Ordinal);
-        editor.SetSelection(position, position + 4);
+        editor.Select(position..(position + 4));
         var foundNearSelection = window.Page.EditsFoundNearSelection;
 
         await OpenFromTheKeyboard(window, D);
@@ -265,7 +265,7 @@ public sealed class EditorContextMenuTests {
         return TestClipboard.With(TestClipboard.RichTextContent(), editor, async () => {
             var position = Sample.IndexOf("a comment", StringComparison.Ordinal);
             var before = editor.GetStyle(position - 1);
-            editor.SetSelection(position, position);
+            editor.Select(position..position);
 
             // Another application may have the clipboard open for a moment, and the paste do nothing.
             var deadline = DateTime.UtcNow + TestClipboard.Timeout;
@@ -284,7 +284,7 @@ public sealed class EditorContextMenuTests {
     [Fact]
     public Task UndoAndRedoFromTheMenuUndoAndRedoTheEdit() => WithWindow(async window => {
         var editor = window.Editor;
-        editor.SetSelection(0, 0);
+        editor.Select(0..0);
         editor.WriteText("x");
         var typed = "x" + Sample;
 
@@ -299,7 +299,7 @@ public sealed class EditorContextMenuTests {
     [Fact]
     public Task SelectAllFromTheMenuSelectsTheWholeText() => WithWindow(async window => {
         var editor = window.Editor;
-        editor.SetSelection(3, 3);
+        editor.Select(3..3);
 
         await OpenFromTheKeyboard(window, A);
 
@@ -314,7 +314,7 @@ public sealed class EditorContextMenuTests {
         var editor = window.Editor;
         return TestClipboard.With(new ClipboardContent { Text = "before" }, editor, async () => {
             var position = Sample.IndexOf("sum ", StringComparison.Ordinal);
-            editor.SetSelection(position, position + 3);
+            editor.Select(position..(position + 3));
 
             // Another application may have the clipboard open for a moment, and the copy or the cut do nothing.
             var deadline = DateTime.UtcNow + TestClipboard.Timeout;
@@ -327,7 +327,7 @@ public sealed class EditorContextMenuTests {
             editor.Value.Should().Be(Sample, "copying changes nothing");
 
             await Gui.WaitUntil(() => Clipboard.SetText("before") && Clipboard.Flush(), TestClipboard.Timeout);
-            editor.SetSelection(position, position + 3);
+            editor.Select(position..(position + 3));
             deadline = DateTime.UtcNow + TestClipboard.Timeout;
             while (editor.Value == Sample && DateTime.UtcNow < deadline) {
                 await OpenFromTheKeyboard(window, T);

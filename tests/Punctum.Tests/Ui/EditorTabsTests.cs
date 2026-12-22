@@ -65,7 +65,7 @@ public sealed class EditorTabsTests: IDisposable {
 
     /// <summary>The labels of the window's tabs, in order.</summary>
     private static List<string> TabLabels(MainWindow window) =>
-        [.. Enumerable.Range(0, window.Tabs.Book.PageCount).Select(window.Tabs.Book.GetPageText)];
+        [.. Enumerable.Range(0, window.Tabs.Book.Pages.Count).Select(window.Tabs.Book.GetPageText)];
 
     /// <summary>Records each question the window asks before a tab closes, answering <paramref name="answer"/>.</summary>
     private static List<string> AnswerSaveChanges(MainWindow window, SaveChangesAnswer answer) {
@@ -138,7 +138,7 @@ public sealed class EditorTabsTests: IDisposable {
         window.Tabs.Pages.Should().Equal(before, between, first, after);
         TabLabels(window).Should().Equal("Untitled 2", "Untitled 4", "Untitled 1", "Untitled 3");
         window.Tabs.Current.Should().BeSameAs(first);
-        window.Tabs.Book.Selection.Should().Be(2, "the notebook shows the same page, now third");
+        window.Tabs.Book.SelectedIndex.Should().Be(2, "the notebook shows the same page, now third");
         Window.FindFocus().Should().BeSameAs(first.Editor);
         currentChanges.Should().BeEmpty();
         window.Tabs.RecentlyUsed[0].Should().BeSameAs(first);
@@ -205,7 +205,7 @@ public sealed class EditorTabsTests: IDisposable {
         var path = WriteFile("notes.txt", "on disk\r\n");
         await window.OpenAsync(path);
         var asked = AnswerSaveChanges(window, SaveChangesAnswer.Save);
-        window.Editor.SetSelection(0, 0);
+        window.Editor.Select(0..0);
         window.Editor.WriteText("saved, ");
 
         (await window.Tabs.CloseAsync(window.Page)).Should().BeTrue();

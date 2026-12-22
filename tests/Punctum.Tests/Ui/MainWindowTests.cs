@@ -110,7 +110,7 @@ public sealed class MainWindowTests: IDisposable {
 
         InteropMethods.SendMessage(window.NativeHandle, Win32Messages.WmInitMenuPopup, menu, position);
         try {
-            whileOpen(window.MenuBar!.GetMenu(position)!);
+            whileOpen(window.MenuBar!.Menus[position]);
         } finally {
             InteropMethods.SendMessage(window.NativeHandle, Win32Messages.WmUninitMenuPopup, menu, 0);
         }
@@ -158,14 +158,14 @@ public sealed class MainWindowTests: IDisposable {
     public Task HasTheFileEditViewWindowAndHelpMenus() => WithWindow(window => {
         var bar = window.MenuBar!;
 
-        Enumerable.Range(0, bar.MenuCount).Select(bar.GetMenuLabel)
+        Enumerable.Range(0, bar.Menus.Count).Select(bar.GetMenuLabel)
             .Should().Equal("&File", "&Edit", "&View", "&Window", "&Help");
     });
 
     // Word Wrap waited on the Edit menu until Change Language gave View a second command.
     [Fact]
     public Task PutsThePanesWordWrapAndTheLanguageCommandsOnTheViewMenu() => WithWindow(window => {
-        var view = window.MenuBar!.GetMenu(2)!;
+        var view = window.MenuBar!.Menus[2];
 
         var items = view.Items.Where(item => !item.IsSeparator).ToList();
         items.Take(8).Select(item => item.Id).Should().Equal(
@@ -184,19 +184,19 @@ public sealed class MainWindowTests: IDisposable {
             [false, false, true, false, false, false, true],
             "moving between the panes, then the explorer and its width, each a group of its own"
         );
-        window.MenuBar!.GetMenu(1)!.Items.Select(item => item.Id).Should().NotContain((int)CommandId.WordWrap);
+        window.MenuBar!.Menus[1].Items.Select(item => item.Id).Should().NotContain((int)CommandId.WordWrap);
     });
 
     [Fact]
     public Task GivesEveryMenuAndItemAMnemonicOfItsOwnAndShowsEveryShortcut() => WithWindow(window => {
         var bar = window.MenuBar!;
         List<char> menuMnemonics = [];
-        for (var position = 0; position < bar.MenuCount; position++) {
+        for (var position = 0; position < bar.Menus.Count; position++) {
             var title = bar.GetMenuLabel(position);
             CommandCatalog.HasMnemonic(title).Should().BeTrue($"the menu {title} is opened with Alt and its letter");
             menuMnemonics.Add(MnemonicOf(title));
 
-            CheckItems(window, bar.GetMenu(position)!, title);
+            CheckItems(window, bar.Menus[position], title);
         }
 
         menuMnemonics.Should().OnlyHaveUniqueItems();
@@ -331,7 +331,7 @@ public sealed class MainWindowTests: IDisposable {
     [Fact]
     public Task EnablesAndDisablesItemsAsTheirMenuOpensAndEnablesThemAllAgainWhenItCloses() => WithWindow(window => {
         window.ShowText(Sample, ".cs");
-        window.Editor.SetSelection(0, 0);
+        window.Editor.Select(0..0);
         const int Edit = 1;
 
         WithMenuOpen(window, Edit, _ => {
@@ -344,7 +344,7 @@ public sealed class MainWindowTests: IDisposable {
             .Should().BeTrue("a disabled item's shortcut would do nothing once it could");
         ItemOf(window, CommandId.Copy).IsEnabled.Should().BeTrue();
 
-        window.Editor.SetSelection(0, 5);
+        window.Editor.Select(0..5);
         WithMenuOpen(window, Edit, _ => {
             ItemOf(window, CommandId.Cut).IsEnabled.Should().BeTrue("text is selected");
             ItemOf(window, CommandId.Copy).IsEnabled.Should().BeTrue("text is selected");
@@ -361,7 +361,7 @@ public sealed class MainWindowTests: IDisposable {
 
     [Fact]
     public Task PutsSettingsOnTheFileMenuJustBeforeExit() => WithWindow(window => {
-        var file = window.MenuBar!.GetMenu(0)!;
+        var file = window.MenuBar!.Menus[0];
         var ids = file.Items.Where(item => !item.IsSeparator).Select(item => item.Id).ToList();
 
         ids.IndexOf((int)CommandId.Settings).Should().Be(ids.IndexOf((int)CommandId.Exit) - 1, "as VS Code has its settings");
@@ -375,7 +375,7 @@ public sealed class MainWindowTests: IDisposable {
     // Where Windows apps put Close, and VS Code its Close Window, beside Close Tab; Exit has no shortcut.
     [Fact]
     public Task PutsCloseWindowOnTheFileMenuAfterCloseTab() => WithWindow(window => {
-        var file = window.MenuBar!.GetMenu(0)!;
+        var file = window.MenuBar!.Menus[0];
         var items = file.Items.ToList();
         var closeTab = items.FindIndex(item => item.Id == (int)CommandId.CloseTab);
 
@@ -387,13 +387,13 @@ public sealed class MainWindowTests: IDisposable {
 
     [Fact]
     public Task GoesToALineFromTheEditMenuBeforeSelectAll() => WithWindow(async window => {
-        var edit = window.MenuBar!.GetMenu(1)!;
+        var edit = window.MenuBar!.Menus[1];
         var ids = edit.Items.Where(item => !item.IsSeparator).Select(item => item.Id).ToList();
         ids.IndexOf((int)CommandId.GoToLine).Should().Be(ids.IndexOf((int)CommandId.SelectAll) - 1, "where Notepad has it");
         ItemOf(window, CommandId.GoToLine).Label.Should().Be("&Go to Line...\tCtrl+G");
 
         window.ShowText(Sample, ".cs");
-        window.Editor.SetSelection(LineStart(Sample, 2) + 4, LineStart(Sample, 2) + 6);
+        window.Editor.Select((LineStart(Sample, 2) + 4)..(LineStart(Sample, 2) + 6));
         // The dialog fills in the caret's line, 3; Enter takes it.
         var enter = DialogCloser.PressWhenShown(KeyPresser.Return, TimeSpan.FromSeconds(5), "Go to Line", null);
 
@@ -409,7 +409,7 @@ public sealed class MainWindowTests: IDisposable {
     [Fact]
     public Task UndoesRedoesAndDeletesFromTheEditMenu() => WithWindow(window => {
         window.ShowText(Sample, ".cs");
-        window.Editor.SetSelection(0, 0);
+        window.Editor.Select(0..0);
         window.Editor.WriteText("x");
 
         window.ProcessCommand((int)CommandId.Undo).Should().BeTrue();
@@ -417,10 +417,10 @@ public sealed class MainWindowTests: IDisposable {
         window.ProcessCommand((int)CommandId.Redo).Should().BeTrue();
         window.Editor.Value.Should().Be("x" + Sample);
 
-        window.Editor.SetSelection(0, 1);
+        window.Editor.Select(0..1);
         window.ProcessCommand((int)CommandId.Delete).Should().BeTrue();
         window.Editor.Value.Should().Be(Sample);
-        window.Editor.SetSelection(0, 0);
+        window.Editor.Select(0..0);
         window.ProcessCommand((int)CommandId.Delete).Should().BeTrue();
         window.Editor.Value.Should().Be(Sample, "with nothing selected, Delete does nothing");
     });
@@ -428,7 +428,7 @@ public sealed class MainWindowTests: IDisposable {
     [Fact]
     public Task RunsACommandFromItsMenuItemOnlyWhenItCanBeDone() => WithWindow(window => {
         window.ShowText(Sample, ".cs");
-        window.Editor.SetSelection(0, 0);
+        window.Editor.Select(0..0);
 
         window.ProcessCommand((int)CommandId.Cut).Should().BeTrue();
         window.Editor.Value.Should().Be(Sample, "with nothing selected, Cut does nothing");

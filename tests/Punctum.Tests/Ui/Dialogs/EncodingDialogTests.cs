@@ -63,7 +63,7 @@ public sealed class EncodingDialogTests {
         withByteOrderMarks: false,
         dialog => {
             dialog.Chosen!.CodePage.Should().Be(1251);
-            dialog.List.Strings[0].Should().Be("UTF-8");
+            dialog.List.Items[0].Should().Be("UTF-8");
 
             AccessibilityInfo.Of(dialog).Name.Should().Be("Reopen with Encoding");
             var info = AccessibilityInfo.Of(dialog.List);

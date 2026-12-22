@@ -123,7 +123,7 @@ public sealed class SettingsDialogTests: IDisposable {
 
     /// <summary>Changes a field on every page, without OK or Apply.</summary>
     private static void ChangeEveryPage(SettingsDialog dialog) {
-        dialog.General.Order.Selection = 1;
+        dialog.General.Order.SelectedIndex = 1;
         dialog.Editor.WordWrap.IsChecked = true;
         dialog.Editor.Limit.ChangeValue("12");
         dialog.Appearance.OneTheme.IsChecked = true;
@@ -134,9 +134,9 @@ public sealed class SettingsDialogTests: IDisposable {
     public Task ListsItsPagesInANamedListThatHasTheFocusFirst() => WithDialog((dialog, _) => {
         AccessibilityInfo.Of(dialog).Name.Should().Be("Settings");
         dialog.PagesLabel.Label.Should().Be("&Pages:");
-        Enumerable.Range(0, dialog.Pages.PageCount).Select(dialog.Pages.GetPageText)
+        Enumerable.Range(0, dialog.Pages.Pages.Count).Select(dialog.Pages.GetPageText)
             .Should().Equal("General", "Editor", "Appearance", "Files");
-        dialog.Pages.Selection.Should().Be(0);
+        dialog.Pages.SelectedIndex.Should().Be(0);
 
         MsaaChecker.ShouldBe(dialog.PageList, MsaaReader.RoleList, "Pages");
         var selected = MsaaReader.ReadSelectedChild(dialog.PageList.NativeHandle, ObjectId.Client);
@@ -152,7 +152,7 @@ public sealed class SettingsDialogTests: IDisposable {
 
         await KeyPresser.Post(dialog.PageList.NativeHandle, KeyPresser.Tab, () => HasFocus(dialog.General.Language));
 
-        dialog.Pages.Selection = 1;
+        dialog.Pages.SelectedIndex = 1;
         dialog.PageList.SetFocus();
         await KeyPresser.Post(dialog.PageList.NativeHandle, KeyPresser.Tab, () => HasFocus(dialog.Editor.FontField));
         // The font is read in its field before the button that changes it.
@@ -163,14 +163,14 @@ public sealed class SettingsDialogTests: IDisposable {
     public Task CtrlTabAndCtrlPageDownChooseTheNextPageFromAnywhere() => WithDialog(async (dialog, _) => {
         dialog.General.Language.SetFocus();
 
-        await KeyPresser.PostWithControl(dialog.General.Language.NativeHandle, KeyPresser.Tab, () => dialog.Pages.Selection == 1);
+        await KeyPresser.PostWithControl(dialog.General.Language.NativeHandle, KeyPresser.Tab, () => dialog.Pages.SelectedIndex == 1);
         HasFocus(dialog.PageList).Should().BeTrue("the list says the page's name");
         MsaaReader.ReadSelectedChild(dialog.PageList.NativeHandle, ObjectId.Client)!.Name.Should().Be("Editor");
 
-        await KeyPresser.PostWithControl(dialog.PageList.NativeHandle, PageDown, () => dialog.Pages.Selection == 2);
-        dialog.Pages.Selection = 3;
+        await KeyPresser.PostWithControl(dialog.PageList.NativeHandle, PageDown, () => dialog.Pages.SelectedIndex == 2);
+        dialog.Pages.SelectedIndex = 3;
         dialog.Files.Excludes.SetFocus();
-        await KeyPresser.PostWithControl(dialog.Files.Excludes.NativeHandle, KeyPresser.Tab, () => dialog.Pages.Selection == 0);
+        await KeyPresser.PostWithControl(dialog.Files.Excludes.NativeHandle, KeyPresser.Tab, () => dialog.Pages.SelectedIndex == 0);
         dialog.Files.Excludes.Value.Should().NotContain("\t", "Ctrl+Tab chose a page rather than typing a tab");
     });
 
@@ -178,8 +178,8 @@ public sealed class SettingsDialogTests: IDisposable {
     public Task CtrlShiftTabAndCtrlPageUpChooseThePageBefore() => WithDialog(async (dialog, _) => {
         dialog.PageList.SetFocus();
 
-        await KeyPresser.PostWithControlAndShift(dialog.PageList.NativeHandle, KeyPresser.Tab, () => dialog.Pages.Selection == 3);
-        await KeyPresser.PostWithControl(dialog.PageList.NativeHandle, PageUp, () => dialog.Pages.Selection == 2);
+        await KeyPresser.PostWithControlAndShift(dialog.PageList.NativeHandle, KeyPresser.Tab, () => dialog.Pages.SelectedIndex == 3);
+        await KeyPresser.PostWithControl(dialog.PageList.NativeHandle, PageUp, () => dialog.Pages.SelectedIndex == 2);
         HasFocus(dialog.PageList).Should().BeTrue();
     });
 
@@ -214,42 +214,42 @@ public sealed class SettingsDialogTests: IDisposable {
         page.LanguageNote.Label.Should().Be("A new language applies the next time Punctum starts.");
         page.OrderLabel.Label.Should().Be("Ctrl+Tab &order:");
         MsaaChecker.ShouldBe(page.Order, MsaaReader.RoleComboBox, "Ctrl+Tab order:");
-        page.Order.Strings.Should().Equal("The tab used last first", "The order the tabs stand in");
-        page.Order.Selection.Should().Be(0, "the tab used last comes first by default");
+        page.Order.Items.Should().Equal("The tab used last first", "The order the tabs stand in");
+        page.Order.SelectedIndex.Should().Be(0, "the tab used last comes first by default");
     });
 
     [Fact]
     public Task ListsSystemFirstThenEnglishAndSelectsSystemForAnEmptyLanguage() => WithDialog((dialog, _) => {
         var page = dialog.General;
 
-        page.Language.Strings[0].Should().Be("System");
-        page.Language.Strings[1].Should().Be("English");
-        page.Language.Strings.Should().HaveCount(InterfaceLanguages.Codes.Count + 1);
-        page.Language.Selection.Should().Be(0, "an empty interfaceLanguage follows Windows");
+        page.Language.Items[0].Should().Be("System");
+        page.Language.Items[1].Should().Be("English");
+        page.Language.Items.Should().HaveCount(InterfaceLanguages.Codes.Count + 1);
+        page.Language.SelectedIndex.Should().Be(0, "an empty interfaceLanguage follows Windows");
         page.LanguageSetting.Should().BeEmpty();
     });
 
     [Fact]
     public Task SelectsTheLanguageTheSettingsName() => WithDialog((dialog, _) => {
-        dialog.General.Language.Selection.Should().Be(1);
+        dialog.General.Language.SelectedIndex.Should().Be(1);
         dialog.General.LanguageSetting.Should().Be("en");
     }, settings => settings with { General = settings.General with { InterfaceLanguage = "en" } });
 
     [Fact]
     public Task KeepsALanguageWithNoCatalogUnlessAnotherIsChosen() => WithDialog((dialog, _) => {
-        dialog.General.Language.Selection.Should().Be(0, "a language with no catalog follows Windows");
+        dialog.General.Language.SelectedIndex.Should().Be(0, "a language with no catalog follows Windows");
         dialog.General.LanguageSetting.Should().Be("xx");
 
-        dialog.General.Language.Selection = 1;
+        dialog.General.Language.SelectedIndex = 1;
         dialog.General.LanguageSetting.Should().Be("en");
-        dialog.General.Language.Selection = 0;
+        dialog.General.Language.SelectedIndex = 0;
         dialog.General.LanguageSetting.Should().Be("xx", "System is what was shown");
     }, settings => settings with { General = settings.General with { InterfaceLanguage = "xx" } });
 
     [Fact]
     public Task NamesTheEditorPagesFieldsAfterTheirLabels() => WithDialog((dialog, _) => {
         var page = dialog.Editor;
-        dialog.Pages.Selection = 1;
+        dialog.Pages.SelectedIndex = 1;
 
         page.FontLabel.Label.Should().Be("&Font:");
         MsaaChecker.ShouldBe(page.FontField, MsaaReader.RoleText, "Font:");
@@ -275,7 +275,7 @@ public sealed class SettingsDialogTests: IDisposable {
     [Fact]
     public Task NamesTheAppearancePagesFieldsAfterTheirLabels() => WithDialog((dialog, _) => {
         var page = dialog.Appearance;
-        dialog.Pages.Selection = 2;
+        dialog.Pages.SelectedIndex = 2;
 
         MsaaChecker.ShouldBe(page.FollowWindows, MsaaReader.RoleRadioButton, "Follow Windows: the light or the dark theme, as Windows is");
         MsaaChecker.ShouldBe(page.OneTheme, MsaaReader.RoleRadioButton, "Always use one theme");
@@ -284,9 +284,9 @@ public sealed class SettingsDialogTests: IDisposable {
         MsaaChecker.ShouldBe(page.DarkTheme, MsaaReader.RoleComboBox, "Dark theme:");
         MsaaChecker.ShouldBe(page.FixedTheme, MsaaReader.RoleComboBox, "Theme:");
         MsaaChecker.ShouldBe(page.ImportButton, MsaaReader.RolePushButton, "Import Theme...");
-        page.LightTheme.StringSelection.Should().Be("Light+");
-        page.DarkTheme.StringSelection.Should().Be("Dark+");
-        page.FixedTheme.StringSelection.Should().Be("Dark+");
+        page.LightTheme.SelectedItem.Should().Be("Light+");
+        page.DarkTheme.SelectedItem.Should().Be("Dark+");
+        page.FixedTheme.SelectedItem.Should().Be("Dark+");
         page.LightTheme.IsEnabled.Should().BeTrue();
         page.DarkTheme.IsEnabled.Should().BeTrue();
         page.FixedTheme.IsEnabled.Should().BeFalse("the theme follows Windows");
@@ -295,7 +295,7 @@ public sealed class SettingsDialogTests: IDisposable {
     [Fact]
     public Task NamesTheFilesPagesFieldsAfterTheirLabels() => WithDialog((dialog, _) => {
         var page = dialog.Files;
-        dialog.Pages.Selection = 3;
+        dialog.Pages.SelectedIndex = 3;
 
         page.ExcludesLabel.Label.Should().Be("&Hide in the explorer, one pattern per line, such as **/bin:");
         MsaaChecker.ShouldBe(page.Excludes, MsaaReader.RoleText, "Hide in the explorer, one pattern per line, such as **/bin:");
@@ -305,8 +305,8 @@ public sealed class SettingsDialogTests: IDisposable {
         page.ConfirmDelete.IsChecked.Should().BeTrue();
         page.AutoSaveLabel.Label.Should().Be("&Save files automatically:");
         MsaaChecker.ShouldBe(page.AutoSave, MsaaReader.RoleComboBox, "Save files automatically:");
-        page.AutoSave.Strings.Should().Equal("Off", "After a delay", "When the focus leaves the editor");
-        page.AutoSave.Selection.Should().Be(0, "files don't save themselves by default");
+        page.AutoSave.Items.Should().Equal("Off", "After a delay", "When the focus leaves the editor");
+        page.AutoSave.SelectedIndex.Should().Be(0, "files don't save themselves by default");
         page.DelayLabel.Label.Should().Be("&Delay after the last change, in milliseconds, 100 to 60000:");
         MsaaChecker.ShouldBe(page.Delay, MsaaReader.RoleText, "Delay after the last change, in milliseconds, 100 to 60000:");
         page.Delay.Value.Should().Be("1000");
@@ -316,7 +316,7 @@ public sealed class SettingsDialogTests: IDisposable {
     [Fact]
     public Task EnablesTheDelayOnlyForSavingAfterADelay() => WithDialog((dialog, _) => {
         var page = dialog.Files;
-        dialog.Pages.Selection = 3;
+        dialog.Pages.SelectedIndex = 3;
 
         Choose(dialog, page.AutoSave, 1);
         page.Delay.IsEnabled.Should().BeTrue();
@@ -328,7 +328,7 @@ public sealed class SettingsDialogTests: IDisposable {
 
     [Fact]
     public Task ShowsTheAutoSaveTheSettingsHold() => WithDialog((dialog, _) => {
-        dialog.Files.AutoSave.Selection.Should().Be(1);
+        dialog.Files.AutoSave.SelectedIndex.Should().Be(1);
         dialog.Files.Delay.Value.Should().Be("2500");
         dialog.Files.Delay.IsEnabled.Should().BeTrue();
     }, settings => settings with {
@@ -366,7 +366,7 @@ public sealed class SettingsDialogTests: IDisposable {
 
         dialog.IsShown.Should().BeTrue();
         recorded.Problems.Should().Equal(problem);
-        dialog.Pages.Selection.Should().Be(3, "the Files page, which has the field, is chosen");
+        dialog.Pages.SelectedIndex.Should().Be(3, "the Files page, which has the field, is chosen");
         HasFocus(dialog.Files.Delay).Should().BeTrue();
         Json(recorded.Settings.Current).Should().Be(before);
     });
@@ -390,11 +390,11 @@ public sealed class SettingsDialogTests: IDisposable {
 
     [Fact]
     public Task OkSavesEveryPageAndCloses() => WithDialog((dialog, recorded) => {
-        dialog.General.Order.Selection = 1;
+        dialog.General.Order.SelectedIndex = 1;
         dialog.Editor.WordWrap.IsChecked = true;
         dialog.Editor.Limit.ChangeValue(" 12 ");
         dialog.Appearance.OneTheme.IsChecked = true;
-        dialog.Appearance.FixedTheme.StringSelection = "Monokai";
+        dialog.Appearance.FixedTheme.SelectedItem = "Monokai";
         dialog.Files.Excludes.ChangeValue("**/bin\n\n**/obj\n");
         dialog.Files.ConfirmDelete.IsChecked = false;
 
@@ -476,7 +476,7 @@ public sealed class SettingsDialogTests: IDisposable {
     public Task EscapeChangesNothing() => WithDialog(async (dialog, recorded) => {
         var before = Json(recorded.Settings.Current);
         ChangeEveryPage(dialog);
-        dialog.Pages.Selection = 1;
+        dialog.Pages.SelectedIndex = 1;
         dialog.Editor.Limit.SetFocus();
 
         await KeyPresser.Post(dialog.Editor.Limit.NativeHandle, KeyPresser.Escape, () => !dialog.IsShown);
@@ -496,14 +496,14 @@ public sealed class SettingsDialogTests: IDisposable {
         var before = Json(recorded.Settings.Current);
         dialog.Editor.WordWrap.IsChecked = true;
         dialog.Editor.Limit.ChangeValue(limit);
-        dialog.Pages.Selection = 3;
+        dialog.Pages.SelectedIndex = 3;
         dialog.Files.Excludes.SetFocus();
 
         ButtonClicker.Click(dialog, dialog.OkButton);
 
         dialog.IsShown.Should().BeTrue("the limit can't be saved");
         recorded.Problems.Should().Equal(problem);
-        dialog.Pages.Selection.Should().Be(1, "the Editor page, which has the field, is chosen");
+        dialog.Pages.SelectedIndex.Should().Be(1, "the Editor page, which has the field, is chosen");
         HasFocus(dialog.Editor.Limit).Should().BeTrue("the field to fix has the focus");
         Json(recorded.Settings.Current).Should().Be(before, "no page is saved while one can't be");
         recorded.Changed.Should().BeEmpty();
@@ -515,7 +515,7 @@ public sealed class SettingsDialogTests: IDisposable {
 
     [Fact]
     public Task SaysANewLanguageAppliesAtTheNextStart() => WithDialog((dialog, recorded) => {
-        dialog.General.Language.Selection = 1;
+        dialog.General.Language.SelectedIndex = 1;
 
         dialog.Apply().Should().BeTrue();
 
@@ -573,9 +573,9 @@ public sealed class SettingsDialogTests: IDisposable {
         page.FixedTheme.IsEnabled.Should().BeTrue("the one theme is used");
         page.LightTheme.IsEnabled.Should().BeFalse();
         page.DarkTheme.IsEnabled.Should().BeFalse();
-        page.LightTheme.StringSelection = "Quiet Light";
-        page.DarkTheme.StringSelection = "Dracula";
-        page.FixedTheme.StringSelection = "Solarized Dark";
+        page.LightTheme.SelectedItem = "Quiet Light";
+        page.DarkTheme.SelectedItem = "Dracula";
+        page.FixedTheme.SelectedItem = "Solarized Dark";
 
         page.FollowWindows.IsChecked.Should().BeFalse();
         dialog.Apply().Should().BeTrue();
@@ -589,12 +589,12 @@ public sealed class SettingsDialogTests: IDisposable {
     [Fact]
     public Task KeepsAThemeNoThemeHasUnlessAnotherIsChosen() => WithDialog((dialog, recorded) => {
         var page = dialog.Appearance;
-        page.DarkTheme.StringSelection.Should().Be("Dark+", "the editor shows the default in its place");
+        page.DarkTheme.SelectedItem.Should().Be("Dark+", "the editor shows the default in its place");
 
         dialog.Apply().Should().BeTrue();
         recorded.Settings.Current.Appearance.DarkTheme.Should().Be("Gone Owl");
 
-        page.DarkTheme.StringSelection = "Monokai";
+        page.DarkTheme.SelectedItem = "Monokai";
         dialog.Apply().Should().BeTrue();
         recorded.Settings.Current.Appearance.DarkTheme.Should().Be("Monokai");
     }, settings => settings with { Appearance = settings.Appearance with { DarkTheme = "Gone Owl" } });
@@ -605,17 +605,17 @@ public sealed class SettingsDialogTests: IDisposable {
         File.WriteAllText(path, """{ "name": "Night Owl", "colors": { "editor.background": "#011627" } }""");
         var page = dialog.Appearance;
         page.ChooseThemeFile = () => path;
-        page.LightTheme.StringSelection = "Quiet Light";
+        page.LightTheme.SelectedItem = "Quiet Light";
 
         page.Import();
 
         page.HasImported.Should().BeTrue();
         recorded.Announcer.Messages.Should().Equal("Imported Night Owl.");
-        page.LightTheme.Strings.Should().Contain("Night Owl");
-        page.DarkTheme.Strings.Should().Contain("Night Owl");
-        page.FixedTheme.Strings.Should().Contain("Night Owl");
-        page.LightTheme.StringSelection.Should().Be("Quiet Light", "each field keeps its choice");
-        page.DarkTheme.StringSelection = "Night Owl";
+        page.LightTheme.Items.Should().Contain("Night Owl");
+        page.DarkTheme.Items.Should().Contain("Night Owl");
+        page.FixedTheme.Items.Should().Contain("Night Owl");
+        page.LightTheme.SelectedItem.Should().Be("Quiet Light", "each field keeps its choice");
+        page.DarkTheme.SelectedItem = "Night Owl";
         dialog.Apply().Should().BeTrue();
         recorded.Settings.Current.Appearance.DarkTheme.Should().Be("Night Owl");
     });
@@ -667,7 +667,7 @@ public sealed class SettingsDialogTests: IDisposable {
             dialog.Editor.ChangeFont();
             dialog.Editor.WordWrap.IsChecked = true;
             dialog.Appearance.OneTheme.IsChecked = true;
-            dialog.Appearance.FixedTheme.StringSelection = "Monokai";
+            dialog.Appearance.FixedTheme.SelectedItem = "Monokai";
             dialog.Files.Excludes.ChangeValue("*.tmp");
             ButtonClicker.Click(dialog, dialog.OkButton);
             return StandardId.Ok;
@@ -692,7 +692,7 @@ public sealed class SettingsDialogTests: IDisposable {
             dialog.Appearance.ChooseThemeFile = () => path;
             dialog.Appearance.Import();
             dialog.Appearance.OneTheme.IsChecked = true;
-            dialog.Appearance.FixedTheme.StringSelection = "Night Owl";
+            dialog.Appearance.FixedTheme.SelectedItem = "Night Owl";
             ButtonClicker.Click(dialog, dialog.OkButton);
             return StandardId.Ok;
         };

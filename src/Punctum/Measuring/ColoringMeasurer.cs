@@ -319,14 +319,14 @@ internal static class ColoringMeasurer {
         var (start, end) = GetLineBounds(editor.Value, line);
         var original = editor.Value[start..end];
         ShowLine(page, end);
-        editor.SetSelection(end, end);
+        editor.Select(end..end);
 
         List<(TimeSpan, ColoringTimes)> samples = new(count);
         for (var keystroke = 0; keystroke < count; keystroke++) {
             samples.Add(TimeKeystroke(page, method, TypedText[keystroke % TypedText.Length]));
         }
 
-        editor.Replace(start, end + count, original);
+        editor.Replace(start..(end + count), original);
         return TimingSeries.Of(samples);
     }
 
@@ -353,7 +353,7 @@ internal static class ColoringMeasurer {
         List<(TimeSpan, ColoringTimes)> opened = new(count);
         List<(TimeSpan, ColoringTimes)> closed = new(count);
         for (var comment = 0; comment < count; comment++) {
-            editor.SetSelection(start, start);
+            editor.Select(start..start);
             TimeKeystroke(page, method, '/');
             var opening = TimeKeystroke(page, method, '*');
             if (opening.Times.RetokenizedLineCount < 2) {
@@ -365,11 +365,11 @@ internal static class ColoringMeasurer {
             opened.Add(opening);
             await WaitUntilFullyTokenized(page);
             // The line has grown by the two characters typed at its start.
-            editor.SetSelection(end + 2, end + 2);
+            editor.Select((end + 2)..(end + 2));
             TimeKeystroke(page, method, '*');
             closed.Add(TimeKeystroke(page, method, '/'));
             // One edit puts the whole line back, and the state after it is as it was.
-            editor.Replace(start, end + 4, original);
+            editor.Replace(start..(end + 4), original);
             await WaitUntilFullyTokenized(page);
         }
 

@@ -67,7 +67,7 @@
     </PackageReference>
     <PackageReference Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="11.0.100" PrivateAssets="all" />
     <!-- Pinned exact: moving it is a deliberate change. 0.2 is where WxKit is heading. -->
-    <PackageReference Include="WxKit" Version="0.2.0-preview.5" />
+    <PackageReference Include="WxKit" Version="0.2.0-preview.7" />
     <!-- TextMate grammars and themes, as VS Code uses them, for syntax coloring. TextMateSharp 3
          matches with GregsEx, a managed regex engine for Oniguruma's syntax, which Native AOT
          compiles into punctum.exe; 3.0.2 depends on GregsEx 0.7.2, the version it was built and

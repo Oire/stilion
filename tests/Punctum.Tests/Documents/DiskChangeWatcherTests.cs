@@ -421,7 +421,7 @@ public sealed class DiskChangeWatcherTests: IDisposable {
             // document's text, which is unmodified.
             File.WriteAllText(path, page.Text);
             page.Document.DiskContent = ContentFingerprint.Of(File.ReadAllBytes(path));
-            page.Editor.DiscardEdits();
+            page.Editor.IsModified = false;
             return true;
         };
 

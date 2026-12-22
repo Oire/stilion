@@ -7,16 +7,16 @@ NuGet package, named with the package's name and version, or a file in a public 
 
 ## WxKit
 
-Punctum's interface is built with WxKit 0.2.0-preview.5, .NET bindings to wxWidgets, and its
-native library for Windows, from the WxKit.Native.win-x64 0.2.0-preview.5 package, which Native AOT
+Punctum's interface is built with WxKit 0.2.0-preview.7, .NET bindings to wxWidgets, and its
+native library for Windows, from the WxKit.Native.win-x64 0.2.0-preview.7 package, which Native AOT
 links statically into `punctum.exe`.
 
 - Source: https://github.com/trypsynth/wxkit
 - Author: Quin Gillespie
 - License: MIT License
 
-The text is the `LICENSE` file of the WxKit 0.2.0-preview.5 package (the same as
-`licenses/WxKit/LICENSE` in WxKit.Native.win-x64 0.2.0-preview.5).
+The text is the `LICENSE` file of the WxKit 0.2.0-preview.7 package (the same as
+`licenses/WxKit/LICENSE` in WxKit.Native.win-x64 0.2.0-preview.7).
 
 ```text
 MIT License
@@ -48,7 +48,7 @@ WxKit's native library contains wxWidgets 3.4.0, with WxKit's fixes, and the lib
 builds in, listed below. They are linked statically into `punctum.exe`; the linker keeps only the
 parts that Punctum's code reaches. The list and the license texts come from the
 `THIRD-PARTY-NOTICES.md` file and the `licenses` folder of the WxKit.Native.win-x64
-0.2.0-preview.5 package.
+0.2.0-preview.7 package.
 
 - Source: https://github.com/wxWidgets/wxWidgets
 - Website: https://www.wxwidgets.org
@@ -56,7 +56,7 @@ parts that Punctum's code reaches. The list and the license texts come from the
   version 2 or later, with an exception that allows distributing binary works based on wxWidgets
   under their own terms
 
-The text is `licenses/wxWidgets/licence.txt` of the WxKit.Native.win-x64 0.2.0-preview.5 package.
+The text is `licenses/wxWidgets/licence.txt` of the WxKit.Native.win-x64 0.2.0-preview.7 package.
 The GNU Library General Public License it refers to is `licenses/wxWidgets/lgpl.txt` in the same
 package, and `docs/lgpl.txt` in wxWidgets' repository.
 
@@ -118,7 +118,7 @@ package, and `docs/lgpl.txt` in wxWidgets' repository.
 - Website: https://zlib.net
 - License: zlib License
 
-The text is `licenses/zlib/LICENSE` of the WxKit.Native.win-x64 0.2.0-preview.5 package.
+The text is `licenses/zlib/LICENSE` of the WxKit.Native.win-x64 0.2.0-preview.7 package.
 
 ```text
 Copyright notice:
@@ -151,7 +151,7 @@ Copyright notice:
 - Website: http://www.libpng.org/pub/png/libpng.html
 - License: PNG Reference Library License, version 2
 
-The text is `licenses/libpng/LICENSE` of the WxKit.Native.win-x64 0.2.0-preview.5 package.
+The text is `licenses/libpng/LICENSE` of the WxKit.Native.win-x64 0.2.0-preview.7 package.
 
 ```text
 COPYRIGHT NOTICE, DISCLAIMER, and LICENSE
@@ -299,7 +299,7 @@ This software is based in part on the work of the Independent JPEG Group.
 - License: the Independent JPEG Group's license
 
 The text is the "LEGAL ISSUES" section of `licenses/libjpeg/README` of the WxKit.Native.win-x64
-0.2.0-preview.5 package.
+0.2.0-preview.7 package.
 
 ```text
 LEGAL ISSUES
@@ -358,7 +358,7 @@ assumed by the product vendor.
 - Website: https://libtiff.gitlab.io/libtiff/
 - License: libtiff License
 
-The text is `licenses/libtiff/LICENSE.md` of the WxKit.Native.win-x64 0.2.0-preview.5 package.
+The text is `licenses/libtiff/LICENSE.md` of the WxKit.Native.win-x64 0.2.0-preview.7 package.
 
 ```text
 # LibTIFF license
@@ -418,7 +418,7 @@ WARRANTIES OF MERCHANTIBILITY AND FITNESS FOR A PARTICULAR PURPOSE.
 - Source: https://github.com/PCRE2Project/pcre2
 - License: BSD 3-Clause License, with the PCRE2 exception for binary distributions
 
-The text is `licenses/pcre2/LICENCE.md` of the WxKit.Native.win-x64 0.2.0-preview.5 package.
+The text is `licenses/pcre2/LICENCE.md` of the WxKit.Native.win-x64 0.2.0-preview.7 package.
 
 ```text
 PCRE2 Licence
@@ -533,7 +533,7 @@ PCRE2 independently.
 - Source: https://chromium.googlesource.com/webm/libwebp
 - License: BSD 3-Clause License
 
-The text is `licenses/libwebp/COPYING` of the WxKit.Native.win-x64 0.2.0-preview.5 package.
+The text is `licenses/libwebp/COPYING` of the WxKit.Native.win-x64 0.2.0-preview.7 package.
 
 ```text
 Copyright (c) 2010, Google Inc. All rights reserved.
@@ -572,7 +572,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 - Source: https://github.com/memononen/nanosvg
 - License: zlib License
 
-The text is `licenses/nanosvg/LICENSE.txt` of the WxKit.Native.win-x64 0.2.0-preview.5 package.
+The text is `licenses/nanosvg/LICENSE.txt` of the WxKit.Native.win-x64 0.2.0-preview.7 package.
 
 ```text
 Copyright (c) 2013-14 Mikko Mononen memon@inside.org
@@ -597,8 +597,7 @@ misrepresented as being the original software.
 ### Expat
 
 wxWidgets reads XML with its own copy of Expat, built into WxKit's native library as
-`wxexpat.lib`, which `punctum.exe` links. WxKit's notices don't list Expat and its package carries
-no Expat license, so the text comes from wxWidgets' copy.
+`wxexpat.lib`, which `punctum.exe` links.
 
 - Version: 2.10.0
 - Source: https://github.com/libexpat/libexpat; wxWidgets 3.4.0 takes it from
@@ -606,7 +605,7 @@ no Expat license, so the text comes from wxWidgets' copy.
   `3080f035fba8f7862134c244462739657517f697`
 - License: MIT License
 
-The text is `expat/COPYING` of https://github.com/wxWidgets/libexpat at that commit.
+The text is `licenses/expat/COPYING` of the WxKit.Native.win-x64 0.2.0-preview.7 package.
 
 ```text
 Copyright (c) 1998-2000 Thai Open Source Software Center Ltd and Clark Cooper
@@ -642,7 +641,7 @@ and doesn't use it.
 - Author: Neil Hodgson
 - License: Neil Hodgson's permission notice, the same for both
 
-The text is `licenses/scintilla/License.txt` of the WxKit.Native.win-x64 0.2.0-preview.5 package,
+The text is `licenses/scintilla/License.txt` of the WxKit.Native.win-x64 0.2.0-preview.7 package,
 the same as `licenses/lexilla/License.txt` there.
 
 ```text
@@ -675,9 +674,9 @@ notices say an application links it only when it uses `WebView`; Punctum never c
 
 - Website: https://learn.microsoft.com/microsoft-edge/webview2/
 - License: Microsoft's BSD 3-Clause License, with the SDK's third-party notices in
-  `licenses/webview2/webview2/NOTICE.txt` of the WxKit.Native.win-x64 0.2.0-preview.5 package
+  `licenses/webview2/NOTICE.txt` of the WxKit.Native.win-x64 0.2.0-preview.7 package
 
-The text is `licenses/webview2/webview2/LICENSE.txt` of the WxKit.Native.win-x64 0.2.0-preview.5
+The text is `licenses/webview2/LICENSE.txt` of the WxKit.Native.win-x64 0.2.0-preview.7
 package.
 
 ```text

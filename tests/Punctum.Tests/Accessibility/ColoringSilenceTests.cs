@@ -82,10 +82,10 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
             window.ShowWithoutActivating();
             page.SetText(text);
             Editor.EmptyUndoBuffer();
-            Editor.DiscardEdits();
+            Editor.IsModified = false;
             Editor.SetFocus();
             var position = tokenizer.GetLineStart(5) + 4;
-            Editor.SetSelection(position, position);
+            Editor.Select(position..position);
             colorizer = new TextColorizer(Editor);
             return Editor.NativeHandle;
         });

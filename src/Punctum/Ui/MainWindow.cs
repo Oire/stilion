@@ -998,17 +998,17 @@ internal sealed class MainWindow: Frame {
 
         // Kept for the next start, unless it couldn't be written: then it asks as without a session,
         // since its unsaved tabs wouldn't come back.
-        if (Session is { } session && session.IsLastWindow(this) && (session.Exit() || !e.CanVeto)) {
+        if (Session is { } session && session.IsLastWindow(this) && (session.Exit() || !e.CanCancel)) {
             e.Skip();
             return;
         }
 
-        if (!e.CanVeto || !Tabs.Pages.Any(page => page.Document.IsModified)) {
+        if (!e.CanCancel || !Tabs.Pages.Any(page => page.Document.IsModified)) {
             e.Skip();
             return;
         }
 
-        e.Veto(true);
+        e.Cancel = true;
         if (isConfirmingClose) {
             return;
         }
@@ -1406,7 +1406,7 @@ internal sealed class MainWindow: Frame {
             Label = _("Select &All"),
             Shortcut = "Ctrl+A",
             // The text alone: SelectAll would take RichEdit's final paragraph mark too.
-            Run = () => Tabs.Current?.Editor.SetSelection(0, Tabs.Current.Editor.LastPosition),
+            Run = () => Tabs.Current?.Editor.Select(0..Tabs.Current.Editor.LastPosition),
             IsEnabled = () => Tabs.Current?.Editor.LastPosition > 0,
         });
 
