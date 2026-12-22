@@ -1,0 +1,55 @@
+# Tests
+
+Part of the repository's conventions: `CLAUDE.md` holds the rules that apply everywhere and the index of
+these files.
+
+The two test projects, and what every change's tests cover, are in `CLAUDE.md`, "Tests".
+
+- **GUI tests** run on CI's `windows-latest`, with no screen reader. Show frames at a fixed size,
+  use a few hundred lines rather than 5,000, scroll with `ShowPosition` or `EM_LINESCROLL`, and
+  wait with `Gui.WaitUntil`: scrolling this way raises no `SizeChanged`, so the coloring comes
+  on `Idle`, as it does after a key or a wheel turn. Every wait fits inside `Gui.Timeout` (10
+  seconds) in a Debug build, and a wait that may time out without failing the test (one that
+  skips) takes a shorter timeout of its own, so it ends before the test does.
+- **Never the foreground.** A test shows its windows with `ShowWithoutActivating`
+  (`MainWindowBuilder.ShowInBackground` for a main window), never `Show` or `Raise`, which can take
+  the foreground: the user would lose their place, and their keys and clicks would reach the test.
+  The focus a test checks is the window's own (`Window.FindFocus`), which `SetFocus` gives a window
+  in the background too. Keys go as messages to the test's own windows (`KeyPresser`,
+  `DialogCloser`), never through `SendInput`. A modal dialog's test starts `DialogCloser` just
+  before showing it: it takes only a window that came after, since a dialog an earlier test
+  destroyed can stay on screen until the next idle time, and it fails the test rather than wait
+  for ever. A popup menu's test does the same with `PopupMenuCloser`, which ends a menu its key
+  left open (`WM_CANCELMODE` to the owner) and fails the test. The harness gives every top-level
+  window of the run `WS_EX_NOACTIVATE` (`ForegroundBlocker`), so the system never hands a test's
+  window the foreground when the user closes theirs. `KeyPresser` sets the GUI thread's keyboard
+  state whole for each key, the keys the test holds down and every other up, never added to what
+  the thread had, and `Gui.Run` sets every key up before each body: the thread keeps a key the user
+  held when it last had the foreground, and RichEdit reads it.
+- **The clipboard is the user's.** A test that pastes, cuts or copies goes through
+  `TestClipboard.With`, which retries while another program holds the clipboard and puts back
+  everything it held (`ClipboardSnapshot`: every format in global memory; a metafile, a bitmap
+  handle, a private format or OLE's `DataObject`, which would point at an object that's gone and
+  stall every OLE reader, JAWS among them, for minutes, isn't put back). Each
+  step times out within `TestClipboard.Timeout`, and an edit through the clipboard is tried until
+  the text changes.
+- **With JAWS running.** On the developer's machine, GUI tests and measurements run with JAWS
+  running: the maintainer always has it on, so that's the real case, and some findings only show
+  with a screen reader there (it was JAWS that reached RichEdit's own UI Automation provider). Don't
+  stop it for cleaner numbers; say whether it ran when recording results. CI has no screen reader,
+  so its runs are the reference for a sighted user.
+- **Silence is checked on both channels** a screen reader hears an edit control through: MSAA
+  WinEvents (`WinEventRecorder`, an out-of-context `SetWinEventHook`, created and disposed on the
+  GUI thread) and UI Automation events (`UiaEventRecorder`, the managed client, which comes in
+  through `<UseWPF>` in the test project only). The UI Automation client never runs on the GUI
+  thread: it calls into that thread, so it would deadlock; create, use and dispose it on the test
+  thread while the GUI thread runs its loop. Every silence test has control tests beside it that
+  prove the recorders hear typing, and hear coloring with RichEdit's own provider handed back
+  (`UiaProviderBlocker.Dispose`), so a deaf recorder can't make silence pass. With the provider
+  refused, the managed client hears nothing from UI Automation's proxy, typing included, so only
+  the WinEvent recorder has a control there (`docs/spikes/coloring.md`).
+- **One colorer at a time.** An `EditorPage` with a language runs its own `ColoringController`. A test that colors through a `TextColorizer` of its
+  own, or listens to typing, turns the page's coloring off first (`IsColoringOn = false`) or uses a
+  bare `Frame` with a `TextCtrl`. Text goes into a page through `ShowText` or `SetText`: text put in
+  with the control's `ChangeValue` goes behind the page's tracker, and its next edit then takes
+  everything that differs for changed.

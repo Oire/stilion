@@ -58,7 +58,15 @@ the bottom pane, and ships `rg.exe` in that installer.
 
 ### Read first
 
-- `CLAUDE.md`, and the Phase 1 plan's Decisions (the workspace, the command catalog, the announcer).
+- The conventions: `CLAUDE.md` (above all the accessibility rules on commands, focus and
+  announcements), and from `docs/architecture/`:
+  - `files-and-session.md`: before Tasks 3 to 5 (the workspace, and the `tools` folder among the app's
+    own), and Tasks 7 and 9 (opening files).
+  - `editor.md`: before Tasks 2 and 7 (columns, and where a match is in the text).
+  - `notifications.md`: before Task 5 (the missing ripgrep); `releasing.md`: before Task 5 (the installer).
+  - `localization.md`: before any task that adds a string the user sees.
+  - `testing.md`: before writing any test in `tests/Punctum.Tests`.
+- The Phase 1 plan's Decisions (the workspace, the command catalog, the announcer).
 - ripgrep's JSON output: `rg --json` writes one JSON object per line, of type `begin`, `match`,
   `context`, `end` and `summary`; paths and lines come as `{"text": ...}` when they're valid UTF-8 and
   `{"bytes": <base64>}` otherwise; submatch offsets are byte offsets into the line. See ripgrep's
@@ -133,7 +141,9 @@ the bottom pane, and ships `rg.exe` in that installer.
 - A test that can't pass until a later task is written anyway, with `Skip = "Until Task N"`.
 - Tests that run ripgrep fail with a message naming `./scripts/Get-Ripgrep.ps1` when it's missing;
   they never skip silently. CI runs the script before the tests, on Windows and Linux.
-- Follow CLAUDE.md throughout. Every dialog closes with Escape; focus moves only when the user asked.
+- CLAUDE.md's rules apply throughout. Before each task, read in full the `docs/architecture/` files that
+  "Read first" gives for it; a task that makes one of them wrong updates it in the same change.
+- Every dialog closes with Escape; focus moves only when the user asked.
 - When scope changes, update this plan: new tasks get a "➕" prefix, blockers a "⚠️" prefix.
 
 ## Implementation steps
@@ -419,11 +429,12 @@ The bottom pane this task used to add came with Phase 2.
 - [ ] README: the search pane, Quick Open and the command palette with their shortcuts;
   `./scripts/Get-Ripgrep.ps1` under building and testing; ➕ the "Regular expressions" section's
   note on Find in files ("which comes later") now in the present, linking ripgrep's syntax.
-- [ ] CLAUDE.md: ripgrep (where it's found, `Get-Ripgrep.ps1` for tests, tests never skip without it);
-  ➕ `tools.json`, `Update-Tools.ps1` and the weekly pull requests; the `tools` folder in "Where the
-  app's files live" and `ToolDownloader` (downloads only on the user's action, checked, never beside
-  `punctum.exe`); `FilterListDialog` for every filter-and-list dialog; the bottom pane's pages; search
-  results never move the focus.
+- [ ] `docs/architecture/search.md`, new and listed in CLAUDE.md's "Where the details are": ripgrep
+  (where it's found, `Get-Ripgrep.ps1` for tests, tests never skip without it); ➕ `tools.json`,
+  `Update-Tools.ps1` and the weekly pull requests; `ToolDownloader` (downloads only on the user's
+  action, checked, never beside `punctum.exe`); `FilterListDialog` for every filter-and-list dialog;
+  the bottom pane's pages; search results never move the focus.
+  `docs/architecture/files-and-session.md`, "Where the app's files live": the `tools` folder.
 - [ ] Tick Phase 3 in `docs/plans/000-master-plan.md`, and change later phases if this one changed
   them.
 - [ ] validation commands pass

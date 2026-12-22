@@ -110,12 +110,13 @@ v1 does five things:
 
 - Inno Setup installer, for all users into Program Files by default, with "only for me" offered (the
   user's decision, 2026-12-20); updates through NetSparkle with Punctum's own Ed25519 key, driven by
-  Punctum's own dialog. Releases are built by hand on the maintainer's machine, as Ondine's and
-  SIC!'s are, and tagged with their four-part version. Nothing is distributed before v1 (the user's decision,
+  Punctum's own dialog. Releases are built by hand on the maintainer's machine, as Ondine's and SIC!'s
+  are, and tagged with their four-part version. Nothing is distributed before v1 (the user's decision,
   2026-12-22): from Phase 2 on, installers are built as 1.0.0.N with no tag, GitHub release or upload,
-  and v1 is one of them, 1.0.0.N, with no `v1.0.0` tag, which would start N again. The
-  update key stays in the gitignored `keys/` there, backed up off the machine, never in CI. Punctum never writes beside `punctum.exe`: what it downloads later (ripgrep, language servers)
-  goes to `%LOCALAPPDATA%\Oire\Punctum\tools\`, and only on the user's action.
+  and v1 is one of them, 1.0.0.N, with no `v1.0.0` tag, which would start N again. The update key stays
+  in the gitignored `keys/` there, backed up off the machine, never in CI. Punctum never writes beside
+  `punctum.exe`: what it downloads later (ripgrep, language servers) goes to
+  `%LOCALAPPDATA%\Oire\Punctum\tools\`, and only on the user's action.
 - Every tool and server Punctum downloads or bundles is pinned, with its checksums, in one manifest
   (`tools.json`, Phase 3); a weekly workflow opens a pull request when a newer release comes out, so v1
   doesn't ship years-old tools.
@@ -165,13 +166,13 @@ v1 does five things:
 
 ### Interface
 
-- Menu bar: File, Edit, View, Go, Window, Help; every command is in a menu with its shortcut.
-  Phase 1 built the others from the `CommandCatalog`, which refuses what the house rules forbid
-  (CLAUDE.md, "Commands and menus"); Phase 3 creates the Go menu and moves Go to Line into it, since
-  no menu holds a single item. Alt+F4 is File, Close Window; File, Exit has no shortcut; chords
-  (Ctrl+K then a key) go through the catalog's `ChordHandler`.
-  Native status bar: line and column, encoding, line endings, language, connection, problem count.
-  The title shows `[WSL: x]` or `[SSH: x]`. One folder per window.
+- Menu bar: File, Edit, View, Go, Window, Help; every command is in a menu with its shortcut. Phase 1
+  built the others from the `CommandCatalog`, which refuses what the house rules forbid (CLAUDE.md,
+  "Accessibility is load-bearing", the commands and menus rule); Phase 3 creates the Go menu and moves
+  Go to Line into it, since no menu holds a single item. Alt+F4 is File, Close Window; File, Exit has
+  no shortcut; chords (Ctrl+K then a key) go through the catalog's `ChordHandler`. Native status bar:
+  line and column, encoding, line endings, language, connection, problem count. The title shows `[WSL:
+  x]` or `[SSH: x]`. One folder per window.
 - Documents are tabs (`Notebook`). Focus stays in the editor; Ctrl+Tab announces the file name, in
   tab order or most-recently-used order (a setting); the Window menu lists open files; Ctrl+W
   closes. Native MDI is out: WxKit doesn't bind it and tabs serve everyone better.

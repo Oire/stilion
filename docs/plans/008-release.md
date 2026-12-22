@@ -19,9 +19,10 @@ line too.
 
 **Written before Phases 2 to 6 landed.** This plan relies on what their plans (`003` to `007`, or their
 copies in `completed/`) create: the installer and `./installer/Build-Installer.ps1` and
-`./installer/Test-Installer.ps1`, `-Appcast` and `-Deploy`, CLAUDE.md's "Releasing", the catalogs and glossaries (Phase 2);
-`./scripts/Measure-Performance.ps1`; `docs/language-servers.md`; `CommandCatalog`. Before Task 1, check
-each against the code and update this plan where they differ (mark the changes with "➕").
+`./installer/Test-Installer.ps1`, `-Appcast` and `-Deploy`, `docs/architecture/releasing.md`, the
+catalogs and glossaries (Phase 2); `./scripts/Measure-Performance.ps1`; `docs/language-servers.md`;
+`CommandCatalog`. Before Task 1, check each against the code and update this plan where they differ
+(mark the changes with "➕").
 
 ## Done when
 
@@ -30,8 +31,8 @@ each against the code and update this plan where they differ (mark the changes w
 - [ ] every catalog is complete for v1's strings, with no fuzzy or empty entries and unique mnemonics
 - [ ] the release checklist has been run with JAWS and NVDA on the installed build, and the performance
   budgets hold in its measurements
-- [ ] v1 (1.0.0.N) is released by hand, as CLAUDE.md's "Releasing" says (Phase 2), and tagged with its
-  four-part version
+- [ ] v1 (1.0.0.N) is released by hand, as `docs/architecture/releasing.md` says (Phase 2), and tagged
+  with its four-part version
 - [ ] the master plan's "Done when" is ticked, and the master plan is in `docs/plans/completed/`
 - [ ] all validation commands pass
 
@@ -50,7 +51,11 @@ each against the code and update this plan where they differ (mark the changes w
 
 ### Read first
 
-- `CLAUDE.md` (Versioning; Localization; the installer and notifications, from Phase 2).
+- The conventions: `CLAUDE.md` (above all Versioning, Localization and Validation), and from
+  `docs/architecture/`:
+  - `localization.md`: before Tasks 1 to 3; `releasing.md`: before Tasks 1 (the installer), 4 and 5.
+  - Every other file there: before Task 1, which describes to users what they say the app does.
+  - `testing.md`: before writing any test in `tests/Punctum.Tests`.
 - `docs/plans/completed/003-first-release.md` (the installer, updates and the release steps this
   phase uses).
 - The `write-manual` skill, which writes the manual and translates it.
@@ -71,7 +76,9 @@ each against the code and update this plan where they differ (mark the changes w
 - One task at a time; the validation commands pass before the next task starts.
 - Code changes come with tests for the new and changed behavior, success and error paths; interface
   changes add `AccessibilityInfo` checks and captured announcements.
-- Follow CLAUDE.md throughout. When scope changes, update this plan: new tasks get a "➕" prefix,
+- CLAUDE.md's rules apply throughout. Before each task, read in full the `docs/architecture/` files that
+  "Read first" gives for it; a task that makes one of them wrong updates it in the same change.
+- When scope changes, update this plan: new tasks get a "➕" prefix,
   blockers a "⚠️" prefix.
 
 ## Implementation steps
@@ -137,7 +144,8 @@ each against the code and update this plan where they differ (mark the changes w
   editor and coloring, tabs, explorer, Find and Replace, notifications, search, Quick Open, the palette,
   IntelliSense, problems, method navigation, a server downloaded on request, WSL, SSH, `punc`, hot exit,
   updates, each translation's menus and Hebrew's layout, the manual in each language), Narrator for the
-  editor and the dialogs, and tagging and publishing as CLAUDE.md says.
+  editor and the dialogs, and tagging and publishing as
+  `docs/architecture/releasing.md` says.
 - [ ] `CHANGELOG.md`: v1's notes, in plain sentences, for users, from its `[Unreleased]` section; and the
   release notes the updater shows, `changelogs/1.0.0.md` and its translations.
 - [ ] validation commands pass
@@ -155,16 +163,18 @@ each against the code and update this plan where they differ (mark the changes w
 - [ ] The user runs the checklist with JAWS and NVDA on the installed build; a sighted person runs the
   master plan's scenario (open a local, a WSL and an SSH project, edit with coloring and completions,
   search, save, without help). Record both, with what each found and what was fixed.
-- [ ] Release v1 by hand, the first `-Deploy`, tag and GitHub release, as CLAUDE.md's "Releasing" says (Phase 2), the key from `keys/` on the
+- [ ] Release v1 by hand, the first `-Deploy`, tag and GitHub release, as
+  `docs/architecture/releasing.md` says (Phase 2), the key from `keys/` on the
   maintainer's machine.
 - [ ] Tick the master plan's "Done when" items that hold, and Phase 7; then move the master plan to
-  `docs/plans/completed/000-master-plan.md`, and update what points at it (CLAUDE.md, README, the plans).
+  `docs/plans/completed/000-master-plan.md`, and update what points at it (CLAUDE.md, README,
+  `docs/architecture/`, the plans).
 - [ ] validation commands pass
 
 ## Post-completion
 
-- If the repository isn't public yet, it goes public when the user decides (it could from Phase 2's Task 3 on);
-  check that CI, the release steps and the README read right for strangers.
+- If the repository isn't public yet, it goes public when the user decides (it could from Phase 2's
+  Task 3 on); check that CI, the release steps and the README read right for strangers.
 - Announce the release where the user chooses (screen reader communities, the Oire site).
 - Report the findings recorded during v1 upstream if not done yet: to Vispero (JAWS), to wxWidgets and
   WxKit, to TextMateSharp.

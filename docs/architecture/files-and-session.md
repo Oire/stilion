@@ -1,0 +1,51 @@
+# Files and the session
+
+Part of the repository's conventions: `CLAUDE.md` holds the rules that apply everywhere and the index of
+these files.
+
+- **The user's folders and files go through `IWorkspace`**, even locally, so Phase 5's
+  `RemoteWorkspace` slots in: opening, saving, the explorer's listing, renaming, new files and
+  folders, deleting, and watching (`IWorkspace.Watch(folder, includeSubfolders)`). A document keeps
+  the workspace it was read through, to save through: the open folder's, or a `LocalWorkspace` on
+  its own folder (`MainWindow.WorkspaceOf`). Paths are strings in the workspace's own form, and a
+  workspace's path is joined and split by the workspace (`Combine`, `GetParent`, `GetName`), since a
+  remote one is a Linux path. `LocalWorkspace` gets the Recycle Bin through `IRecycleBin`
+  (`WindowsRecycleBin`). The app's own files, below, are local and use `File` directly.
+- **Where the app's files live** (`AppFolders`; the user's decision: what the user chose roams,
+  what belongs to the machine stays): `settings.json` (`SettingsService`, System.Text.Json source
+  generation), and the imported `themes\` and `grammars\`, in `%APPDATA%\Oire\Punctum`; `logs\` and
+  `session\` (`session.json` and `backups\`) in `%LOCALAPPDATA%\Oire\Punctum`. Help, Open Settings
+  Folder and Open Log Folder open them. The settings, the session and imported themes are written
+  through a temporary file in the same folder and a rename (`SafeFileWriter`); a settings or session file that doesn't parse
+  is set aside with `.bad` and logged, and the app starts with the defaults or nothing to restore. A check run (`--smoke`, `--measure-coloring`) and a copy run apart
+  (`--instance <name>`) keep everything under `%TEMP%` (`AppFolders.ForCheckRun`), never in the
+  user's folders. Tests use a folder of their run's own (`TestFolders`), never the check runs'.
+- **Hot exit** (`SessionService`): exiting never asks. File, Exit, closing the last window and
+  Windows ending the session (`EndSessionListener`) back up every unsaved tab and write the session,
+  which the next start restores, still unsaved; tabs changed since are backed up every 30 seconds in
+  the background. Closing a tab asks to save, and so does closing a window while another stays open,
+  since its session isn't kept. When a backup or `session.json` can't be written, or the session
+  couldn't be read at startup, the last window and File, Exit ask instead, as without a session
+  (only Windows ending the session goes on regardless). A backup the restore can't read is never
+  deleted in that run, and stays named for its tab while the tab is unchanged. A tab keeps its
+  `Lossy` flag through the session. The window shows once its place, folder and current tab are back;
+  the other tabs come back behind it, never taking the focus.
+- **The command line and the single instance.** `Program.Main` claims WxKit's `SingleInstance`
+  before anything else; a copy started later hands over its current folder and paths
+  (`CommandLineRouter.CreateMessage`) and exits at once. `CommandLineRouter` opens `<folder>` or
+  `<file>[:line[:column]]` (`StartupOptions.ResolvePath`) in the window that has it, or else as the
+  master plan says, only once the session is restored, and brings that window to the front: the
+  user asked for it. A check run never claims the instance nor keeps a session. A Debug build is
+  the same instance as the Punctum in use and uses the user's folders; run it with
+  `--instance <name>` while Punctum is open.
+- **Auto save** (`AutoSaver`, off by default): after a delay or when the focus leaves the editor. It
+  never asks and shows no dialog: it skips an untitled document (hot exit keeps it) and anything that
+  would need a question, holds off while the user is asked something or an input method composes,
+  and a failure is said once, on the status bar and through the announcer. It reads the file first
+  and never writes over one changed or gone since the app read or wrote it (the disk check then
+  asks), nor saves a tab restored from its backup before that tab's file is checked.
+- **Changes on disk.** The explorer (`ExplorerPane`) loads a folder on its first expansion
+  (`IWorkspace.ListAsync`) and follows its watch item by item: never rebuilding the tree nor moving
+  the expansion, the selection or the focus, except a selected item gone, whose neighbor is said.
+  `DiskChangeWatcher` reloads an open file changed on disk, silently, or asks when its tab has
+  unsaved changes, only once the tab is current and its window active.

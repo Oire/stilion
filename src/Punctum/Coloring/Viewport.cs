@@ -59,7 +59,7 @@ internal sealed class Viewport(TextCtrl control, LineMap lines) {
     /// <summary>
     /// The first character of the first display line in view: <c>EM_GETFIRSTVISIBLELINE</c>, then
     /// <c>EM_LINEINDEX</c>. Right after an edit, RichEdit may not have laid that line out yet, and
-    /// <c>EM_LINEINDEX</c> gives -1 (CLAUDE.md); then it's the character nearest the top left corner
+    /// <c>EM_LINEINDEX</c> gives -1 (docs/architecture/editor.md); then it's the character nearest the top left corner
     /// of the client area (<c>EM_CHARFROMPOS</c>), which is on the same line.
     /// </summary>
     private int FirstVisibleCharacter {

@@ -64,8 +64,16 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 
 ### Read first
 
-- `CLAUDE.md`, the master plan's "Architecture" and "Error handling", and the Decisions of the Phase 1
-  to Phase 4 plans.
+- The conventions: `CLAUDE.md` (above all Layering, Dependencies and Threading), and from
+  `docs/architecture/`:
+  - `files-and-session.md`: before Tasks 4, 6 and 9 to 12 (the workspace, its watching, saving, the
+    session, the command line).
+  - `search.md`: before Tasks 5 and 10; `language-servers.md`: before Tasks 2 (framing), 5 and 10.
+  - `notifications.md`: before Task 11 (a lost connection); `releasing.md`: before Task 13.
+  - `localization.md`: before any task that adds a string the user sees.
+  - `testing.md`: before writing any test in `tests/Punctum.Tests`.
+- The master plan's "Architecture" and "Error handling", and the Decisions of the Phase 1 to Phase 4
+  plans.
 - .NET on Linux: Native AOT needs `clang` and `zlib1g-dev` (or their equivalents) on the build machine;
   a linux-musl-x64 AOT build is made on Alpine (`mcr.microsoft.com/dotnet/sdk:10.0-alpine` with `clang`,
   `build-base`, `zlib-dev`); linux-arm64 on an arm64 runner (`ubuntu-24.04-arm`) or by cross-compiling
@@ -130,7 +138,9 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 - A test that can't pass until a later task is written anyway, with `Skip = "Until Task N"`.
 - Never lose text: every remote failure keeps the open documents and their unsaved changes, says what
   failed in one sentence, and logs the details.
-- Follow CLAUDE.md throughout. When scope changes, update this plan: new tasks get a "➕" prefix,
+- CLAUDE.md's rules apply throughout. Before each task, read in full the `docs/architecture/` files that
+  "Read first" gives for it; a task that makes one of them wrong updates it in the same change.
+- When scope changes, update this plan: new tasks get a "➕" prefix,
   blockers a "⚠️" prefix.
 
 ## Implementation steps
@@ -488,7 +498,7 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
   for the release commit, fetched with `gh run download` into `-AgentArtifacts <folder>`) and fails if
   any RID is missing, and the Linux `rg` builds from `Get-Ripgrep.ps1`; `Test-Installer.ps1` checks
   they're installed. Releases stay by hand (Phase 2): CI builds the agents, never the release, and the
-  release steps in CLAUDE.md gain fetching them.
+  release steps in `docs/architecture/releasing.md` gain fetching them.
 - [ ] validation commands pass, and CI's Linux jobs pass, ➕ and `./installer/Build-Installer.ps1
   -AllowDirty -AgentArtifacts <folder>` and `./installer/Test-Installer.ps1` pass
 
@@ -498,8 +508,10 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 - [ ] README: connecting to WSL, what the agent is and where it lives on the remote
   (`~/.punctum/`), the `punc` command inside WSL, `./scripts/Publish-Agent.ps1` and its needs (WSL with
   the .NET SDK and `clang`).
-- [ ] CLAUDE.md: the Agent project and its tests; the wire (frames, channel 0, raw channels); one
-  connection per machine; remote failures keep text; the bootstrap is one session; `punc`'s socket rules.
+- [ ] CLAUDE.md, "Layering" and "Tests": the Agent project and its tests.
+- [ ] `docs/architecture/remote.md`, new and listed in CLAUDE.md's "Where the details are": the wire
+  (frames, channel 0, raw channels); one connection per machine; remote failures keep text; the
+  bootstrap is one session; `punc`'s socket rules.
 - [ ] Tick Phase 5 in `docs/plans/000-master-plan.md`, and change Phase 6 if this one changed it.
 - [ ] validation commands pass
 

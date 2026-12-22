@@ -77,7 +77,18 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 
 ### Read first
 
-- `CLAUDE.md`, and the Decisions of the Phase 1 and Phase 3 plans.
+- The conventions: `CLAUDE.md` (above all Layering, and the accessibility rules on focus and
+  announcements), and from `docs/architecture/`:
+  - `files-and-session.md`: before Task 1 (the workspace), Task 6 (the `tools` folder) and Task 15 (edits
+    across files).
+  - `editor.md`: before Task 3 (positions), Task 5 (changes) and every task that reads or moves the
+    insertion point (Tasks 9 to 17).
+  - `coloring.md`: before Task 8 (underlines) and Task 18 (semantic tokens).
+  - `search.md`: before Task 6 (pinned tools), Task 14 and Task 16 (the filter-and-list dialog).
+  - `notifications.md`: before Tasks 6 and 7; `releasing.md`: before Task 6 (the installer).
+  - `localization.md`: before any task that adds a string the user sees.
+  - `testing.md`: before writing any test in `tests/Punctum.Tests`.
+- The Decisions of the Phase 1 and Phase 3 plans.
 - The Language Server Protocol specification, 3.17 (`microsoft.github.io/language-server-protocol`):
   the base protocol (`Content-Length` headers), lifecycle, text synchronization, and the requests this
   phase implements. Positions are zero-based lines and UTF-16 code units by default, which is what .NET
@@ -100,7 +111,7 @@ the code and update this plan where they differ (mark the changes with "➕"). �
   Newtonsoft.Json, which Native AOT doesn't take, and they cover far more than the subset above. The
   protocol types and the client (`Oire.Punctum.Lsp`) reference no WxKit, as the tokenizer doesn't, so
   they could become a library of their own later if another project wants them; until then they stay
-  in the app (CLAUDE.md: no projects for organization's sake).
+  in the app (CLAUDE.md, "Layering": no projects for organization's sake).
 - ➕ **Servers hear the interface language**: `initialize` sends `locale`, the interface language's tag
   ("ru", "fr"; "en" for English), so a server that has messages in that language uses them
   (TypeScript's diagnostics, for one). A new interface language applies at the next start, when the
@@ -182,11 +193,13 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 - Never block the GUI thread on a server: requests are awaited asynchronously, results applied on the
   GUI thread, and a result that arrives after the document changed is dropped (versions), never
   applied to the wrong text.
-- Underlines and semantic colors go through WxKit's `TextCtrl.SetStyles` (Punctum's
-  `TextColorizer`), under the same rules as coloring
-  (CLAUDE.md, "Coloring"): no undo entry, no modified flag, no selection change, no `TextChanged`, no
-  event a screen reader announces; the silence tests cover them.
-- Follow CLAUDE.md throughout. When scope changes, update this plan: new tasks get a "➕" prefix,
+- Underlines and semantic colors go through WxKit's `TextCtrl.SetStyles` (Punctum's `TextColorizer`),
+  under the same rules as coloring (`docs/architecture/coloring.md`): no undo entry, no modified flag,
+  no selection change, no `TextChanged`, no event a screen reader announces; the silence tests cover
+  them.
+- CLAUDE.md's rules apply throughout. Before each task, read in full the `docs/architecture/` files that
+  "Read first" gives for it; a task that makes one of them wrong updates it in the same change.
+- When scope changes, update this plan: new tasks get a "➕" prefix,
   blockers a "⚠️" prefix.
 
 ## Implementation steps
@@ -742,10 +755,11 @@ the code and update this plan where they differ (mark the changes with "➕"). �
   and what they need (the .NET SDK for C#), ➕ which it downloads on request and which come with their
   language's tools, how to use another server through Settings, and
   `./scripts/Get-LanguageServers.ps1` for development.
-- [ ] CLAUDE.md: the JSON-RPC endpoint in the Engine and the LSP client in the app, ➕ free of WxKit;
-  the server catalog and the three ways to get a server; versions on every
-  request, stale answers dropped; underlines and semantic colors under the coloring rules; completion
-  never takes the focus; the fake server and how to script it; the real-server trait.
+- [ ] `docs/architecture/language-servers.md`, new and listed in CLAUDE.md's "Where the details are":
+  the JSON-RPC endpoint in the Engine and the LSP client in the app, ➕ free of WxKit; the server
+  catalog and the three ways to get a server; versions on every request, stale answers dropped;
+  underlines and semantic colors under the coloring rules; completion never takes the focus; the fake
+  server and how to script it; the real-server trait.
 - [ ] Tick Phase 4 in `docs/plans/000-master-plan.md`, and change later phases if this one changed them.
 - [ ] validation commands pass
 
