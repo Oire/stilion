@@ -279,8 +279,8 @@ public sealed class LocalWorkspaceTests: IAsyncDisposable {
     }
 
     [Fact]
-    public async Task ListsLinksAsLinksOnLinux() {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating links on Windows needs Developer Mode.");
+    public async Task ListsLinksAsLinks() {
+        LinkSupport.SkipUnlessAvailable(root);
         await File.WriteAllTextAsync(Path.Combine(root, "target.txt"), "123", Token);
         Directory.CreateDirectory(Path.Combine(root, "folder"));
         File.CreateSymbolicLink(Path.Combine(root, "file-link"), Path.Combine(root, "target.txt"));
@@ -438,8 +438,8 @@ public sealed class LocalWorkspaceTests: IAsyncDisposable {
     }
 
     [Fact]
-    public async Task RenamesALinkAndNotItsTargetOnLinux() {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating links on Windows needs Developer Mode.");
+    public async Task RenamesALinkAndNotItsTarget() {
+        LinkSupport.SkipUnlessAvailable(root);
         var folder = Path.Combine(root, "folder");
         Directory.CreateDirectory(folder);
         Directory.CreateSymbolicLink(Path.Combine(root, "folder-link"), folder);
@@ -472,8 +472,8 @@ public sealed class LocalWorkspaceTests: IAsyncDisposable {
     }
 
     [Fact]
-    public async Task DeletesALinkAndNotItsTargetOnLinux() {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating links on Windows needs Developer Mode.");
+    public async Task DeletesALinkAndNotItsTarget() {
+        LinkSupport.SkipUnlessAvailable(root);
         var target = Path.Combine(root, "folder");
         Directory.CreateDirectory(target);
         await File.WriteAllTextAsync(Path.Combine(target, "inside.txt"), "keep me", Token);
