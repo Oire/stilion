@@ -47,7 +47,7 @@ the bottom pane, and ships `rg.exe` in that installer.
 ## Validation commands
 
 - build: `dotnet build Punctum.slnx`
-- test: `dotnet test --project tests/Punctum.Tests`
+- test: `./scripts/Test-App.ps1`
 - Engine tests: `dotnet test --project tests/Punctum.Engine.Tests`
 - format check: `dotnet format Punctum.slnx --verify-no-changes`
 - ripgrep for tests (from Task 1, once per machine): `./scripts/Get-Ripgrep.ps1`

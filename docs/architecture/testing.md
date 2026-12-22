@@ -5,6 +5,13 @@ these files.
 
 The two test projects, and what every change's tests cover, are in `CLAUDE.md`, "Tests".
 
+- **On hidden desktops.** `./scripts/Test-App.ps1` builds the app's tests and runs them in four parallel
+  parts, each a process on a Windows desktop of its own (`CreateDesktop`), so none of their windows shows
+  on the user's. `-Class Ui.MainWindowTests` runs only the classes named, `-NoBuild` skips the build, and
+  the logs are in `TestResults/app/`. All desktops share one clipboard, so a new test class that uses it
+  goes in the script's `clipboard` part. Don't count on a screen reader following a hidden desktop: a
+  change to the editor, coloring or what is announced also runs
+  `./scripts/Test-App.ps1 -Class Accessibility.ColoringSilenceTests -OnDesktop` once, with JAWS running.
 - **GUI tests** run on CI's `windows-latest`, with no screen reader. Show frames at a fixed size,
   use a few hundred lines rather than 5,000, scroll with `ShowPosition` or `EM_LINESCROLL`, and
   wait with `Gui.WaitUntil`: scrolling this way raises no `SizeChanged`, so the coloring comes
@@ -33,7 +40,8 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   stall every OLE reader, JAWS among them, for minutes, isn't put back). Each
   step times out within `TestClipboard.Timeout`, and an edit through the clipboard is tried until
   the text changes.
-- **With JAWS running.** On the developer's machine, GUI tests and measurements run with JAWS
+- **With JAWS running.** On the developer's machine, the silence tests
+  (`-OnDesktop`, above) and measurements run with JAWS
   running: the maintainer always has it on, so that's the real case, and some findings only show
   with a screen reader there (it was JAWS that reached RichEdit's own UI Automation provider). Don't
   stop it for cleaner numbers; say whether it ran when recording results. CI has no screen reader,

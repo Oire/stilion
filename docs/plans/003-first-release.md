@@ -61,7 +61,7 @@ says so, marked "➕".
 ## Validation commands
 
 - build: `dotnet build Punctum.slnx`
-- test: `dotnet test --project tests/Punctum.Tests`
+- test: `./scripts/Test-App.ps1`
 - Engine tests: `dotnet test --project tests/Punctum.Engine.Tests`
 - format check: `dotnet format Punctum.slnx --verify-no-changes`
 - catalogs (from Task 6): `./src/Punctum/locale/scripts/Check-Catalogs.ps1`, or WxKit's own check if

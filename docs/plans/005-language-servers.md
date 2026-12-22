@@ -64,7 +64,7 @@ the code and update this plan where they differ (mark the changes with "âž•"). â
 ## Validation commands
 
 - build: `dotnet build Punctum.slnx`
-- test: `dotnet test --project tests/Punctum.Tests`
+- test: `./scripts/Test-App.ps1`
 - Engine tests: `dotnet test --project tests/Punctum.Engine.Tests`
 - format check: `dotnet format Punctum.slnx --verify-no-changes`
 - publish and smoke run: `./scripts/Test-Publish.ps1`

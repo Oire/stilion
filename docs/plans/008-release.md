@@ -39,7 +39,7 @@ catalogs and glossaries (Phase 2); `./scripts/Measure-Performance.ps1`; `docs/la
 ## Validation commands
 
 - build: `dotnet build Punctum.slnx`
-- test: `dotnet test --project tests/Punctum.Tests`
+- test: `./scripts/Test-App.ps1`
 - Engine and agent tests: `dotnet test --project tests/Punctum.Engine.Tests`
 - format check: `dotnet format Punctum.slnx --verify-no-changes`
 - catalogs: the check Phase 2 set up

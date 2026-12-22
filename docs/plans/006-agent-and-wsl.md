@@ -52,7 +52,7 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 ## Validation commands
 
 - build: `dotnet build Punctum.slnx`
-- test: `dotnet test --project tests/Punctum.Tests`
+- test: `./scripts/Test-App.ps1`
 - Engine and agent tests: `dotnet test --project tests/Punctum.Engine.Tests`
 - format check: `dotnet format Punctum.slnx --verify-no-changes`
 - publish and smoke run: `./scripts/Test-Publish.ps1`

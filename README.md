@@ -151,12 +151,13 @@ from .NET's in a few details.
 ## Testing
 
 ```
-dotnet test --project tests/Punctum.Tests
+./scripts/Test-App.ps1
 dotnet test --project tests/Punctum.Engine.Tests
 dotnet format Punctum.slnx --verify-no-changes
 ```
 
-Many of the app's tests open windows on the desktop, briefly. Some use the clipboard, and put back
+Many of the app's tests open windows, so `Test-App.ps1` runs them on hidden desktops, where they don't
+disturb you. Some use the clipboard, and put back
 what it held afterwards, though not a picture copied as a metafile. The Engine's tests need no window and
 run on Linux too. CI runs the same checks on every push to `master` and every pull request to it,
 and the Engine's tests on Linux as well.
