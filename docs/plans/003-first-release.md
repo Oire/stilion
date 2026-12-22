@@ -34,8 +34,8 @@ says so, marked "➕".
 
 ## Done when
 
-- [ ] the name Punctum has passed a trademark search, recorded, or the user has chosen what to do about
-  a conflict
+- [x] the name Punctum has passed a trademark search, recorded, or the user has chosen what to do about
+  a conflict: the app is renamed to Stilion
 - [ ] committed files name no private repository, private tool or local path, or the user has chosen
   how the plans are handled; Claude has told the user that the repository can go public (Task 3)
 - [x] Punctum uses WxKit 0.2.0-preview.7 or later, and every workaround it makes moot is gone
@@ -294,23 +294,30 @@ many members.
 
 ### Task 2: Search for trademarks on the name (gate)
 
+Outcome: the app is renamed to **Stilion** (the user's decision, 2026-12-23). For Punctum, PUNQTUM is registered in
+class 9 in the US (for software among other goods) and in Israel, PUNCTUA is applied for in the US in classes 9 and
+42, and a German software company is named punctum. For Stilion, no identical mark was found in the American, Israeli
+or EU registers; national French and German marks, TMview, WIPO and the UK IPO are not searched. Everything is in
+`docs/release/trademark-search.md`.
+
 #### Files
 - Create: `docs/release/trademark-search.md`
 
 #### Steps
-- [ ] Search the public registers for "Punctum" and close variants in Nice classes 9 (software) and 42
+- [x] Search the public registers for "Punctum" and close variants in Nice classes 9 (software) and 42
   (software services): the USPTO's trademark search, EUIPO's eSearch plus and TMview, WIPO's Global
   Brand Database, and the UK IPO; in France, INPI's register, and in Israel, the Israel Patent Office's
   (with the US, the key markets); and search for software products and companies already using the name
   (app stores, GitHub, package registries, the web). In Israel, search the Hebrew spelling (פונקטום) too.
   A register that can't be searched from here is recorded as not searched, with its address, for the
   user to search by hand; TMview standing in for it is said so.
-- [ ] Record each search: where, when, the query, and every hit with its owner, classes, status and
+- [x] Record each search: where, when, the query, and every hit with its owner, classes, status and
   whether it could conflict, in plain words. This is a record for the user, not legal advice; say so at
   the top.
-- [ ] If anything could conflict, mark this task ⚠️ and stop: keeping the name, asking a lawyer, or
-  renaming is the user's decision (the master plan lists the names already dropped).
-- [ ] validation commands pass (documentation only)
+- [x] If anything could conflict, mark this task ⚠️ and stop: keeping the name, asking a lawyer, or
+  renaming is the user's decision (the master plan lists the names already dropped). Decided on 2026-12-23:
+  renamed to Stilion, with `stilion` as its only command.
+- [x] validation commands pass (documentation only)
 
 ### Task 3: Get the repository ready to go public
 
