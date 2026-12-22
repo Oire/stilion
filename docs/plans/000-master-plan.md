@@ -61,7 +61,8 @@ v1 does five things:
 - [ ] **Phase 2: first release** (`003-first-release.md`). A trademark search for Punctum, the
   repository ready to go public, the bottom pane with notifications, the catalogs and the interface in
   French, German, Russian, Ukrainian and Hebrew (right to left), the `punctum` and `punc` commands, the
-  installer (Inno Setup, as Ondine), NetSparkle updates, releases built by hand. Previews from here.
+  installer (Inno Setup, as Ondine), NetSparkle updates, installers built by hand as 1.0.0.N and not
+  distributed.
 - [ ] **Phase 3: navigation and search** (`004-navigation-and-search.md`). The search pane with ripgrep, Quick Open, the command
   palette; ripgrep in the installer, downloaded on request when missing, and pinned tools kept current
   by a weekly workflow. (Go to Symbol needs a language server and moves to Phase 4.)
@@ -110,7 +111,9 @@ v1 does five things:
 - Inno Setup installer, for all users into Program Files by default, with "only for me" offered (the
   user's decision, 2026-12-20); updates through NetSparkle with Punctum's own Ed25519 key, driven by
   Punctum's own dialog. Releases are built by hand on the maintainer's machine, as Ondine's and
-  SIC!'s are, and tagged with their four-part version: previews from Phase 2, v1.0.0 at the end. The
+  SIC!'s are, and tagged with their four-part version. Nothing is distributed before v1 (the user's decision,
+  2026-12-22): from Phase 2 on, installers are built as 1.0.0.N with no tag, GitHub release or upload,
+  and v1 is one of them, 1.0.0.N, with no `v1.0.0` tag, which would start N again. The
   update key stays in the gitignored `keys/` there, backed up off the machine, never in CI. Punctum never writes beside `punctum.exe`: what it downloads later (ripgrep, language servers)
   goes to `%LOCALAPPDATA%\Oire\Punctum\tools\`, and only on the user's action.
 - Every tool and server Punctum downloads or bundles is pinned, with its checksums, in one manifest

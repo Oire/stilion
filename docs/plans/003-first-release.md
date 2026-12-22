@@ -7,8 +7,12 @@ and keeps it up to date, so daily use starts now rather than at the end of v1 (t
 2026-12-20). It covers a trademark search for the name, the repository made ready to go public, the
 bottom pane with a Notifications page, the interface in French, German, Russian, Ukrainian and Hebrew
 (Hebrew right to left), the `punctum` and `punc` commands, an Inno Setup installer (as Ondine's),
-updates through NetSparkle, and releases built by hand on the maintainer's machine, as Ondine's and
-SIC!'s are. Releases from here to v1 are previews.
+updates through NetSparkle, and installers built by hand on the maintainer's machine, as Ondine's and
+SIC!'s are.
+
+**Nothing is distributed before v1** (the user's decision, 2026-12-22): there are no 0.x versions and no
+previews. Installers are simply built as 1.0.0.N, whatever N is, with no tag, no GitHub release and no
+upload; the first distributed release is v1's own (Phase 7).
 
 The release work used to be the last phase. It was split on 2026-12-20: this phase takes what makes
 Punctum installable and updatable, and Phase 7 (`008-release.md`) keeps the user manual, the release
@@ -29,10 +33,12 @@ with "➕").
 - [ ] the name Punctum has passed a trademark search, recorded, or the user has chosen what to do about
   a conflict
 - [ ] committed files name no private repository, private tool or local path, or the user has chosen
-  how the plans are handled; the repository can go public whenever the user decides
+  how the plans are handled; Claude has told the user that the repository can go public (Task 3)
+- [ ] Punctum uses WxKit 0.2.0-preview.7 or later, and every workaround it makes moot is gone
 - [ ] the bottom pane exists (View, Panel), with a Notifications page (View, Notifications, Ctrl+K N)
   whose notifications carry their own actions; a new notification is announced once and never moves the
-  focus
+  focus; while no Punctum window is active it comes as a Windows notification instead, unless the user
+  turns that off
 - [ ] the interface is translated into French, German, Russian, Ukrainian and Hebrew, chosen in Settings,
   with no fuzzy or empty entries and unique mnemonics; in Hebrew the window is laid out right to left
   while the editor stays left to right
@@ -44,8 +50,8 @@ with "➕").
   notification
 - [ ] `./installer/Build-Installer.ps1 -Appcast` builds a signed installer and an appcast signed with
   Punctum's own Ed25519 key, whose private half stays in the gitignored `keys/` on the maintainer's
-  machine; the first preview is released by hand, tagged with its four-part version, with its GitHub
-  release
+  machine; an installed build updates itself to a newer one from a locally served appcast, with the
+  release notes in the interface language
 - [ ] all validation commands pass
 
 ## Validation commands
@@ -66,11 +72,19 @@ with "➕").
 
 - `CLAUDE.md` (Versioning: three-part tags open a cycle, the release commit gets a four-part tag;
   Localization; Dependencies).
-- Ondine's release tooling, the model for this phase: `installer/ondine.iss`, `installer/Build-Installer.ps1`
+- Ondine's release tooling (`github.com/Oire/ondine`), the model for this phase: `installer/ondine.iss`, `installer/Build-Installer.ps1`
   (publish, Inno Setup, Authenticode signing through Azure Artifact Signing when `installer/signing.json`
   exists, a NetSparkle Ed25519-signed appcast with the key in the gitignored `keys\`, `-Deploy` to the
-  download server from `installer/deploy.json`), `installer/Languages/`, `installer/CodeDependencies.iss`;
+  download server from `installer/deploy.json`), `installer/Languages/`;
   its `Services/UpdateService.cs` and the types beside it (NetSparkle 3.1.0 driven by Ondine's own UI).
+  Ondine publishes with Native AOT, as Punctum does, so its installer has no .NET runtime and no
+  `CodeDependencies.iss`, and neither has Punctum's.
+- SIC!'s release notes in the interface language (`github.com/Oire/sic`, #120), the model for Task 10's:
+  `src/Sic/Services/LocalizedAppCastGenerator.cs` (puts the notes in the interface language in place of
+  the item's English `<description>` before NetSparkle parses the appcast),
+  `src/Sic/Utils/ReleaseNotes.cs` (Markdown or HTML as plain text, for a read-only text box),
+  `installer/AppcastNotes.psm1` (adds each translation to the appcast as `<oire:notes xml:lang="de">` and
+  signs it again), their tests, and "Release notes" in its CLAUDE.md.
 - Ondine's localization, the model for Tasks 6 and 7: its CLAUDE.md's "Localization" section (catalogs at
   `src/Ondine/locale/<code>/Ondine.po` declared as `WxKitCatalog` items, `dotnet build -t:WxKitExtract`
   for the template, no fuzzy entries, WXKIT1001 to WXKIT1005 as errors, unique mnemonics checked by
@@ -102,27 +116,36 @@ with "➕").
   details).
 - **Punctum never writes beside `punctum.exe`.** Program Files isn't writable without administrator
   rights, so whatever the app downloads later (ripgrep, language servers; Phases 3 and 4) goes under
-  `%LOCALAPPDATA%\Oire\Punctum\tools\`, per user, as the machine's own files do.
+  `%LOCALAPPDATA%\Oire\Punctum\tools\`, per user, as the machine's own files do. Not `%ProgramData%`:
+  all it would add is one copy shared between several users of a computer, which is rare, and the
+  user's own folder needs no permissions set up.
 - **`PATH`**: the installer adds `bin` to the machine's `PATH` (or the user's, for a per-user install)
-  and removes it on uninstall, as VS Code's installer does, with a task the user can untick.
+  and removes it on uninstall, as VS Code's installer does, with a task the user can uncheck.
 - **Settings, logs, sessions and backups are the user's**: the uninstaller leaves `%APPDATA%\Oire\Punctum`
-  and `%LOCALAPPDATA%\Oire\Punctum` alone unless the user ticks "Also remove my settings".
+  and `%LOCALAPPDATA%\Oire\Punctum` alone unless the user checks "Also remove my settings".
 - **Updates**: NetSparkle with Ed25519-signed appcasts, its core driven by Punctum's own WxKit dialog
-  (never NetSparkle's WinForms or WPF UI). Punctum has its own key pair, generated with
+  (never NetSparkle's WinForms or WPF UI). The release notes show as plain text in the interface
+  language, as SIC!'s do. Punctum has its own key pair, generated with
   `netsparkle-generate-appcast --generate-keys` in the release task, as Ondine's and SIC!'s were. The
   pair lives in the gitignored `keys/` on the maintainer's machine, its private half backed up off the
   machine by the user; it's never committed and never stored anywhere else, CI included (the user's
   practice). The public half in `App.UpdatePublicKey` never changes: installed copies accept only
   updates signed with it.
-- **Releases are built by hand** on the maintainer's machine, as Ondine's are: CI never builds a release
-  (it has no key). `Build-Installer.ps1 -Appcast` builds, signs and writes the appcast, `-Deploy`
-  uploads it, and the tag and the GitHub release follow (Release, step by step).
-- **Version numbers** come from GitVersion only; the release commit carries the four-part tag of the
-  version it builds as (CLAUDE.md, "Versioning"). The repository has no tag yet, and `next-version:
-  1.0.0` in `GitVersion.yml` stands in for the first cycle's tag, as in Ondine. The previews are 0.x
-  only if the user wants them so: then `next-version` becomes the first preview's version (`0.1.0`
-  suggested), since it's a floor below which tags don't count, and Phase 7 opens v1 with `v1.0.0`.
-  Ask before Task 11.
+- **No updater library of Oire's own for now** (➕ 2026-12-22, Claude's recommendation on the user's
+  question). Most of an updater differs from app to app: SIC! implements NetSparkle's UI factory, Ondine
+  drives NetSparkle's core and binds its connections to the VPN, and Punctum posts a notification and
+  saves the session first. What is the same is small, SIC!'s two classes and one PowerShell module for
+  localized notes, about 300 lines; Punctum copies them, with its names changed. When Ondine takes
+  localized notes too, a third copy, those three pieces become a small package, and nothing more does.
+- **Installers are built by hand** on the maintainer's machine, as Ondine's are: CI never builds one to
+  distribute (it has no key). `Build-Installer.ps1 -Appcast` builds, signs and writes the appcast.
+  `-Deploy`, which uploads it, is written in this phase but first used in Phase 7, as are the tag and the
+  GitHub release (Release, step by step).
+- **Version numbers** come from GitVersion only (CLAUDE.md, "Versioning"). The repository has no tag, and
+  `next-version: 1.0.0` in `GitVersion.yml` stands in for the first cycle's tag, as in Ondine: every
+  build is 1.0.0.N, N counting the commits, up to and including v1's release. No `v1.0.0` tag is ever
+  made: it would start N again from 0, and the installed copies would take every later build for an
+  older one. The first tag is v1's four-part release tag (Phase 7).
 - **Languages** (the user's decision, 2026-12-20): French, German, Russian, Ukrainian and Hebrew, at
   least. Claude translates them, following the terms of VS Code's own translations and other editors and
   codebases; the user reviews only where something clashes. From this phase on, every task that adds or
@@ -134,7 +157,9 @@ with "➕").
   may act on later rather than at once: an update available, a missing tool to download, a stopped
   language server to restart, a lost connection to retry. Each notification is a short sentence with its
   own actions (buttons); posting one is announced once and changes the status bar's count, and never
-  opens the pane or moves the focus. A question that needs an answer now (save changes, a file changed
+  opens the pane or moves the focus. While no Punctum window is active, a Windows notification (a toast)
+  takes the announcement's place, since screen readers read it themselves; a setting, on by default
+  (the user's decision, 2026-12-22), turns these off. A question that needs an answer now (save changes, a file changed
   on disk while edited here) stays a dialog.
 - **The repository's community files are Oire's**: no `SECURITY.md`, `CONTRIBUTING.md` or
   `CODE_OF_CONDUCT.md` of Punctum's own; GitHub shows the organization's from `github.com/Oire/.github`.
@@ -169,6 +194,51 @@ with "➕").
   became Phase 3, language servers 4, agent and WSL 5, SSH 6, the release 7).
 - [ ] validation commands pass
 
+### ➕ Task 1a: Move to the latest WxKit prerelease and drop the workarounds it makes moot
+
+0.2.0-preview.7 (2026-12-21) is the latest, and the last preview its release notes announce for 0.2.0;
+take 0.2.0 itself if it's out by then. Previews 6 and 7 carry most of what plan 002's "Waiting upstream" section
+(`docs/plans/completed/002-local-editor-core.md`) waits for, and preview 7 renames many members.
+
+#### Files
+- Modify: `src/Punctum/Punctum.csproj`, everything that uses a renamed member, `CLAUDE.md`,
+  `docs/plans/completed/002-local-editor-core.md` ("Waiting upstream": what landed, what still waits)
+- Delete, as the steps say: `src/Punctum/Coloring/Tom/TabStopSetter.cs`, `src/Punctum/Ui/FontFaces.cs`,
+  `src/Punctum/Editing/RichEditOleCallback.cs`, `src/Punctum/Services/Session/EndSessionListener.cs`, and
+  the tests of what goes
+
+#### Steps
+- [ ] Read the release notes of 0.2.0-preview.6 and preview.7, move the package, and fix the renames before removing
+  anything, so a failure has one cause. Among them: `SetAccessibleName` is the property `AccessibleName`;
+  `DiscardEdits()` is `IsModified = false`; `SetSelection`, `Replace`, `Remove` and `GetRange` take a
+  `Range`; `Veto()` is `Cancel = true`; `SelectedIndex` replaces `Selection` on lists and notebooks;
+  `SingleInstance`'s message is `Arguments`. Ondine has made the same move (#11).
+- [ ] Remove, one at a time with the tests passing after each: `TabStopSetter` for `SetDefaultTabInterval`
+  (wxkit#40); `FontFaces` for `FontEnumerator` (#41); `PrismAnnouncer`'s own check and catch for
+  `Application.TryPost` (#43); `EditorPage`'s `DiscardEdits` after creating its editor (#47);
+  `WindowMenu`'s rebuilding of the whole menu for `Menu.Insert` and `Delete` (#48); making a read-only
+  editor editable while it's colored (#50); `SetMaxLength(0)` (#51); word wrap's own messages (#53);
+  `EM_GETTEXTRANGE` (#54); `RichEditOleCallback` for `AcceptsOnlyPlainText` (#55), keeping the paste
+  handler's turning VT and `\r` into `\n`; `FindDialog`'s hiding of windows for `Sizer.Show` (#56);
+  `ExplorerPane`'s own nodes for `TreeCtrl.GetChildren` (#59), if nothing else needs them;
+  `EndSessionListener` for `Application.SessionEnding` and `SessionEnded` (#61);
+  the early disposing of `SingleInstance` (#63); `TextColorizer`'s scrolling back (#66).
+- [ ] The editor's name: `AccessibleName` keeps RichEdit's own accessible object now (#45), so the editor no
+  longer needs `AccessibleNamer`. The explorer's rename field still does (wxWidgets#27580); keep only
+  what it uses.
+- [ ] Keep what still waits: the end-of-text recoloring (wxkit#42), `TomDocument.Replace`
+  (wxWidgets#27571), the subclassing by `UiaProviderBlocker` and `SidewaysScroller` (wxkit#52), the
+  chord's no-break space (wxWidgets#27578), `EditorTabs.CloseKeepingFocus` (#27579), `SettingsDialog`'s
+  Ctrl+Tab (#27581), `Viewport`'s fallback (#27500). Check each issue's state again first.
+- [ ] A removal that changes what a screen reader hears, loses an editing guarantee
+  (`ColoringLeavesEditingAloneTests`) or makes coloring slower is undone, and the finding goes upstream.
+- [ ] CLAUDE.md: the pinned version, and every rule that described a workaround now gone. Use the new
+  member names in this plan and the later ones as they are carried out.
+- [ ] tests: the canary tests that waited for a fix become plain tests of the new behavior; the silence
+  tests pass with JAWS running
+- [ ] validation commands pass, including `./scripts/Test-Publish.ps1`, and
+  `./scripts/Measure-Performance.ps1` shows coloring and startup no slower
+
 ### Task 2: Search for trademarks on the name (gate)
 
 #### Files
@@ -177,8 +247,11 @@ with "➕").
 #### Steps
 - [ ] Search the public registers for "Punctum" and close variants in Nice classes 9 (software) and 42
   (software services): the USPTO's trademark search, EUIPO's eSearch plus and TMview, WIPO's Global
-  Brand Database, and the UK IPO; and search for software products and companies already using the name
-  (app stores, GitHub, package registries, the web).
+  Brand Database, and the UK IPO; in France, INPI's register, and in Israel, the Israel Patent Office's
+  (with the US, the key markets); and search for software products and companies already using the name
+  (app stores, GitHub, package registries, the web). In Israel, search the Hebrew spelling (פונקטום) too.
+  A register that can't be searched from here is recorded as not searched, with its address, for the
+  user to search by hand; TMview standing in for it is said so.
 - [ ] Record each search: where, when, the query, and every hit with its owner, classes, status and
   whether it could conflict, in plain words. This is a record for the user, not legal advice; say so at
   the top.
@@ -192,16 +265,22 @@ with "➕").
 - Modify: `docs/plans/**`, `CLAUDE.md`, `README.md`, anything else the search finds
 
 #### Steps
-- [ ] Find every mention of private repositories, private tools and local paths in committed files (the
-  Ondine references in `docs/plans` above all, which Phase 0's post-completion noted), and replace each
-  with a public reference or a plain description ("Oire's own conventions"), or, if the user prefers,
-  record in CLAUDE.md that `docs/plans` is exempt. Ask the user which before editing, and whether the
-  history's older commits, which keep those mentions, are fine as they are.
+- [ ] Find every mention of private repositories, private tools and local paths in committed files, and
+  replace each with a public reference or a plain description. Ondine is public now, so its mentions
+  stay. A search on 2026-12-22 for the name of every private Oire repository found none, in the files or
+  in any commit; run it again, since this phase adds files, with the list from
+  `gh repo list Oire --visibility private` (never written into a committed file).
+- [ ] What that search did find: `docs/plans/completed/001-coloring-spike.md`'s post-completion still says
+  Ondine is private; and `C:\repos\punctum` is the example path in `RecentMenu`'s doc comment, its tests,
+  `SettingsServiceTests` and plan 002, which becomes a neutral one, such as `C:\projects\punctum`.
+- [ ] Search every commit for secrets (keys, tokens, passwords), since going public shows the history too.
 - [ ] Check that GitHub shows Oire's organization-wide security policy, contributing guide and code of
   conduct for the repository; the README links to them rather than to files of its own.
 - [ ] README: a first paragraph for strangers (what Punctum is, for whom, a short feature list), how to
-  install, how to build, how to contribute, the license.
+  install (from v1; until then, building it), how to build, how to contribute, the license.
 - [ ] validation commands pass
+- [ ] With Task 2 clear and this task done, tell the user plainly that the repository can become public,
+  with anything still against it. Making it public is the user's step.
 
 ### Task 4: Add the bottom pane
 
@@ -234,7 +313,13 @@ with "➕").
   `NotificationSeverity.cs`, `src/Punctum/Ui/Panes/NotificationsPane.cs`
 - Modify: `src/Punctum/Ui/MainWindow.cs` (the page, the status bar's field), `src/Punctum/Ui/StatusBarField.cs`,
   `CommandCatalog.cs`, `src/Punctum/Documents/AutoSaver.cs` (its failure)
-- Create: `tests/Punctum.Tests/Notifications/NotificationCenterTests.cs`, `tests/Punctum.Tests/Ui/Panes/NotificationsPaneTests.cs`
+- Create, for Windows notifications: `src/Punctum/Notifications/IToastPresenter.cs`, `ToastPresenter.cs`,
+  `ToastShortcut.cs`, `src/Punctum/Services/Configuration/NotificationSettings.cs`; modify
+  `src/Punctum/Services/Configuration/AppSettings.cs`, `src/Punctum/Services/SettingsJsonContext.cs`,
+  `src/Punctum/Ui/SettingsPages/GeneralSettingsPage.cs`, `src/Punctum/Utils/Constants/App.cs`
+  (`AppUserModelId`, the shortcut's path)
+- Create: `tests/Punctum.Tests/Notifications/NotificationCenterTests.cs`,
+  `tests/Punctum.Tests/Notifications/ToastTests.cs`, `tests/Punctum.Tests/Ui/Panes/NotificationsPaneTests.cs`
 
 #### Steps
 - [ ] `NotificationCenter`, one for the app: `Post(Notification)`, `Dismiss`, `Changed`. A `Notification`
@@ -255,12 +340,26 @@ with "➕").
   page with the newest notification selected.
 - [ ] Auto save's failure (Phase 1: said once, on the status bar and through the announcer) also posts a
   notification, so it can be read again later; it's announced once, not twice.
+- [ ] Windows notifications: while no Punctum window is active, `Post` shows a toast with the same
+  sentence through WxKit's `NotificationMessage` instead of announcing it, never both, since JAWS and NVDA
+  read toasts themselves; the pane and the status bar's count change as always. Activating the toast
+  brings the notification's window forward on the Notifications page, with it selected. If Windows can't
+  show it, the sentence is announced. Auto save's failure as the focus leaves Punctum is the case to
+  check by ear.
+- [ ] Settings, General gains a check box, "Show &Windows notifications when Punctum isn't active"
+  (`notifications.toasts`, on by default; another mnemonic if W is taken). When it's off, the sentence is announced as before.
+- [ ] `ToastPresenter` and `ToastShortcut` follow Ondine's: `NotificationMessage.MswUseToasts` once at
+  startup, with the absolute path of the Start menu shortcut the installer made (Task 9) and
+  `App.AppUserModelId`. wxWidgets creates a missing shortcut, pointing at the running exe, so a copy
+  with no installed shortcut, a check run, a test and an `--instance` run never call it, and announce.
 - [ ] Notifications aren't kept in the session.
 - [ ] tests: posting announces once and changes the count; replacing by key; a window's notification
   shows only in that window; the pane's MSAA names and roles in order; the buttons follow the selection;
   Enter runs the first action; Delete dismisses; Ctrl+K N shows the page with the newest selected;
   posting never moves the focus (the editor keeps it, and
-  so does the list); auto save's failure announced once
+  so does the list); auto save's failure announced once; with no window active, a toast and no
+  announcement (a fake presenter), the announcement alone with the setting off or when the toast fails;
+  activating the toast shows the notification; the check box's MSAA name
 - [ ] validation commands pass
 
 ### Task 6: Set up the translation catalogs
@@ -308,15 +407,24 @@ with "➕").
 
 #### Files
 - Create: a catalog for each of `fr`, `de`, `ru`, `uk` and `he`, where Task 6's layout puts them;
-  `docs/glossaries/<code>.json` for each, as Ondine's
+  `docs/glossaries/<code>.json` for each, `docs/glossaries/en.json` for the English itself, and
+  `docs/glossaries/base.json` for what is never translated (Punctum, Oire, JAWS, NVDA), as Ondine's
 - Create: `installer/Languages/` files come with Task 9
 
 #### Steps
+- [ ] Write the English glossary first (`docs/glossaries/en.json`): the one word Punctum uses for each thing,
+  and the words it avoids, for the interface, the documentation and later the manual. "Check" and
+  "uncheck" for check boxes, never "tick" and "untick"; "screen reader"; "system tray"; "notification"
+  for Punctum's own and "Windows notification" for a toast; and so on. Then bring the interface's
+  English strings in line with it, before anything is translated from them.
 - [ ] Before translating, write each language's glossary (`docs/glossaries/<code>.json`): the fixed terms
   (editor, tab, pane, explorer, workspace, folder, search, match, notification, language server,
   completion, hot exit's wording, and the like), taken from VS Code's own translations
   (`github.com/microsoft/vscode-loc`), Notepad++'s and Ondine's catalogs, so Punctum says what users of
-  other editors already know. The user reviews only where something clashes.
+  other editors already know. The user reviews only where something clashes. The user's own choices come
+  before any of these: "screen reader" is «программа экранного доступа» in Russian and «програма
+  екранного доступу» in Ukrainian, "system tray" «системная панель» and «системна панель». Ondine's
+  glossaries hold these and more of the user's choices, in their notes: carry over every shared term.
 - [ ] For each, create the catalog from the template, translated in full, in short plain sentences as
   the English is; keep placeholders and shortcuts; give every menu and window unique mnemonics; follow
   the glossary.
@@ -362,7 +470,9 @@ with "➕").
 
 #### Steps
 - [ ] `punctum.iss`, from Ondine's: the Decisions' install folder, privileges (all users by default, the
-  privileges dialog for the current user alone) and this phase's contents; a Start menu shortcut; the
+  privileges dialog for the current user alone) and this phase's contents, with no .NET runtime and no
+  `CodeDependencies.iss` (Native AOT); a Start menu shortcut carrying `App.AppUserModelId`, which Windows
+  notifications need (Task 5; a test checks that the two match, as Ondine's `InstallerTests` does); the
   `PATH` task (on by default, the machine's or the user's `PATH` to match the install); an optional "Add
   'Open with Punctum' to File Explorer's menu" task for files and folders (off by default), removed on
   uninstall; the "Also remove my settings" choice on uninstall; the installer's languages (English and
@@ -379,7 +489,7 @@ with "➕").
   runs the installed `punctum.exe --smoke`, runs `bin\punc.cmd --version`, uninstalls, and checks that
   everything is gone but the user's settings.
 - [ ] `installer/README.md`: how to build and test the installer, what it needs (Inno Setup, the signing
-  configuration, `keys/`), and how a release is built (Task 11).
+  configuration, `keys/`), and how an installer is built (Task 11).
 - [ ] validation commands pass, including `./installer/Build-Installer.ps1 -AllowDirty` and
   `./installer/Test-Installer.ps1`
 
@@ -393,7 +503,9 @@ with "➕").
   appcast URL and the public key's place), `src/Punctum/Ui/SettingsPages/GeneralSettingsPage.cs`,
   `src/Punctum/Services/Configuration/AppSettings.cs` (the `updates` section),
   `src/Punctum/Services/SettingsJsonContext.cs`
-- Create: `tests/Punctum.Tests/Services/UpdateServiceTests.cs`, `tests/Punctum.Tests/Ui/Dialogs/UpdateDialogTests.cs`
+- Create, from SIC!'s: `src/Punctum/Services/LocalizedAppCastGenerator.cs`, `src/Punctum/Utils/ReleaseNotes.cs`
+- Create: `tests/Punctum.Tests/Services/UpdateServiceTests.cs`, `tests/Punctum.Tests/Ui/Dialogs/UpdateDialogTests.cs`,
+  `tests/Punctum.Tests/Services/LocalizedAppCastGeneratorTests.cs`, `tests/Punctum.Tests/Utils/ReleaseNotesTests.cs`
 
 #### Steps
 - [ ] Add `NetSparkleUpdater.SparkleUpdater` at Ondine's version (3.1.0, or a later one if needed) and
@@ -404,11 +516,17 @@ with "➕").
   the background when `updates.checkAutomatically` is on, the default), verifies the Ed25519 signature
   with the public key in `App` (Task 11 puts the real one there; until then the check refuses every
   appcast and logs why), compares versions, downloads the installer to a temporary folder and verifies
-  it. A failure says so in one sentence on a manual check and only logs on a background one.
+  it. A failure says so in one sentence on a manual check and only logs on a background one. Until v1
+  nothing is at the appcast's URL, so that is what every check gives.
+- [ ] Release notes in the interface language: `LocalizedAppCastGenerator` takes the item's `<oire:notes>`
+  in the exact language, then the primary one (`de` for `de-AT`), otherwise the English
+  `<description>`; a problem with the notes is logged and never stops the check. `ReleaseNotes` makes
+  them plain text. The notes' XML namespace is Punctum's own, the same constant in
+  `installer/AppcastNotes.psm1` (Task 11).
 - [ ] A background check that finds a new version posts a notification, "Punctum X.Y.Z is available.",
   with Install, which opens `UpdateDialog`, and Skip This Version; one that finds nothing says nothing.
   A manual check opens `UpdateDialog` at once, or says "Punctum is up to date."
-- [ ] `UpdateDialog`: "Punctum X.Y.Z is available. You have A.B.C." with the release notes in a
+- [ ] `UpdateDialog`: "Punctum X.Y.Z is available. You have A.B.C." with the release notes as plain text in a
   read-only text box (`EnableFocusFromKeyboard`), buttons Install, Remind Me Later and Skip This
   Version; Escape is Remind Me Later. Install downloads with a progress bar whose value the screen reader
   can read, then saves every window's session and backups (hot exit), starts the installer silently with
@@ -416,49 +534,56 @@ with "➕").
   administrator rights first; the dialog says so beside the Install button.
 - [ ] tests: a signed test appcast (a test key generated in the test) with a newer, the same and an older
   version; a bad signature refused; a failed download keeps the app running; the background check's
-  notification and its actions; the dialog's MSAA names and Escape; the session saved before the
+  notification and its actions; the notes in the exact language, in the primary one, in English without
+  either, and with broken notes; Markdown and HTML as plain text; the dialog's MSAA names and Escape; the session saved before the
   installer starts (a fake starter)
 - [ ] validation commands pass, including `./scripts/Test-Publish.ps1`
 
-### Task 11: Release by hand
+### Task 11: Build signed installers by hand
 
 #### Files
-- Create: `CHANGELOG.md`, `changelogs/<X.Y.Z>.md`
+- Create: `CHANGELOG.md`, `installer/AppcastNotes.psm1` (from SIC!'s)
 - Modify: `installer/Build-Installer.ps1` (`-Appcast` and `-Deploy`, from Ondine's),
-  `src/Punctum/Utils/Constants/App.cs` (`UpdatePublicKey`), `installer/README.md`, `GitVersion.yml` (if
-  the previews are 0.x)
+  `src/Punctum/Utils/Constants/App.cs` (`UpdatePublicKey`), `installer/README.md`
 
 #### Steps
 - [ ] Generate Punctum's key pair here, once, with NetSparkle's own command, as Ondine's and SIC!'s were:
   `dotnet tool install --global NetSparkleUpdater.Tools.AppCastGenerator`, then
   `netsparkle-generate-appcast --generate-keys --key-path keys` (`keys/` is gitignored). Put the `.pub`
   file's contents into `App.UpdatePublicKey`. Tell the user to back up `keys/NetSparkle_Ed25519.priv`
-  off the machine before the first release (losing it strands every installed copy), and, on another
+  off the machine at once (losing it strands every installed copy), and, on another
   machine, to restore it into `keys/` rather than make a new pair. Never commit it, never send it
   anywhere.
 - [ ] `Build-Installer.ps1 -Appcast`, from Ondine's: after Authenticode signing (the Ed25519 signature
   covers the signed installer's bytes), writes `appcast.xml` and its signature to `installer/Output/`,
-  with the release notes from `changelogs/<X.Y.Z>.md` (a `<X.Y.Z.N>.md` first if there is one); it
+  with the English release notes from `changelogs/<X.Y.Z>.md` (a `<X.Y.Z.N>.md` first if there is one)
+  and each translation from the folder of the same name beside it (`changelogs/<X.Y.Z>/<code>.md`),
+  which `AppcastNotes.psm1` adds before signing the appcast again. A missing or empty one stops the build
+  before anything is signed; `-NotesPath <folder>` takes them from elsewhere, for a trial. It
   refuses a key that isn't `App.UpdatePublicKey`, and an unsigned release without `-NoSign`. `-Deploy`
   implies `-Appcast` and uploads the installer, its signature and the appcast over SCP to the host in
-  `installer/deploy.json`, for the appcast URL `App` names. Later phases add their parts to the build
+  `installer/deploy.json`, for the appcast URL `App` names; nothing is deployed before v1. Later phases add their parts to the build
   (ripgrep in Phase 3, the language servers in Phase 4, the agents from CI's artifacts in Phase 5).
-- [ ] `CHANGELOG.md` and `changelogs/<X.Y.Z>.md`: the first preview's notes, in plain sentences, for
-  users; each later release adds its own.
-- [ ] CLAUDE.md gets a "Releasing" section, as Ondine's: by hand, CI never builds a release; back up the
-  key before the first release; the steps in Release, step by step, below.
-- [ ] Build a trial release without `-Deploy`, install it with `Test-Installer.ps1`, and check that a
-  locally served appcast offers it to an older build. Then the user decides the first preview's version
-  (the Decisions' `next-version`) and releases it as the steps say.
+- [ ] `CHANGELOG.md`: its `[Unreleased]` section, in plain sentences, for users, which each phase adds to.
+  The release notes themselves, `changelogs/1.0.0.md` and its translations, are v1's (Phase 7).
+- [ ] CLAUDE.md gets a "Releasing" section, as Ondine's: by hand, CI never builds a release; the key's
+  backup; nothing distributed before v1; no `v1.0.0` tag, and why; the steps in Release, step by step,
+  below.
+- [ ] Build an installer with `-Appcast` and trial notes, without `-Deploy`, install an older build with
+  `Test-Installer.ps1`, and check that a locally served appcast offers the newer one, with the notes in
+  the interface language, and updates to it.
+- [ ] Give the user the installer's full path, for daily use. From here on, an installer is built whenever
+  the user wants one: `./installer/Build-Installer.ps1`, nothing tagged, released or uploaded.
 - [ ] validation commands pass
 
 ### Task 12: Update documentation
 
 #### Steps
-- [ ] README: installing and updating Punctum, the `punctum` and `punc` commands, the interface
+- [ ] README: building and installing Punctum (no download before v1), updates, the `punctum` and `punc` commands, the interface
   languages, the bottom pane and notifications with their shortcuts; building the installer.
 - [ ] CLAUDE.md: the installer and its layout, and that Punctum never writes beside `punctum.exe`;
-  notifications (what goes there, what stays a dialog, announced once); updates and the key; Releasing
+  notifications (what goes there, what stays a dialog, announced once, a toast instead while no window
+  is active); the English glossary; updates and the key; Releasing
   (Task 11).
 - [ ] Tick Phase 2 in `docs/plans/000-master-plan.md`, and change later phases if this one changed them.
 - [ ] validation commands pass
@@ -488,29 +613,32 @@ Downloaded later, per user (Phases 3 and 4): `%LOCALAPPDATA%\Oire\Punctum\tools\
 
 ### Release, step by step
 
-By hand on the maintainer's machine, as Ondine's CLAUDE.md says:
+First used for v1 (Phase 7). Before that, building the installer is all there is. By hand on the
+maintainer's machine, as Ondine's CLAUDE.md says:
 
 1. On `master`, every change merged: update the catalogs (every new string translated in all five, no
-   fuzzy entries), write `changelogs/<X.Y.Z>.md` and move `CHANGELOG.md`'s `[Unreleased]` entries under
+   fuzzy entries), write `changelogs/<X.Y.Z>.md` and its translations, `changelogs/<X.Y.Z>/<code>.md`, and move `CHANGELOG.md`'s `[Unreleased]` entries under
    the version; commit, so the tree is clean.
 2. `./installer/Build-Installer.ps1 -Appcast` (try the installer), then `-Deploy`: it signs
    `punctum.exe`, the installer and its uninstaller, writes the appcast and its Ed25519 signature, and
-   uploads them. The file names carry the version, `punctum-v0.1.0.7-setup.exe`.
+   uploads them. The file names carry the version, `punctum-v1.0.0.250-setup.exe`.
 3. Tag that commit with the same four-part version and push the tag:
-   `git tag -s v0.1.0.7 -m "Release 0.1.0.7"`, then `git push origin v0.1.0.7`; add the version's link
+   `git tag -s v1.0.0.250 -m "Release 1.0.0.250"`, then `git push origin v1.0.0.250`; add the version's link
    at the end of `CHANGELOG.md`.
 4. Create the GitHub release from the tag with the installer from `installer/Output/`
    (`gh release create`, the notes from `changelogs/<X.Y.Z>.md`).
 5. Open the next cycle on the next commit, never on the release commit: a three-part tag, "Start
-   development of version X.Y.Z".
+   development of version X.Y.Z". After v1 that is `v1.0.1` or `v1.1.0`, never `v1.0.0` (Decisions).
 
 ## Post-completion
 
-- **Before the first release, by the user**: back up `keys/NetSparkle_Ed25519.priv` off the machine.
+- **As soon as Task 11 makes it, by the user**: back up `keys/NetSparkle_Ed25519.priv` off the machine.
 - **Manual check with JAWS and NVDA, by the user**: install, the privileges dialog, uninstall; an update
-  from one preview to the next, from the notification and from Help, Check for Updates; the
-  Notifications page; the interface in the languages they read, Hebrew mirrored.
-- The repository can go public as soon as Tasks 2 and 3 are done; when is the user's decision.
+  from one build to a newer one through a locally served appcast, from the notification and from Help,
+  Check for Updates; the Notifications page, and a Windows notification while another program is active,
+  read once; the interface in the languages they read, Hebrew mirrored.
+- The repository can go public as soon as Tasks 2 and 3 are done: Claude says so then, and when is the
+  user's decision. The source being public isn't a release: there is still nothing to download.
 - Phase 3's plan (`004-navigation-and-search.md`) was written before this phase: it no longer builds the
   bottom pane, and its missing-ripgrep message becomes a notification. Check its names against what this
   phase built, and update it before it starts.

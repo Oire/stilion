@@ -2,10 +2,11 @@
 
 ## Overview
 
-Phase 2 made Punctum installable and updatable, with previews released from tags. Phases 3 to 6 built
+Phase 2 made Punctum installable and updatable, with installers built as 1.0.0.N and none distributed.
+This is the first release anyone else gets. Phases 3 to 6 built
 the rest of the editor. This phase ships v1: the user manual, in English and in every interface
 language, a last pass over the translations, the release checklist run with JAWS and NVDA on the
-installed build, and v1.0.0 released. It ends with the master plan's "Done when" checked and the master
+installed build, and v1 released. It ends with the master plan's "Done when" checked and the master
 plan moved to `completed/`.
 
 The release work used to be one phase. It was split on 2026-12-20 (the user's decision): the trademark
@@ -29,7 +30,7 @@ each against the code and update this plan where they differ (mark the changes w
 - [ ] every catalog is complete for v1's strings, with no fuzzy or empty entries and unique mnemonics
 - [ ] the release checklist has been run with JAWS and NVDA on the installed build, and the performance
   budgets hold in its measurements
-- [ ] v1.0.0 is released by hand, as CLAUDE.md's "Releasing" says (Phase 2), and tagged with its
+- [ ] v1 (1.0.0.N) is released by hand, as CLAUDE.md's "Releasing" says (Phase 2), and tagged with its
   four-part version
 - [ ] the master plan's "Done when" is ticked, and the master plan is in `docs/plans/completed/`
 - [ ] all validation commands pass
@@ -59,8 +60,10 @@ each against the code and update this plan where they differ (mark the changes w
 - **The manual** is accessible HTML, written in English with the `write-manual` skill and translated into
   every interface language (the user's decision, 2026-12-20). It opens in the user's browser, never in
   Punctum's process (CLAUDE.md: no WebView2), in the interface language, falling back to English.
-- **v1 is `v1.0.0`**: the three-part tag `v1.0.0` opens its cycle; the release commit gets its four-part
-  tag (CLAUDE.md, "Versioning").
+- **v1 is 1.0.0.N**, whatever the release commit builds as, and that commit gets its four-part tag, the
+  repository's first. There is no `v1.0.0` tag: `next-version: 1.0.0` stands in for it, and the tag
+  would start N again from 0, so installed copies would take v1 for an older version (Phase 2's
+  Decisions).
 - Everything in Phase 2's Decisions (the installer, updates, languages, notifications) holds.
 
 ## Development approach
@@ -124,6 +127,7 @@ each against the code and update this plan where they differ (mark the changes w
 
 #### Files
 - Create: `docs/release/checklist.md`
+- Create: `changelogs/1.0.0.md` and `changelogs/1.0.0/<code>.md` for each interface language
 - Modify: `CHANGELOG.md`
 
 #### Steps
@@ -134,7 +138,8 @@ each against the code and update this plan where they differ (mark the changes w
   IntelliSense, problems, method navigation, a server downloaded on request, WSL, SSH, `punc`, hot exit,
   updates, each translation's menus and Hebrew's layout, the manual in each language), Narrator for the
   editor and the dialogs, and tagging and publishing as CLAUDE.md says.
-- [ ] `CHANGELOG.md`: v1's notes, in plain sentences, for users, after the previews' notes.
+- [ ] `CHANGELOG.md`: v1's notes, in plain sentences, for users, from its `[Unreleased]` section; and the
+  release notes the updater shows, `changelogs/1.0.0.md` and its translations.
 - [ ] validation commands pass
 
 ### Task 5: Run the checklist and close v1
@@ -150,7 +155,7 @@ each against the code and update this plan where they differ (mark the changes w
 - [ ] The user runs the checklist with JAWS and NVDA on the installed build; a sighted person runs the
   master plan's scenario (open a local, a WSL and an SSH project, edit with coloring and completions,
   search, save, without help). Record both, with what each found and what was fixed.
-- [ ] Release v1.0.0 by hand, as CLAUDE.md's "Releasing" says (Phase 2), the key from `keys/` on the
+- [ ] Release v1 by hand, the first `-Deploy`, tag and GitHub release, as CLAUDE.md's "Releasing" says (Phase 2), the key from `keys/` on the
   maintainer's machine.
 - [ ] Tick the master plan's "Done when" items that hold, and Phase 7; then move the master plan to
   `docs/plans/completed/000-master-plan.md`, and update what points at it (CLAUDE.md, README, the plans).
@@ -158,7 +163,7 @@ each against the code and update this plan where they differ (mark the changes w
 
 ## Post-completion
 
-- If the repository isn't public yet, it goes public when the user decides (it could from Phase 2 on);
+- If the repository isn't public yet, it goes public when the user decides (it could from Phase 2's Task 3 on);
   check that CI, the release steps and the README read right for strangers.
 - Announce the release where the user chooses (screen reader communities, the Oire site).
 - Report the findings recorded during v1 upstream if not done yet: to Vispero (JAWS), to wxWidgets and
