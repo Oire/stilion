@@ -24,6 +24,19 @@ pane (`BottomPane`), notifications (`NotificationCenter`, the Notifications page
 (`installer/stilion.iss`, `Build-Installer.ps1`, `Test-Installer.ps1`), so this plan no longer builds
 the bottom pane, and ships `rg.exe` in that installer.
 
+➕ **What Phase 2 left for this one**, checked on 2026-12-23 as it ended:
+
+- A page of the bottom pane is a `BottomPanePage` its owner gives `BottomPane.Add`, its controls made as it first
+  shows; showing it is `BottomPane.Select`, then `PanelSplitter.ShowPane` (`docs/architecture/notifications.md`).
+- A string goes through `Utils/Translation`, never WxKit's `Gettext`, and into all five catalogs. A shortcut named in
+  a sentence goes in through `KeyNames.Show`. A new word goes into `docs/glossaries/` first.
+- Every new menu, dialog and page joins the tests' `WindowCatalog`, or `MnemonicTests` fails. A page's letters share Alt
+  with the menu bar.
+- In Hebrew, fields that hold a query, a pattern or a path are made through `TextDirection.MakeLeftToRight`, and
+  controls that list files or lines of code through `TextDirection.ReadLeftToRight`.
+- Tests run where no window is visible. A class that fails for that alone goes in `Test-App.ps1`'s `visible` part, never
+  one that uses the clipboard (`docs/architecture/testing.md`).
+
 ## Done when
 
 - [ ] Ctrl+Shift+F shows the search pane with the query, Match case, Whole word, Regular expression,
@@ -50,8 +63,11 @@ the bottom pane, and ships `rg.exe` in that installer.
 - test: `./scripts/Test-App.ps1`
 - Engine tests: `dotnet test --project tests/Stilion.Engine.Tests`
 - format check: `dotnet format Stilion.slnx --verify-no-changes`
+- ➕ catalogs: `./scripts/Check-Catalogs.ps1`
 - ripgrep for tests (from Task 1, once per machine): `./scripts/Get-Ripgrep.ps1`
 - publish and smoke run: `./scripts/Test-Publish.ps1`
+- installer (it really installs on the computer, so only once its user has agreed): ➕
+  `./installer/Build-Installer.ps1 -AllowDirty`, then `./installer/Test-Installer.ps1`
 - measurements (not in CI, with JAWS running): `./scripts/Measure-Performance.ps1`
 
 ## Context
@@ -160,7 +176,7 @@ the bottom pane, and ships `rg.exe` in that installer.
 #### Steps
 - [ ] ➕ `tools.json`: the manifest the Decisions describe, with ripgrep (the latest stable release when
   this task starts) for `x86_64-pc-windows-msvc` and `x86_64-unknown-linux-musl`, and Phase 2's gettext
-  moved into it from the workflow.
+  moved into it from the workflow, whose "Install gettext" step has its address and SHA-256.
 - [ ] `Get-Ripgrep.ps1`: downloads the ripgrep release the manifest pins from
   `github.com/BurntSushi/ripgrep/releases`, checks each archive's SHA-256 before extracting, and puts
   `rg.exe` and `rg` under `artifacts/tools/ripgrep/<rid>/`. It does nothing when the right version is
@@ -269,14 +285,19 @@ The bottom pane this task used to add came with Phase 2.
   through `System.Formats.Tar`, both AOT-safe) into `%LOCALAPPDATA%\Oire\Stilion\tools\<tool>\<version>\`
   through a temporary folder and a rename, so a half-written tool is never found, and removes the
   tool's older versions there. It reports progress, can be canceled, and logs what it did.
+  ➕ Phase 2's `UpdateDownloader` already downloads a file of a known size, over HTTPS alone, with progress, a limit on
+  the server's silence and nothing said of the user: use it, and put each archive's size in the manifest.
 - [ ] The missing-ripgrep notification's Download Ripgrep action runs it, with the progress on the status
   bar; when it's done, "Ripgrep is ready. Search again." is announced and the notification goes; a
   failure replaces the notification with one saying what went wrong in a sentence, with Try Again.
 - [ ] The installer ships `rg.exe` beside `stilion.exe`: `Build-Installer.ps1` runs `Get-Ripgrep.ps1`
   and takes `rg.exe` from `artifacts/tools/ripgrep/win-x64/`; `Test-Installer.ps1` checks it's
   installed and that the installed app finds it. The uninstaller's
-  "Also remove my settings" removes the downloaded tools with the rest of `%LOCALAPPDATA%\Oire\Stilion`.
-- [ ] tests: a download from a local test server (an `HttpListener` on a loopback port) checked and
+  question about the settings, answered Yes, removes the downloaded tools with the rest of
+  `%LOCALAPPDATA%\Oire\Stilion`, as it is now.
+  ➕ The file goes into `[Files]` in `stilion.iss`, the list of installed files in `Test-Installer.ps1`, and
+  `installer/README.md`; `THIRD-PARTY-NOTICES.md` credits ripgrep.
+- [ ] tests: a download from a local test server (➕ the tests' `UpdateServer`, on the loopback address) checked and
   extracted into a temporary tools folder; a checksum mismatch leaves nothing behind; canceling leaves
   nothing behind; older versions removed; the notification's action and its announcement; the locator
   finds the downloaded copy
@@ -307,8 +328,9 @@ The bottom pane this task used to add came with Phase 2.
   batch).
 - [ ] When the search ends, announce once: "N results in M files.", "No results.", or "Stopped at
   20,000 results in M files."; a bad regular expression announces ripgrep's message and shows it beside
-  the field; a missing `rg` says the Decisions' message (➕ the notification from Task 5). While it
-  runs, a line in the pane says "Searching..." (shown, not announced).
+  the field (➕ after a sentence of Stilion's own in the interface language, since ripgrep writes in
+  English); a missing `rg` says the Decisions' message (➕ the notification from Task 5). While it runs,
+  a line in the pane says "Searching..." (shown, not announced).
 - [ ] tests: the fields' MSAA names and roles in order; batches fill the tree without the selection or
   the focus moving (the focus in "Search for" stays there); a second search cancels the first; each
   end announcement through `CapturingAnnouncer`; the session keeps the fields
@@ -356,7 +378,7 @@ The bottom pane this task used to add came with Phase 2.
   filter re-ranks as the user types, keeping the first item selected; after typing settles for 300 ms
   it announces the count once ("12 matches."), low priority, never per keystroke. Sized with
   `FromDip`, centered on its parent.
-- [ ] `LanguageDialog` becomes a `FilterListDialog`.
+- [ ] `LanguageDialog` becomes a `FilterListDialog`. ➕ It keeps its list reading left to right in Hebrew ("C#").
 - [ ] tests: fuzzy ranking cases (file name beats folder, word starts beat the middle, exact beats
   fuzzy, no match); the dialog's MSAA names; Down moves into the list; typing in the list returns to
   the box with the character; Enter and Escape; the count announced once after a burst of typing
@@ -428,7 +450,8 @@ The bottom pane this task used to add came with Phase 2.
 #### Steps
 - [ ] README: the search pane, Quick Open and the command palette with their shortcuts;
   `./scripts/Get-Ripgrep.ps1` under building and testing; ➕ the "Regular expressions" section's
-  note on Find in files ("which comes later") now in the present, linking ripgrep's syntax.
+  note on Find in files ("which comes later") now in the present, linking ripgrep's syntax; ➕ "What is still to
+  come", and the panel's section, which says it has one page. `CHANGELOG.md`, `[Unreleased]`.
 - [ ] `docs/architecture/search.md`, new and listed in CLAUDE.md's "Where the details are": ripgrep
   (where it's found, `Get-Ripgrep.ps1` for tests, tests never skip without it); ➕ `tools.json`,
   `Update-Tools.ps1` and the weekly pull requests; `ToolDownloader` (downloads only on the user's

@@ -67,6 +67,9 @@ v1 does five things:
   found close marks in software, so the user chose the new name, Stilion, and everything was renamed. The
   repository is now `github.com/Oire/stilion`. The completed plans keep the old name, as they do the old
   phase numbers.
+  Everything is written. Still open on 2026-12-23, since each needs the installer to run on a computer whose user
+  has agreed: its own test (`installer/Test-Installer.ps1`), Windows notifications with an installed copy, and a
+  real update from one installed build to a newer one. Phase 2 is ticked once they pass.
 - [ ] **Phase 3: navigation and search** (`004-navigation-and-search.md`). The search pane with ripgrep, Quick Open, the command
   palette; ripgrep in the installer, downloaded on request when missing, and pinned tools kept current
   by a weekly workflow. (Go to Symbol needs a language server and moves to Phase 4.)

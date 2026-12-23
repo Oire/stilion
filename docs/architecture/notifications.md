@@ -1,0 +1,69 @@
+# Notifications
+
+Part of the repository's conventions: `CLAUDE.md` holds the rules that apply everywhere and the index of
+these files.
+
+A notification is what the user may act on later rather than at once. The app has one `NotificationCenter`
+(`src/Stilion/Notifications`), and every window lists its notifications on the Notifications page of the panel
+(`NotificationsPane`, View, Notifications, Ctrl+K N). They aren't kept in the session.
+
+## Which way to tell the user
+
+- **A dialog** for a question that needs an answer now: save changes, delete a file, a file changed on disk while
+  it's edited here.
+- **A notification** for what can wait, above all when there is something to do about it: an update, a tool or a
+  language server that is missing, a connection lost, a file auto save couldn't save.
+- **An announcement alone** (`IAnnouncer`) for the result of what the user just did, or why it can't be done. They
+  are there to hear it, and it has nothing to come back to.
+- **The log alone** for what went wrong in the background and needs nothing from the user, such as a daily update check
+  that failed.
+
+## Posting one
+
+- `Message` is one short sentence, translated. Its `NotificationAction`s are buttons, each with a mnemonic: a letter
+  that isn't Dismiss's, Clear All's or another action's, nor one of the menu bar's, in any language. Add it to
+  `WindowCatalog`, so `MnemonicTests` sees it.
+- The first action is what Enter does in the list. An action dismisses its notification just before it runs, unless it
+  only opens something the user may cancel (`dismisses: false`, as Install does).
+- **`Key`** says what it's about ("update", "connection:ubuntu"): one posted with the key of an earlier one, for the
+  same window, takes its place. Whatever is tried again has a key, so retries never pile up.
+- **`Window`** is the window it concerns, which alone lists it, and it goes when that window closes. Leave it null for
+  what concerns every window.
+- When what it says is no longer so, whoever posted it dismisses it: auto save's failure goes once the file is saved.
+
+## Told once
+
+`NotificationCenter.Post` tells the user, once. Never announce the same thing beside it.
+
+- While one of Stilion's windows is the foreground window, dialogs included, the sentence is announced in the window
+  active last.
+- While another program is in use, a Windows notification (a toast) says it instead, since screen readers read those
+  by themselves. It's announced after all when the user turned that off (`notifications.toasts`) or Windows can't show
+  it.
+- It isn't announced when the list has the focus and selects it, as the first one or in place of the one selected:
+  the screen reader reads it there.
+- The status bar's count changes silently. Posting never shows the page, nor moves the focus or the selection.
+
+## Windows notifications
+
+- wxWidgets makes the Start menu shortcut they need when it isn't there, pointing at whatever program runs. So
+  `ToastPresenter` is made only when the installer's shortcut is there (`ToastShortcut.Find`), and never for a check
+  run, a test or a copy run with `--instance`: those announce.
+- `App.ToastShortcutPath` and `App.AppUserModelId` match `installer/stilion.iss`, which `InstallerScriptTests` check.
+- Activating one brings its window to the front, on the page, with it selected. A modal dialog open there keeps the
+  focus.
+- Tests use a `FakeToastPresenter`, and `IsAppActive` says whether Stilion is in use (`testing.md`).
+
+## The panel's pages
+
+The panel (`BottomPane`, View, Panel, Ctrl+J) is a notebook under the editor. Each page has an owner, which gives
+`BottomPane.Add` a `BottomPanePage` before the session is restored: the name the session keeps, the tab's label, the
+window, what gives its first control the focus (F6 lands there), and what makes its controls.
+
+- **A page's controls are made as it first shows** (`Build`), so a window starts as fast with it as without.
+- To show a page: `BottomPane.Select(name)`, then `PanelSplitter.ShowPane()`, then the focus, and only because the user
+  asked for it.
+- What fills a page in the background never moves its selection or the focus.
+- Its letters share Alt with the menu bar: `WindowCatalog` has the panel shown.
+- The panel's keys are the window's (`PaneNavigator`, `ChordHandler`): F6, Escape, Ctrl+K Up and Down. A page's own
+  keys go through `MainWindow`'s `CharHook`, as `NotificationsPane.HandleKey` does.

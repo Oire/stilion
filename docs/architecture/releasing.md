@@ -16,6 +16,23 @@ Nothing is distributed: no tag, no GitHub release, no upload. An installer for d
 cycle. The tag would start N again from 0, and the copies installed before it would take every later build for an
 older one, and never update. The first tag is version 1's own, with four parts.
 
+## What the installer puts where
+
+`[Files]` in `installer/stilion.iss` lists it, `Test-Installer.ps1` compares the installed folder with a list of its
+own, and `installer/README.md` tells users. A file added goes into all three.
+
+- For every user, into `Program Files\Oire\Stilion`; for one, into `%LOCALAPPDATA%\Programs\Oire\Stilion`.
+- `stilion.exe`, `LICENSE` and `THIRD-PARTY-NOTICES.md`; `bin\stilion.cmd` and `bin\stilion`, whose folder goes on
+  `PATH`. The .NET runtime and wxWidgets are inside `stilion.exe`.
+- Later phases add, beside `stilion.exe`: `rg.exe` (Phase 3), `servers\` (Phase 4), `agent\` (Phase 5) and `manual\`
+  (Phase 7). Plan 003's "Installed layout" has their folders.
+- `Oire\Stilion.lnk` in the Start menu, with `App.AppUserModelId`, which Windows notifications need: its place is
+  `App.ToastShortcutPath`. "Open with Stilion" in File Explorer's menu is in the registry.
+- **Stilion never writes beside `stilion.exe`**, where a user has no right to. What it downloads goes under
+  `%LOCALAPPDATA%\Oire\Stilion`, and the installer replaces only what it installed.
+- The uninstaller asks whether the settings go too: the `Oire\Stilion` folder in `%APPDATA%` and in
+  `%LOCALAPPDATA%`, with everything in them. It keeps them by default.
+
 ## The update key
 
 - One Ed25519 pair signs the appcast and every installer in it: `keys/NetSparkle_Ed25519.priv` and `.pub`, made once,

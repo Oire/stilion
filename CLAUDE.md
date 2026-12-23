@@ -36,12 +36,16 @@ full.
   startup or exit.
 - `docs/architecture/localization.md`: the catalogs and glossaries, names of keys, letters, right to left.
   Read it before adding or changing a string, a shortcut or a translation, or showing a name anywhere.
+- `docs/architecture/notifications.md`: what is a notification, a dialog or an announcement, posting one, Windows
+  notifications, the panel's pages. Read it before telling the user of something new, or touching
+  `src/Stilion/Notifications/`, the panel or its pages.
 - `docs/architecture/updates.md`: finding, checking and installing a new version, what is refused, and how Stilion
   and its installer wait for each other. Read it before touching `UpdateService` and the types beside it,
   `UpdateController`, `UpdateDialog`, or what `installer/stilion.iss` does for `/UPDATE`.
-- `docs/architecture/releasing.md`: installers and releases built by hand, the update key and its backup, the release
-  notes, why there is no `v1.0.0` tag, the steps of a release. Read it before building an installer to give to anyone,
-  tagging, or touching `installer/Build-Installer.ps1` and its modules, `CHANGELOG.md` or `changelogs/`.
+- `docs/architecture/releasing.md`: installers and releases built by hand, what the installer puts where, the update
+  key and its backup, the release notes, why there is no `v1.0.0` tag, the steps of a release. Read it before building
+  an installer to give to anyone, tagging, adding a file to the installer, or touching
+  `installer/Build-Installer.ps1` and its modules, `CHANGELOG.md` or `changelogs/`.
 - `docs/architecture/testing.md`: GUI tests, windows and keys without the foreground, the clipboard, JAWS
   on the developer's machine, silence checks. Read it before writing or changing a test in
   `tests/Stilion.Tests`.
@@ -151,6 +155,8 @@ The rules most easily broken from outside their area; each is explained, with th
 - **The user's folders and files go through `IWorkspace`**, even locally; the app's own files use `File`.
 - **Every line or column the user sees comes from `LineMap`**, never from RichEdit's line messages, which
   count display lines.
+- **Stilion never writes beside `stilion.exe`**, which Program Files doesn't allow: what it keeps or downloads goes
+  into the folders of `AppFolders`.
 - **Exiting doesn't ask to save**: hot exit keeps every unsaved tab. It asks only when a backup or the
   session can't be kept, and a backup that can't be read is not deleted.
 - **Colors and the editor's font go on through `TextCtrl.SetStyles` only** (`TextColorizer`), never
@@ -232,7 +238,7 @@ kills the process with no trace. `Application.UnhandledException` (an exception 
 handler on the GUI thread) is reported and marked `Handled`, so the event loop goes on. All three
 write to the log.
 
-`Main` claims the single instance first, so a second copy hands over its command line and exits
+`Main` answers `--version`, then claims the single instance, so a second copy hands over its command line and exits
 before it logs or reads anything; logging starts next: `LoggingService` (Serilog, configured in code, since configuration
 from settings finds sinks by reflection, which Native AOT refuses) writes compact JSON to
 `%LOCALAPPDATA%\Oire\Stilion\logs\stilion-<date>.log`, a file a day, 14 kept; Information, Debug in

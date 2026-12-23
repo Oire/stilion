@@ -24,7 +24,9 @@ copies in `completed/`) create: `IWorkspace` and its operations (files, `Watch`,
 differ (mark the changes with "➕"). ➕ Phase 2 (`003-first-release.md`, added on 2026-12-20) built the
 bottom pane, notifications (`NotificationCenter`), the installer and the release script; Phase 3
 built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
-(`LanguageServerCatalog.json`).
+(`LanguageServerCatalog.json`). ➕ What Phase 2 left for later phases (strings and catalogs, letters, right to left,
+the tests' parts) is listed in Phase 3's plan (`004-navigation-and-search.md`, or its copy in `completed/`) and holds
+here too: a remote path, in a field or a list, reads left to right in Hebrew.
 
 ## Done when
 
@@ -55,9 +57,12 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 - test: `./scripts/Test-App.ps1`
 - Engine and agent tests: `dotnet test --project tests/Stilion.Engine.Tests`
 - format check: `dotnet format Stilion.slnx --verify-no-changes`
+- ➕ catalogs: `./scripts/Check-Catalogs.ps1`
 - publish and smoke run: `./scripts/Test-Publish.ps1`
 - agent publish (from Task 1; in WSL with the .NET SDK and clang, or on Linux): `./scripts/Publish-Agent.ps1`
 - ripgrep: `./scripts/Get-Ripgrep.ps1`
+- installer (it really installs on the computer, so only once its user has agreed): ➕
+  `./installer/Build-Installer.ps1 -AllowDirty`, then `./installer/Test-Installer.ps1`
 - measurements (not in CI, with JAWS running): `./scripts/Measure-Performance.ps1`
 
 ## Context
@@ -367,6 +372,7 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 - [ ] Opening a remote folder opens it in this window if it has no folder and no modified tabs,
   otherwise in a new window; the title is `<file> - <folder> [WSL: Ubuntu] - Stilion`; the status bar's
   connection field says "WSL: Ubuntu"; recent remote folders are kept in settings with their machine.
+  ➕ The field is there, 10 wide while it was empty: give it its room in `MainWindow.FieldWidths` (100 for the English).
 - [ ] tests: the dialogs' MSAA names and roles; the folder dialog's keys against a fake workspace; a
   recent remote folder reconnects and opens; two windows on one distribution share a connection; the
   announcements
@@ -423,7 +429,8 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 - [ ] On loss: the status bar's connection field says "WSL: Ubuntu, disconnected"; it's announced once
   per window group ("Lost the connection to Ubuntu. Your changes are kept.") ➕ through a notification
   (Phase 2) for each window on that machine, with Retry Now, which tries at once, as File, Reconnect
-  does; while retrying, the same notification (by its key) says when the next try is, silently; open
+  does; while retrying, the same notification (by its key) says when the next try is, silently (➕
+  `NotificationCenter.Post` tells the user of everything it posts, so this needs a silent way beside it); open
   documents stay
   editable; Save says "Not connected, your changes are kept." and keeps the modified flag; the explorer
   keeps what it showed; searches end with the same message.
@@ -497,8 +504,9 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
   from `artifacts/agent/<rid>/` (built by `Publish-Agent.ps1`, or the Linux jobs' workflow artifacts
   for the release commit, fetched with `gh run download` into `-AgentArtifacts <folder>`) and fails if
   any RID is missing, and the Linux `rg` builds from `Get-Ripgrep.ps1`; `Test-Installer.ps1` checks
-  they're installed. Releases stay by hand (Phase 2): CI builds the agents, never the release, and the
-  release steps in `docs/architecture/releasing.md` gain fetching them.
+  they're installed, and `installer/README.md` says so. Releases stay by hand (Phase 2): CI builds the
+  agents, never the release, and the release steps in `docs/architecture/releasing.md` gain fetching
+  them.
 - [ ] validation commands pass, and CI's Linux jobs pass, ➕ and `./installer/Build-Installer.ps1
   -AllowDirty -AgentArtifacts <folder>` and `./installer/Test-Installer.ps1` pass
 

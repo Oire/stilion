@@ -822,17 +822,26 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
 ### Task 12: Update documentation
 
 #### Steps
-- [ ] README: building and installing Stilion (no download before v1), updates, the `stilion`
+- [x] README: building and installing Stilion (no download before v1), updates, the `stilion`
   command, the interface languages, the bottom pane and notifications with their shortcuts;
   building the installer.
-- [ ] `docs/architecture/notifications.md`: what goes there, what stays a dialog, announced once, a toast
+- [x] `docs/architecture/notifications.md`: what goes there, what stays a dialog, announced once, a toast
   instead while no window is active. `docs/architecture/releasing.md` (Task 11): the installer's
   layout too; ➕ updates have `docs/architecture/updates.md` (Task 10).
-  `docs/architecture/localization.md` (Task 7): the English glossary.
-- [ ] CLAUDE.md: each new file in "Where the details are", with when to read it (➕ `releasing.md` is there); and that Stilion never
-  writes beside `stilion.exe`.
-- [ ] Tick Phase 2 in `docs/plans/000-master-plan.md`, and change later phases if this one changed them.
-- [ ] validation commands pass
+  `docs/architecture/localization.md` (Task 7): the English glossary. ➕ `notifications.md` has the bottom pane's pages
+  too, for the phases that add theirs.
+- [x] CLAUDE.md: each new file in "Where the details are", with when to read it (➕ `releasing.md` is there); and
+  that Stilion never writes beside `stilion.exe`.
+- [x] ➕ Change later phases where this one changed them: what they need to know of it is listed once, in Phase 3's plan,
+  and each step that no longer fitted says so. Among them: a notification that changes silently needs its own way
+  (Phase 5), and the program ssh asks for a password must answer before Stilion lets go of its output (Phase 6).
+- [ ] Tick Phase 2 in `docs/plans/000-master-plan.md`. ➕ Not yet: it waits for the installer's test and Windows
+  notifications with an installed copy (Task 9) and for the real update (Task 11). The master plan says so.
+- [x] ➕ The app's tests can no longer cost the user what they had copied, which one stopped run had. `Test-App.ps1` runs
+  them in a window station apart, which has its own clipboard; the two classes that need visible windows, and use no
+  clipboard, stay beside the user's (`docs/architecture/testing.md`). That run had hung in a dialog wxWidgets shows by
+  itself when another program has the clipboard open (trypsynth/wxkit#70), which the tests now prevent.
+- [x] validation commands pass, ➕ but for `./installer/Test-Installer.ps1` (Task 9)
 
 ## Technical details
 

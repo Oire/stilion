@@ -6,7 +6,7 @@ from the keyboard, and your screen reader tells you what matters. Sighted people
 layout like VS Code's, and VS Code's themes.
 
 Stilion is in early development. **There is nothing to download before version 1**, but you can
-[build it yourself](#building-stilion) and try it.
+[build it yourself](#building-stilion), its installer included, and try it.
 
 ## What works today
 
@@ -20,6 +20,9 @@ Stilion is in early development. **There is nothing to download before version 1
 - `.editorconfig` files, many text encodings, and Windows, Linux and classic Mac line endings.
 - Tabs and unsaved changes that come back when you start Stilion again.
 - Opening files and folders from the command line, at a line and column if you give them.
+- Notifications you can come back to, in a panel under the editor. While you use another program, they
+  come as Windows notifications.
+- An installer you can build, and a check for new versions once a day, which finds none before version 1.
 - An interface in English, French, German, Russian, Ukrainian and Hebrew, which is laid out right to left. Stilion
   follows Windows' language, or the one you pick in Settings.
 
@@ -28,14 +31,37 @@ Stilion is in early development. **There is nothing to download before version 1
 - Searching in all the files of a folder.
 - Completion, errors and other help from language servers.
 - Working on files inside WSL and over SSH.
-- An installer with automatic updates, and a user manual.
+- A user manual, and version 1 itself: the first installer to download.
 
 The [roadmap](docs/plans/000-master-plan.md) has the details and the order.
 
 ## Installing
 
 There is no installer to download yet: the first one comes with version 1. Until then, build Stilion from
-its source, as the next section says.
+its source, as the next section says. You can run that build as it is, or
+[build the installer](#building-the-installer) and install it.
+
+The installer:
+
+- installs Stilion for everyone who uses the computer, which needs administrator rights, or for you alone;
+- lets you type `stilion` in a terminal, unless you uncheck that;
+- adds "Open with Stilion" to File Explorer's menu, if you check that;
+- is in the same languages as Stilion.
+
+You remove Stilion as any other program, in Windows' Settings. The uninstaller asks whether to remove your
+settings too, and keeps them unless you say Yes.
+
+### Updates
+
+Stilion looks for a new version once a day, and tells you in a notification when there is one. Help, Check for
+Updates looks at once. A window then shows what is new, in your language, with the buttons Install, Remind Me
+Later and Skip This Version. If you choose Install, Stilion downloads the installer, closes, and opens again
+with your tabs and unsaved changes once it's done. It installs only what is signed with Oire's key.
+
+To turn the daily check off, uncheck "Check for updates every day" in Settings, General. A check downloads a
+small file from `stilion.oire.dev`, and tells that server nothing about you, your computer or your version of
+Stilion. A build you made yourself checks too. Until version 1 there is nothing there to find, so Check for
+Updates says that it couldn't look for them.
 
 ## Building Stilion
 
@@ -98,6 +124,9 @@ build apart from it, with its settings and session in a temporary folder, add `-
 
 ### Menus and shortcuts
 
+These are the English names. In another interface language, menus and keys have the names that language uses,
+such as Strg for Ctrl in German; the keys you press are the same.
+
 A shortcut such as Ctrl+K S is a chord: press Ctrl+K, release, then press S. After Ctrl+K the
 status bar, and your screen reader, say the second key is awaited; Escape cancels it.
 
@@ -154,12 +183,25 @@ Window menu:
 - Previous Tab: Ctrl+Shift+Tab
 - The open files: Alt+1 to Alt+9
 
-Help menu: Open Settings Folder, Open Log Folder, and About Stilion. F1 is kept for the user manual,
-which comes later.
+Help menu: Open Settings Folder, Open Log Folder, Check for Updates, and About Stilion, none with a
+shortcut. F1 is kept for the user manual, which comes later.
 
 The explorer's own commands are on its context menu (Shift+F10 or the Applications key): New File,
 New Folder, Reveal in File Explorer, Copy Path, Copy Relative Path, Rename (F2) and Delete (the
 Delete key). The editor's context menu holds Undo, Redo, Cut, Copy, Paste, Delete and Select All.
+
+### The panel and notifications
+
+The panel is the part of the window under the editor. It is hidden at first: Ctrl+J shows and hides it, F6 goes
+to it once it's shown, and Escape goes back to the editor. For now it has one page, Notifications.
+
+A notification is something you may want to act on later, such as a new version, or a file that couldn't be
+saved automatically. Your screen reader says it once, the status bar shows how many there are, and nothing moves
+the focus. Ctrl+K N opens the list with the newest one selected. Under the list are buttons for what you can do
+about it, then Dismiss and Clear All.
+
+While you use another program, a new notification comes as a Windows notification instead, if Stilion was
+installed with its installer. You can turn that off in Settings, General.
 
 ### The command line
 
@@ -173,9 +215,12 @@ A folder brings forward the window that already has it, or opens in an empty win
 one. A file opens in the window that has it open or whose folder holds it, or else in the last
 active window, at the line and column given, counted from 1. Relative paths resolve against the folder
 you typed the command in.
-If Stilion is already running, the new copy hands its command line to it and exits. Until the
-installer puts `stilion` on your `PATH`, run `artifacts/publish/stilion.exe` after publishing (see
-[Publishing](#publishing)), or `dotnet run --project src/Stilion -- <folder>` from a build.
+If Stilion is already running, the new copy hands its command line to it and exits. The command doesn't wait
+for you to close the file.
+
+The installer puts `stilion` on your `PATH`, for cmd.exe, PowerShell and Git Bash. Without it, run
+`artifacts/publish/stilion.exe` after publishing (see [Publishing](#publishing)), or
+`dotnet run --project src/Stilion -- <folder>` from a build.
 
 ### Where Stilion keeps its files
 
@@ -185,6 +230,7 @@ installer puts `stilion` on your `PATH`, run `artifacts/publish/stilion.exe` aft
   opens it.
 - The session and the backups of unsaved tabs: `%LOCALAPPDATA%\Oire\Stilion\session`, which stays
   on this computer.
+- An update it is about to install, and when it last looked for one: `%LOCALAPPDATA%\Oire\Stilion\updates`.
 
 ### Regular expressions in Find and Replace
 
@@ -260,8 +306,16 @@ closes without touching your settings or session.
 
 ### Building the installer
 
-`./installer/Build-Installer.ps1` builds Stilion's installer with Inno Setup. The
-[installer's own README](installer/README.md) says what it needs, what it installs and how to test it.
+```
+./installer/Build-Installer.ps1
+```
+
+This publishes Stilion as above, then puts the installer in `installer/Output`. It needs
+[Inno Setup 6](https://jrsoftware.org/isinfo.php), 6.5 or later (`winget install --id JRSoftware.InnoSetup --exact`),
+and stops when you have changes that aren't committed, unless you add `-AllowDirty`. The installer you
+build isn't signed, so Windows says that its publisher is unknown. The
+[installer's own README](installer/README.md) says the rest: what it installs, silent installs, and how to
+test it.
 
 ### Measuring startup and coloring
 

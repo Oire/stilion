@@ -42,9 +42,10 @@ catalogs and glossaries (Phase 2); `./scripts/Measure-Performance.ps1`; `docs/la
 - test: `./scripts/Test-App.ps1`
 - Engine and agent tests: `dotnet test --project tests/Stilion.Engine.Tests`
 - format check: `dotnet format Stilion.slnx --verify-no-changes`
-- catalogs: the check Phase 2 set up
+- catalogs: `./scripts/Check-Catalogs.ps1`
 - publish and smoke run: `./scripts/Test-Publish.ps1`
-- installer: `./installer/Build-Installer.ps1 -AllowDirty`, then `./installer/Test-Installer.ps1`
+- installer: `./installer/Build-Installer.ps1 -AllowDirty`, then `./installer/Test-Installer.ps1`, ➕ which really
+  installs on the computer, so only once its user has agreed
 - measurements (not in CI, with JAWS running): `./scripts/Measure-Performance.ps1`
 
 ## Context
@@ -104,6 +105,8 @@ catalogs and glossaries (Phase 2); `./scripts/Measure-Performance.ps1`; `docs/la
   beside `stilion.exe`, English when there's none) in the default browser, or the online copy when it's
   not there. Never in-process: no WebView2 in Stilion's process (CLAUDE.md). Phase 1's `CommandCatalog`
   refuses F1 for every command (`HelpKey`), so this task lets Help, User Manual alone take it.
+- [ ] ➕ The installer ships the manual: its files go into `[Files]` in `stilion.iss`, the list of installed files in
+  `Test-Installer.ps1`, and `installer/README.md`.
 - [ ] tests: F1 opens the right language's manual and falls back to English (a fake browser starter);
   F1 is refused for every other command
 - [ ] validation commands pass
@@ -114,7 +117,8 @@ catalogs and glossaries (Phase 2); `./scripts/Measure-Performance.ps1`; `docs/la
 - Create: the shortcut table's generator and its test
 
 #### Steps
-- [ ] Generate the shortcut table from `CommandCatalog`, in every language (labels from the catalogs), and
+- [ ] Generate the shortcut table from `CommandCatalog`, in every language (labels from the catalogs, ➕ keys through
+  `KeyNames.Show`, so Strg+N in German), and
   a test that fails when a manual's table and the catalog disagree, so no manual can fall behind the
   menus.
 - [ ] validation commands pass
@@ -163,6 +167,9 @@ catalogs and glossaries (Phase 2); `./scripts/Measure-Performance.ps1`; `docs/la
 - [ ] The user runs the checklist with JAWS and NVDA on the installed build; a sighted person runs the
   master plan's scenario (open a local, a WSL and an SSH project, edit with coloring and completions,
   search, save, without help). Record both, with what each found and what was fixed.
+- [ ] ➕ Before the release commit: README, "Installing" and "Updates" say that there is something to download, and
+  where; `CHANGELOG.md`'s first lines and `installer/README.md` no longer say that nothing is released. Stilion and
+  its installer have no icon of their own yet (Phase 2, Task 9): ask the user whether v1 waits for one.
 - [ ] Release v1 by hand, the first `-Deploy`, tag and GitHub release, as
   `docs/architecture/releasing.md` says (Phase 2), the key from `keys/` on the
   maintainer's machine.

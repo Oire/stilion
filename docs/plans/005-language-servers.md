@@ -27,7 +27,9 @@ the Interface section's IntelliSense, method navigation and problems pane above 
 the code and update this plan where they differ (mark the changes with "➕"). ➕ Phase 2
 (`003-first-release.md`, added on 2026-12-20) built the bottom pane, notifications
 (`NotificationCenter`) and the installer; Phase 3 built `tools.json`, `Update-Tools.ps1` and
-`ToolDownloader`, which this plan uses for the servers.
+`ToolDownloader`, which this plan uses for the servers. ➕ What Phase 2 left for later phases (the panel's pages,
+strings and catalogs, letters, right to left, the tests' parts) is listed in Phase 3's plan
+(`004-navigation-and-search.md`, or its copy in `completed/`) and holds here too.
 
 ## Done when
 
@@ -67,7 +69,10 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 - test: `./scripts/Test-App.ps1`
 - Engine tests: `dotnet test --project tests/Stilion.Engine.Tests`
 - format check: `dotnet format Stilion.slnx --verify-no-changes`
+- ➕ catalogs: `./scripts/Check-Catalogs.ps1`
 - publish and smoke run: `./scripts/Test-Publish.ps1`
+- installer (it really installs on the computer, so only once its user has agreed): ➕
+  `./installer/Build-Installer.ps1 -AllowDirty`, then `./installer/Test-Installer.ps1`
 - measurements (not in CI, with JAWS running): `./scripts/Measure-Performance.ps1`
 - bundled servers (from Task 6, once per machine): `./scripts/Get-LanguageServers.ps1`
 - real servers (nightly, or by hand after fetching the servers, from Task 19):
@@ -275,7 +280,8 @@ the code and update this plan where they differ (mark the changes with "➕"). �
   text before the change (the tracker's old text).
 - [ ] Markdown from hover and documentation turned into plain text for the read-only boxes (headings,
   lists and code blocks kept readable, links as their text, HTML stripped); a small
-  `MarkdownToText` class in `Lsp`. ➕ It also returns the links it found (each link's text and target),
+  `MarkdownToText` class in `Lsp`. ➕ Phase 2's `Utils/ReleaseNotes` already does most of it, for the update dialog:
+  share what is common rather than write it twice. ➕ It also returns the links it found (each link's text and target),
   for the Documentation dialog's Links list (Task 13). C#'s `<see cref="..."/>` and PHP's `@see` reach
   the client as the server writes them: a link when the server makes one, otherwise text; a cref the
   server leaves as XML shows as its name ("see String.Format"), never as markup.
@@ -368,8 +374,11 @@ the code and update this plan where they differ (mark the changes with "➕"). �
   ones always installed, large ones checked by default, the runtimes as dependent components installed
   when any server needing them is. `Build-Installer.ps1` runs `Get-LanguageServers.ps1`;
   `Test-Installer.ps1` checks every server is there with all components and that a large one is left out
-  when its component is unticked (`/COMPONENTS=`). The components
+  when its component is unchecked (`/COMPONENTS=`). The components
   page is checked with JAWS and NVDA in the manual check.
+  ➕ The components' texts go into `installer/Languages/Custom.<code>.isl` in all six languages. Every file goes into
+  `[Files]` and `Test-Installer.ps1`'s own list, and `installer/README.md` says what is installed. Check that an update
+  (`/UPDATE`, silent) keeps the components the user chose.
 - [ ] `THIRD-PARTY-NOTICES.md` credits each bundled server and runtime with its license text.
 - [ ] validation commands pass, and `./scripts/Get-LanguageServers.ps1` fills `artifacts/servers/`, ➕
   and `./installer/Build-Installer.ps1 -AllowDirty` and `./installer/Test-Installer.ps1` pass
@@ -408,7 +417,10 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 - [ ] A server that exits unexpectedly restarts, reopening its documents, up to 3 times in 3 minutes;
   after that the status bar says "C# language server stopped." and Go, Restart Language Server (also in
   the command palette) starts it again; ➕ a notification says the same, with Restart. Each stop and
-  restart is logged; the user hears only the final stop, once.
+  restart is logged; the user hears only the final stop, once: ➕ `NotificationCenter.Post` announces it, so nothing
+  else does. The notification has a key for the language and the window it concerns.
+- [ ] ➕ Every server has ended before Stilion's own process does. An update's installer waits for `stilion.exe` alone,
+  and couldn't replace the files of a server that still runs from `servers\`.
 - [ ] Settings: `languageServers.commands` per language (command and arguments), empty by default,
   meaning the bundled server; `languageServers.trace` logs every message to `logs\lsp-<language>.log`
   through `LspTraceLogger`. The settings page lists the languages, each saying which server runs now
@@ -443,7 +455,8 @@ the code and update this plan where they differ (mark the changes with "➕"). �
   they are), so it stays out of the undo history and the modified flag as colors do, and setting
   only what differs from what the text shows, as `ShownColorTracker` does for colors.
 - [ ] The status bar's problems field: "2 errors, 1 warning", "No problems", or empty with no server.
-  It changes silently.
+  It changes silently. ➕ The field is there, 10 wide while it was empty: give it its room in
+  `MainWindow.FieldWidths` (90 for the English), and check the longest translation.
 - [ ] tests: the store replaces, clears and shifts ranges with edits; underlining keeps the text,
   selection, undo history and modified flag (the `ColoringLeavesEditingAloneTests` checks) and raises nothing a
   screen reader announces (a silence test beside the coloring ones, with its control test); the status
@@ -754,7 +767,7 @@ the code and update this plan where they differ (mark the changes with "➕"). �
   Shift+F12, F2, F7, Shift+F7, F8, Shift+F8, Ctrl+Shift+O, Ctrl+Shift+M), which servers Stilion bundles
   and what they need (the .NET SDK for C#), ➕ which it downloads on request and which come with their
   language's tools, how to use another server through Settings, and
-  `./scripts/Get-LanguageServers.ps1` for development.
+  `./scripts/Get-LanguageServers.ps1` for development. ➕ `CHANGELOG.md`, `[Unreleased]`.
 - [ ] `docs/architecture/language-servers.md`, new and listed in CLAUDE.md's "Where the details are":
   the JSON-RPC endpoint in the Engine and the LSP client in the app, ➕ free of WxKit; the server
   catalog and the three ways to get a server; versions on every request, stale answers dropped;
