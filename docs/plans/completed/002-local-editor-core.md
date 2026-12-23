@@ -231,6 +231,10 @@ section says what still waits; what landed, and what Punctum keeps all the same,
 - ➕ **RichEdit unloaded too early**, wxWidgets/wxWidgets#27618 (posted 2026-12-23): wxWidgets frees `msftedit.dll`
   before COM lets go of the text another program holds, which crashes in `combase.dll` as the process ends. Until
   a release keeps it, `RichEditLibrary.KeepLoaded` does, in the app and in the tests.
+- ➕ **Toasts with a shortcut Inno Setup made**, wxWidgets/wxWidgets#27619 (posted 2026-12-23): `MSWUseToasts` reads the
+  application's ID in a shortcut as a `VT_LPWSTR` alone, Inno Setup writes a `VT_BSTR`, and the installed app got no
+  Windows notification. Until a release reads both, `ToastPresenter.Create` gives wxWidgets a shortcut of its own;
+  `ToastTests.WithTheInstallersShortcutThereIsAPresenter` fails once that isn't needed.
 - **Narrator in prism's best selection**, ethindp/prism#208 (a discussion): nothing to remove; the
   `LiveRegion` fallback (Task 4) reaches Narrator meanwhile.
 - **Tokenizing speed and GregsEx versions**: TextMateSharp 3.0.2 carries both fixes,

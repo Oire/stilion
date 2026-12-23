@@ -3,6 +3,7 @@ using Oire.Stilion.Notifications;
 using Oire.Stilion.Tests.Ui;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Panes;
+using Oire.Stilion.Utils;
 using WxKit;
 using App = Oire.Stilion.Utils.Constants.App;
 
@@ -104,7 +105,38 @@ public sealed class ToastTests {
         App.AppUserModelId.Should().Be("Oire.Stilion");
     }
 
-    // Nothing is asked of wxWidgets, so nothing is made in the Start menu.
+    // Nothing is asked of wxWidgets.
     [Fact]
-    public void WithNoShortcutThereIsNoPresenter() => ToastPresenter.Create(null).Should().BeNull();
+    public void WithNoShortcutThereIsNoPresenter() =>
+        WithFolder(folder => ToastPresenter.Create(null, new AppFolders(folder, folder)).Should().BeNull());
+
+    // No notification is shown: Windows is only asked whether it could.
+    [Fact]
+    public Task WithTheInstallersShortcutThereIsAPresenter() => Gui.Run(() => WithFolder(folder => {
+        var installed = Path.Combine(folder, "Stilion.lnk");
+        InnoShortcut.Write(installed, App.AppUserModelId);
+        var before = File.ReadAllBytes(installed);
+        AppFolders folders = new(folder, folder);
+        // Left by a Stilion that ended while it was made.
+        File.WriteAllText(Path.Combine(folders.Local, ToastPresenter.OwnShortcutName), "");
+
+        NotificationMessage.MswUseToasts(installed, App.AppUserModelId).Should().BeFalse(
+            "wxWidgets can't read what Inno Setup writes; once it can, ToastPresenter.Create gives it this shortcut itself"
+        );
+        using var presenter = ToastPresenter.Create(installed, folders);
+
+        presenter.Should().NotBeNull("Windows notifications work in the installed Stilion");
+        File.ReadAllBytes(installed).Should().Equal(before);
+        Directory.EnumerateFileSystemEntries(folders.Local).Should().BeEmpty("the shortcut made for wxWidgets goes at once");
+    }));
+
+    /// <summary>Runs <paramref name="body"/> with a new temporary folder, and deletes it.</summary>
+    private static void WithFolder(Action<string> body) {
+        var folder = Directory.CreateTempSubdirectory("stilion-toasts-").FullName;
+        try {
+            body(folder);
+        } finally {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }

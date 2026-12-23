@@ -1,3 +1,4 @@
+using Oire.Stilion.Utils;
 using Serilog;
 using WxKit;
 using App = Oire.Stilion.Utils.Constants.App;
@@ -16,6 +17,9 @@ internal sealed class ToastPresenter: IToastPresenter, IDisposable {
     /// <summary>How many notifications are kept before the oldest is freed.</summary>
     private const int KeptCount = 10;
 
+    /// <summary>The name of the shortcut wxWidgets makes for itself, in the local folder.</summary>
+    internal const string OwnShortcutName = "notifications.lnk";
+
     private readonly ILogger logger = Log.ForContext<ToastPresenter>();
     private readonly Queue<NotificationMessage> shown = new();
 
@@ -27,18 +31,39 @@ internal sealed class ToastPresenter: IToastPresenter, IDisposable {
     /// </summary>
     /// <param name="shortcutPath">
     /// The installer's shortcut (<see cref="ToastShortcut.Find()"/>), in full; null when there's none, and
-    /// then wxWidgets is never asked, since it would make one.
+    /// then Windows is never asked, since it would show the notifications of an application it doesn't know.
     /// </param>
-    public static ToastPresenter? Create(string? shortcutPath) {
+    /// <param name="folders">The app's folders: a shortcut is in the local one while this runs.</param>
+    /// <remarks>
+    /// wxWidgets shows no toasts with the installer's shortcut itself: Inno Setup writes the AppUserModelID in it as a
+    /// <c>VT_BSTR</c>, and wxWidgets reads a <c>VT_LPWSTR</c> alone, takes the ID for missing and fails to write it
+    /// (wxWidgets/wxWidgets#27619). Windows reads either. wxWidgets only checks the file it's given, so it gets the
+    /// path of a missing one outside the Start menu, which it makes, and which goes at once.
+    /// </remarks>
+    public static ToastPresenter? Create(string? shortcutPath, AppFolders folders) {
+        ArgumentNullException.ThrowIfNull(folders);
         if (shortcutPath is null) {
             return null;
         }
 
-        if (NotificationMessage.MswUseToasts(shortcutPath, App.AppUserModelId)) {
-            return new ToastPresenter();
+        var logger = Log.ForContext<ToastPresenter>();
+        try {
+            var own = Path.Combine(folders.Local, OwnShortcutName);
+            // One left by a Stilion that ended meanwhile, maybe half written.
+            File.Delete(own);
+            try {
+                if (NotificationMessage.MswUseToasts(own, App.AppUserModelId)) {
+                    return new ToastPresenter();
+                }
+            } finally {
+                File.Delete(own);
+            }
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            logger.Warning(error, "Windows can't show notifications: the shortcut for wxWidgets can't be made or deleted");
+            return null;
         }
 
-        Log.ForContext<ToastPresenter>().Warning("Windows can't show notifications with the shortcut {Path}", shortcutPath);
+        logger.Warning("Windows can't show notifications, though the shortcut {Path} is there", shortcutPath);
         return null;
     }
 

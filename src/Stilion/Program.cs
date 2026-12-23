@@ -163,8 +163,8 @@ internal static class Program {
                     settings,
                     options.IsSeparateInstance,
                     keepsSession: instance is not null,
-                    // For the installed copy alone: asked for with no shortcut, wxWidgets would make one.
-                    static () => ToastPresenter.Create(ToastShortcut.Find()),
+                    // For the installed copy alone, which Windows knows by its shortcut.
+                    () => ToastPresenter.Create(ToastShortcut.Find(), folders),
                     () => new UpdateService(folders, UpdateSource.Stilion, new InstallerStarter(), () => language)
                 );
                 StartWindows(

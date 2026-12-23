@@ -46,9 +46,12 @@ A notification is what the user may act on later rather than at once. The app ha
 
 ## Windows notifications
 
-- wxWidgets makes the Start menu shortcut they need when it isn't there, pointing at whatever program runs. So
-  `ToastPresenter` is made only when the installer's shortcut is there (`ToastShortcut.Find`), and never for a check
-  run, a test or a copy run with `--instance`: those announce.
+- They need the installer's Start menu shortcut, which tells Windows whose they are. So `ToastPresenter` is made only when
+  it's there (`ToastShortcut.Find`), and never for a check run, a test or a copy run with `--instance`: those announce.
+- wxWidgets never gets the installer's shortcut: it can't read the AppUserModelID as Inno Setup writes it, and would
+  show no toast (wxWidgets/wxWidgets#27619). It only checks the file it's given, so `ToastPresenter.Create` has it
+  make one in the local folder and deletes that at once. Once a pinned WxKit carries the fix, `ToastTests` says so, and
+  it gets the installer's again.
 - `App.ToastShortcutPath` and `App.AppUserModelId` match `installer/stilion.iss`, which `InstallerScriptTests` check.
 - Activating one brings its window to the front, on the page, with it selected. A modal dialog open there keeps the
   focus.

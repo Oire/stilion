@@ -462,6 +462,10 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   under Stilion's name; JAWS and NVDA read it once, and how, the toast's title being "Stilion", which Windows may
   say before it too; activating it brings Stilion to the foreground on the page; no second shortcut is made in
   the Start menu; and startup with it is as fast.
+  ➕ The update trial of 2026-12-23 showed none: wxWidgets refuses the shortcut Inno Setup makes, so the installed Stilion
+  announced instead (wxWidgets/wxWidgets#27619). `ToastPresenter.Create` now gives wxWidgets a shortcut of its own. A real
+  one is still to be seen. `MswUseToasts` took about 50 ms in a program of its own, for loading Windows' part, and only the
+  installed copy calls it, which `Measure-Performance.ps1` doesn't start.
 - [x] Notifications aren't kept in the session.
 - [x] tests: posting announces once and changes the count; replacing by key; a window's notification
   shows only in that window; the pane's MSAA names and roles in order; the buttons follow the selection;

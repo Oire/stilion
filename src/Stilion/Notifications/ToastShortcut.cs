@@ -7,9 +7,8 @@ namespace Oire.Stilion.Notifications;
 /// an application's notifications only with one.
 /// </summary>
 /// <remarks>
-/// wxWidgets makes the shortcut when the path it's given doesn't exist, pointing at the running program. So a
-/// copy with none, such as one that was built and never installed, shows no Windows notifications rather than
-/// leave a shortcut in the user's Start menu.
+/// A copy with none, such as one that was built and never installed, shows no Windows notifications, rather than leave
+/// a shortcut in the user's Start menu. wxWidgets never gets this one (<see cref="ToastPresenter.Create"/>).
 /// </remarks>
 internal static class ToastShortcut {
     /// <summary>
