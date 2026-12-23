@@ -1,5 +1,6 @@
 using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
+using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Dialogs;
 using Oire.Stilion.Utils;
 using Serilog;
@@ -29,7 +30,9 @@ internal sealed class UpdateController {
     /// <summary>The window Check for Updates was run in last, which gets the answer; null while none waits for one.</summary>
     private MainWindow? asking;
 
-    private bool isChecking;
+    /// <summary>What stops the check <see cref="asking"/> waits for; null while there is none.</summary>
+    private CancellationTokenSource? checking;
+
     private bool isShowing;
 
     /// <param name="updates">What finds, downloads and starts updates.</param>
@@ -47,6 +50,13 @@ internal sealed class UpdateController {
 
     /// <summary>Shows the dialog and waits for the user; tests replace it.</summary>
     internal Action<UpdateDialog> ShowDialog { get; set; } = static dialog => dialog.ShowModal();
+
+    /// <summary>
+    /// Whether the user works in this window itself, rather than in another one, a dialog or another program; tests
+    /// replace it, since theirs never have the foreground.
+    /// </summary>
+    internal Func<MainWindow, bool> IsInUse { get; set; } = static window =>
+        Oire.Stilion.Notifications.NativeMethods.IsForeground(window.NativeHandle);
 
     /// <summary>
     /// The background check: a new version the user hasn't skipped is told of in a notification, and everything
@@ -69,8 +79,9 @@ internal sealed class UpdateController {
     /// <summary>
     /// Help, Check for Updates in <paramref name="window"/>: shows a new version, skipped or not, or says that there
     /// is none, or that the check failed. The answer may take a while. Run again meanwhile, in this window or another,
-    /// it asks nothing more, and the last window it was run in gets the answer. When the user has gone to another
-    /// program or a dialog, or closed the window, a new version waits in a notification instead of taking the focus.
+    /// it asks nothing more, and the last window it was run in gets the answer, or cancels it
+    /// (<see cref="CancelCheck"/>). When the user has gone to another window, program or dialog, or closed the window, a
+    /// new version waits in a notification instead of taking the focus.
     /// </summary>
     public async Task CheckAsync(MainWindow window) {
         ArgumentNullException.ThrowIfNull(window);
@@ -83,19 +94,30 @@ internal sealed class UpdateController {
 
         asking = window;
         Say(window, CheckingText);
-        if (isChecking) {
+        if (checking is not null) {
             return;
         }
 
-        isChecking = true;
+        using CancellationTokenSource current = new();
+        checking = current;
         UpdateCheckResult result;
         try {
-            result = await updates.CheckAsync();
+            result = await updates.CheckAsync(current.Token);
+        } catch (OperationCanceledException) when (current.IsCancellationRequested) {
+            return;
         } finally {
-            isChecking = false;
-            // Another window may have asked since.
-            window = asking;
-            asking = null;
+            // Canceled, both may be a later check's by now.
+            if (ReferenceEquals(checking, current)) {
+                // Another window may have asked since.
+                window = asking;
+                asking = null;
+                checking = null;
+            }
+        }
+
+        // Canceled just as the answer came: the user was told so.
+        if (current.IsCancellationRequested) {
+            return;
         }
 
         var isOpen = IsOpen(window);
@@ -104,7 +126,7 @@ internal sealed class UpdateController {
                 window.ShowMessage(String.Empty);
             }
 
-            if (isOpen && notifications.IsAppActive() && window.CanShowDialog) {
+            if (isOpen && IsInUse(window) && window.CanShowDialog) {
                 Show(window, update);
             } else {
                 Offer(update, isAsked: true);
@@ -120,6 +142,25 @@ internal sealed class UpdateController {
                 ? _("Stilion is up to date.")
                 : _("Stilion couldn't check for updates. Try again later."));
         }
+    }
+
+    /// <summary>
+    /// Escape in <paramref name="window"/>: ends the check it waits for, and says so. Run again, Check for
+    /// Updates then starts another.
+    /// </summary>
+    /// <returns>Whether the window waited for one.</returns>
+    public bool CancelCheck(MainWindow window) {
+        ArgumentNullException.ThrowIfNull(window);
+        if (checking is not { } current || !ReferenceEquals(asking, window)) {
+            return false;
+        }
+
+        // First: what waits for the check goes on as it's canceled.
+        checking = null;
+        asking = null;
+        current.Cancel();
+        Say(window, _("The check for updates was canceled."));
+        return true;
     }
 
     /// <summary>
@@ -226,7 +267,9 @@ internal sealed class UpdateController {
         );
     }
 
-    private static string CheckingText => _("Checking for updates.");
+    private static string CheckingText =>
+        // TRANSLATORS: Said and shown while Stilion asks the server for a new version; {0} is the Esc key.
+        _("Checking for updates. Press {0} to cancel.", KeyNames.Show("Esc"));
 
     private static bool IsOpen(MainWindow window) => !window.IsDisposed && !window.IsBeingDeleted;
 

@@ -14,8 +14,11 @@ internal sealed class UpdateServer: IDisposable {
     private readonly Lock gate = new();
     private readonly List<string> requests = [];
 
-    /// <summary>What is at each path: the whole answer, headers included, and whether the server then goes silent.</summary>
-    private readonly Dictionary<string, (byte[] Answer, bool IsStalling)> answers = [];
+    /// <summary>
+    /// What is at each path: the whole answer, headers included, whether the server then goes silent, and in what
+    /// pieces it comes, each after a pause; null for all at once.
+    /// </summary>
+    private readonly Dictionary<string, (byte[] Answer, bool IsStalling, (int Size, TimeSpan Pause)? Pieces)> answers = [];
 
     public UpdateServer() {
         listener.Start();
@@ -55,6 +58,13 @@ internal sealed class UpdateServer: IDisposable {
     public void Stall(string path, long size, byte[] part) =>
         Answer(path, "200 OK", $"Content-Length: {size}\r\n", part, isStalling: true);
 
+    /// <summary>
+    /// Puts <paramref name="content"/> at <paramref name="path"/>, which comes <paramref name="size"/> bytes at a
+    /// time, with a <paramref name="pause"/> before each: the server is slow, but never silent for long.
+    /// </summary>
+    public void Trickle(string path, byte[] content, int size, TimeSpan pause) =>
+        Answer(path, "200 OK", $"Content-Length: {content.Length}\r\n", content, pieces: (size, pause));
+
     /// <inheritdoc/>
     public void Dispose() {
         stopping.Cancel();
@@ -62,11 +72,19 @@ internal sealed class UpdateServer: IDisposable {
         stopping.Dispose();
     }
 
-    private void Answer(string path, string status, string headers, byte[] content, bool isStalling = false) {
+    private void Answer(
+        string path,
+        string status,
+        string headers,
+        byte[] content,
+        bool isStalling = false,
+        (int Size, TimeSpan Pause)? pieces = null
+    ) {
         lock (gate) {
             answers[path] = (
                 [.. Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\n{headers}Connection: close\r\n\r\n"), .. content],
-                isStalling
+                isStalling,
+                pieces
             );
         }
     }
@@ -98,15 +116,23 @@ internal sealed class UpdateServer: IDisposable {
                     request.Append(Encoding.ASCII.GetString(buffer, 0, count));
                 }
 
-                (byte[] Answer, bool IsStalling) answer;
+                (byte[] Answer, bool IsStalling, (int Size, TimeSpan Pause)? Pieces) answer;
                 lock (gate) {
                     requests.Add(request.ToString());
                     if (!answers.TryGetValue(request.ToString().Split(' ')[1], out answer)) {
-                        answer = ("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), false);
+                        answer = ("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), false, null);
                     }
                 }
 
-                await stream.WriteAsync(answer.Answer, token);
+                if (answer.Pieces is { } pieces) {
+                    foreach (var piece in answer.Answer.Chunk(pieces.Size)) {
+                        await Task.Delay(pieces.Pause, token);
+                        await stream.WriteAsync(piece, token);
+                    }
+                } else {
+                    await stream.WriteAsync(answer.Answer, token);
+                }
+
                 if (answer.IsStalling) {
                     await Task.Delay(Timeout.Infinite, token);
                 }

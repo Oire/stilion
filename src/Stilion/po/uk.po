@@ -779,7 +779,7 @@ msgstr "Регулярний &вираз"
 msgid "&Find Next"
 msgstr "Знайти да&лі"
 
-#: Ui/Dialogs/FindDialog.cs:64 Ui/MainWindow.cs:1453
+#: Ui/Dialogs/FindDialog.cs:64 Ui/MainWindow.cs:1464
 msgid "Find Pre&vious"
 msgstr "Знайти п&опереднє"
 
@@ -925,7 +925,7 @@ msgid "Do&n't Reopen"
 msgstr "&Не відкривати"
 
 #: Ui/Dialogs/QuestionButtons.cs:31 Ui/Dialogs/QuestionButtons.cs:37
-#: Ui/MainWindow.cs:1257
+#: Ui/MainWindow.cs:1268
 msgid "&Save"
 msgstr "&Зберегти"
 
@@ -934,7 +934,7 @@ msgstr "&Зберегти"
 msgid "Do&n't Save"
 msgstr "&Не зберігати"
 
-#: Ui/Dialogs/QuestionButtons.cs:34 Ui/MainWindow.cs:1270
+#: Ui/Dialogs/QuestionButtons.cs:34 Ui/MainWindow.cs:1281
 msgid "Save &As..."
 msgstr "Зберегти &як..."
 
@@ -1028,12 +1028,12 @@ msgid "Windows will ask for permission to install it."
 msgstr "Windows запитає дозвіл на встановлення."
 
 #. TRANSLATORS: A button: installs the new version of Stilion.
-#: Ui/Dialogs/UpdateDialog.cs:102 Ui/UpdateController.cs:241
+#: Ui/Dialogs/UpdateDialog.cs:102 Ui/UpdateController.cs:284
 msgid "&Install"
 msgstr "Вс&тановити"
 
 #. TRANSLATORS: A button: Stilion doesn't tell of this version again.
-#: Ui/Dialogs/UpdateDialog.cs:105 Ui/UpdateController.cs:242
+#: Ui/Dialogs/UpdateDialog.cs:105 Ui/UpdateController.cs:285
 msgid "S&kip This Version"
 msgstr "Пр&опустити цю версію"
 
@@ -1360,13 +1360,13 @@ msgid "Code page {0}"
 msgstr "Кодова сторінка {0}"
 
 #. TRANSLATORS: {0} is the folder's path.
-#: Ui/MainWindow.cs:668
+#: Ui/MainWindow.cs:679
 #, csharp-format
 msgid "The folder {0} isn't there anymore."
 msgstr "Папки {0} більше не існує."
 
 #. TRANSLATORS: {0} is a file's name, or several with commas between them; the plural counts them.
-#: Ui/MainWindow.cs:1012
+#: Ui/MainWindow.cs:1023
 #, csharp-format
 msgid "Stilion couldn't reopen {0}: it isn't there anymore."
 msgid_plural "Stilion couldn't reopen {0}: they aren't there anymore."
@@ -1375,7 +1375,7 @@ msgstr[1] "Stilion не вдалося знову відкрити {0}: не з�
 msgstr[2] "Stilion не вдалося знову відкрити {0}: не знайдено на диску."
 
 #. TRANSLATORS: {0} is a file's name, or several with commas between them. "It" is Stilion.
-#: Ui/MainWindow.cs:1022
+#: Ui/MainWindow.cs:1033
 #, csharp-format
 msgid ""
 "Stilion couldn't read the unsaved changes to {0}. It will try again next "
@@ -1386,370 +1386,370 @@ msgstr ""
 
 #. TRANSLATORS: The window's title: {0} is a file's name, or the folder's when no file is open, {1}
 #. Stilion.
-#: Ui/MainWindow.cs:1182 Ui/MainWindow.cs:2468
+#: Ui/MainWindow.cs:1193 Ui/MainWindow.cs:2479
 #, csharp-format
 msgid "{0} - {1}"
 msgstr "{0} - {1}"
 
 #. TRANSLATORS: The window's title: {0} is a file's name, {1} the open folder's, {2} Stilion.
-#: Ui/MainWindow.cs:1184
+#: Ui/MainWindow.cs:1195
 #, csharp-format
 msgid "{0} - {1} - {2}"
 msgstr "{0} - {1} - {2}"
 
 #. TRANSLATORS: In the About box.
-#: Ui/MainWindow.cs:1196
+#: Ui/MainWindow.cs:1207
 msgid "A light, fast, accessible code editor."
 msgstr "Легкий, швидкий і доступний редактор коду."
 
 #. TRANSLATORS: In the About box. The license's name stays in English.
-#: Ui/MainWindow.cs:1198
+#: Ui/MainWindow.cs:1209
 msgid "Licensed under the Apache License, Version 2.0."
 msgstr "Поширюється за ліцензією Apache License, Version 2.0."
 
 #. TRANSLATORS: Makes a new file, in a new tab.
-#: Ui/MainWindow.cs:1212
+#: Ui/MainWindow.cs:1223
 msgid "&New"
 msgstr "&Створити"
 
-#: Ui/MainWindow.cs:1220
+#: Ui/MainWindow.cs:1231
 msgid "&Open..."
 msgstr "&Відкрити..."
 
-#: Ui/MainWindow.cs:1228
+#: Ui/MainWindow.cs:1239
 msgid "Open &Folder..."
 msgstr "Відкрити &папку..."
 
 #. TRANSLATORS: Opens a menu of the files and folders opened most recently.
-#: Ui/MainWindow.cs:1238
+#: Ui/MainWindow.cs:1249
 msgid "Open Recen&t..."
 msgstr "Відкрити &нещодавні..."
 
-#: Ui/MainWindow.cs:1243
+#: Ui/MainWindow.cs:1254
 msgid "No folder or file was opened recently."
 msgstr "Нещодавно відкритих папок і файлів немає."
 
-#: Ui/MainWindow.cs:1249
+#: Ui/MainWindow.cs:1260
 msgid "New Win&dow"
 msgstr "Нове в&ікно"
 
-#: Ui/MainWindow.cs:1283
+#: Ui/MainWindow.cs:1294
 msgid "Save A&ll"
 msgstr "Зберегти вс&е"
 
 #. TRANSLATORS: Reads the file again from the disk, in another encoding.
-#: Ui/MainWindow.cs:1294
+#: Ui/MainWindow.cs:1305
 msgid "&Reopen with Encoding..."
 msgstr "Повторно відкрити в іншому &кодуванні..."
 
-#: Ui/MainWindow.cs:1306
+#: Ui/MainWindow.cs:1317
 msgid "Save &with Encoding..."
 msgstr "Зберегти в іншому ко&дуванні..."
 
 #. TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
-#: Ui/MainWindow.cs:1315
+#: Ui/MainWindow.cs:1326
 msgid "&LF (Linux and macOS)"
 msgstr "LF (для Linux &і macOS)"
 
 #. TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
-#: Ui/MainWindow.cs:1317
+#: Ui/MainWindow.cs:1328
 msgid "&CRLF (Windows)"
 msgstr "CRLF (&для Windows)"
 
 #. TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
-#: Ui/MainWindow.cs:1319
+#: Ui/MainWindow.cs:1330
 msgid "C&R (classic Mac OS)"
 msgstr "CR (для &класичної Mac OS)"
 
-#: Ui/MainWindow.cs:1324
+#: Ui/MainWindow.cs:1335
 msgid "&Close Tab"
 msgstr "Закрити вкл&адку"
 
-#: Ui/MainWindow.cs:1337
+#: Ui/MainWindow.cs:1348
 msgid "Close W&indow"
 msgstr "Закрити вікн&о"
 
-#: Ui/MainWindow.cs:1348
+#: Ui/MainWindow.cs:1359
 msgid "Settin&gs..."
 msgstr "На&лаштування..."
 
-#: Ui/MainWindow.cs:1357
+#: Ui/MainWindow.cs:1368
 msgid "E&xit"
 msgstr "В&ихід"
 
-#: Ui/MainWindow.cs:1374
+#: Ui/MainWindow.cs:1385
 msgid "&Undo"
 msgstr "&Скасувати"
 
-#: Ui/MainWindow.cs:1385
+#: Ui/MainWindow.cs:1396
 msgid "&Redo"
 msgstr "&Повторити"
 
-#: Ui/MainWindow.cs:1396
+#: Ui/MainWindow.cs:1407
 msgid "Cu&t"
 msgstr "Ви&різати"
 
-#: Ui/MainWindow.cs:1405
+#: Ui/MainWindow.cs:1416
 msgid "&Copy"
 msgstr "&Копіювати"
 
-#: Ui/MainWindow.cs:1414
+#: Ui/MainWindow.cs:1425
 msgid "&Paste"
 msgstr "&Вставити"
 
-#: Ui/MainWindow.cs:1424 Ui/MainWindow.cs:1795
+#: Ui/MainWindow.cs:1435 Ui/MainWindow.cs:1806
 msgid "&Delete"
 msgstr "Ви&далити"
 
-#: Ui/MainWindow.cs:1435
+#: Ui/MainWindow.cs:1446
 msgid "&Find..."
 msgstr "&Знайти..."
 
-#: Ui/MainWindow.cs:1444
+#: Ui/MainWindow.cs:1455
 msgid "Find &Next"
 msgstr "Знайти да&лі"
 
-#: Ui/MainWindow.cs:1462
+#: Ui/MainWindow.cs:1473
 msgid "R&eplace..."
 msgstr "За&мінити..."
 
-#: Ui/MainWindow.cs:1472
+#: Ui/MainWindow.cs:1483
 msgid "&Go to Line..."
 msgstr "Пере&йти до рядка..."
 
-#: Ui/MainWindow.cs:1481
+#: Ui/MainWindow.cs:1492
 msgid "Select &All"
 msgstr "Вибрати вс&е"
 
 #. TRANSLATORS: Shows or hides the explorer, the tree of the open folder's files. Not Windows' File
 #. Explorer.
-#: Ui/MainWindow.cs:1495
+#: Ui/MainWindow.cs:1506
 msgid "&Explorer"
 msgstr "&Провідник"
 
 #. TRANSLATORS: Name the menu and the command, "Open &Folder...", as you translated them.
-#: Ui/MainWindow.cs:1504
+#: Ui/MainWindow.cs:1515
 msgid "No folder is open. To open one, use Open Folder on the File menu."
 msgstr ""
 "Немає відкритої папки. Щоб відкрити папку, скористайтеся командою «Відкрити "
 "папку» в меню «Файл»."
 
 #. TRANSLATORS: The side bar is the part of the window on the left that holds the explorer.
-#: Ui/MainWindow.cs:1516
+#: Ui/MainWindow.cs:1527
 msgid "Wi&der Side Bar"
 msgstr "Розширити &бічну панель"
 
-#: Ui/MainWindow.cs:1518
+#: Ui/MainWindow.cs:1529
 msgid "The side bar can't get any wider."
 msgstr "Бічну панель більше не можна розширити."
 
-#: Ui/MainWindow.cs:1526
+#: Ui/MainWindow.cs:1537
 msgid "&Narrower Side Bar"
 msgstr "З&вузити бічну панель"
 
-#: Ui/MainWindow.cs:1528
+#: Ui/MainWindow.cs:1539
 msgid "The side bar can't get any narrower."
 msgstr "Бічну панель більше не можна звузити."
 
 #. TRANSLATORS: Shows or hides the panel, the part of the window under the editor.
-#: Ui/MainWindow.cs:1537
+#: Ui/MainWindow.cs:1548
 msgid "P&anel"
 msgstr "Пане&ль"
 
-#: Ui/MainWindow.cs:1550
+#: Ui/MainWindow.cs:1561
 msgid "Talle&r Panel"
 msgstr "&Збільшити панель"
 
-#: Ui/MainWindow.cs:1552
+#: Ui/MainWindow.cs:1563
 msgid "The panel can't get any taller."
 msgstr "Панель більше не можна збільшити."
 
-#: Ui/MainWindow.cs:1560
+#: Ui/MainWindow.cs:1571
 msgid "&Shorter Panel"
 msgstr "Зм&еншити панель"
 
-#: Ui/MainWindow.cs:1562
+#: Ui/MainWindow.cs:1573
 msgid "The panel can't get any shorter."
 msgstr "Панель більше не можна зменшити."
 
 #. TRANSLATORS: Shows the list of notifications, in the panel.
-#: Ui/MainWindow.cs:1571
+#: Ui/MainWindow.cs:1582
 msgid "N&otifications"
 msgstr "&Сповіщення"
 
 #. TRANSLATORS: Moves the focus to the next part of the window: the explorer, the editor or the panel.
-#: Ui/MainWindow.cs:1582
+#: Ui/MainWindow.cs:1593
 msgid "Ne&xt Pane"
 msgstr "&Наступна область"
 
 #. TRANSLATORS: Moves the focus to the part of the window before this one.
-#: Ui/MainWindow.cs:1591
+#: Ui/MainWindow.cs:1602
 msgid "&Previous Pane"
 msgstr "Попере&дня область"
 
-#: Ui/MainWindow.cs:1601
+#: Ui/MainWindow.cs:1612
 msgid "&Word Wrap"
 msgstr "Пе&ренесення слів"
 
 #. TRANSLATORS: The programming language the open file is colored as.
-#: Ui/MainWindow.cs:1613
+#: Ui/MainWindow.cs:1624
 msgid "Change &Language..."
 msgstr "Змінити &мову..."
 
 #. TRANSLATORS: Adds a programming language from a VS Code extension.
-#: Ui/MainWindow.cs:1625
+#: Ui/MainWindow.cs:1636
 msgid "&Import Language..."
 msgstr "&Імпортувати мову..."
 
 #. TRANSLATORS: On the Theme menu: a light or a dark theme, whichever Windows uses.
-#: Ui/MainWindow.cs:1635
+#: Ui/MainWindow.cs:1646
 msgid "&Follow Windows"
 msgstr "&Як у Windows"
 
 #. TRANSLATORS: Adds a color theme from a file.
-#: Ui/MainWindow.cs:1647 Ui/SettingsPages/AppearanceSettingsPage.cs:70
+#: Ui/MainWindow.cs:1658 Ui/SettingsPages/AppearanceSettingsPage.cs:70
 msgid "&Import Theme..."
 msgstr "&Імпортувати тему..."
 
-#: Ui/MainWindow.cs:1657
+#: Ui/MainWindow.cs:1668
 msgid "&Next Tab"
 msgstr "&Наступна вкладка"
 
-#: Ui/MainWindow.cs:1666
+#: Ui/MainWindow.cs:1677
 msgid "&Previous Tab"
 msgstr "&Попередня вкладка"
 
-#: Ui/MainWindow.cs:1676
+#: Ui/MainWindow.cs:1687
 msgid "Open &Settings Folder"
 msgstr "Відкрити папку &налаштувань"
 
-#: Ui/MainWindow.cs:1683
+#: Ui/MainWindow.cs:1694
 msgid "Open &Log Folder"
 msgstr "Відкрити папку &журналу"
 
-#: Ui/MainWindow.cs:1690
+#: Ui/MainWindow.cs:1701
 msgid "Check for &Updates"
 msgstr "Перевірити &оновлення"
 
-#: Ui/MainWindow.cs:1697
+#: Ui/MainWindow.cs:1708
 msgid "This copy of Stilion doesn't look for updates."
 msgstr "Ця копія Stilion не перевіряє оновлення."
 
-#: Ui/MainWindow.cs:1703
+#: Ui/MainWindow.cs:1714
 msgid "&About Stilion"
 msgstr "&Про Stilion"
 
-#: Ui/MainWindow.cs:1717
+#: Ui/MainWindow.cs:1728
 msgid "New &File..."
 msgstr "Створити &файл..."
 
-#: Ui/MainWindow.cs:1729
+#: Ui/MainWindow.cs:1740
 msgid "New F&older..."
 msgstr "Створити &папку..."
 
 #. TRANSLATORS: Shows the file or folder in Windows' File Explorer: use the name Windows gives it.
-#: Ui/MainWindow.cs:1742
+#: Ui/MainWindow.cs:1753
 msgid "&Reveal in File Explorer"
 msgstr "Пока&зати у Файловому провіднику"
 
-#: Ui/MainWindow.cs:1755
+#: Ui/MainWindow.cs:1766
 msgid "Copy &Path"
 msgstr "Копіювати &шлях"
 
 #. TRANSLATORS: The path from the open folder, rather than the whole path.
-#: Ui/MainWindow.cs:1768
+#: Ui/MainWindow.cs:1779
 msgid "Copy Relati&ve Path"
 msgstr "Копіювати &відносний шлях"
 
-#: Ui/MainWindow.cs:1780
+#: Ui/MainWindow.cs:1791
 msgid "Re&name"
 msgstr "Пере&йменувати"
 
 #. TRANSLATORS: The submenu of the kinds of line endings: LF, CRLF and CR.
-#: Ui/MainWindow.cs:1817
+#: Ui/MainWindow.cs:1828
 msgid "Line &Endings"
 msgstr "Кінці &рядків"
 
-#: Ui/MainWindow.cs:1840
+#: Ui/MainWindow.cs:1851
 msgid "Word wrap on."
 msgstr "Перенесення слів увімкнено."
 
-#: Ui/MainWindow.cs:1840
+#: Ui/MainWindow.cs:1851
 msgid "Word wrap off."
 msgstr "Перенесення слів вимкнено."
 
 #. TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between
 #. them.
 #. TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between them.
-#: Ui/MainWindow.cs:1928 Ui/MainWindow.cs:1992
+#: Ui/MainWindow.cs:1939 Ui/MainWindow.cs:2003
 #: Ui/SettingsPages/AppearanceSettingsPage.cs:161
 #, csharp-format
 msgid "Imported {0}."
 msgstr "Імпортовано {0}."
 
 #. TRANSLATORS: {0} is a sentence that says why.
-#: Ui/MainWindow.cs:1935 Ui/SettingsPages/AppearanceSettingsPage.cs:168
+#: Ui/MainWindow.cs:1946 Ui/SettingsPages/AppearanceSettingsPage.cs:168
 #, csharp-format
 msgid "Stilion couldn't import the theme. {0}"
 msgstr "Stilion не вдалося імпортувати тему. {0}"
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a file.
-#: Ui/MainWindow.cs:1970
+#: Ui/MainWindow.cs:1981
 msgid "Import Theme"
 msgstr "Імпортувати тему"
 
 #. TRANSLATORS: A kind of file, in the dialog that chooses one.
-#: Ui/MainWindow.cs:1972
+#: Ui/MainWindow.cs:1983
 msgid "VS Code themes"
 msgstr "Теми VS Code"
 
 #. TRANSLATORS: A programming language; {0} is a sentence that says why.
-#: Ui/MainWindow.cs:1999
+#: Ui/MainWindow.cs:2010
 #, csharp-format
 msgid "Stilion couldn't import the language. {0}"
 msgstr "Stilion не вдалося імпортувати мову. {0}"
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a file. A programming language.
-#: Ui/MainWindow.cs:2078
+#: Ui/MainWindow.cs:2089
 msgid "Import Language"
 msgstr "Імпортувати мову"
 
 #. TRANSLATORS: A kind of file, in the dialog that chooses one.
-#: Ui/MainWindow.cs:2080
+#: Ui/MainWindow.cs:2091
 msgid "VS Code extensions"
 msgstr "Розширення VS Code"
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a folder.
-#: Ui/MainWindow.cs:2147
+#: Ui/MainWindow.cs:2158
 msgid "Open Folder"
 msgstr "Відкрити папку"
 
 #. TRANSLATORS: {0} is the file's path.
-#: Ui/MainWindow.cs:2214
+#: Ui/MainWindow.cs:2225
 #, csharp-format
 msgid "The file {0} isn't there anymore."
 msgstr "Файлу {0} більше не існує."
 
-#: Ui/MainWindow.cs:2246
+#: Ui/MainWindow.cs:2257
 msgid "The explorer is hidden."
 msgstr "Провідник приховано."
 
 #. TRANSLATORS: {0} is a number, the side bar's share of the window's width.
-#: Ui/MainWindow.cs:2260
+#: Ui/MainWindow.cs:2271
 #, csharp-format
 msgid "The side bar takes {0}% of the window."
 msgstr "Бічна панель займає {0}% вікна."
 
-#: Ui/MainWindow.cs:2266
+#: Ui/MainWindow.cs:2277
 msgid "The side bar is hidden."
 msgstr "Бічну панель приховано."
 
-#: Ui/MainWindow.cs:2281 Ui/MainWindow.cs:2397
+#: Ui/MainWindow.cs:2292 Ui/MainWindow.cs:2408
 msgid "The panel is hidden."
 msgstr "Панель приховано."
 
 #. TRANSLATORS: On the status bar; {0} is how many notifications there are.
-#: Ui/MainWindow.cs:2343
+#: Ui/MainWindow.cs:2354
 #, csharp-format
 msgid "{0} notification"
 msgid_plural "{0} notifications"
@@ -1758,30 +1758,30 @@ msgstr[1] "{0} сповіщення"
 msgstr[2] "{0} сповіщень"
 
 #. TRANSLATORS: {0} is a number, the panel's share of the window's height.
-#: Ui/MainWindow.cs:2391
+#: Ui/MainWindow.cs:2402
 #, csharp-format
 msgid "The panel takes {0}% of the window."
 msgstr "Панель займає {0}% вікна."
 
 #. TRANSLATORS: The title of Windows' dialog for opening a file.
-#: Ui/MainWindow.cs:2424
+#: Ui/MainWindow.cs:2435
 msgid "Open"
 msgstr "Відкрити"
 
 #. TRANSLATORS: {0} is a sentence that says why.
-#: Ui/MainWindow.cs:2450
+#: Ui/MainWindow.cs:2461
 #, csharp-format
 msgid "Stilion couldn't create the folder. {0}"
 msgstr "Stilion не вдалося створити папку. {0}"
 
 #. TRANSLATORS: {0} is the folder's path.
-#: Ui/MainWindow.cs:2457
+#: Ui/MainWindow.cs:2468
 #, csharp-format
 msgid "Windows couldn't open the folder {0}."
 msgstr "Windows не вдалося відкрити папку {0}."
 
 #. TRANSLATORS: On the status bar: where the insertion point is.
-#: Ui/MainWindow.cs:2518
+#: Ui/MainWindow.cs:2529
 #, csharp-format
 msgid "Line {0}, column {1}"
 msgstr "Рядок {0}, стовпець {1}"
@@ -2165,33 +2165,39 @@ msgstr "&Застосувати"
 msgid "About %s"
 msgstr "Про %s"
 
-#: Ui/UpdateController.cs:120
+#: Ui/UpdateController.cs:142
 msgid "Stilion is up to date."
 msgstr "У вас остання версія Stilion."
 
-#: Ui/UpdateController.cs:121
+#: Ui/UpdateController.cs:143
 msgid "Stilion couldn't check for updates. Try again later."
 msgstr "Stilion не вдалося перевірити оновлення. Спробуйте пізніше."
 
+#: Ui/UpdateController.cs:162
+msgid "The check for updates was canceled."
+msgstr "Перевірку оновлень скасовано."
+
 #. TRANSLATORS: A notification; {0} is the number of the version in use now.
-#: Ui/UpdateController.cs:138
+#: Ui/UpdateController.cs:179
 #, csharp-format
 msgid "Stilion was updated to {0}."
 msgstr "Stilion оновлено до версії {0}."
 
 #. TRANSLATORS: A notification, once Stilion is open again; {0} is the number of the version that the
 #. installer couldn't install.
-#: Ui/UpdateController.cs:147
+#: Ui/UpdateController.cs:188
 #, csharp-format
 msgid "The update to Stilion {0} wasn't installed."
 msgstr "Оновлення до версії Stilion {0} не встановлено."
 
 #. TRANSLATORS: A notification; {0} is the new version's number.
-#: Ui/UpdateController.cs:223
+#: Ui/UpdateController.cs:264
 #, csharp-format
 msgid "Stilion {0} is available."
 msgstr "Доступна версія Stilion {0}."
 
-#: Ui/UpdateController.cs:229
-msgid "Checking for updates."
-msgstr "Перевірка оновлень."
+#. TRANSLATORS: Said and shown while Stilion asks the server for a new version; {0} is the Esc key.
+#: Ui/UpdateController.cs:272
+#, csharp-format
+msgid "Checking for updates. Press {0} to cancel."
+msgstr "Перевірка оновлень. Натисніть {0}, щоб скасувати."

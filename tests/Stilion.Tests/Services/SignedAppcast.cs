@@ -109,12 +109,14 @@ internal sealed class SignedAppcast: IDisposable {
     /// <param name="installedVersion">The version it says it is.</param>
     /// <param name="language">The interface language.</param>
     /// <param name="silenceLimit">How long the server may stay silent; as in the app when null.</param>
+    /// <param name="checkLimit">How long a whole check may take; as in the app when null.</param>
     public UpdateService CreateService(
         string? publicKey = null,
         Func<Uri, bool>? isAllowed = null,
         string installedVersion = InstalledVersion,
         string language = "en",
-        TimeSpan? silenceLimit = null
+        TimeSpan? silenceLimit = null,
+        TimeSpan? checkLimit = null
     ) {
         UpdateSource source = new() {
             AppcastAddress = Server.AddressOf(AppcastPath),
@@ -122,7 +124,7 @@ internal sealed class SignedAppcast: IDisposable {
             InstalledVersion = installedVersion,
             IsAllowed = isAllowed ?? (address => address.IsAbsoluteUri && address.Authority == Server.Authority),
         };
-        UpdateService service = new(Folders, source, Starter, () => language, Logger, silenceLimit);
+        UpdateService service = new(Folders, source, Starter, () => language, Logger, silenceLimit, checkLimit);
         services.Add(service);
         return service;
     }

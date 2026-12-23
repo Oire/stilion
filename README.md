@@ -184,7 +184,8 @@ Window menu:
 - The open files: Alt+1 to Alt+9
 
 Help menu: Open Settings Folder, Open Log Folder, Check for Updates, and About Stilion, none with a
-shortcut. F1 is kept for the user manual, which comes later.
+shortcut. Escape cancels a check for updates that takes long. F1 is kept for the user manual, which comes
+later.
 
 The explorer's own commands are on its context menu (Shift+F10 or the Applications key): New File,
 New Folder, Reveal in File Explorer, Copy Path, Copy Relative Path, Rename (F2) and Delete (the

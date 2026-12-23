@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
@@ -285,6 +286,42 @@ public sealed class UpdateServiceTests: IDisposable {
         appcast.Server.Stall(SignedAppcast.AppcastPath, 1000, "<rss"u8.ToArray());
 
         await CheckShouldBeRefused(appcast.CreateService(silenceLimit: ShortSilence), "stopped answering");
+    }
+
+    // A byte now and then: the server is never silent, and a check would wait for it for ever.
+    [Theory]
+    [InlineData(SignedAppcast.AppcastPath)]
+    [InlineData(SignedAppcast.AppcastPath + UpdateService.SignatureSuffix)]
+    public async Task AServerThatTricklesFailsTheCheckOnceItsTimeIsUp(string path) {
+        appcast.Publish();
+        appcast.Server.Trickle(path, new byte[200], 1, TimeSpan.FromMilliseconds(100));
+
+        await CheckShouldBeRefused(appcast.CreateService(checkLimit: ShortSilence), "took longer than");
+    }
+
+    // The same server is only a slow line for the installer: the user sees how far it is, and may cancel it.
+    [Fact]
+    public async Task ASlowDownloadMayTakeLongerThanACheck() {
+        appcast.Publish();
+        appcast.Server.Trickle(SignedAppcast.InstallerPath, appcast.Installer, 50_000, TimeSpan.FromMilliseconds(100));
+        var service = appcast.CreateService(checkLimit: ShortSilence);
+        var watch = Stopwatch.StartNew();
+
+        using var downloaded = await Download(service, appcast.Offer());
+
+        downloaded.Should().NotBeNull();
+        watch.Elapsed.Should().BeGreaterThan(ShortSilence);
+    }
+
+    [Fact]
+    public async Task ACheckCanBeCanceled() {
+        appcast.Server.Stall(SignedAppcast.AppcastPath, 1000, "<rss"u8.ToArray());
+        using CancellationTokenSource canceling = new();
+        var checking = appcast.CreateService().CheckAsync(canceling.Token);
+
+        await canceling.CancelAsync();
+
+        await FluentActions.Awaiting(() => checking.WaitAsync(Limit, Token)).Should().ThrowAsync<OperationCanceledException>();
     }
 
     [Fact]

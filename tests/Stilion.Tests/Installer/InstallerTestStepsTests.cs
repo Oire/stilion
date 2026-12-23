@@ -1,0 +1,273 @@
+using System.Diagnostics;
+using System.Text;
+using AwesomeAssertions;
+
+namespace Oire.Stilion.Tests.Installer;
+
+/// <summary>
+/// The steps <c>Test-Installer.ps1</c> runs as administrator (<c>installer/tests/TestSteps.ps1</c>), run here without
+/// those rights: in a folder of the test's own, on a registry file no one else has open, with a stand-in for every
+/// program they start. What another program could have changed is refused, what they install and put back is only the
+/// test's, and nothing of theirs is left. The script itself is never run, since it installs Stilion.
+/// </summary>
+public sealed class InstallerTestStepsTests: IDisposable {
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// The steps, then everything of the computer's they would touch replaced. <c>setup.exe</c> and
+    /// <c>unins000.exe</c> are files that aren't programs, and <c>Invoke-Program</c> does what they would.
+    /// </summary>
+    private const string Setting = """
+        $scope = $scopes.AllUsers
+        $scope.TestFolder = "$folder\Stilion.InstallerTest"
+        $scope.InstallFolder = "$($scope.TestFolder)\Stilion"
+        $scope.Programs = "$folder\Programs"
+        $scope.EnvironmentKey = "Environment"
+        Add-Type -TypeDefinition @'
+        using System;
+        using System.ComponentModel;
+        using System.Runtime.InteropServices;
+        using Microsoft.Win32;
+        using Microsoft.Win32.SafeHandles;
+        public static class PrivateHive {
+            [DllImport("advapi32", CharSet = CharSet.Unicode)]
+            private static extern int RegLoadAppKeyW(string file, out SafeRegistryHandle key, int access, int options, int reserved);
+            public static RegistryKey Open(string file) {
+                var error = RegLoadAppKeyW(file, out var key, 0xF003F, 1, 0);
+                if (error != 0) { throw new Win32Exception(error); }
+                return RegistryKey.FromHandle(key);
+            }
+        }
+        '@
+        $scope.Hive = [PrivateHive]::Open("$folder\hive.dat")
+        $expandable = 2
+        $original = [pscustomobject]@{ Type = $expandable; Data = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("%A%;C:\B;`0")) }
+        $scope.Hive.CreateSubKey("Environment").Dispose()
+        Write-StoredValue $scope.Hive "Environment" "Path" $original
+
+        # A real Stilion's command in the menu, and another application of Oire's.
+        $others = $menuKeys[0]
+        $scope.Hive.CreateSubKey("$others\command").SetValue("", '"C:\Program Files\Oire\Stilion\stilion.exe" "%1"')
+
+        $setup = "$folder\setup.exe"
+        [IO.File]::WriteAllText($setup, "the installer")
+        $hash = (Get-FileHash $setup).Hash
+        $ran = [Collections.Generic.List[string]]::new()
+        $uninstallerWorks = $true
+        function Invoke-Program([string]$Path, [string[]]$Arguments, [string]$Verb) {
+            if ($Verb) { throw "Nothing may ask for administrator rights here." }
+            $ran.Add([IO.Path]::GetRelativePath($scope.TestFolder, $Path))
+            if ((Split-Path $Path -Leaf) -eq "setup.exe") {
+                if ([IO.File]::ReadAllText($Path) -ne "the installer") { throw "Another installer." }
+                New-Item -ItemType Directory $scope.InstallFolder | Out-Null
+                Set-Content "$($scope.InstallFolder)\unins000.exe" "not a program"
+                $scope.Hive.CreateSubKey($uninstallKey).SetValue("InstallLocation", "$($scope.InstallFolder)\")
+                $scope.Hive.OpenSubKey("Environment", $true).SetValue("Path", "%A%;C:\B;$($scope.InstallFolder)\bin;", "ExpandString")
+            } elseif ($uninstallerWorks) {
+                Remove-Item $scope.InstallFolder -Recurse
+                $scope.Hive.DeleteSubKeyTree($uninstallKey)
+                Write-StoredValue $scope.Hive "Environment" "Path" $original
+            } else {
+                Remove-Item "$($scope.InstallFolder)\unins000.exe"
+                return 1
+            }
+            0
+        }
+        function Show-State {
+            "ran: $($ran -join ', ')"
+            "folder: $(Test-Path $scope.TestFolder)"
+            "installed: $(Test-RegistryKey $scope $uninstallKey)"
+            "same PATH: $(Test-SameValue $original (Read-Path $scope))"
+            "others: $(Test-RegistryKey $scope $others)"
+        }
+
+        """;
+
+    private readonly string folder = Directory.CreateTempSubdirectory("stilion-steps-").FullName;
+
+    public void Dispose() {
+        // Windows lets go of the registry file a moment after the PowerShell that had it has ended.
+        for (var attempt = 1; ; attempt++) {
+            try {
+                Directory.Delete(folder, recursive: true);
+                return;
+            } catch (Exception error) when (error is IOException or UnauthorizedAccessException && attempt < 50) {
+                Thread.Sleep(100);
+            }
+        }
+    }
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static string Installer(params string[] parts) => RepositoryFolder.Combine(["installer", .. parts]);
+
+    private static async Task<(int ExitCode, string Output)> StartAsync(IEnumerable<string> arguments) {
+        ProcessStartInfo start = new("pwsh", arguments) {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            StandardOutputEncoding = Encoding.UTF8,
+        };
+        using var process = Process.Start(start)!;
+        try {
+            var output = await process.StandardOutput.ReadToEndAsync(Token).WaitAsync(Limit, Token);
+            await process.WaitForExitAsync(Token).WaitAsync(Limit, Token);
+            return (process.ExitCode, output.Trim().ReplaceLineEndings("\n"));
+        } catch {
+            process.Kill(entireProcessTree: true);
+            throw;
+        }
+    }
+
+    /// <summary>Runs <paramref name="body"/> in PowerShell after the steps, and gives what it printed.</summary>
+    private async Task<string[]> RunAsync(string body) {
+        var script = Path.Combine(folder, "run.ps1");
+        await File.WriteAllTextAsync(script, $$"""
+            $ErrorActionPreference = "Stop"
+            [Console]::OutputEncoding = [Text.Encoding]::UTF8
+            $folder = '{{folder}}'
+            $testName = "Stilion.InstallerTest"
+            $appId = "{00000000-0000-0000-0000-000000000000}"
+            $TimeoutSeconds = 20
+            $registryBytes = Get-Content '{{Installer("tests", "RegistryBytes.cs")}}' -Raw
+            $steps = Get-Content '{{Installer("tests", "TestSteps.ps1")}}' -Raw
+            Add-Type -TypeDefinition $registryBytes
+            . ([scriptblock]::Create($steps))
+            {{body}}
+            """, Token);
+        var (exitCode, output) = await StartAsync(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script]);
+        exitCode.Should().Be(0, output);
+        return output.Split('\n');
+    }
+
+    // Program Files' own folder is only administrators', and Oire's holds the user's programs.
+    [Fact]
+    public async Task WhatIsInstalledForEveryUserGoesWhereOnlyAdministratorsCanWrite() {
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+
+        (await RunAsync("$machineFolder; $scopes.AllUsers.TestFolder; $scopes.AllUsers.InstallFolder")).Should().Equal(
+            Path.Combine(programFiles, "Stilion.InstallerTest"),
+            Path.Combine(programFiles, "Stilion.InstallerTest"),
+            Path.Combine(programFiles, "Stilion.InstallerTest", "Stilion")
+        );
+    }
+
+    [Fact]
+    public async Task ItInstallsFromACopyAndUninstallingLeavesNothing() {
+        var output = await RunAsync(Setting + """
+            Invoke-Step { Install-ForEveryUser $setup $hash "path" }
+            Show-State
+            Invoke-Step { Uninstall-ForEveryUser }
+            Show-State
+            """);
+
+        output.Should().Equal(
+            "0",
+            "ran: setup.exe",
+            "folder: True",
+            "installed: True",
+            "same PATH: False",
+            "others: True",
+            "0",
+            @"ran: setup.exe, Stilion\unins000.exe",
+            "folder: False",
+            "installed: False",
+            "same PATH: True",
+            "others: True"
+        );
+    }
+
+    [Fact]
+    public async Task AnInstallerChangedSinceTheTestStartedIsntRun() {
+        var output = await RunAsync(Setting + """
+            [IO.File]::WriteAllText($setup, "another one")
+            Invoke-Step { Install-ForEveryUser $setup $hash "path" }
+            Show-State
+            """);
+
+        output.Should().Equal("101", "ran: ", "folder: False", "installed: False", "same PATH: True", "others: True");
+    }
+
+    [Fact]
+    public async Task NothingIsInstalledWhenTheFolderIsThereAlready() {
+        var output = await RunAsync(Setting + """
+            New-Item -ItemType Directory $scope.TestFolder | Out-Null
+            Set-Content "$($scope.TestFolder)\kept.txt" "kept"
+            Invoke-Step { Install-ForEveryUser $setup $hash "path" }
+            Show-State
+            Test-Path "$($scope.TestFolder)\kept.txt"
+            Get-Content "$($scope.TestFolder)\error.txt"
+            """);
+
+        output[..7].Should().Equal("100", "ran: ", "folder: True", "installed: False", "same PATH: True", "others: True", "True");
+        output[7].Should().Contain("already exists");
+    }
+
+    // A run cut short, with an uninstaller that works and with one that leaves everything.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ItPutsBackWhatTheTestDidAndNothingElse(bool uninstallerWorks) {
+        var output = await RunAsync(Setting + $$"""
+            $uninstallerWorks = ${{uninstallerWorks}}
+            $null = Invoke-Step { Install-ForEveryUser $setup $hash "path" }
+            $listed = @(Restore-Scope $scope (Get-Content "$($scope.TestFolder)\state.json" -Raw | ConvertFrom-Json) -ListOnly)
+            "$($listed.Count), still installed: $(Test-RegistryKey $scope $uninstallKey)"
+            Invoke-Step { Restore-ForEveryUser }
+            Show-State
+            """);
+
+        output.Should().Equal(
+            "2, still installed: True",
+            "0",
+            @"ran: setup.exe, Stilion\unins000.exe",
+            "folder: False",
+            "installed: False",
+            "same PATH: True",
+            "others: True"
+        );
+    }
+
+    // Cut short before anything was installed.
+    [Fact]
+    public async Task WithNothingInstalledItOnlyDeletesTheFolder() {
+        var output = await RunAsync(Setting + """
+            New-Item -ItemType Directory $scope.TestFolder | Out-Null
+            Invoke-Step { Restore-ForEveryUser }
+            Show-State
+            """);
+
+        output.Should().Equal("0", "ran: ", "folder: False", "installed: False", "same PATH: True", "others: True");
+    }
+
+    // What the script has PowerShell do as administrator, done here without: a harmless step.
+    [Fact]
+    public async Task StepsChangedOnTheWayArentRun() {
+        var steps = Path.Combine(folder, "it's.ps1");
+        var ran = Path.Combine(folder, "ran.txt");
+        var arguments = await RunAsync($$"""
+            $step = "Add-Content '{{ran}}' (`$env:PSModulePath + '|' + `$machineFolder); 7"
+            New-AdministratorArguments $step '{{steps.Replace("'", "''")}}' $steps $registryBytes
+            """);
+        String.Join(' ', arguments).Length.Should().BeLessThan(8000, "Windows limits a command line");
+
+        (await StartAsync(arguments)).ExitCode.Should().Be(7);
+        var parts = (await File.ReadAllTextAsync(ran, Token)).Trim().Split('|');
+        parts[0].Should().EndWith(@"\Modules").And.NotContain(";", "a module of the user's own would be loaded");
+        parts[1].Should().EndWith("Stilion.InstallerTest");
+
+        await File.AppendAllTextAsync(steps, "\n# changed", Token);
+        (await StartAsync(arguments)).ExitCode.Should().Be(101);
+        (await File.ReadAllLinesAsync(ran, Token)).Should().ContainSingle("the changed file didn't run");
+    }
+
+    // One way to those rights, through PowerShell's own folder and the hash; a file by its name is anyone's to change.
+    [Fact]
+    public void TheScriptAsksForAdministratorRightsInOnePlaceAlone() {
+        var script = File.ReadAllLines(Installer("Test-Installer.ps1"));
+
+        script.Where(line => line.Contains("RunAs", StringComparison.OrdinalIgnoreCase)).Should().ContainSingle();
+        script.Should().ContainSingle(line => line.Contains(@"Invoke-Program ""$PSHOME\pwsh.exe"" ("));
+        script.Should().NotContain(line => line.Contains("\"-File\"") || line.Contains("Start-Process"));
+    }
+}

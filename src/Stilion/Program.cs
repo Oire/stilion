@@ -243,14 +243,7 @@ internal static class Program {
         PrismAnnouncer prism = new();
         try {
             WindowStarter starter = new(
-                () => {
-                    MainWindow window = new(folders, settings, prism, grammars, shared.Notifications, shared.Updates);
-                    window.Idle += static (_, e) => {
-                        e.Skip();
-                        WxErrorCollector.WriteToLog();
-                    };
-                    return window;
-                },
+                () => new MainWindow(folders, settings, prism, grammars, shared.Notifications, shared.Updates),
                 window => window.ShowWithEditorFocused(),
                 session,
                 () => {
@@ -258,7 +251,8 @@ internal static class Program {
                     released();
                     prism.Dispose();
                     shared.Dispose();
-                }
+                },
+                WxErrorCollector.WriteToLog
             );
             if (instance is not null) {
                 // Messages that came while the app was starting wait for this; they're routed after

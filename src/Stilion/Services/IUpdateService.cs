@@ -11,7 +11,7 @@ internal interface IUpdateService {
     /// <summary>Whether Windows asks for administrator rights before it installs an update.</summary>
     bool NeedsAdministrator { get; }
 
-    /// <summary>Asks the server once whether there is a newer version. A failure is logged, never thrown.</summary>
+    /// <summary>Asks the server once whether there is a newer version. A failure, or a server that takes too long, is logged, never thrown.</summary>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     Task<UpdateCheckResult> CheckAsync(CancellationToken cancellationToken = default);
 

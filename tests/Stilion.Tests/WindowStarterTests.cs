@@ -7,6 +7,7 @@ using Oire.Stilion.Tests.Documents;
 using Oire.Stilion.Tests.Services;
 using Oire.Stilion.Tests.Ui;
 using Oire.Stilion.Ui;
+using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Utils;
 using Serilog;
 using WxKit;
@@ -32,6 +33,9 @@ public sealed class WindowStarterTests: IDisposable {
 
     private readonly AppFolders folders;
     private readonly ILogger logger = CollectingSink.CreateLogger().Logger;
+
+    /// <summary>How many times the starter's work at idle time ran.</summary>
+    private int idleCount;
 
     public WindowStarterTests() {
         Directory.CreateDirectory(Files);
@@ -80,12 +84,15 @@ public sealed class WindowStarterTests: IDisposable {
                 var window = MainWindowBuilder.Build(folders: folders);
                 window.Size = window.FromDip(WindowSize);
                 window.ShowError = message => throw new InvalidOperationException($"Told: {message}");
+                window.ShowNewWindow = MainWindowBuilder.ShowInBackground;
+                window.WindowOpened += (_, another) => made.Add(another);
                 made.Add(window);
                 return window;
             },
             MainWindowBuilder.ShowInBackground,
             session,
             () => closedCount++,
+            () => idleCount++,
             logger
         );
         try {
@@ -133,6 +140,26 @@ public sealed class WindowStarterTests: IDisposable {
         starter.Restored.IsCompletedSuccessfully.Should().BeTrue();
         session.IsRestoring.Should().BeFalse();
         return Task.CompletedTask;
+    });
+
+    // The app writes wxWidgets' errors to the log then, and the windows it started with may be closed by now.
+    [Fact]
+    public Task AWindowOpenedFromAnotherHasTheWorkAtIdleTimeTooAndOnce() => WithStarter(async (starter, _, made, _) => {
+        starter.Start(null);
+        made[0].Commands.Run(CommandId.NewWindow).Should().BeTrue();
+        made.Should().HaveCount(2);
+        made[0].Destroy();
+        await Gui.WaitUntil(() => made[0].IsDisposed);
+
+        var idleTimes = 0;
+        idleCount = 0;
+        made[1].Idle += (_, e) => {
+            e.Skip();
+            idleTimes++;
+        };
+        await Gui.WaitUntil(() => idleTimes >= 3);
+
+        idleCount.Should().Be(idleTimes);
     });
 
     [Fact]

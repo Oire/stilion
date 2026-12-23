@@ -22,6 +22,7 @@ internal sealed class WindowStarter {
     private readonly Action<MainWindow> show;
     private readonly SessionService? session;
     private readonly Action closed;
+    private readonly Action? idle;
     private readonly ILogger logger;
     private readonly TaskCompletionSource restored = new();
     private int openWindows;
@@ -31,12 +32,16 @@ internal sealed class WindowStarter {
     /// <param name="show">Shows a main window with the focus in its editor.</param>
     /// <param name="session">What keeps the session; null when none is kept.</param>
     /// <param name="closed">Runs once the last window went, after the session is disposed.</param>
+    /// <param name="idle">
+    /// Runs when a window is idle, whatever opened it, so it goes on while any window is left; null for nothing.
+    /// </param>
     /// <param name="logger">Where a window that couldn't be restored is logged; Serilog's shared logger when null.</param>
     public WindowStarter(
         Func<MainWindow> createWindow,
         Action<MainWindow> show,
         SessionService? session,
         Action closed,
+        Action? idle = null,
         ILogger? logger = null
     ) {
         ArgumentNullException.ThrowIfNull(createWindow);
@@ -47,6 +52,7 @@ internal sealed class WindowStarter {
         this.show = show;
         this.session = session;
         this.closed = closed;
+        this.idle = idle;
         this.logger = (logger ?? Log.Logger).ForContext<WindowStarter>();
         Router = new CommandLineRouter(
             () => {
@@ -88,6 +94,13 @@ internal sealed class WindowStarter {
         session?.Attach(opened);
         Router.Add(opened);
         opened.WindowOpened += (_, another) => Follow(another);
+        if (idle is not null) {
+            opened.Idle += (_, e) => {
+                e.Skip();
+                idle();
+            };
+        }
+
         opened.Disposed += (_, _) => {
             if (--openWindows == 0) {
                 // Exiting: what a copy hands over from now on would be lost, so the next copy

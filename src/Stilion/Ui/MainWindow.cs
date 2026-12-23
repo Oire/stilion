@@ -569,15 +569,27 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
     /// <summary>
     /// Gives a key to what takes it before the focused control has it, in this order: Ctrl+Tab's switcher, whose
-    /// Escape stays where it was wherever the focus is; a chord; the Notifications page's own keys; and F6 and
-    /// Escape between the panes. The window's <c>CharHook</c> gives it every key.
+    /// Escape stays where it was wherever the focus is; a chord; the Notifications page's own keys; Escape while
+    /// Check for Updates waits for its answer; and F6 and Escape between the panes. The window's <c>CharHook</c>
+    /// gives it every key.
     /// </summary>
     /// <returns>Whether one took it; one that wasn't taken goes on to the focused control.</returns>
     internal bool HandleKey(KeyCode key, KeyModifiers modifiers) =>
         Switcher.HandleKey(key)
         || Chords.HandleKey(key, modifiers)
         || NotificationsPane.HandleKey(key, modifiers)
+        || (key == KeyCode.Escape && modifiers == KeyModifiers.None && CancelUpdateCheck())
         || Navigator.HandleKey(key, modifiers);
+
+    /// <summary>
+    /// Ends the check for updates the window waits for, wherever the focus is but in a field being edited, such as the
+    /// explorer's rename field, which Escape cancels.
+    /// </summary>
+    /// <returns>Whether there was one to end.</returns>
+    private bool CancelUpdateCheck() =>
+        updates is not null
+        && (Window.FindFocus() is not TextCtrl || ReferenceEquals(Navigator.Current?.Window, Tabs))
+        && updates.CancelCheck(this);
 
     /// <summary>What a field of the status bar shows.</summary>
     internal string GetStatusText(StatusBarField field) => StatusBar?.GetStatusText((int)field) ?? String.Empty;

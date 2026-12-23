@@ -92,4 +92,6 @@ First used for version 1 (`docs/plans/008-release.md`).
 Installed copies ask `App.AppcastUrl` alone, over HTTPS, and there is no option for another address. A trial builds two
 installers in another working tree of the repository, with `App.AppcastUrl` and `UpdateSource.IsAllowed` changed
 for a server on this computer. The change is never committed, and those installers are never given to anyone.
-`-AllowDirty -NoSign -Appcast -NotesPath <folder> -KeyPath <this repository's keys>` builds the newer one.
+`-AllowDirty -NoSign -Appcast -NotesPath <folder> -KeyPath <this repository's keys>` builds the newer one. A trial for
+every user installs under `Program Files`, as `Test-Installer.ps1` does, never under the temporary folder: its
+installers and uninstaller run as administrator (`installer/README.md`).

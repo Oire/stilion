@@ -1,5 +1,6 @@
 # Tests the installer that Build-Installer.ps1 built, by installing and uninstalling it for real, silently, in
-# folders of its own under the temporary folder. It takes a minute or two. In parts, in this order:
+# folders of its own: under the temporary folder, and for every user in Program Files\Stilion.InstallerTest, which only
+# administrators can change. It takes a minute or two. In parts, in this order:
 #
 #   PathCode     the code that edits PATH, on registry keys made for the test, before it touches the real PATH
 #   CurrentUser  a whole install for this user alone: files, PATH, shortcut, File Explorer's menu, the installed
@@ -11,6 +12,9 @@
 # PATHs, byte for byte, and the user's Stilion settings before it changes anything, and at the end, or as soon as
 # something fails, it uninstalls what it installed, compares them and puts back what differs. It deletes nothing
 # it didn't make.
+#
+# Start it from an ordinary PowerShell, not as administrator: it asks Windows for those rights where it needs them, and
+# never gives them to a file that another program could have changed meanwhile (tests\TestSteps.ps1).
 #
 #   ./installer/Test-Installer.ps1
 #   ./installer/Test-Installer.ps1 -Part PathCode          only this part
@@ -27,46 +31,27 @@ param(
     [string[]]$Part = @("PathCode", "CurrentUser", "AllUsers", "Settings"),
     [switch]$CheckOnly,
     [ValidateNotNullOrEmpty()][string]$Restore,
-    # With -Restore, puts back only what belongs to every user. The script starts itself so, as administrator.
-    [switch]$MachineOnly,
     [int]$TimeoutSeconds = 120
 )
 $ErrorActionPreference = "Stop"
-if ($MachineOnly -and -not $Restore) { throw "-MachineOnly goes with -Restore." }
 $root = Split-Path $PSScriptRoot -Parent
 $testName = "Stilion.InstallerTest"
-Add-Type -Path (Join-Path $PSScriptRoot "tests\RegistryBytes.cs")
 Add-Type -Path (Join-Path $root "scripts\DesktopRunner.cs")
 Import-Module (Join-Path $PSScriptRoot "InnoSetup.psm1") -Force
 
 $appId = [regex]::Match((Get-Content (Join-Path $PSScriptRoot "stilion.iss") -Raw), 'AppId=\{(\{[0-9A-F-]+\})').Groups[1].Value
 if (-not $appId) { throw "stilion.iss has no AppId." }
-$uninstallKey = "Software\Microsoft\Windows\CurrentVersion\Uninstall\${appId}_is1"
-$menuKeys = "*", "Directory", "Directory\Background", "Drive" | ForEach-Object { "Software\Classes\$_\shell\Stilion" }
-$isElevated = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
-    [Security.Principal.WindowsBuiltInRole]::Administrator)
+# Read once: what runs here is what runs as administrator too.
+$registryBytes = Get-Content (Join-Path $PSScriptRoot "tests\RegistryBytes.cs") -Raw
+$steps = Get-Content (Join-Path $PSScriptRoot "tests\TestSteps.ps1") -Raw
+Add-Type -TypeDefinition $registryBytes
+. ([scriptblock]::Create($steps))
 
-# What differs between an install for this user and one for every user.
-$scopes = @{
-    CurrentUser = @{
-        Name = "CurrentUser"
-        Option = "/CURRENTUSER"
-        Elevated = $false
-        Hive = [Microsoft.Win32.Registry]::CurrentUser
-        EnvironmentKey = "Environment"
-        Programs = [Environment]::GetFolderPath("Programs")
-        DefaultFolder = "$env:LOCALAPPDATA\Programs\Oire\Stilion"
-    }
-    AllUsers = @{
-        Name = "AllUsers"
-        Option = "/ALLUSERS"
-        Elevated = $true
-        Hive = [Microsoft.Win32.Registry]::LocalMachine
-        EnvironmentKey = "SYSTEM\CurrentControlSet\Control\Session Manager\Environment"
-        Programs = [Environment]::GetFolderPath("CommonPrograms")
-        DefaultFolder = "$env:ProgramFiles\Oire\Stilion"
-    }
+if ([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw "This PowerShell runs as administrator, and so would every program the test starts. Use an ordinary one."
 }
+
 # The user's settings: roaming, then local.
 $settingsFolders = [ordered]@{
     roaming = "$([Environment]::GetFolderPath("ApplicationData"))\Oire"
@@ -80,83 +65,8 @@ function Confirm-That($Condition, [string]$Claim) {
     Write-Verbose $Claim
 }
 
-function Get-RegistryValue($Scope, [string]$Key, [string]$Name) {
-    $opened = $Scope.Hive.OpenSubKey($Key)
-    if ($opened) {
-        try { $opened.GetValue($Name) } finally { $opened.Dispose() }
-    }
-}
-
-function Test-RegistryKey($Scope, [string]$Key) {
-    $opened = $Scope.Hive.OpenSubKey($Key)
-    if ($opened) { $opened.Dispose() }
-    [bool]$opened
-}
-
-# A value as it is stored: its type and its bytes, in a form that JSON keeps. $null when there is none.
-function Read-StoredValue($Hive, [string]$Key, [string]$Name) {
-    $opened = $Hive.OpenSubKey($Key)
-    if (-not $opened) { return }
-    try {
-        $type = 0
-        $bytes = [RegistryBytes]::Read($opened, $Name, [ref]$type)
-        if ($null -ne $bytes) { [pscustomobject]@{ Type = $type; Data = [Convert]::ToBase64String($bytes) } }
-    } finally {
-        $opened.Dispose()
-    }
-}
-
-function Write-StoredValue($Hive, [string]$Key, [string]$Name, $Value) {
-    $opened = $Hive.OpenSubKey($Key, $true)
-    try {
-        if ($null -eq $Value) {
-            $opened.DeleteValue($Name, $false)
-        } else {
-            [RegistryBytes]::Write($opened, $Name, $Value.Type, [Convert]::FromBase64String($Value.Data))
-        }
-    } finally {
-        $opened.Dispose()
-    }
-}
-
-function Read-Path($Scope) { Read-StoredValue $Scope.Hive $Scope.EnvironmentKey "Path" }
-
-function Get-Text($Value) {
-    if ($null -eq $Value) { return "" }
-    [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($Value.Data)).TrimEnd([char]0)
-}
-
 function ConvertTo-StoredText([int]$Type, [string]$Text) {
     [pscustomobject]@{ Type = $Type; Data = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("$Text`0")) }
-}
-
-function Test-SameValue($First, $Second) {
-    if ($null -eq $First -or $null -eq $Second) { return $null -eq $First -and $null -eq $Second }
-    $First.Type -eq $Second.Type -and $First.Data -ceq $Second.Data
-}
-
-# What an install leaves in a scope outside its folder, each with what says whose it is: a path in the folder it
-# was installed in.
-function Get-Traces($Scope) {
-    if (Test-RegistryKey $Scope $uninstallKey) {
-        $location = Get-RegistryValue $Scope $uninstallKey "InstallLocation"
-        [pscustomobject]@{ Kind = "key"; Place = $uninstallKey; Owner = $location }
-    }
-    foreach ($key in $menuKeys) {
-        if (Test-RegistryKey $Scope $key) {
-            $command = "$(Get-RegistryValue $Scope "$key\command" '')".TrimStart('"')
-            [pscustomobject]@{ Kind = "key"; Place = $key; Owner = $command }
-        }
-    }
-    $shortcut = "$($Scope.Programs)\Oire\Stilion.lnk"
-    if (Test-Path $shortcut) {
-        [pscustomobject]@{ Kind = "shortcut"; Place = $shortcut; Owner = (Get-ShortcutProperty $shortcut "System.Link.TargetParsingPath") }
-    }
-}
-
-function Get-ShortcutProperty([string]$Path, [string]$Property) {
-    $folder = (New-Object -ComObject Shell.Application).NameSpace((Split-Path $Path -Parent))
-    $folder.ParseName((Split-Path $Path -Leaf)).ExtendedProperty($Property)
 }
 
 # Each file under a folder with its hash.
@@ -170,39 +80,40 @@ function Get-FileHashes([string]$Folder) {
     $hashes
 }
 
-# Runs a program to its end and gives its exit code.
-function Invoke-Program([string]$Path, [string[]]$Arguments, [bool]$Elevated) {
-    $options = @{ FilePath = $Path; ArgumentList = $Arguments; PassThru = $true; WindowStyle = "Hidden" }
-    if ($Elevated -and -not $isElevated) { $options.Verb = "RunAs" }
-    $process = Start-Process @options
-    # Opening the handle now keeps the exit code readable after the process has gone.
-    $null = $process.Handle
-    if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
-        throw "$(Split-Path $Path -Leaf) didn't end within $TimeoutSeconds seconds. It may still be running (process $($process.Id))."
+# Runs a step of tests\TestSteps.ps1 as administrator, and gives its exit code.
+function Invoke-AsAdministrator([string]$Step) {
+    if (-not (Test-IsPowerShellProtected)) { throw "Any program could change the PowerShell in $PSHOME, so it isn't run as administrator." }
+    # Longer than the installer may take.
+    $exitCode = Invoke-Program "$PSHOME\pwsh.exe" (
+        New-AdministratorArguments $Step "$work\administrator.ps1" $steps $registryBytes
+    ) -Verb "RunAs" -Seconds ($TimeoutSeconds + 60)
+    if ($exitCode -eq $fileChanged) { throw "A file of the test changed while it ran, so nothing was done with it as administrator." }
+    if ($exitCode -eq $stepFailed) {
+        throw "A step that runs as administrator failed: $(Get-Content "$machineFolder\error.txt" -Raw -ErrorAction Ignore)"
     }
-    $process.ExitCode
+    $exitCode
 }
 
+# Whether only administrators can change the PowerShell that runs this.
+function Test-IsPowerShellProtected { $PSHOME.StartsWith("$programFiles\", [StringComparison]::OrdinalIgnoreCase) }
+
 $script:logNumber = 0
-function New-LogOption {
+function New-LogPath {
     $script:logNumber++
-    "/LOG=`"$work\logs\$script:logNumber.log`""
+    "$work\logs\$script:logNumber.log"
 }
 
 function Install-Stilion([string]$Setup, $Scope, [string]$Folder, [string]$Tasks) {
-    $exitCode = Invoke-Program $Setup -Elevated $Scope.Elevated -Arguments @(
-        "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", $Scope.Option, "/LANG=en",
-        "/DIR=`"$Folder`"", "/MERGETASKS=`"$Tasks`"", (New-LogOption)
-    )
-    if ($exitCode -ne 0) { throw "The installer ended with $exitCode. Its log is the last one in $work\logs." }
+    $exitCode = if ($Scope.Elevated) {
+        Invoke-AsAdministrator "Install-ForEveryUser $(ConvertTo-Literal $Setup) '$installerHash' '$Tasks'"
+    } else {
+        Invoke-Setup $Setup $Scope $Folder $Tasks (New-LogPath)
+    }
+    if ($exitCode -ne 0) { throw "The installer ended with $exitCode. Its log is in $work\logs." }
 }
 
 function Uninstall-Stilion($Scope, [string]$Folder, [string[]]$Options = @()) {
-    Invoke-Program "$Folder\unins000.exe" -Elevated $Scope.Elevated -Arguments (
-        @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", (New-LogOption)) + $Options
-    )
-    # A copy of the uninstaller deletes the last files just after the uninstaller itself has ended.
-    for ($i = 0; $i -lt 100 -and (Test-Path "$Folder\unins000.exe"); $i++) { Start-Sleep -Milliseconds 100 }
+    if ($Scope.Elevated) { Invoke-AsAdministrator "Uninstall-ForEveryUser" } else { Invoke-Uninstaller $Folder (New-LogPath) $Options }
 }
 
 # Runs a program without a window, with the PATH that Windows gives programs started from now on.
@@ -230,6 +141,13 @@ function Invoke-WithNewPath([string]$Program, [string]$Arguments) {
 
 # --- Saving, comparing and putting back ---
 
+# Where this run keeps everything of the test but what is for every user.
+function Set-WorkFolder([string]$Folder) {
+    $script:work = $Folder
+    $scopes.CurrentUser.TestFolder = $Folder
+    $scopes.CurrentUser.InstallFolder = "$Folder\CurrentUser install\Stilion"
+}
+
 function Save-State {
     New-Item -ItemType Directory -Force "$work\logs", "$work\settings" | Out-Null
     $state = [ordered]@{ Folders = @{} }
@@ -243,59 +161,20 @@ function Save-State {
     $state | ConvertTo-Json -Depth 4 | Set-Content "$work\state.json"
 }
 
-# Takes out of a scope what an uninstaller left there, if it is this test's, and puts its PATH back if it differs.
-# Gives a line for each thing it had to do.
-function Restore-Scope($Scope, $State) {
-    foreach ($trace in @(Get-Traces $Scope)) {
-        if (-not "$($trace.Owner)".StartsWith("$work\", [StringComparison]::OrdinalIgnoreCase)) { continue }
-        if ($trace.Kind -eq "key") {
-            $Scope.Hive.DeleteSubKeyTree($trace.Place, $false)
-        } else {
-            Remove-Item -LiteralPath $trace.Place
-            $folder = Split-Path $trace.Place -Parent
-            if (-not (Get-ChildItem -LiteralPath $folder -Force)) { Remove-Item -LiteralPath $folder }
-        }
-        "Deleted what was left of the test's install: $($trace.Place)"
-    }
-    $saved = $State.($Scope.Name)
-    $now = Read-Path $Scope
-    if (-not (Test-SameValue $saved $now)) {
-        Write-StoredValue $Scope.Hive $Scope.EnvironmentKey "Path" $saved
-        [RegistryBytes]::AnnounceEnvironmentChange()
-        "PATH ($($Scope.Name)) was different and is as it was before again. It was: $(Get-Text $now)"
-    }
-}
-
 # Uninstalls what is still installed, then puts back whatever still differs. Gives a line for each thing that
 # shouldn't have been necessary.
 function Restore-Everything($State) {
-    foreach ($scope in $scopes.Values) {
-        foreach ($uninstaller in @(Get-ChildItem "$work\$($scope.Name)*\*\unins000.exe" -ErrorAction Ignore)) {
-            "Uninstalled what was still installed in $($uninstaller.DirectoryName)."
-            try {
-                $exitCode = Uninstall-Stilion $scope $uninstaller.DirectoryName
-                if ($exitCode -ne 0) { "Its uninstaller ended with $exitCode." }
-            } catch {
-                "Its uninstaller failed: $_"
-            }
+    foreach ($uninstaller in @(Get-ChildItem "$work\CurrentUser*\*\unins000.exe" -ErrorAction Ignore)) {
+        "Uninstalled what was still installed in $($uninstaller.DirectoryName)."
+        try {
+            $exitCode = Uninstall-Stilion $scopes.CurrentUser $uninstaller.DirectoryName
+            if ($exitCode -ne 0) { "Its uninstaller ended with $exitCode." }
+        } catch {
+            "Its uninstaller failed: $_"
         }
     }
-
     Restore-Scope $scopes.CurrentUser $State
-    $machine = $scopes.AllUsers
-    $isMachineDifferent = -not (Test-SameValue $State.AllUsers (Read-Path $machine)) -or
-        @(Get-Traces $machine | Where-Object { "$($_.Owner)".StartsWith("$work\", [StringComparison]::OrdinalIgnoreCase) })
-    if ($isMachineDifferent) {
-        if ($isElevated) {
-            Restore-Scope $machine $State
-        } else {
-            $exitCode = Invoke-Program (Get-Process -Id $PID).Path -Elevated $true -Arguments @(
-                "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$PSCommandPath`"", "-Restore", "`"$work`"", "-MachineOnly"
-            )
-            Get-Content "$work\machine.txt" -ErrorAction Ignore
-            if ($exitCode -ne 0) { "Putting back what belongs to every user failed." }
-        }
-    }
+    Restore-AllUsers $State
 
     $users = $scopes.CurrentUser.Hive
     if (Test-RegistryKey $scopes.CurrentUser "Software\Oire\$testName") { $users.DeleteSubKeyTree("Software\Oire\$testName") }
@@ -322,6 +201,33 @@ function Restore-Everything($State) {
         foreach ($file in $after.Keys | Where-Object { -not $before.ContainsKey($_) }) {
             "New in your settings, and left there: $parent\Stilion\$file"
         }
+    }
+}
+
+# The same for what belongs to every user. All of it is the test's only while the test's folder is there, whose own copy
+# of PATH is the one put back.
+function Restore-AllUsers($State) {
+    $scope = $scopes.AllUsers
+    if (Test-Path $machineFolder) {
+        try {
+            New-Item -ItemType Directory -Force "$work\logs\AllUsers" | Out-Null
+            Copy-Item "$machineFolder\logs\*" "$work\logs\AllUsers" -Force
+            if (Test-Path "$($scope.InstallFolder)\unins000.exe") {
+                "Uninstalled what was still installed in $($scope.InstallFolder)."
+            } elseif (Test-Path "$machineFolder\state.json") {
+                Restore-Scope $scope (Get-Content "$machineFolder\state.json" -Raw | ConvertFrom-Json) -ListOnly
+            }
+            $null = Invoke-AsAdministrator "Restore-ForEveryUser"
+        } catch {
+            "Putting back what belongs to every user failed: $_"
+        }
+        if (Test-Path $machineFolder) {
+            "This is still there, and maybe what was installed from it: $machineFolder. Run: ./installer/Test-Installer.ps1 -Restore `"$work`""
+            return
+        }
+    }
+    if (-not (Test-SameValue $State.AllUsers (Read-Path $scope))) {
+        "PATH (AllUsers) isn't what it was when the test began, and it isn't the test that changed it, so it stays. It was: $(Get-Text $State.AllUsers)"
     }
 }
 
@@ -362,8 +268,8 @@ function Test-PathCode {
     $run = {
         param([string]$Group, [string]$On)
         # It installs nothing, so it ends as a canceled installer does.
-        $null = Invoke-Program "$work\PathEntryTests.exe" -Elevated $false -Arguments @(
-            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/KEY=`"$key\$Group`"", "/FOLDER=`"$folder`"", "/ON=$On", (New-LogOption)
+        $null = Invoke-Program "$work\PathEntryTests.exe" @(
+            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/KEY=`"$key\$Group`"", "/FOLDER=`"$folder`"", "/ON=$On", "/LOG=`"$(New-LogPath)`""
         )
     }
     $create = {
@@ -409,7 +315,7 @@ function Test-IsOnPath($Before, $Now, [string]$Folder) {
 }
 
 function Test-Scope($Scope) {
-    $folder = "$work\$($Scope.Name) install\Stilion"
+    $folder = $Scope.InstallFolder
     $executable = "$folder\stilion.exe"
     $other = $scopes[$Scope.Name -eq "AllUsers" ? "CurrentUser" : "AllUsers"]
     $before = Read-Path $Scope
@@ -499,14 +405,11 @@ function Test-Settings {
 # --- The run ---
 
 if ($Restore) {
-    $work = (Resolve-Path $Restore).Path
+    Set-WorkFolder (Resolve-Path $Restore).Path
     $state = Get-Content "$work\state.json" -Raw | ConvertFrom-Json
-    if ($MachineOnly) {
-        Restore-Scope $scopes.AllUsers $state | Set-Content "$work\machine.txt"
-        exit 0
-    }
     $script:logNumber = 100
     Restore-Everything $state | Write-Host
+    if (Test-Path $machineFolder) { throw "Not everything is as it was before the test: see above." }
     Write-Host "Everything is as it was before the test. The saved PATHs and settings are still in $work; delete it once you have checked."
     exit 0
 }
@@ -518,6 +421,7 @@ if (-not $Installer) {
 }
 $Installer = (Resolve-Path $Installer).Path
 $version = (Get-Item $Installer).VersionInfo.FileVersion.Trim()
+$installerHash = (Get-FileHash $Installer -Algorithm SHA256).Hash
 $null = Find-InnoSetup
 
 if ("Settings" -in $Part) {
@@ -533,6 +437,10 @@ $obstacles = @(
         if (Test-Path $scope.DefaultFolder) { "Stilion is installed ($($scope.Name)): $($scope.DefaultFolder)" }
     }
     if (Get-Process stilion -ErrorAction Ignore) { "Stilion is running." }
+    if (Test-Path $machineFolder) { "An earlier test was cut short and left $machineFolder. Run -Restore with the folder it named." }
+    if ("AllUsers" -in $Part -and -not (Test-IsPowerShellProtected)) {
+        "The part AllUsers runs PowerShell as administrator, and any program could change the one in $PSHOME. Install PowerShell for every user, or leave that part out with -Part."
+    }
     $settingsFolders.Values | ForEach-Object { "$_\$testName" } | Where-Object { Test-Path $_ } |
         ForEach-Object { "An earlier test was cut short and left $_. Run -Restore with the folder it named." }
     if (Test-RegistryKey $scopes.CurrentUser "Software\Oire\$testName") {
@@ -541,7 +449,7 @@ $obstacles = @(
 )
 if ($obstacles.Count -gt 0) { throw "The test can't run, and has changed nothing:`n$($obstacles -join "`n")" }
 
-$work = Join-Path ([IO.Path]::GetTempPath().TrimEnd("\")) "stilion-installer-test-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+Set-WorkFolder (Join-Path ([IO.Path]::GetTempPath().TrimEnd("\")) "stilion-installer-test-$([guid]::NewGuid().ToString('N').Substring(0, 8))")
 $watch = [Diagnostics.Stopwatch]::StartNew()
 Save-State
 $state = Get-Content "$work\state.json" -Raw | ConvertFrom-Json
@@ -575,7 +483,7 @@ try {
 
 if ($failure -or $repairs.Count -gt 0) {
     Write-Host "The logs, and the PATHs and settings as they were, are in $work."
-    throw ($failure ? "$failure" : "The test left something behind, which has been put right: see above.")
+    throw ($failure ? "$failure" : "Not everything was as it was before once the parts had ended: see above.")
 }
 Remove-Item -LiteralPath $work -Recurse -Force
 Write-Host "Both PATHs and the user's settings are byte for byte as they were."

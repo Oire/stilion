@@ -685,7 +685,8 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   parts (`-Part`): the `PATH` code on registry keys made for the test, an install for this user, one for every user,
   and "Remove your settings too?" with a second installer built for folders of the test's own (`SettingsFolder` in
   `stilion.iss`), so the user's can't be reached. It saves both `PATH`s and the settings first and puts back what
-  differs; `-Restore` does that after a run cut short.
+  differs; `-Restore` does that after a run cut short. ➕ The one for every user goes into
+  `Program Files\Stilion.InstallerTest`, which only administrators can change, since its uninstaller runs as one.
 - [ ] ➕ With Stilion installed, check Windows notifications, which no test shows (the list is under Task 5's
   `ToastPresenter` step). `App.ToastShortcutPath` is where the shortcut must be, `Oire\Stilion.lnk` in the Start
   menu's Programs folder.

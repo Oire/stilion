@@ -41,6 +41,13 @@ internal sealed class UpdateService: IUpdateService, IDisposable {
     /// <summary>What the name of an installer's own log begins with, in <see cref="AppFolders.Logs"/>; its version follows.</summary>
     internal const string InstallerLogPrefix = "update-";
 
+    /// <summary>
+    /// How long a whole check may take, unless a test gives less: a server that sends a byte now and then is never
+    /// silent. A download has no such limit, since a large installer over a slow line is no failure, and the user
+    /// sees how far it is and can cancel it.
+    /// </summary>
+    internal static readonly TimeSpan DefaultCheckLimit = TimeSpan.FromMinutes(1);
+
     /// <summary>An Ed25519 signature is 88 characters; one more line break or two do no harm.</summary>
     private const int MaximumSignatureSize = 256;
 
@@ -51,6 +58,7 @@ internal sealed class UpdateService: IUpdateService, IDisposable {
     private readonly IInstallerStarter starter;
     private readonly LocalizedAppCastGenerator generator;
     private readonly UpdateDownloader downloader;
+    private readonly TimeSpan checkLimit;
     private readonly ILogger logger;
 
     /// <summary>The update whose installer runs, held open until Stilion's process ends.</summary>
@@ -64,13 +72,15 @@ internal sealed class UpdateService: IUpdateService, IDisposable {
     /// <param name="silenceLimit">
     /// How long the server may stay silent; <see cref="UpdateDownloader.DefaultSilenceLimit"/> when null.
     /// </param>
+    /// <param name="checkLimit">How long a whole check may take; <see cref="DefaultCheckLimit"/> when null.</param>
     public UpdateService(
         AppFolders folders,
         UpdateSource source,
         IInstallerStarter starter,
         Func<string> getLanguage,
         ILogger? logger = null,
-        TimeSpan? silenceLimit = null
+        TimeSpan? silenceLimit = null,
+        TimeSpan? checkLimit = null
     ) {
         ArgumentNullException.ThrowIfNull(folders);
         ArgumentNullException.ThrowIfNull(source);
@@ -79,6 +89,7 @@ internal sealed class UpdateService: IUpdateService, IDisposable {
         this.folders = folders;
         this.source = source;
         this.starter = starter;
+        this.checkLimit = checkLimit ?? DefaultCheckLimit;
         this.logger = (logger ?? Log.Logger).ForContext<UpdateService>();
         generator = new LocalizedAppCastGenerator(getLanguage, logger);
         downloader = new UpdateDownloader(source.IsAllowed, silenceLimit);
@@ -115,10 +126,16 @@ internal sealed class UpdateService: IUpdateService, IDisposable {
             return UpdateCheckResult.Failed;
         }
 
+        using var limited = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limited.CancelAfter(checkLimit);
         try {
-            return await Task.Run(() => ReadUpdateAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
+            return await Task.Run(() => ReadUpdateAsync(limited.Token), limited.Token).ConfigureAwait(false);
         } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
+            logger.Information("The check for updates was canceled");
             throw;
+        } catch (OperationCanceledException) {
+            logger.Warning("Couldn't check for updates: it took longer than {Limit}", checkLimit);
+            return UpdateCheckResult.Failed;
         } catch (Exception error) when (error is not OutOfMemoryException) {
             // Most often the network.
             logger.Warning(error, "Couldn't check for updates");

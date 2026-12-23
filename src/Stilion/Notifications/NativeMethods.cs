@@ -11,6 +11,9 @@ internal static partial class NativeMethods {
     internal static bool IsForegroundOurs() =>
         GetWindowThreadProcessId(GetForegroundWindow(), out var processId) != 0 && processId == Environment.ProcessId;
 
+    /// <summary>Whether the foreground window is <paramref name="window"/> itself, no dialog of its own over it.</summary>
+    internal static bool IsForeground(nint window) => window != 0 && GetForegroundWindow() == window;
+
     /// <summary><c>GetForegroundWindow</c> (<c>WinUser.h</c>): the window the user works in, or 0 while there's none.</summary>
     [LibraryImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

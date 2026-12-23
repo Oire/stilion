@@ -33,9 +33,12 @@ anything, and every check would fail.
 - **The way out** (`UpdateController`): the session and every backup are written first, and the installer isn't started
   when that fails. Then the installer starts, and Stilion closes, through `SessionService.ExitAllAsync`, only once the
   installer says that it's ready. A refusal, or any other end of it, leaves Stilion open as it was.
-- **Check for Updates always gets an answer**, in the window that asked last. A new version that can't have its dialog,
-  since the user went to another program, a dialog or another window, is posted as a notification again even when one
-  for it is listed already.
+- **Check for Updates always gets an answer**, in the window that asked last. A new version has its dialog only when that
+  window itself is the foreground window as the answer comes (`UpdateController.IsInUse`). When the user went to another
+  program, a dialog or another window, it's posted as a notification, again even when one for it is listed already.
+- **A check ends**: after a minute in all (`UpdateService.DefaultCheckLimit`), since a server that sends a byte now and
+  then is never silent, or with Escape in the window that waits for it, which says so (`UpdateController.CancelCheck`).
+  A download has only the limit on silence: a large installer over a slow line may finish, and the dialog cancels it.
 - **How it ended** (`UpdateService.TakeLastAttempt`, `UpdateController.TellOfLastAttempt`). The installer's messages show
   nowhere, and Stilion opens again whether or not it could install. So the version is written to `updates\installing.txt`
   before the installer starts, and the next start compares it with its own, tells in a notification that Stilion was

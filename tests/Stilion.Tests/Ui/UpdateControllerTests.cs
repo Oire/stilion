@@ -18,6 +18,8 @@ namespace Oire.Stilion.Tests.Ui;
 /// which doesn't start when it isn't, and every window closes only once it runs.
 /// </summary>
 public sealed class UpdateControllerTests: IDisposable {
+    private const string Checking = "Checking for updates. Press Esc to cancel.";
+
     private readonly string root = Path.Combine(Path.GetTempPath(), "Stilion.Tests", "controller-" + Guid.NewGuid().ToString("N"));
     private readonly AppFolders folders;
     private readonly SettingsService settings;
@@ -32,6 +34,8 @@ public sealed class UpdateControllerTests: IDisposable {
         settings = new SettingsService(folders);
         controller = new UpdateController(updates, settings, notifications) {
             ShowDialog = dialog => shown.Add(dialog.MessageText.Label),
+            // The window last activated, or made: a test's window never has the foreground.
+            IsInUse = window => notifications.IsAppActive() && ReferenceEquals(notifications.ActiveWindow, window),
         };
     }
 
@@ -70,6 +74,10 @@ public sealed class UpdateControllerTests: IDisposable {
     });
 
     private Task WithWindow(Func<MainWindow, Task> body) => WithWindows(1, (_, windows) => body(windows[0]));
+
+    /// <summary>Tells <paramref name="window"/> that the user went to it, as Windows does.</summary>
+    private static void Activate(MainWindow window) =>
+        InteropMethods.SendMessage(window.NativeHandle, Win32Messages.WmActivate, Win32Messages.Activated, 0);
 
     private void Find(string version = "1.0.0.250") =>
         updates.Result = UpdateCheckResult.Available(FakeUpdateService.UpdateTo(version));
@@ -160,7 +168,7 @@ public sealed class UpdateControllerTests: IDisposable {
         window.Commands.Run(CommandId.CheckForUpdates).Should().BeTrue();
         await Gui.WaitUntil(() => shown.Count == 1);
 
-        announcer.Messages.Should().Equal("Checking for updates.");
+        announcer.Messages.Should().Equal(Checking);
         window.GetStatusText(StatusBarField.Message).Should().BeEmpty();
         notifications.For(window).Should().BeEmpty();
     });
@@ -173,7 +181,7 @@ public sealed class UpdateControllerTests: IDisposable {
 
         await controller.CheckAsync(window);
 
-        announcer.Messages.Should().Equal("Checking for updates.", answer);
+        announcer.Messages.Should().Equal(Checking, answer);
         window.GetStatusText(StatusBarField.Message).Should().Be(answer);
         shown.Should().BeEmpty();
         Window.FindFocus().Should().BeSameAs(window.Editor);
@@ -190,7 +198,7 @@ public sealed class UpdateControllerTests: IDisposable {
         await first;
 
         updates.Checks.Should().Be(1);
-        announcer.Messages.Should().Equal("Checking for updates.", "Checking for updates.", "Stilion is up to date.");
+        announcer.Messages.Should().Equal(Checking, Checking, "Stilion is up to date.");
     });
 
     // The user went on with something else while the server took its time.
@@ -215,6 +223,116 @@ public sealed class UpdateControllerTests: IDisposable {
         notifications.For(window).Should().ContainSingle();
     });
 
+    // The user asked in one window and went on in another while the server took its time.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ANewVersionTakesNoFocusFromAnotherWindow(bool isBack) => WithWindows(2, async (_, windows) => {
+        Find();
+        Window? parent = null;
+        controller.ShowDialog = dialog => {
+            shown.Add(dialog.MessageText.Label);
+            parent = dialog.Parent;
+        };
+        TaskCompletionSource answer = new();
+        updates.CheckBlocker = answer.Task;
+        Activate(windows[0]);
+        var checking = controller.CheckAsync(windows[0]);
+        Activate(windows[1]);
+        if (isBack) {
+            Activate(windows[0]);
+        }
+
+        answer.SetResult();
+        await checking;
+
+        parent.Should().BeSameAs(isBack ? windows[0] : null);
+        shown.Should().HaveCount(isBack ? 1 : 0);
+        string[] told = isBack ? [Checking] : [Checking, "Stilion 1.0.0.250 is available."];
+        announcer.Messages.Should().Equal(told);
+        notifications.For(windows[1]).Should().HaveCount(isBack ? 0 : 1);
+        windows[0].GetStatusText(StatusBarField.Message).Should().BeEmpty();
+    });
+
+    [Fact]
+    public Task AWindowInTheBackgroundIsntInUse() => WithWindow(window => {
+        new UpdateController(updates, settings, notifications).IsInUse(window).Should().BeFalse();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task EscapeCancelsTheCheckWhichThenSaysNothingMore() => WithWindow(async window => {
+        Find();
+        TaskCompletionSource answer = new();
+        updates.CheckBlocker = answer.Task;
+        var checking = controller.CheckAsync(window);
+
+        window.HandleKey(KeyCode.Escape, KeyModifiers.None).Should().BeTrue();
+        await checking;
+        answer.SetResult();
+
+        announcer.Messages.Should().Equal(Checking, "The check for updates was canceled.");
+        window.GetStatusText(StatusBarField.Message).Should().Be("The check for updates was canceled.");
+        notifications.For(window).Should().BeEmpty();
+        shown.Should().BeEmpty();
+        window.HandleKey(KeyCode.Escape, KeyModifiers.None).Should().BeFalse("there is nothing left to cancel");
+    });
+
+    // The answer of the canceled one must not be taken for the new one's, nor end its wait.
+    [Fact]
+    public Task CanceledItCanBeRunAgainAtOnce() => WithWindow(async window => {
+        updates.CheckBlocker = new TaskCompletionSource().Task;
+        var canceled = controller.CheckAsync(window);
+        controller.CancelCheck(window).Should().BeTrue();
+        TaskCompletionSource answer = new();
+        updates.CheckBlocker = answer.Task;
+        var checking = controller.CheckAsync(window);
+
+        await canceled;
+        checking.IsCompleted.Should().BeFalse();
+        answer.SetResult();
+        await checking;
+
+        updates.Checks.Should().Be(2);
+        announcer.Messages.Should().Equal(
+            Checking,
+            "The check for updates was canceled.",
+            Checking,
+            "Stilion is up to date."
+        );
+    });
+
+    [Fact]
+    public Task OnlyTheWindowThatAskedLastCancels() => WithWindows(2, async (_, windows) => {
+        TaskCompletionSource answer = new();
+        updates.CheckBlocker = answer.Task;
+        var checking = controller.CheckAsync(windows[0]);
+        await controller.CheckAsync(windows[1]);
+
+        controller.CancelCheck(windows[0]).Should().BeFalse();
+        answer.SetResult();
+        await checking;
+
+        announcer.Messages.Should().Equal(Checking, Checking, "Stilion is up to date.");
+    });
+
+    // Escape there cancels the name, and nothing else.
+    [Fact]
+    public Task EscapeInAFieldBeingEditedLeavesTheCheckAlone() => WithWindow(async window => {
+        TaskCompletionSource answer = new();
+        updates.CheckBlocker = answer.Task;
+        TextCtrl field = new(window);
+        field.SetFocus();
+        Window.FindFocus().Should().BeSameAs(field);
+        var checking = controller.CheckAsync(window);
+
+        window.HandleKey(KeyCode.Escape, KeyModifiers.None).Should().BeFalse();
+        answer.SetResult();
+        await checking;
+
+        announcer.Messages.Should().Equal(Checking, "Stilion is up to date.");
+    });
+
     // The background check told of it already, and its notification waits still.
     [Theory]
     [InlineData(true)]
@@ -235,7 +353,7 @@ public sealed class UpdateControllerTests: IDisposable {
         answer.SetResult();
         await checking;
 
-        announcer.Messages.Should().Equal("Checking for updates.", "Stilion 1.0.0.250 is available.");
+        announcer.Messages.Should().Equal(Checking, "Stilion 1.0.0.250 is available.");
         notifications.For(window).Should().ContainSingle();
         shown.Should().BeEmpty();
     });
@@ -255,7 +373,7 @@ public sealed class UpdateControllerTests: IDisposable {
         var first = controller.CheckAsync(windows[0]);
         await controller.CheckAsync(windows[1]);
         windows[0].GetStatusText(StatusBarField.Message).Should().BeEmpty("its answer goes to the other");
-        windows[1].GetStatusText(StatusBarField.Message).Should().Be("Checking for updates.");
+        windows[1].GetStatusText(StatusBarField.Message).Should().Be(Checking);
 
         answer.SetResult();
         await first;
@@ -350,11 +468,11 @@ public sealed class UpdateControllerTests: IDisposable {
         Window? parent = null;
         controller.ShowDialog = dialog => parent = dialog.Parent;
 
-        InteropMethods.SendMessage(windows[0].NativeHandle, Win32Messages.WmActivate, Win32Messages.Activated, 0);
+        Activate(windows[0]);
         notifications.For(windows[0])[0].Actions[0].Run();
         parent.Should().BeSameAs(windows[0]);
 
-        InteropMethods.SendMessage(windows[1].NativeHandle, Win32Messages.WmActivate, Win32Messages.Activated, 0);
+        Activate(windows[1]);
         notifications.For(windows[0])[0].Actions[0].Run();
         parent.Should().BeSameAs(windows[1]);
     });
