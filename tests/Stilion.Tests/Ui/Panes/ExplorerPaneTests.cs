@@ -350,8 +350,8 @@ public sealed class ExplorerPaneTests: IDisposable {
             return null;
         };
 
-        window.Chords.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
-        window.Chords.HandleKey((KeyCode)'O', KeyModifiers.Control).Should().BeTrue();
+        window.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
+        window.HandleKey((KeyCode)'O', KeyModifiers.Control).Should().BeTrue();
 
         asked.Should().Be(1);
         window.Workspace.Should().BeNull("the user canceled");

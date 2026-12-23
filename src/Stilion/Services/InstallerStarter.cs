@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Microsoft.Win32;
 using Serilog;
 using App = Oire.Stilion.Utils.Constants.App;
@@ -19,7 +21,8 @@ namespace Oire.Stilion.Services;
 /// <see cref="App.InstallerMutex"/> once it has the rights it needs.
 /// </para>
 /// <para>
-/// No test uses this class to start anything: only an installer the user agreed to can prove it.
+/// No test starts an installer: they give a <see cref="StartProcess"/> of their own. Only an installer the user agreed
+/// to can prove the rest.
 /// </para>
 /// </remarks>
 internal sealed class InstallerStarter: IInstallerStarter {
@@ -39,19 +42,30 @@ internal sealed class InstallerStarter: IInstallerStarter {
     private readonly Lazy<bool> needsAdministrator =
         new(static () => !IsInstalledForUser(AppContext.BaseDirectory, ReadUserFolder()));
 
+    /// <summary>Starts the installer, null when Windows started no process; tests replace it.</summary>
+    internal Func<ProcessStartInfo, Process?> StartProcess { get; init; } = Process.Start;
+
+    /// <summary>The name of the mutex Stilion holds; tests have their own.</summary>
+    internal string UpdatingMutex { get; init; } = App.UpdatingMutex;
+
+    /// <summary>The name of the installer's mutex; tests have their own.</summary>
+    internal string InstallerMutex { get; init; } = App.InstallerMutex;
+
     /// <inheritdoc/>
     public bool NeedsAdministrator => needsAdministrator.Value;
 
     /// <summary>
     /// The installer's command line: without questions but with its progress shown, so the time without Stilion isn't
-    /// silent; for whoever Stilion is installed for now; and as an update, which <c>stilion.iss</c> reads.
+    /// silent; for whoever Stilion is installed for now; as an update, which <c>stilion.iss</c> reads; and with a log,
+    /// since its messages show nowhere.
     /// </summary>
-    internal static IReadOnlyList<string> ArgumentsFor(bool needsAdministrator) => [
+    internal static IReadOnlyList<string> ArgumentsFor(bool needsAdministrator, string? logPath) => [
         "/SILENT",
         "/SUPPRESSMSGBOXES",
         "/NORESTART",
         needsAdministrator ? "/ALLUSERS" : "/CURRENTUSER",
         App.UpdateParameter,
+        .. logPath is null ? (string[])[] : [$"/LOG={logPath}"],
     ];
 
     /// <summary>
@@ -95,20 +109,20 @@ internal sealed class InstallerStarter: IInstallerStarter {
     }
 
     /// <inheritdoc/>
-    public async Task<bool> StartAsync(string path) {
+    public async Task<bool> StartAsync(string path, string? logPath) {
         ArgumentException.ThrowIfNullOrEmpty(path);
 
-        updating ??= new Mutex(initiallyOwned: false, App.UpdatingMutex);
+        updating ??= CreateUpdatingMutex(UpdatingMutex);
         var isReady = false;
         try {
             // Through the shell, which starts an installer that needs rights of its own too.
             ProcessStartInfo start = new(path) { UseShellExecute = true };
-            foreach (var argument in ArgumentsFor(NeedsAdministrator)) {
+            foreach (var argument in ArgumentsFor(NeedsAdministrator, logPath)) {
                 start.ArgumentList.Add(argument);
             }
 
             // Off the GUI thread: Windows may take a while to look at the file.
-            using var installer = await Task.Run(() => Process.Start(start));
+            using var installer = await Task.Run(() => StartProcess(start));
             if (installer is null) {
                 logger.Error("Windows started no process for the installer {Path}", path);
                 return false;
@@ -136,12 +150,33 @@ internal sealed class InstallerStarter: IInstallerStarter {
     }
 
     /// <summary>
+    /// The mutex the installer waits for, which the computer's administrators may look for too: when the user answers
+    /// Windows with someone else's administrator account, the installer runs as that one, and Inno Setup takes a mutex
+    /// it may not open for none.
+    /// </summary>
+    private static Mutex CreateUpdatingMutex(string name) {
+        using var identity = WindowsIdentity.GetCurrent();
+        MutexSecurity security = new();
+        security.AddAccessRule(new MutexAccessRule(
+            identity.User ?? throw new UnauthorizedAccessException("The user has no identifier."),
+            MutexRights.FullControl,
+            AccessControlType.Allow
+        ));
+        security.AddAccessRule(new MutexAccessRule(
+            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+            MutexRights.Synchronize,
+            AccessControlType.Allow
+        ));
+        return MutexAcl.Create(initiallyOwned: false, name, out _, security);
+    }
+
+    /// <summary>
     /// Whether the installer runs with the rights it needs. Those keep a Stilion without them from opening its
     /// mutex, which says all the same that it's there.
     /// </summary>
-    private static bool IsInstallerReady() {
+    private bool IsInstallerReady() {
         try {
-            if (!Mutex.TryOpenExisting(App.InstallerMutex, out var mutex)) {
+            if (!Mutex.TryOpenExisting(InstallerMutex, out var mutex)) {
                 return false;
             }
 

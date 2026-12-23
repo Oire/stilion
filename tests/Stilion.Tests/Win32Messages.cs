@@ -12,6 +12,12 @@ internal static class Win32Messages {
     /// </summary>
     public const int WmCommand = 0x0111;
 
+    /// <summary><c>WM_ACTIVATE</c> (<c>WinUser.h</c>): the window became active, or no longer is.</summary>
+    public const int WmActivate = 0x0006;
+
+    /// <summary><c>WA_ACTIVE</c> (<c>WinUser.h</c>), <see cref="WmActivate"/>'s <c>wParam</c>: it became active.</summary>
+    public const int Activated = 1;
+
     /// <summary><c>EM_SETSEL</c> (<c>WinUser.h</c>): selects a range of an edit control's text.</summary>
     public const int EmSetSel = 0x00B1;
 

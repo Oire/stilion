@@ -10,7 +10,8 @@ run apart asks that address, a build started from the source too. Without a publ
 anything, and every check would fail.
 
 - **What is refused** (`UpdateService`), each with a test in `UpdateServiceTests`: an appcast without the right
-  signature, before anything in it is read; a version that isn't newer, whatever its signature; an address that isn't
+  signature, before anything in it is read; a version that isn't newer, whatever its signature, and any version when this
+  copy's own can't be read, which fails the check rather than say "up to date"; an address that isn't
   HTTPS, redirections included; a file of another size than the appcast says, stopped as it passes that size; an
   installer without the right signature. Never relax one, nor add a way around it for trials: tests allow their own
   server through `UpdateSource.IsAllowed`.
@@ -32,12 +33,26 @@ anything, and every check would fail.
 - **The way out** (`UpdateController`): the session and every backup are written first, and the installer isn't started
   when that fails. Then the installer starts, and Stilion closes, through `SessionService.ExitAllAsync`, only once the
   installer says that it's ready. A refusal, or any other end of it, leaves Stilion open as it was.
+- **Check for Updates always gets an answer**, in the window that asked last. A new version that can't have its dialog,
+  since the user went to another program, a dialog or another window, is posted as a notification again even when one
+  for it is listed already.
+- **How it ended** (`UpdateService.TakeLastAttempt`, `UpdateController.TellOfLastAttempt`). The installer's messages show
+  nowhere, and Stilion opens again whether or not it could install. So the version is written to `updates\installing.txt`
+  before the installer starts, and the next start compares it with its own, tells in a notification that Stilion was
+  updated or wasn't, and deletes the file. Why it wasn't is in the installer's log, `logs\update-<version>.log`, the last
+  one alone.
 - **The installer and Stilion** (`InstallerStarter`, `PrepareToInstall` and `DeinitializeSetup` in
   `installer/stilion.iss`). The installer asks Windows for administrator rights itself: started with them from
   Stilion, it could only start Stilion again with them too. Stilion holds the mutex `App.UpdatingMutex` until its process
-  ends, and the installer waits for that; the installer makes `App.InstallerMutex` once it's ready. It opens Stilion again
-  whether or not it could install. `/SILENT` shows its progress, so the time without Stilion isn't silent.
+  ends, and the installer waits for that; the computer's administrators may see that mutex, since the installer may run
+  as another account, and Inno Setup takes one it can't open for none. The installer makes `App.InstallerMutex` once
+  it's ready. It opens Stilion again whether or not it could install. `/SILENT` shows its progress, so the time without
+  Stilion isn't silent.
 - **The dialog** (`UpdateDialog`) never moves the focus. While it downloads, Install stays available and says how much has
-  arrived, since a disabled button that has the focus leaves the user nowhere.
-- **No test starts an installer** or asks a server outside this computer: `FakeInstallerStarter`, `FakeUpdateService`,
+  arrived, since a disabled button that has the focus leaves the user nowhere, and Remind Me Later is Cancel Download.
+  Enter in the notes is Install, the default button; one held down since it opened the dialog is not.
+- **`SharedServices`** makes the notification center, the controller and the scheduler for `Program`, so tests cover what
+  the settings and `--instance` change.
+- **No test starts an installer** or asks a server outside this computer: `InstallerStarter.StartProcess`, which
+  `InstallerStarterTests` replace, `FakeInstallerStarter`, `FakeUpdateService`,
   and `UpdateServer`, which listens on the loopback address alone.

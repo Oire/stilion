@@ -151,19 +151,19 @@ internal static class Program {
                 // Only the copy that holds the instance keeps the session: it alone hears the copies
                 // started after it, so no other writes over its backups.
                 var session = instance is null ? null : CreateSession(folders);
-                // Windows notifications are for the installed copy the user works in: asked for with no
-                // shortcut, wxWidgets would make one, and a Stilion apart from it isn't what the user would
-                // take them to come from.
-                var toasts = options.IsSeparateInstance ? null : ToastPresenter.Create(ToastShortcut.Find());
-                // A Stilion apart from the one in use asks no server anything, as a check run doesn't.
-                var updates = options.IsSeparateInstance
-                    ? null
-                    : new UpdateService(folders, UpdateSource.Stilion, new InstallerStarter(), () => language);
+                SharedServices shared = new(
+                    folders,
+                    settings,
+                    options.IsSeparateInstance,
+                    keepsSession: instance is not null,
+                    // For the installed copy alone: asked for with no shortcut, wxWidgets would make one.
+                    static () => ToastPresenter.Create(ToastShortcut.Find()),
+                    () => new UpdateService(folders, UpdateSource.Stilion, new InstallerStarter(), () => language)
+                );
                 StartWindows(
                     folders,
                     settings,
-                    toasts,
-                    updates,
+                    shared,
                     session,
                     options.Paths.Count > 0 ? commandLine : null,
                     instance,
@@ -214,8 +214,7 @@ internal static class Program {
     /// </summary>
     /// <param name="folders">The app's folders.</param>
     /// <param name="settings">The settings, which every window shares.</param>
-    /// <param name="toasts">What shows Windows notifications, disposed with the last window; null when none are shown.</param>
-    /// <param name="updates">What finds updates, disposed with the last window; null for a copy that never looks for any.</param>
+    /// <param name="shared">The notifications and the updates every window shares, disposed with the last window.</param>
     /// <param name="session">What keeps the session; null when none is kept.</param>
     /// <param name="commandLine">
     /// This copy's command line as <see cref="CommandLineRouter.CreateMessage"/> makes it; null when it
@@ -226,8 +225,7 @@ internal static class Program {
     private static void StartWindows(
         AppFolders folders,
         SettingsService settings,
-        ToastPresenter? toasts,
-        UpdateService? updates,
+        SharedServices shared,
         SessionService? session,
         IReadOnlyList<string>? commandLine,
         SingleInstance? instance,
@@ -235,28 +233,17 @@ internal static class Program {
     ) {
         // One catalog of languages, so one a window imports or removes reaches every window.
         var grammars = MainWindow.CreateGrammars(folders);
-        NotificationCenter notifications = new(toasts, () => settings.Current.Notifications.Toasts);
-        var controller = updates is null ? null : new UpdateController(updates, settings, notifications);
-        // Only the copy that keeps the session can update Stilion without losing what isn't saved.
-        var scheduler = controller is null || instance is null ? null : new UpdateScheduler(
-            updates!,
-            controller.CheckInBackgroundAsync,
-            () => settings.Current.Updates.CheckAutomatically,
-            folders
-        );
         PrismAnnouncer prism = new();
         try {
             WindowStarter starter = new(
-                () => new MainWindow(folders, settings, prism, grammars, notifications, controller),
+                () => new MainWindow(folders, settings, prism, grammars, shared.Notifications, shared.Updates),
                 window => window.ShowWithEditorFocused(),
                 session,
                 () => {
                     instance?.Dispose();
                     released();
                     prism.Dispose();
-                    toasts?.Dispose();
-                    scheduler?.Dispose();
-                    updates?.Dispose();
+                    shared.Dispose();
                 }
             );
             if (instance is not null) {
@@ -266,18 +253,10 @@ internal static class Program {
             }
 
             starter.Start(commandLine);
-            if (scheduler is not null) {
-                _ = StartOnceRestoredAsync(scheduler, starter.Restored);
-            }
+            _ = shared.StartAsync(starter.Restored);
         } catch {
             prism.Dispose();
             throw;
         }
-    }
-
-    /// <summary>Looks for updates in the background once every window is back, never while Stilion starts.</summary>
-    private static async Task StartOnceRestoredAsync(UpdateScheduler scheduler, Task restored) {
-        await restored;
-        scheduler.Start();
     }
 }

@@ -8,6 +8,7 @@ using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Panes;
 using Oire.Stilion.Utils.Constants;
 using WxKit;
+using InteropMethods = Oire.Stilion.Interop.NativeMethods;
 
 namespace Oire.Stilion.Tests.Ui.Panes;
 
@@ -56,20 +57,20 @@ public sealed class NotificationsPaneTests {
         return notification;
     }
 
-    /// <summary>Presses Ctrl+K N, given to the chord handler as CharHook gives it, and gives the page's list, which has the focus.</summary>
+    /// <summary>Presses Ctrl+K N, given to the window as CharHook gives it, and gives the page's list, which has the focus.</summary>
     private static async Task<ListBox> OpenPage(MainWindow window) {
-        window.Chords.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
-        window.Chords.HandleKey((KeyCode)'N', KeyModifiers.None).Should().BeTrue();
+        window.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
+        window.HandleKey((KeyCode)'N', KeyModifiers.None).Should().BeTrue();
         await Gui.WaitUntil(() => window.NotificationsPane.List is { HasFocus: true });
         return window.NotificationsPane.List!;
     }
 
     /// <summary>
-    /// Presses <paramref name="key"/> in the list, given to the page as the window's CharHook gives it, which
-    /// wxWidgets raises for no key posted to a window but Escape.
+    /// Presses <paramref name="key"/> in the list, given to the window as its CharHook gives it, which wxWidgets
+    /// raises for no key posted to a window but Escape.
     /// </summary>
     private static void Press(MainWindow window, KeyCode key) =>
-        window.NotificationsPane.HandleKey(key, KeyModifiers.None).Should().BeTrue();
+        window.HandleKey(key, KeyModifiers.None).Should().BeTrue();
 
     /// <summary>The sentences of the list's items, without their times.</summary>
     private static IEnumerable<string> Sentences(MainWindow window) =>
@@ -145,6 +146,42 @@ public sealed class NotificationsPaneTests {
         Press(window, KeyCode.Return);
         KeyPresser.OpenContextMenuFromTheKeyboard(list.NativeHandle);
         announcer.Messages.Should().Equal(Enumerable.Repeat("There are no notifications.", 3));
+    });
+
+    // The tabs' name alone says nothing of what is on the page.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ComingToThePageWithNoneSaysSo(bool isWithTheCommand) => WithWindow(async (window, announcer) => {
+        if (isWithTheCommand) {
+            window.Commands.Run(CommandId.Panel).Should().BeTrue();
+        } else {
+            window.PanelSplitter.ShowPane();
+            announcer.Messages.Should().BeEmpty("the user isn't there");
+            await KeyPresser.Post(window.Editor.NativeHandle, KeyPresser.F6, () => window.NotificationsPane.List is { HasFocus: true });
+        }
+
+        window.NotificationsPane.List!.HasFocus.Should().BeTrue();
+        announcer.Messages.Should().Equal("There are no notifications.");
+
+        // With one, the list reads it.
+        window.Tabs.FocusCurrent();
+        Post(window, "One.");
+        announcer.Clear();
+        window.BottomPane.FocusCurrent();
+        announcer.Messages.Should().BeEmpty();
+    });
+
+    [Fact]
+    public Task AnActionThatDismissesTheLastOneSaysThatNoneIsLeft() => WithWindow(async (window, announcer) => {
+        Post(window, "One.", new NotificationAction("&Do It", () => announcer.Announce("Done.", AnnouncementPriority.Medium)));
+        var list = await OpenPage(window);
+        announcer.Clear();
+
+        Press(window, KeyCode.Return);
+
+        announcer.Messages.Should().Equal("There are no notifications.", "Done.");
+        list.HasFocus.Should().BeTrue();
     });
 
     [Fact]
@@ -334,6 +371,73 @@ public sealed class NotificationsPaneTests {
     });
 
     [Fact]
+    public Task ADoubleClickRunsTheFirstAction() => WithWindow(async (window, _) => {
+        // WinUser.h: LBN_DBLCLK.
+        const int DoubleClicked = 2;
+        List<string> done = [];
+        Post(window, "Old.", new NotificationAction("&One", () => done.Add("one")), new NotificationAction("&Two", () => done.Add("two")));
+        Post(window, "New.", new NotificationAction("&Three", () => done.Add("three")));
+        var list = await OpenPage(window);
+        KeyPresser.PressKey(list.NativeHandle, KeyPresser.DownArrow);
+        // wxWidgets takes no double click away from an item, looking where the pointer was as the message came: the
+        // window goes there, since a test never moves the pointer.
+        var pointer = NativeMethods.GetMessagePos();
+        var item = list.ClientToScreen(new Point(20, TopOf(list, 1)));
+        var place = window.Position;
+        window.Position = new Point(place.X + (short)pointer - item.X, place.Y + (short)(pointer >> 16) - item.Y);
+
+        ButtonClicker.Notify(window.NotificationsPane, list, DoubleClicked);
+
+        done.Should().Equal("one");
+        Sentences(window).Should().Equal("New.");
+    });
+
+    // The menu is about the item under the pointer, not the one selected before.
+    [Fact]
+    public Task ARightClickSelectsTheItemItsOnAndItsMenuDismissesThatOne() => WithWindow(async (window, _) => {
+        // WinUser.h: WM_RBUTTONDOWN, WM_RBUTTONUP, MK_RBUTTON.
+        const int RightButtonDown = 0x0204;
+        const int RightButtonUp = 0x0205;
+        const int RightButton = 0x0002;
+        Post(window, "Old.");
+        Post(window, "New.");
+        var list = await OpenPage(window);
+        list.SelectedIndex.Should().Be(0);
+        var y = TopOf(list, 1);
+
+        var reading = PopupMenuCloser.ReadAndPressWhenShown('D', TimeSpan.FromSeconds(3));
+        InteropMethods.SendMessage(list.NativeHandle, RightButtonDown, RightButton, (y << 16) | 20);
+        InteropMethods.SendMessage(list.NativeHandle, RightButtonUp, 0, (y << 16) | 20);
+
+        (await reading).Should().NotBeNull();
+        Sentences(window).Should().Equal("New.");
+    });
+
+    // Each window is made active by Windows' own message, never brought to the front.
+    [Fact]
+    public Task WhatConcernsEveryWindowIsAnnouncedInTheOneActiveLast() => WithWindow((window, announcer) => {
+        CapturingAnnouncer otherAnnouncer = new();
+        var other = MainWindowBuilder.Build(otherAnnouncer, notifications: window.Notifications);
+        try {
+            MainWindowBuilder.ShowInBackground(other);
+            otherAnnouncer.Clear();
+
+            Activate(window);
+            Post(window, "First.");
+            Activate(other);
+            Post(window, "Second.");
+
+            announcer.Messages.Should().Equal("First.");
+            otherAnnouncer.Messages.Should().Equal("Second.");
+        } finally {
+            other.Destroy();
+        }
+
+        static void Activate(MainWindow window) =>
+            InteropMethods.SendMessage(window.NativeHandle, Win32Messages.WmActivate, Win32Messages.Activated, 0);
+    });
+
+    [Fact]
     public Task PostingWithTheFocusInTheEditorIsToldOnceAndMovesNothing() => WithWindow(async (window, announcer) => {
         window.ShowText("one two three", "a.txt");
         window.Editor.Select(4..7);
@@ -456,11 +560,16 @@ public sealed class NotificationsPaneTests {
             other.GetStatusText(StatusBarField.Notifications).Should().Be("1 notification");
             other.NotificationsPane.Build();
             other.NotificationsPane.List!.Items.Should().ContainSingle().Which.Should().StartWith("Shared.");
-            announcer.Messages.Concat(otherAnnouncer.Messages).Should().BeEquivalentTo("Own.", "Shared.");
+            announcer.Messages.Should().BeEmpty();
+            otherAnnouncer.Messages.Should().Equal(["Own.", "Shared."], "it opened last, and none was active since");
         } finally {
             other.Destroy();
         }
     });
+
+    /// <summary>A place in the item at <paramref name="index"/>, from the top of the list, near the item's own top.</summary>
+    private static int TopOf(ListBox list, int index) =>
+        Enumerable.Range(0, list.ClientSize.Height).First(y => list.HitTest(new Point(20, y)) == index) + 2;
 
     /// <summary>The events that make a screen reader read an item of the list: it took the focus, or was selected.</summary>
     private static IEnumerable<RecordedWinEvent> ReadByAList(WinEventRecorder recorder) =>

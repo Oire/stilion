@@ -90,10 +90,8 @@ internal sealed class ExplorerPane: Panel {
             new Question(
                 // TRANSLATORS: {0} is the name of a file or a folder.
                 _("Move {0} to the Recycle Bin?", name),
-                _("&Yes"),
-                _("&No")
-            ),
-            _("&Don't ask again")
+                QuestionButtons.Delete
+            )
         );
         AskName = (title, initialName, check) => NameDialog.Ask(this, title, initialName, this.announcer, check);
 

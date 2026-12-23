@@ -16,6 +16,9 @@ written in; each other language has a gettext catalog.
   `Product`, the same name, because WxKit's default is the assembly name, `stilion`.
 - **Settings, General, Interface language** lists English and every embedded catalog (`InterfaceLanguages`),
   each in its own name. A new language applies at the next start, before any window is made.
+- **A new language** needs its catalog; `docs/glossaries/<code>.json`; `installer/Languages/Custom.<code>.isl`, in
+  UTF-8 with a byte order mark, with its line in `[Languages]` of `installer/stilion.iss`; and, for a release,
+  `changelogs/<version>/<code>.md`. `InstallerScriptTests` fail without the installer's part.
 - **A change to a string changes every catalog, in the same task**: `dotnet build src/Stilion
   -t:WxKitUpdateCatalogs` updates the template and merges it into the catalogs; then translate what is new or
   marked fuzzy, by the glossaries. `./scripts/Check-Catalogs.ps1`, in CI too, refuses a template out of date with
@@ -39,8 +42,10 @@ before it is translated.
 
 Every menu, window and question gives each label a letter of its own, in every language. `MnemonicTests` checks
 it over `WindowCatalog`, with the side bar and the panel shown, since their controls share Alt with the menu
-bar. A letter must be typed on the language's usual keyboard without a dead key or AltGr.
-`LabelFitTests` checks that no label is cut off at the size a dialog opens with.
+bar. A question's buttons come from `QuestionButtons`, which has every question's. A letter must be typed on the
+language's usual keyboard without a dead key or AltGr.
+`LabelFitTests` checks that no label is cut off at the size a dialog opens with, nor a text of the status bar, whose
+fields are as wide as the longest texts expected in the language (`MainWindow.WidthOf`).
 
 ## Names of keys
 
@@ -61,7 +66,8 @@ names in Russian, Ukrainian and Hebrew (the maintainer's decision).
 In Hebrew, `InterfaceLanguages.Apply` has the windows laid out right to left: the menus, the side bar, the panel,
 the tabs, the status bar and every dialog.
 
-- **The editor, and the fields that hold code, a file's name, patterns or a position, stay left to right.** They
+- **The editor, and the fields that hold code, a file's name, a programming language's, patterns or a position, stay left
+  to right.** They
   are made through `TextDirection.MakeLeftToRight`: an edit control keeps the direction it's made in, whatever
   wxWidgets says after.
 - **Names begin and end with punctuation**, and in right-to-left text that punctuation goes to the wrong side:

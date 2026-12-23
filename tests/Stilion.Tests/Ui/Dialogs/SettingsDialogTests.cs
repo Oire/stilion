@@ -645,6 +645,23 @@ public sealed class SettingsDialogTests: IDisposable {
     });
 
     [Fact]
+    public Task ImportingAThemeAnotherProgramHoldsSaysWhyItCant() => WithDialog((dialog, recorded) => {
+        var path = Path.Combine(root, "owl.json");
+        File.WriteAllText(path, """{ "name": "Night Owl", "colors": {} }""");
+        using FileStream held = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        List<string> errors = [];
+        var page = dialog.Appearance;
+        page.ChooseThemeFile = () => path;
+        page.ShowError = errors.Add;
+
+        page.Import();
+
+        errors.Should().Equal("Stilion couldn't import the theme. Another program has the file open. Close it there and try again.");
+        page.HasImported.Should().BeFalse();
+        recorded.Announcer.Messages.Should().BeEmpty();
+    });
+
+    [Fact]
     public Task ImportingAFileThatIsNotAThemeSaysSo() => WithDialog((dialog, recorded) => {
         var path = Path.Combine(root, "notes.json");
         File.WriteAllText(path, """{ "todo": "buy milk" }""");

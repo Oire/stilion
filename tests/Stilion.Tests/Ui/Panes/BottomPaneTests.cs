@@ -70,7 +70,7 @@ public sealed class BottomPaneTests {
     public Task ItIsHiddenAtFirstAndF6SkipsIt() => WithWindow((window, announcer, _) => {
         window.PanelSplitter.IsPaneShown.Should().BeFalse();
         window.BottomPane.IsShown.Should().BeFalse();
-        window.PanelSplitter.PaneHeight.Should().BeNull("it was never shown");
+        window.PanelSplitter.PaneSize.Should().BeNull("it was never shown");
         window.PanelSplitter.PanePercentage.Should().Be(0);
         window.Commands.Find(CommandId.Panel)!.IsChecked!().Should().BeFalse();
 
@@ -92,7 +92,7 @@ public sealed class BottomPaneTests {
         list.Name.Should().Be("FIRST");
         announcer.Messages.Should().BeEmpty("the screen reader names what took the focus itself");
         window.PanelSplitter.PanePercentage.Should().BeInRange(31, 34, "it takes a third of the window at first");
-        window.BottomPane.Size.Height.Should().Be(window.FromDip(window.PanelSplitter.PaneHeight!.Value));
+        window.BottomPane.Size.Height.Should().Be(window.FromDip(window.PanelSplitter.PaneSize!.Value));
     }, "first");
 
     [Fact]
@@ -135,7 +135,7 @@ public sealed class BottomPaneTests {
     [Fact]
     public Task F6AndShiftF6GoThroughItAfterTheEditor() => WithWindow(async (window, announcer, lists) => {
         window.PanelSplitter.ShowPane();
-        window.Splitter.ShowSideBar();
+        window.Splitter.ShowPane();
         var tree = window.Explorer.Tree;
 
         await KeyPresser.Post(window.Editor.NativeHandle, KeyPresser.F6, () => Window.FindFocus() == lists[0]);
@@ -218,11 +218,11 @@ public sealed class BottomPaneTests {
         splitter.ShowPane();
         var before = splitter.SashPosition;
 
-        window.Chords.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
-        window.Chords.HandleKey(KeyCode.Up, KeyModifiers.None).Should().BeTrue();
+        window.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
+        window.HandleKey(KeyCode.Up, KeyModifiers.None).Should().BeTrue();
         splitter.SashPosition.Should().BeLessThan(before);
-        window.Chords.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
-        window.Chords.HandleKey(KeyCode.Down, KeyModifiers.None).Should().BeTrue();
+        window.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
+        window.HandleKey(KeyCode.Down, KeyModifiers.None).Should().BeTrue();
         splitter.SashPosition.Should().Be(before);
 
         announcer.Messages.Should().HaveCount(4, "each chord's first key says the second is awaited, and each chord says the share");
@@ -233,7 +233,7 @@ public sealed class BottomPaneTests {
     public Task TheSashStopsAtEachPanesShortestAndSaysSo() => WithWindow((window, announcer, _) => {
         var splitter = window.PanelSplitter;
         splitter.ShowPane();
-        var shortest = splitter.FromDip(BottomPaneSplitter.MinimumPaneHeight);
+        var shortest = splitter.FromDip(PaneSplitter.SmallestPane);
 
         for (var press = 0; press < 10; press++) {
             window.Commands.Run(CommandId.ShorterPanel);
@@ -258,7 +258,7 @@ public sealed class BottomPaneTests {
         window.Commands.Run(CommandId.ShorterPanel).Should().BeFalse();
 
         announcer.Messages.Should().Equal("The panel is hidden.", "The panel is hidden.");
-        window.PanelSplitter.PaneHeight.Should().BeNull();
+        window.PanelSplitter.PaneSize.Should().BeNull();
         return Task.CompletedTask;
     }, "first");
 
@@ -266,23 +266,23 @@ public sealed class BottomPaneTests {
     public Task ItKeepsItsHeightWhileHiddenAndAsTheWindowIsResizedOrMinimized() => WithWindow((window, _, _) => {
         var splitter = window.PanelSplitter;
         splitter.ShowPane();
-        splitter.PaneHeight = 150;
-        splitter.PaneHeight.Should().Be(150);
+        splitter.PaneSize = 150;
+        splitter.PaneSize.Should().Be(150);
         window.BottomPane.Size.Height.Should().Be(window.FromDip(150));
 
         window.Size = window.FromDip(new Size(900, 700));
-        splitter.PaneHeight.Should().Be(150, "the editor takes what the window gains");
+        splitter.PaneSize.Should().Be(150, "the editor takes what the window gains");
         window.Size = window.FromDip(WindowSize);
-        splitter.PaneHeight.Should().Be(150);
+        splitter.PaneSize.Should().Be(150);
 
         window.Commands.Run(CommandId.Panel);
-        splitter.PaneHeight.Should().Be(150, "a hidden panel keeps its height");
+        splitter.PaneSize.Should().Be(150, "a hidden panel keeps its height");
         window.Commands.Run(CommandId.Panel);
-        splitter.PaneHeight.Should().Be(150);
+        splitter.PaneSize.Should().Be(150);
 
         window.IsMinimized = true;
         window.CaptureState(null, _ => null).BottomPaneHeight.Should().Be(150, "the session of a minimized window keeps it");
-        FluentActions.Invoking(() => splitter.PaneHeight = 0).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => splitter.PaneSize = 0).Should().Throw<ArgumentOutOfRangeException>();
         return Task.CompletedTask;
     }, "first");
 
@@ -298,7 +298,7 @@ public sealed class BottomPaneTests {
             first.Size = first.FromDip(WindowSize);
             MainWindowBuilder.ShowInBackground(first);
             first.PanelSplitter.ShowPane();
-            first.PanelSplitter.PaneHeight = 170;
+            first.PanelSplitter.PaneSize = 170;
             first.BottomPane.Select("second");
             if (!isShown) {
                 first.PanelSplitter.HidePane();
@@ -324,7 +324,7 @@ public sealed class BottomPaneTests {
             await Gui.WaitUntil(() => Window.FindFocus() == window.Editor);
 
             window.PanelSplitter.IsPaneShown.Should().Be(isShown);
-            window.PanelSplitter.PaneHeight.Should().Be(170);
+            window.PanelSplitter.PaneSize.Should().Be(170);
             window.BottomPane.Current!.Name.Should().Be("second");
             if (isShown) {
                 window.BottomPane.Size.Height.Should().Be(window.FromDip(170));
@@ -341,7 +341,7 @@ public sealed class BottomPaneTests {
         await window.RestoreAsync(new WindowState { BottomPaneVisible = true, BottomPaneHeight = 5000 });
 
         window.PanelSplitter.IsPaneShown.Should().BeTrue();
-        window.Tabs.Size.Height.Should().Be(window.FromDip(BottomPaneSplitter.MinimumPaneHeight));
+        window.Tabs.Size.Height.Should().Be(window.FromDip(PaneSplitter.SmallestPane));
     }, "first");
 
     [Fact]

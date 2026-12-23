@@ -46,8 +46,8 @@ public sealed class SpokenTextTests {
             }
 
             window.Commands.Run(CommandId.WordWrap);
-            window.Chords.HandleKey((KeyCode)'K', KeyModifiers.Control);
-            window.Chords.HandleKey((KeyCode)'X', KeyModifiers.None);
+            window.HandleKey((KeyCode)'K', KeyModifiers.Control);
+            window.HandleKey((KeyCode)'X', KeyModifiers.None);
 
             window.ShowText("one\n\ttwo\n#three#\n", ".txt");
             window.FindReplace.ShowFind();

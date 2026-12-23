@@ -65,7 +65,8 @@ internal sealed class LanguageDialog: Dialog {
         // Each label first: a control takes its accessible name from the StaticText just before it.
         // TRANSLATORS: The field over the list: only the languages with this text in their names are listed.
         FilterLabel = new StaticText(this, _("&Filter:"));
-        Filter = new TextCtrl(this);
+        // What is typed is a language's name, such as C#, as the list shows it.
+        Filter = TextDirection.MakeLeftToRight(this, () => new TextCtrl(this));
         // TRANSLATORS: A programming language, such as C#.
         ListLabel = new StaticText(this, _("&Language:"));
         List = new ListBox(this, [], style: ListBoxStyle.Single);
@@ -293,9 +294,7 @@ internal sealed class LanguageDialog: Dialog {
         Question question = new(
             // TRANSLATORS: {0} is a programming language, or several with commas between them.
             _("Remove {0}? Stilion will delete the imported files.", names),
-            _("&Remove"),
-            // TRANSLATORS: Button: the answer no to Remove.
-            _("&Keep"),
+            QuestionButtons.Remove,
             IsNoDefault: true
         );
         if (!Confirm(question)) {

@@ -275,6 +275,12 @@ internal sealed class AutoSaver: IDisposable {
             return;
         }
 
+        // Closed during the write, with Don't Save: the user chose to lose that text.
+        if (page.IsDisposed || !tabs.Pages.Contains(page)) {
+            logger.Information("An automatic save of a document closed meanwhile failed: {Failure}", failure);
+            return;
+        }
+
         ShowMessage(failure);
         Notification notification = new() { Message = failure, Severity = NotificationSeverity.Error, Window = window };
         failed.Add(page, notification);

@@ -386,4 +386,20 @@ public sealed class SettingsServiceTests: IDisposable {
     [Fact]
     public void KeepsTheFileInTheSettingsFolder() =>
         CreateService().FilePath.Should().Be(Path.Combine(folders.Settings, "settings.json"));
+
+    [Theory]
+    [InlineData("""{ "notifications": null, "updates": { "checkAutomatically": false, "skippedVersion": null } }""", false, "notifications", "updates.skippedVersion")]
+    [InlineData("""{ "updates": null }""", true, "updates")]
+    public void PutsNullNotificationsAndUpdatesBackToTheirDefaultsAndLogsThem(string text, bool isChecking, params string[] fixedNames) {
+        File.WriteAllText(SettingsFile, text);
+
+        var settings = Loaded().Current;
+
+        settings.Notifications.Should().BeEquivalentTo(new NotificationSettings());
+        settings.Updates.Should().BeEquivalentTo(new UpdateSettings { CheckAutomatically = isChecking });
+        var warning = sink.Events.Should().ContainSingle(static logged => logged.Level == LogEventLevel.Warning).Subject;
+        foreach (var name in fixedNames) {
+            warning.Properties["Settings"].ToString().Should().Contain(name);
+        }
+    }
 }

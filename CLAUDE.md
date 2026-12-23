@@ -256,6 +256,8 @@ into a `.csproj`.** Every version has four parts, `X.Y.Z.N`:
 - A three-part tag `vX.Y.Z` (annotated, "Start development of version X.Y.Z") **opens a
   development cycle**. Every commit after it builds as `X.Y.Z.N`, where `N` is the commit
   distance from that tag.
+- The first cycle has no such tag: `next-version` in `GitVersion.yml` stands in for it. **Never make `v1.0.0`**: `N`
+  would start again from 0, and installed copies would refuse every later build (`docs/architecture/releasing.md`).
 - The release commit gets a **four-part tag `vX.Y.Z.N`** with exactly the version that commit
   builds as. GitVersion doesn't count from a four-part tag; it only marks the commit.
 - The next cycle's three-part tag goes on the next commit, never on the release commit itself.

@@ -142,15 +142,6 @@ msgstr ""
 msgid "{0} changed on disk. Reload it and lose your changes?"
 msgstr ""
 
-#. TRANSLATORS: Button: reads the file from the disk again.
-#: Documents/DiskChangeWatcher.cs:235
-msgid "&Reload"
-msgstr ""
-
-#: Documents/DiskChangeWatcher.cs:236
-msgid "&Keep My Changes"
-msgstr ""
-
 #. TRANSLATORS: {0} is a file's name, on its tab and in the window's title: the file is gone from the disk.
 #: Documents/Document.cs:95
 #, csharp-format
@@ -159,9 +150,9 @@ msgstr ""
 
 #. TRANSLATORS: What the status bar and the list of languages say of a file in no programming language.
 #: Documents/Document.cs:116
-#: Ui/Dialogs/LanguageDialog.cs:265
-#: Ui/EditorPage.cs:464
-#: Ui/EditorPage.cs:470
+#: Ui/Dialogs/LanguageDialog.cs:266
+#: Ui/EditorPage.cs:466
+#: Ui/EditorPage.cs:472
 msgid "Plain Text"
 msgstr ""
 
@@ -171,193 +162,148 @@ msgstr ""
 msgid "{0} looks like a binary file. Open it anyway?"
 msgstr ""
 
-#: Documents/DocumentService.cs:212
-msgid "&Open"
-msgstr ""
-
-#: Documents/DocumentService.cs:213
-msgid "Do&n't Open"
-msgstr ""
-
 #. TRANSLATORS: {0} is a file's name, {1} an encoding's, such as Windows-1251. Name the menu and the
 #. command, "Reopen with Encoding...", as you translated them.
-#: Documents/DocumentService.cs:259
+#: Documents/DocumentService.cs:258
 #, csharp-format
 msgid "{0} isn't UTF-8, so Stilion opened it as {1}. To choose another encoding, use Reopen with Encoding on the File menu."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name. LF is a kind of line ending, and stays as it is.
-#: Documents/DocumentService.cs:268
-#: Documents/DocumentService.cs:977
+#: Documents/DocumentService.cs:267
+#: Documents/DocumentService.cs:975
 #, csharp-format
 msgid "{0} had mixed line endings. They're all LF now."
 msgstr ""
 
 #. TRANSLATORS: {0} is the name of the file the user wants to save this tab's text as.
-#: Documents/DocumentService.cs:571
+#: Documents/DocumentService.cs:570
 #, csharp-format
 msgid "{0} is open in another tab, with unsaved changes. Save or close it first."
 msgstr ""
 
 #. TRANSLATORS: Said once the text of this tab is saved as a file that was open in another tab, too; {0}
 #. is the file's name.
-#: Documents/DocumentService.cs:580
+#: Documents/DocumentService.cs:579
 #, csharp-format
 msgid "{0} is in this tab now. Its other tab was closed."
 msgstr ""
 
 #. TRANSLATORS: The title of the dialog the command of the same name opens.
-#: Documents/DocumentService.cs:641
+#: Documents/DocumentService.cs:640
 msgid "Reopen with Encoding"
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name. Reopening reads the file again in another encoding. The buttons are
 #. Reopen and Don't Reopen.
-#: Documents/DocumentService.cs:648
+#: Documents/DocumentService.cs:647
 #, csharp-format
 msgid "Reopen {0} and lose your changes?"
 msgstr ""
 
-#: Documents/DocumentService.cs:649
-msgid "&Reopen"
-msgstr ""
-
-#: Documents/DocumentService.cs:650
-msgid "Do&n't Reopen"
-msgstr ""
-
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:701
+#: Documents/DocumentService.cs:699
 #, csharp-format
 msgid "{0} changed while it was read, so it wasn't reopened. Try again."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name, {1} an encoding's, such as UTF-8.
-#: Documents/DocumentService.cs:736
+#: Documents/DocumentService.cs:734
 #, csharp-format
 msgid "{0} has bytes that aren't valid in {1}. Saving will change them."
 msgstr ""
 
 #. TRANSLATORS: The title of the dialog the command of the same name opens.
-#: Documents/DocumentService.cs:762
+#: Documents/DocumentService.cs:760
 msgid "Save with Encoding"
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1038
+#: Documents/DocumentService.cs:1036
 #, csharp-format
 msgid "Stilion couldn't save {0}: its folder isn't there."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1040
+#: Documents/DocumentService.cs:1038
 #, csharp-format
 msgid "Stilion couldn't save {0}: you don't have permission to write there."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1043
+#: Documents/DocumentService.cs:1041
 #, csharp-format
 msgid "Stilion couldn't save {0}. The log has the details."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1049
+#: Documents/DocumentService.cs:1047
 #, csharp-format
 msgid "Stilion couldn't open {0}: the file isn't there."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1051
+#: Documents/DocumentService.cs:1049
 #, csharp-format
 msgid "Stilion couldn't open {0}: you don't have permission to read it."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1054
+#: Documents/DocumentService.cs:1052
 #, csharp-format
 msgid "Stilion couldn't open {0}. The log has the details."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name. Said when a file takes a while to open.
-#: Documents/DocumentService.cs:1106
+#: Documents/DocumentService.cs:1104
 #, csharp-format
 msgid "Opening {0}."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name, {1} its size, {2} the largest size, both in megabytes.
-#: Documents/DocumentService.cs:1113
+#: Documents/DocumentService.cs:1111
 #, csharp-format
 msgid "{0} is {1} MB. Stilion opens files up to {2} MB."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name, {1} an encoding's, such as UTF-8.
-#: Documents/DocumentService.cs:1262
+#: Documents/DocumentService.cs:1260
 #, csharp-format
 msgid "Saving {0} as {1} will change characters that couldn't be read. Save anyway?"
 msgstr ""
 
-#: Documents/DocumentService.cs:1263
-#: Documents/DocumentService.cs:1296
-#: Documents/DocumentService.cs:1472
-#: Ui/Dialogs/SaveChangesDialog.cs:38
-#: Ui/MainWindow.cs:1248
-msgid "&Save"
-msgstr ""
-
-#: Documents/DocumentService.cs:1264
-#: Documents/DocumentService.cs:1297
-#: Documents/DocumentService.cs:1473
-#: Ui/Dialogs/SaveChangesDialog.cs:39
-#: Ui/Dialogs/SaveChangesDialog.cs:70
-msgid "Do&n't Save"
-msgstr ""
-
 #. TRANSLATORS: {0} is a file's name, {1} an encoding's, such as Windows-1251.
-#: Documents/DocumentService.cs:1295
+#: Documents/DocumentService.cs:1292
 #, csharp-format
 msgid "{0} has characters that {1} can't store. Saving will change them. Save anyway?"
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name. The buttons are Save As and Cancel.
-#: Documents/DocumentService.cs:1334
+#: Documents/DocumentService.cs:1330
 #, csharp-format
 msgid "Stilion couldn't save {0}: you don't have permission to write there. Save it somewhere else?"
 msgstr ""
 
-#: Documents/DocumentService.cs:1335
-#: Ui/MainWindow.cs:1261
-msgid "Save &As..."
-msgstr ""
-
-#. TRANSLATORS: The button of dialogs and questions. It has no letter to underline, as in Windows.
-#: Documents/DocumentService.cs:1336
-#: Ui/Dialogs/SaveChangesDialog.cs:40
-#: Ui/Dialogs/SaveChangesDialog.cs:71
-#: Ui/StockLabels.cs:21
-msgid "Cancel"
-msgstr ""
-
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1367
+#: Documents/DocumentService.cs:1362
 #, csharp-format
 msgid "{0} was moved or renamed while it was saved. Save it again."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1432
+#: Documents/DocumentService.cs:1427
 #, csharp-format
 msgid "{0} has characters the editor can't keep as they are, such as line separators. Saving will change them."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name. The buttons are Save and Don't Save.
-#: Documents/DocumentService.cs:1471
+#: Documents/DocumentService.cs:1466
 #, csharp-format
 msgid "{0} changed on disk since Stilion read it. Save over it?"
 msgstr ""
 
 #. TRANSLATORS: The title of Windows' dialog for saving a file.
-#: Documents/DocumentService.cs:1546
+#: Documents/DocumentService.cs:1540
 msgid "Save As"
 msgstr ""
 
@@ -805,7 +751,7 @@ msgid "&Find Next"
 msgstr ""
 
 #: Ui/Dialogs/FindDialog.cs:62
-#: Ui/MainWindow.cs:1444
+#: Ui/MainWindow.cs:1452
 msgid "Find Pre&vious"
 msgstr ""
 
@@ -868,28 +814,28 @@ msgid "&Filter:"
 msgstr ""
 
 #. TRANSLATORS: A programming language, such as C#.
-#: Ui/Dialogs/LanguageDialog.cs:70
+#: Ui/Dialogs/LanguageDialog.cs:71
 msgid "&Language:"
 msgstr ""
 
 #. TRANSLATORS: A programming language, such as C#.
-#: Ui/Dialogs/LanguageDialog.cs:73
+#: Ui/Dialogs/LanguageDialog.cs:74
 msgid "Language"
 msgstr ""
 
-#: Ui/Dialogs/LanguageDialog.cs:82
-#: Ui/Dialogs/LanguageDialog.cs:296
+#: Ui/Dialogs/LanguageDialog.cs:83
+#: Ui/Dialogs/QuestionButtons.cs:44
 msgid "&Remove"
 msgstr ""
 
-#: Ui/Dialogs/LanguageDialog.cs:211
-#: Ui/Dialogs/LanguageDialog.cs:226
+#: Ui/Dialogs/LanguageDialog.cs:212
+#: Ui/Dialogs/LanguageDialog.cs:227
 msgid "No language matches the filter."
 msgstr ""
 
 #. TRANSLATORS: {0} is how many programming languages the filter leaves in the list, {1} the name of the
 #. selected one.
-#: Ui/Dialogs/LanguageDialog.cs:225
+#: Ui/Dialogs/LanguageDialog.cs:226
 #, csharp-format
 msgid "{0} language. {1} selected."
 msgid_plural "{0} languages. {1} selected."
@@ -897,30 +843,25 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. TRANSLATORS: {0} is a programming language that the user imported.
-#: Ui/Dialogs/LanguageDialog.cs:267
+#: Ui/Dialogs/LanguageDialog.cs:268
 #, csharp-format
 msgid "{0} (imported)"
 msgstr ""
 
 #. TRANSLATORS: {0} is a programming language, or several with commas between them.
-#: Ui/Dialogs/LanguageDialog.cs:295
+#: Ui/Dialogs/LanguageDialog.cs:296
 #, csharp-format
 msgid "Remove {0}? Stilion will delete the imported files."
 msgstr ""
 
-#. TRANSLATORS: Button: the answer no to Remove.
-#: Ui/Dialogs/LanguageDialog.cs:298
-msgid "&Keep"
-msgstr ""
-
 #. TRANSLATORS: {0} is a programming language, or several; {1} is a sentence that says why.
-#: Ui/Dialogs/LanguageDialog.cs:310
+#: Ui/Dialogs/LanguageDialog.cs:309
 #, csharp-format
 msgid "Stilion couldn't remove {0}. {1}"
 msgstr ""
 
 #. TRANSLATORS: {0} is a programming language, or several with commas between them.
-#: Ui/Dialogs/LanguageDialog.cs:323
+#: Ui/Dialogs/LanguageDialog.cs:322
 #, csharp-format
 msgid "Removed {0}."
 msgstr ""
@@ -928,6 +869,77 @@ msgstr ""
 #. TRANSLATORS: The name of the new file or folder.
 #: Ui/Dialogs/NameDialog.cs:44
 msgid "&Name:"
+msgstr ""
+
+#. TRANSLATORS: Button: reads the file from the disk again.
+#: Ui/Dialogs/QuestionButtons.cs:20
+msgid "&Reload"
+msgstr ""
+
+#: Ui/Dialogs/QuestionButtons.cs:21
+msgid "&Keep My Changes"
+msgstr ""
+
+#: Ui/Dialogs/QuestionButtons.cs:25
+msgid "&Open"
+msgstr ""
+
+#: Ui/Dialogs/QuestionButtons.cs:25
+msgid "Do&n't Open"
+msgstr ""
+
+#: Ui/Dialogs/QuestionButtons.cs:28
+msgid "&Reopen"
+msgstr ""
+
+#: Ui/Dialogs/QuestionButtons.cs:28
+msgid "Do&n't Reopen"
+msgstr ""
+
+#: Ui/Dialogs/QuestionButtons.cs:31
+#: Ui/Dialogs/QuestionButtons.cs:37
+#: Ui/MainWindow.cs:1256
+msgid "&Save"
+msgstr ""
+
+#: Ui/Dialogs/QuestionButtons.cs:31
+#: Ui/Dialogs/QuestionButtons.cs:37
+#: Ui/Dialogs/QuestionButtons.cs:40
+msgid "Do&n't Save"
+msgstr ""
+
+#: Ui/Dialogs/QuestionButtons.cs:34
+#: Ui/MainWindow.cs:1269
+msgid "Save &As..."
+msgstr ""
+
+#. TRANSLATORS: The button of dialogs and questions. It has no letter to underline, as in Windows.
+#: Ui/Dialogs/QuestionButtons.cs:34
+#: Ui/Dialogs/QuestionButtons.cs:37
+#: Ui/Dialogs/QuestionButtons.cs:40
+#: Ui/StockLabels.cs:21
+msgid "Cancel"
+msgstr ""
+
+#: Ui/Dialogs/QuestionButtons.cs:40
+msgid "Save &All"
+msgstr ""
+
+#. TRANSLATORS: Button: the answer no to Remove.
+#: Ui/Dialogs/QuestionButtons.cs:46
+msgid "&Keep"
+msgstr ""
+
+#: Ui/Dialogs/QuestionButtons.cs:50
+msgid "&Yes"
+msgstr ""
+
+#: Ui/Dialogs/QuestionButtons.cs:50
+msgid "&No"
+msgstr ""
+
+#: Ui/Dialogs/QuestionButtons.cs:50
+msgid "&Don't ask again"
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name. The buttons are Save, Don't Save and Cancel.
@@ -938,13 +950,9 @@ msgstr ""
 
 #. TRANSLATORS: {0} is a file's name, or several with commas between them. The buttons are Save All, Don't
 #. Save and Cancel.
-#: Ui/Dialogs/SaveChangesDialog.cs:50
+#: Ui/Dialogs/SaveChangesDialog.cs:51
 #, csharp-format
 msgid "Save changes to {0} before closing the window?"
-msgstr ""
-
-#: Ui/Dialogs/SaveChangesDialog.cs:69
-msgid "Save &All"
 msgstr ""
 
 #. TRANSLATORS: The list of the settings' pages: General, Editor, Appearance, Files.
@@ -970,75 +978,80 @@ msgstr ""
 msgid "Stilion couldn't save the settings, so they last only until it closes."
 msgstr ""
 
-#: Ui/Dialogs/UpdateDialog.cs:60
+#: Ui/Dialogs/UpdateDialog.cs:61
 msgid "Update Available"
 msgstr ""
 
 #. TRANSLATORS: {0} is the new version's number, {1} the number of the version in use.
-#: Ui/Dialogs/UpdateDialog.cs:77
+#: Ui/Dialogs/UpdateDialog.cs:78
 #, csharp-format
 msgid "Stilion {0} is available. You have {1}."
 msgstr ""
 
 #. TRANSLATORS: What changed in the new version.
-#: Ui/Dialogs/UpdateDialog.cs:80
+#: Ui/Dialogs/UpdateDialog.cs:81
 msgid "&Release notes:"
 msgstr ""
 
-#: Ui/Dialogs/UpdateDialog.cs:83
+#: Ui/Dialogs/UpdateDialog.cs:84
 msgid "This version has no release notes."
 msgstr ""
 
 #. TRANSLATORS: "It" is the update: Windows asks whether the installer may change the computer.
-#: Ui/Dialogs/UpdateDialog.cs:97
+#: Ui/Dialogs/UpdateDialog.cs:98
 msgid "Windows will ask for permission to install it."
 msgstr ""
 
 #. TRANSLATORS: A button: installs the new version of Stilion.
-#: Ui/Dialogs/UpdateDialog.cs:100
-#: Ui/UpdateController.cs:170
+#: Ui/Dialogs/UpdateDialog.cs:101
+#: Ui/UpdateController.cs:241
 msgid "&Install"
-msgstr ""
-
-#. TRANSLATORS: A button: does nothing now, and Stilion tells of the new version again another day.
-#: Ui/Dialogs/UpdateDialog.cs:102
-msgid "Remind Me &Later"
 msgstr ""
 
 #. TRANSLATORS: A button: Stilion doesn't tell of this version again.
 #: Ui/Dialogs/UpdateDialog.cs:104
-#: Ui/UpdateController.cs:171
+#: Ui/UpdateController.cs:242
 msgid "S&kip This Version"
 msgstr ""
 
-#: Ui/Dialogs/UpdateDialog.cs:190
+#: Ui/Dialogs/UpdateDialog.cs:204
 msgid "Downloading the update."
 msgstr ""
 
-#: Ui/Dialogs/UpdateDialog.cs:201
+#: Ui/Dialogs/UpdateDialog.cs:215
 msgid "Stilion couldn't download the update, or it wasn't signed by Oire. Nothing was installed."
 msgstr ""
 
-#: Ui/Dialogs/UpdateDialog.cs:227
+#. TRANSLATORS: A button: does nothing now, and Stilion tells of the new version again another day.
+#: Ui/Dialogs/UpdateDialog.cs:243
+msgid "Remind Me &Later"
+msgstr ""
+
+#. TRANSLATORS: A button, in place of Remind Me Later while the update downloads: stops it and closes the window.
+#: Ui/Dialogs/UpdateDialog.cs:247
+msgid "&Cancel Download"
+msgstr ""
+
+#: Ui/Dialogs/UpdateDialog.cs:249
 msgid "Download progress:"
 msgstr ""
 
 #. TRANSLATORS: Said and shown while Windows starts the installer of the new version.
-#: Ui/Dialogs/UpdateDialog.cs:231
+#: Ui/Dialogs/UpdateDialog.cs:253
 msgid "Starting the installer. Stilion will close, then open again."
 msgstr ""
 
-#: Ui/Dialogs/UpdateDialog.cs:233
+#: Ui/Dialogs/UpdateDialog.cs:255
 msgid "The installer didn't start, so Stilion stays open. Nothing was installed."
 msgstr ""
 
 #. TRANSLATORS: Said while the update downloads; {0} is a percentage, such as 50%.
-#: Ui/Dialogs/UpdateDialog.cs:237
+#: Ui/Dialogs/UpdateDialog.cs:259
 #, csharp-format
 msgid "{0} downloaded."
 msgstr ""
 
-#: Ui/Dialogs/UpdateDialog.cs:251
+#: Ui/Dialogs/UpdateDialog.cs:273
 msgid "Stilion couldn't keep your unsaved changes for its next start, so it didn't install the update. Save your files, start Stilion again, and try once more."
 msgstr ""
 
@@ -1048,7 +1061,7 @@ msgid "Untitled"
 msgstr ""
 
 #. TRANSLATORS: What the status bar says of a file that is too large to be colored.
-#: Ui/EditorPage.cs:463
+#: Ui/EditorPage.cs:307
 msgid "Plain Text, large file"
 msgstr ""
 
@@ -1074,7 +1087,7 @@ msgstr ""
 #: Ui/FailureMessages.cs:24
 #: Ui/FailureMessages.cs:38
 #: Ui/FailureMessages.cs:52
-#: Ui/Panes/ExplorerPane.cs:648
+#: Ui/Panes/ExplorerPane.cs:646
 #, csharp-format
 msgid "{0} isn't there anymore."
 msgstr ""
@@ -1293,13 +1306,13 @@ msgid "Code page {0}"
 msgstr ""
 
 #. TRANSLATORS: {0} is the folder's path.
-#: Ui/MainWindow.cs:659
+#: Ui/MainWindow.cs:667
 #, csharp-format
 msgid "The folder {0} isn't there anymore."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name, or several with commas between them; the plural counts them.
-#: Ui/MainWindow.cs:1003
+#: Ui/MainWindow.cs:1011
 #, csharp-format
 msgid "Stilion couldn't reopen {0}: it isn't there anymore."
 msgid_plural "Stilion couldn't reopen {0}: they aren't there anymore."
@@ -1307,381 +1320,381 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. TRANSLATORS: {0} is a file's name, or several with commas between them. "It" is Stilion.
-#: Ui/MainWindow.cs:1013
+#: Ui/MainWindow.cs:1021
 #, csharp-format
 msgid "Stilion couldn't read the unsaved changes to {0}. It will try again next time it starts."
 msgstr ""
 
 #. TRANSLATORS: The window's title: {0} is a file's name, or the folder's when no file is open, {1}
 #. Stilion.
-#: Ui/MainWindow.cs:1173
-#: Ui/MainWindow.cs:2436
+#: Ui/MainWindow.cs:1181
+#: Ui/MainWindow.cs:2467
 #, csharp-format
 msgid "{0} - {1}"
 msgstr ""
 
 #. TRANSLATORS: The window's title: {0} is a file's name, {1} the open folder's, {2} Stilion.
-#: Ui/MainWindow.cs:1175
+#: Ui/MainWindow.cs:1183
 #, csharp-format
 msgid "{0} - {1} - {2}"
 msgstr ""
 
 #. TRANSLATORS: In the About box.
-#: Ui/MainWindow.cs:1187
+#: Ui/MainWindow.cs:1195
 msgid "A light, fast, accessible code editor."
 msgstr ""
 
 #. TRANSLATORS: In the About box. The license's name stays in English.
-#: Ui/MainWindow.cs:1189
+#: Ui/MainWindow.cs:1197
 msgid "Licensed under the Apache License, Version 2.0."
 msgstr ""
 
 #. TRANSLATORS: Makes a new file, in a new tab.
-#: Ui/MainWindow.cs:1203
+#: Ui/MainWindow.cs:1211
 msgid "&New"
 msgstr ""
 
-#: Ui/MainWindow.cs:1211
+#: Ui/MainWindow.cs:1219
 msgid "&Open..."
 msgstr ""
 
-#: Ui/MainWindow.cs:1219
+#: Ui/MainWindow.cs:1227
 msgid "Open &Folder..."
 msgstr ""
 
 #. TRANSLATORS: Opens a menu of the files and folders opened most recently.
-#: Ui/MainWindow.cs:1229
+#: Ui/MainWindow.cs:1237
 msgid "Open Recen&t..."
 msgstr ""
 
-#: Ui/MainWindow.cs:1234
+#: Ui/MainWindow.cs:1242
 msgid "No folder or file was opened recently."
 msgstr ""
 
-#: Ui/MainWindow.cs:1240
+#: Ui/MainWindow.cs:1248
 msgid "New Win&dow"
 msgstr ""
 
-#: Ui/MainWindow.cs:1274
+#: Ui/MainWindow.cs:1282
 msgid "Save A&ll"
 msgstr ""
 
 #. TRANSLATORS: Reads the file again from the disk, in another encoding.
-#: Ui/MainWindow.cs:1285
+#: Ui/MainWindow.cs:1293
 msgid "&Reopen with Encoding..."
 msgstr ""
 
-#: Ui/MainWindow.cs:1297
+#: Ui/MainWindow.cs:1305
 msgid "Save &with Encoding..."
 msgstr ""
 
 #. TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
-#: Ui/MainWindow.cs:1306
+#: Ui/MainWindow.cs:1314
 msgid "&LF (Linux and macOS)"
 msgstr ""
 
 #. TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
-#: Ui/MainWindow.cs:1308
+#: Ui/MainWindow.cs:1316
 msgid "&CRLF (Windows)"
 msgstr ""
 
 #. TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
-#: Ui/MainWindow.cs:1310
+#: Ui/MainWindow.cs:1318
 msgid "C&R (classic Mac OS)"
 msgstr ""
 
-#: Ui/MainWindow.cs:1315
+#: Ui/MainWindow.cs:1323
 msgid "&Close Tab"
 msgstr ""
 
-#: Ui/MainWindow.cs:1328
+#: Ui/MainWindow.cs:1336
 msgid "Close W&indow"
 msgstr ""
 
-#: Ui/MainWindow.cs:1339
+#: Ui/MainWindow.cs:1347
 msgid "Settin&gs..."
 msgstr ""
 
-#: Ui/MainWindow.cs:1348
+#: Ui/MainWindow.cs:1356
 msgid "E&xit"
 msgstr ""
 
-#: Ui/MainWindow.cs:1365
+#: Ui/MainWindow.cs:1373
 msgid "&Undo"
 msgstr ""
 
-#: Ui/MainWindow.cs:1376
+#: Ui/MainWindow.cs:1384
 msgid "&Redo"
 msgstr ""
 
-#: Ui/MainWindow.cs:1387
+#: Ui/MainWindow.cs:1395
 msgid "Cu&t"
 msgstr ""
 
-#: Ui/MainWindow.cs:1396
+#: Ui/MainWindow.cs:1404
 msgid "&Copy"
 msgstr ""
 
-#: Ui/MainWindow.cs:1405
+#: Ui/MainWindow.cs:1413
 msgid "&Paste"
 msgstr ""
 
-#: Ui/MainWindow.cs:1415
-#: Ui/MainWindow.cs:1786
+#: Ui/MainWindow.cs:1423
+#: Ui/MainWindow.cs:1794
 msgid "&Delete"
 msgstr ""
 
-#: Ui/MainWindow.cs:1426
+#: Ui/MainWindow.cs:1434
 msgid "&Find..."
 msgstr ""
 
-#: Ui/MainWindow.cs:1435
+#: Ui/MainWindow.cs:1443
 msgid "Find &Next"
 msgstr ""
 
-#: Ui/MainWindow.cs:1453
+#: Ui/MainWindow.cs:1461
 msgid "R&eplace..."
 msgstr ""
 
-#: Ui/MainWindow.cs:1463
+#: Ui/MainWindow.cs:1471
 msgid "&Go to Line..."
 msgstr ""
 
-#: Ui/MainWindow.cs:1472
+#: Ui/MainWindow.cs:1480
 msgid "Select &All"
 msgstr ""
 
 #. TRANSLATORS: Shows or hides the explorer, the tree of the open folder's files. Not Windows' File
 #. Explorer.
-#: Ui/MainWindow.cs:1486
+#: Ui/MainWindow.cs:1494
 msgid "&Explorer"
 msgstr ""
 
 #. TRANSLATORS: Name the menu and the command, "Open &Folder...", as you translated them.
-#: Ui/MainWindow.cs:1495
+#: Ui/MainWindow.cs:1503
 msgid "No folder is open. To open one, use Open Folder on the File menu."
 msgstr ""
 
 #. TRANSLATORS: The side bar is the part of the window on the left that holds the explorer.
-#: Ui/MainWindow.cs:1507
+#: Ui/MainWindow.cs:1515
 msgid "Wi&der Side Bar"
 msgstr ""
 
-#: Ui/MainWindow.cs:1509
+#: Ui/MainWindow.cs:1517
 msgid "The side bar can't get any wider."
 msgstr ""
 
-#: Ui/MainWindow.cs:1517
+#: Ui/MainWindow.cs:1525
 msgid "&Narrower Side Bar"
 msgstr ""
 
-#: Ui/MainWindow.cs:1519
+#: Ui/MainWindow.cs:1527
 msgid "The side bar can't get any narrower."
 msgstr ""
 
 #. TRANSLATORS: Shows or hides the panel, the part of the window under the editor.
-#: Ui/MainWindow.cs:1528
+#: Ui/MainWindow.cs:1536
 msgid "P&anel"
 msgstr ""
 
-#: Ui/MainWindow.cs:1541
+#: Ui/MainWindow.cs:1549
 msgid "Talle&r Panel"
 msgstr ""
 
-#: Ui/MainWindow.cs:1543
+#: Ui/MainWindow.cs:1551
 msgid "The panel can't get any taller."
 msgstr ""
 
-#: Ui/MainWindow.cs:1551
+#: Ui/MainWindow.cs:1559
 msgid "&Shorter Panel"
 msgstr ""
 
-#: Ui/MainWindow.cs:1553
+#: Ui/MainWindow.cs:1561
 msgid "The panel can't get any shorter."
 msgstr ""
 
 #. TRANSLATORS: Shows the list of notifications, in the panel.
-#: Ui/MainWindow.cs:1562
+#: Ui/MainWindow.cs:1570
 msgid "N&otifications"
 msgstr ""
 
 #. TRANSLATORS: Moves the focus to the next part of the window: the explorer, the editor or the panel.
-#: Ui/MainWindow.cs:1573
+#: Ui/MainWindow.cs:1581
 msgid "Ne&xt Pane"
 msgstr ""
 
 #. TRANSLATORS: Moves the focus to the part of the window before this one.
-#: Ui/MainWindow.cs:1582
+#: Ui/MainWindow.cs:1590
 msgid "&Previous Pane"
 msgstr ""
 
-#: Ui/MainWindow.cs:1592
+#: Ui/MainWindow.cs:1600
 msgid "&Word Wrap"
 msgstr ""
 
 #. TRANSLATORS: The programming language the open file is colored as.
-#: Ui/MainWindow.cs:1604
+#: Ui/MainWindow.cs:1612
 msgid "Change &Language..."
 msgstr ""
 
 #. TRANSLATORS: Adds a programming language from a VS Code extension.
-#: Ui/MainWindow.cs:1616
+#: Ui/MainWindow.cs:1624
 msgid "&Import Language..."
 msgstr ""
 
 #. TRANSLATORS: On the Theme menu: a light or a dark theme, whichever Windows uses.
-#: Ui/MainWindow.cs:1626
+#: Ui/MainWindow.cs:1634
 msgid "&Follow Windows"
 msgstr ""
 
 #. TRANSLATORS: Adds a color theme from a file.
-#: Ui/MainWindow.cs:1638
+#: Ui/MainWindow.cs:1646
 #: Ui/SettingsPages/AppearanceSettingsPage.cs:70
 msgid "&Import Theme..."
 msgstr ""
 
-#: Ui/MainWindow.cs:1648
+#: Ui/MainWindow.cs:1656
 msgid "&Next Tab"
 msgstr ""
 
-#: Ui/MainWindow.cs:1657
+#: Ui/MainWindow.cs:1665
 msgid "&Previous Tab"
 msgstr ""
 
-#: Ui/MainWindow.cs:1667
+#: Ui/MainWindow.cs:1675
 msgid "Open &Settings Folder"
 msgstr ""
 
-#: Ui/MainWindow.cs:1674
+#: Ui/MainWindow.cs:1682
 msgid "Open &Log Folder"
 msgstr ""
 
-#: Ui/MainWindow.cs:1681
+#: Ui/MainWindow.cs:1689
 msgid "Check for &Updates"
 msgstr ""
 
-#: Ui/MainWindow.cs:1688
+#: Ui/MainWindow.cs:1696
 msgid "This copy of Stilion doesn't look for updates."
 msgstr ""
 
-#: Ui/MainWindow.cs:1694
+#: Ui/MainWindow.cs:1702
 msgid "&About Stilion"
 msgstr ""
 
-#: Ui/MainWindow.cs:1708
+#: Ui/MainWindow.cs:1716
 msgid "New &File..."
 msgstr ""
 
-#: Ui/MainWindow.cs:1720
+#: Ui/MainWindow.cs:1728
 msgid "New F&older..."
 msgstr ""
 
 #. TRANSLATORS: Shows the file or folder in Windows' File Explorer: use the name Windows gives it.
-#: Ui/MainWindow.cs:1733
+#: Ui/MainWindow.cs:1741
 msgid "&Reveal in File Explorer"
 msgstr ""
 
-#: Ui/MainWindow.cs:1746
+#: Ui/MainWindow.cs:1754
 msgid "Copy &Path"
 msgstr ""
 
 #. TRANSLATORS: The path from the open folder, rather than the whole path.
-#: Ui/MainWindow.cs:1759
+#: Ui/MainWindow.cs:1767
 msgid "Copy Relati&ve Path"
 msgstr ""
 
-#: Ui/MainWindow.cs:1771
+#: Ui/MainWindow.cs:1779
 msgid "Re&name"
 msgstr ""
 
 #. TRANSLATORS: The submenu of the kinds of line endings: LF, CRLF and CR.
-#: Ui/MainWindow.cs:1808
+#: Ui/MainWindow.cs:1816
 msgid "Line &Endings"
 msgstr ""
 
-#: Ui/MainWindow.cs:1831
+#: Ui/MainWindow.cs:1839
 msgid "Word wrap on."
 msgstr ""
 
-#: Ui/MainWindow.cs:1831
+#: Ui/MainWindow.cs:1839
 msgid "Word wrap off."
 msgstr ""
 
 #. TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between
 #. them.
 #. TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between them.
-#: Ui/MainWindow.cs:1919
-#: Ui/MainWindow.cs:1983
+#: Ui/MainWindow.cs:1927
+#: Ui/MainWindow.cs:1991
 #: Ui/SettingsPages/AppearanceSettingsPage.cs:161
 #, csharp-format
 msgid "Imported {0}."
 msgstr ""
 
 #. TRANSLATORS: {0} is a sentence that says why.
-#: Ui/MainWindow.cs:1926
+#: Ui/MainWindow.cs:1934
 #: Ui/SettingsPages/AppearanceSettingsPage.cs:168
 #, csharp-format
 msgid "Stilion couldn't import the theme. {0}"
 msgstr ""
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a file.
-#: Ui/MainWindow.cs:1961
+#: Ui/MainWindow.cs:1969
 msgid "Import Theme"
 msgstr ""
 
 #. TRANSLATORS: A kind of file, in the dialog that chooses one.
-#: Ui/MainWindow.cs:1963
+#: Ui/MainWindow.cs:1971
 msgid "VS Code themes"
 msgstr ""
 
 #. TRANSLATORS: A programming language; {0} is a sentence that says why.
-#: Ui/MainWindow.cs:1990
+#: Ui/MainWindow.cs:1998
 #, csharp-format
 msgid "Stilion couldn't import the language. {0}"
 msgstr ""
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a file. A programming language.
-#: Ui/MainWindow.cs:2069
+#: Ui/MainWindow.cs:2077
 msgid "Import Language"
 msgstr ""
 
 #. TRANSLATORS: A kind of file, in the dialog that chooses one.
-#: Ui/MainWindow.cs:2071
+#: Ui/MainWindow.cs:2079
 msgid "VS Code extensions"
 msgstr ""
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a folder.
-#: Ui/MainWindow.cs:2138
+#: Ui/MainWindow.cs:2146
 msgid "Open Folder"
 msgstr ""
 
 #. TRANSLATORS: {0} is the file's path.
-#: Ui/MainWindow.cs:2205
+#: Ui/MainWindow.cs:2213
 #, csharp-format
 msgid "The file {0} isn't there anymore."
 msgstr ""
 
-#: Ui/MainWindow.cs:2237
+#: Ui/MainWindow.cs:2245
 msgid "The explorer is hidden."
 msgstr ""
 
 #. TRANSLATORS: {0} is a number, the side bar's share of the window's width.
-#: Ui/MainWindow.cs:2251
+#: Ui/MainWindow.cs:2259
 #, csharp-format
 msgid "The side bar takes {0}% of the window."
 msgstr ""
 
-#: Ui/MainWindow.cs:2257
+#: Ui/MainWindow.cs:2265
 msgid "The side bar is hidden."
 msgstr ""
 
-#: Ui/MainWindow.cs:2272
-#: Ui/MainWindow.cs:2365
+#: Ui/MainWindow.cs:2280
+#: Ui/MainWindow.cs:2396
 msgid "The panel is hidden."
 msgstr ""
 
 #. TRANSLATORS: On the status bar; {0} is how many notifications there are.
-#: Ui/MainWindow.cs:2332
+#: Ui/MainWindow.cs:2342
 #, csharp-format
 msgid "{0} notification"
 msgid_plural "{0} notifications"
@@ -1689,30 +1702,30 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. TRANSLATORS: {0} is a number, the panel's share of the window's height.
-#: Ui/MainWindow.cs:2359
+#: Ui/MainWindow.cs:2390
 #, csharp-format
 msgid "The panel takes {0}% of the window."
 msgstr ""
 
 #. TRANSLATORS: The title of Windows' dialog for opening a file.
-#: Ui/MainWindow.cs:2392
+#: Ui/MainWindow.cs:2423
 msgid "Open"
 msgstr ""
 
 #. TRANSLATORS: {0} is a sentence that says why.
-#: Ui/MainWindow.cs:2418
+#: Ui/MainWindow.cs:2449
 #, csharp-format
 msgid "Stilion couldn't create the folder. {0}"
 msgstr ""
 
 #. TRANSLATORS: {0} is the folder's path.
-#: Ui/MainWindow.cs:2425
+#: Ui/MainWindow.cs:2456
 #, csharp-format
 msgid "Windows couldn't open the folder {0}."
 msgstr ""
 
 #. TRANSLATORS: On the status bar: where the insertion point is.
-#: Ui/MainWindow.cs:2486
+#: Ui/MainWindow.cs:2517
 #, csharp-format
 msgid "Line {0}, column {1}"
 msgstr ""
@@ -1728,140 +1741,128 @@ msgstr ""
 msgid "Move {0} to the Recycle Bin?"
 msgstr ""
 
-#: Ui/Panes/ExplorerPane.cs:93
-msgid "&Yes"
-msgstr ""
-
-#: Ui/Panes/ExplorerPane.cs:94
-msgid "&No"
-msgstr ""
-
-#: Ui/Panes/ExplorerPane.cs:96
-msgid "&Don't ask again"
-msgstr ""
-
 #. TRANSLATORS: The tree of the open folder's files. Not Windows' File Explorer.
-#: Ui/Panes/ExplorerPane.cs:115
+#: Ui/Panes/ExplorerPane.cs:113
 msgid "Explorer"
 msgstr ""
 
 #. TRANSLATORS: {0} is a folder's name.
-#: Ui/Panes/ExplorerPane.cs:308
+#: Ui/Panes/ExplorerPane.cs:306
 #, csharp-format
 msgid "{0} is empty."
 msgstr ""
 
-#: Ui/Panes/ExplorerPane.cs:360
+#: Ui/Panes/ExplorerPane.cs:358
 msgid "The open folder can't be renamed or deleted here."
 msgstr ""
 
 #. TRANSLATORS: {0} is the old name of a file or a folder, {1} the new one.
-#: Ui/Panes/ExplorerPane.cs:434
+#: Ui/Panes/ExplorerPane.cs:432
 #, csharp-format
 msgid "Renamed {0} to {1}."
 msgstr ""
 
 #. TRANSLATORS: {0} is the name of a file or a folder.
-#: Ui/Panes/ExplorerPane.cs:499
+#: Ui/Panes/ExplorerPane.cs:497
 #, csharp-format
 msgid "Moved {0} to the Recycle Bin."
 msgstr ""
 
 #. TRANSLATORS: The title of the dialog that asks for the name.
-#: Ui/Panes/ExplorerPane.cs:544
+#: Ui/Panes/ExplorerPane.cs:542
 msgid "New Folder"
 msgstr ""
 
 #. TRANSLATORS: The title of the dialog that asks for the name.
-#: Ui/Panes/ExplorerPane.cs:544
+#: Ui/Panes/ExplorerPane.cs:542
 msgid "New File"
 msgstr ""
 
 #. TRANSLATORS: The name suggested for a new file or folder: one Windows accepts. The .txt stays.
-#: Ui/Panes/ExplorerPane.cs:546
+#: Ui/Panes/ExplorerPane.cs:544
 msgid "New folder"
 msgstr ""
 
 #. TRANSLATORS: The name suggested for a new file or folder: one Windows accepts. The .txt stays.
-#: Ui/Panes/ExplorerPane.cs:546
+#: Ui/Panes/ExplorerPane.cs:544
 msgid "New file.txt"
 msgstr ""
 
-#: Ui/Panes/ExplorerPane.cs:608
+#: Ui/Panes/ExplorerPane.cs:606
 msgid "Stilion couldn't use the clipboard. Try again."
 msgstr ""
 
 #. TRANSLATORS: {0} is the name of a file or a folder.
-#: Ui/Panes/ExplorerPane.cs:614
+#: Ui/Panes/ExplorerPane.cs:612
 #, csharp-format
 msgid "Copied the relative path of {0}."
 msgstr ""
 
 #. TRANSLATORS: {0} is the name of a file or a folder.
-#: Ui/Panes/ExplorerPane.cs:614
+#: Ui/Panes/ExplorerPane.cs:612
 #, csharp-format
 msgid "Copied the path of {0}."
 msgstr ""
 
 #. TRANSLATORS: {0} is the name of a file or a folder. Use the name Windows gives File Explorer.
-#: Ui/Panes/ExplorerPane.cs:631
+#: Ui/Panes/ExplorerPane.cs:629
 #, csharp-format
 msgid "Windows couldn't show {0} in File Explorer."
 msgstr ""
 
 #. TRANSLATORS: {0} is a folder's name.
-#: Ui/Panes/ExplorerPane.cs:650
+#: Ui/Panes/ExplorerPane.cs:648
 #, csharp-format
 msgid "You don't have permission to open {0}."
 msgstr ""
 
 #. TRANSLATORS: {0} is a folder's name.
-#: Ui/Panes/ExplorerPane.cs:653
+#: Ui/Panes/ExplorerPane.cs:651
 #, csharp-format
 msgid "Stilion couldn't open {0}."
 msgstr ""
 
 #. TRANSLATORS: What a screen reader calls the field where a new name is typed; {0} is the name now.
-#: Ui/Panes/ExplorerPane.cs:736
+#: Ui/Panes/ExplorerPane.cs:734
 #, csharp-format
 msgid "Rename {0}"
 msgstr ""
 
 #. TRANSLATORS: {0} is the name of a file or a folder.
-#: Ui/Panes/ExplorerPane.cs:878
-#: Ui/Panes/ExplorerPane.cs:1041
-#: Ui/Panes/ExplorerPane.cs:1067
+#: Ui/Panes/ExplorerPane.cs:876
+#: Ui/Panes/ExplorerPane.cs:1039
+#: Ui/Panes/ExplorerPane.cs:1065
 #, csharp-format
 msgid "{0} was deleted."
 msgstr ""
 
 #. TRANSLATORS: {0} is the name of a file or a folder.
-#: Ui/Panes/ExplorerPane.cs:978
+#: Ui/Panes/ExplorerPane.cs:976
 #, csharp-format
 msgid "{0} was replaced."
 msgstr ""
 
 #. TRANSLATORS: {0} is the old name of a file or a folder, {1} the new one.
-#: Ui/Panes/ExplorerPane.cs:986
+#: Ui/Panes/ExplorerPane.cs:984
 #, csharp-format
 msgid "{0} was renamed to {1}."
 msgstr ""
 
 #. TRANSLATORS: {0} is the name of a file or a folder.
-#: Ui/Panes/ExplorerPane.cs:994
+#: Ui/Panes/ExplorerPane.cs:992
 #, csharp-format
 msgid "{0} was moved or renamed."
 msgstr ""
 
 #. TRANSLATORS: {0} is the name of a file or a folder that the settings or .gitignore hide now.
-#: Ui/Panes/ExplorerPane.cs:1066
+#: Ui/Panes/ExplorerPane.cs:1064
 #, csharp-format
 msgid "{0} is hidden now."
 msgstr ""
 
 #. TRANSLATORS: {0} is a sentence that says what happened to an item, such as "notes.txt was deleted.",
 #. {1} the name of the item selected now.
-#: Ui/Panes/ExplorerPane.cs:1160
+#: Ui/Panes/ExplorerPane.cs:1158
 #, csharp-format
 msgid "{0} {1} is selected."
 msgstr ""
@@ -1902,21 +1903,21 @@ msgstr ""
 
 #. TRANSLATORS: Takes the selected notification off the list.
 #: Ui/Panes/NotificationsPane.cs:128
-#: Ui/Panes/NotificationsPane.cs:258
+#: Ui/Panes/NotificationsPane.cs:268
 msgid "&Dismiss"
 msgstr ""
 
 #: Ui/Panes/NotificationsPane.cs:129
-#: Ui/Panes/NotificationsPane.cs:259
+#: Ui/Panes/NotificationsPane.cs:269
 msgid "&Clear All"
 msgstr ""
 
 #. TRANSLATORS: Said when Enter is pressed on a notification that has no button of its own.
-#: Ui/Panes/NotificationsPane.cs:327
+#: Ui/Panes/NotificationsPane.cs:337
 msgid "This notification has no action."
 msgstr ""
 
-#: Ui/Panes/NotificationsPane.cs:363
+#: Ui/Panes/NotificationsPane.cs:369
 msgid "There are no notifications."
 msgstr ""
 
@@ -2101,20 +2102,33 @@ msgstr ""
 msgid "About %s"
 msgstr ""
 
-#: Ui/UpdateController.cs:74
-msgid "Checking for updates."
-msgstr ""
-
-#: Ui/UpdateController.cs:101
+#: Ui/UpdateController.cs:120
 msgid "Stilion is up to date."
 msgstr ""
 
-#: Ui/UpdateController.cs:104
+#: Ui/UpdateController.cs:121
 msgid "Stilion couldn't check for updates. Try again later."
 msgstr ""
 
+#. TRANSLATORS: A notification; {0} is the number of the version in use now.
+#: Ui/UpdateController.cs:138
+#, csharp-format
+msgid "Stilion was updated to {0}."
+msgstr ""
+
+#. TRANSLATORS: A notification, once Stilion is open again; {0} is the number of the version that the
+#. installer couldn't install.
+#: Ui/UpdateController.cs:147
+#, csharp-format
+msgid "The update to Stilion {0} wasn't installed."
+msgstr ""
+
 #. TRANSLATORS: A notification; {0} is the new version's number.
-#: Ui/UpdateController.cs:167
+#: Ui/UpdateController.cs:223
 #, csharp-format
 msgid "Stilion {0} is available."
+msgstr ""
+
+#: Ui/UpdateController.cs:229
+msgid "Checking for updates."
 msgstr ""

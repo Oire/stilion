@@ -454,6 +454,29 @@ public sealed class AutoSaverTests: IDisposable {
         );
     });
 
+    // The user chose to lose the text while its file, on a slow folder, was still being written.
+    [Fact]
+    public Task AFailureOfATabClosedMeanwhileIsntTold() => WithWindow(AutoSaveMode.AfterDelay, async context => {
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await context.Window.Documents.OpenAsync(workspace, Write("notes.txt", "first\n")))!;
+        Type(page, "more");
+        workspace.HoldWrites();
+        context.Timer.Fire().Should().BeTrue();
+        await Gui.WaitUntil(() => workspace.WriteCount == 1);
+        context.Window.Tabs.AskToSave = static _ => SaveChangesAnswer.DontSave;
+        (await context.Window.Tabs.CloseAsync(page)).Should().BeTrue();
+        context.Announcer.Clear();
+
+        workspace.WriteError = WorkspaceError.InUse;
+        workspace.ReleaseWrites();
+        await context.Saver.Saving.WaitAsync(Gui.Timeout);
+
+        context.Announcer.Messages.Should().BeEmpty();
+        context.Message.Should().BeEmpty();
+        context.Window.Notifications.For(context.Window).Should().BeEmpty();
+    });
+
     // The focus went to another application: the toast says it there, and the page keeps it for later.
     [Fact]
     public Task AFailureAsTheFocusLeavesStilionComesAsAToastAndGoesWithItsTab() => Gui.Run(async () => {

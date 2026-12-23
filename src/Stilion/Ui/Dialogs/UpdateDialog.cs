@@ -12,7 +12,8 @@ namespace Oire.Stilion.Ui.Dialogs;
 /// Tells of a new version, with its release notes in a read-only field, and Install, Remind Me Later and Skip This
 /// Version. Install downloads the installer, its progress in a labeled bar, then has it started; whoever showed the
 /// dialog closes Stilion once <see cref="IsInstallerStarted"/> says so. Escape and the close button are Remind Me
-/// Later, and cancel a download under way.
+/// Later, which is Cancel Download, and says so, while the installer downloads. Enter in the notes is Install, the
+/// default button, as in any other dialog.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -98,19 +99,32 @@ internal sealed class UpdateDialog: Dialog {
             : null;
         // TRANSLATORS: A button: installs the new version of Stilion.
         InstallButton = new Button(this, _("&Install"));
-        // TRANSLATORS: A button: does nothing now, and Stilion tells of the new version again another day.
-        LaterButton = new Button(this, _("Remind Me &Later"));
+        LaterButton = new Button(this, LaterText);
         // TRANSLATORS: A button: Stilion doesn't tell of this version again.
         SkipButton = new Button(this, _("S&kip This Version"));
         InstallButton.Click += async (_, _) => await InstallAsync();
         LaterButton.Click += (_, _) => Leave();
         SkipButton.Click += (_, _) => Skip();
         InstallButton.SetDefault();
+        // wxWidgets keeps Enter for a field of several lines, though this one takes no line break. A key held since
+        // it opened the dialog installs nothing.
+        Notes.KeyDown += async (_, e) => {
+            if (e.KeyCode is not (KeyCode.Return or KeyCode.NumpadEnter) || e.HasAnyModifiers) {
+                e.Skip();
+            } else if (!e.IsAutoRepeat) {
+                await InstallAsync();
+            }
+        };
         EscapeId = LaterButton.Id;
 
         var border = FromDip(10);
         var sides = Direction.Left | Direction.Right | Direction.Top;
         BoxSizer buttons = new(Orientation.Horizontal);
+        // Room for either of its labels, so the buttons after it stay where they are.
+        LaterButton.Label = CancelText;
+        var cancelWidth = LaterButton.BestSize.Width;
+        LaterButton.Label = LaterText;
+        LaterButton.MinSize = new Size(Math.Max(cancelWidth, LaterButton.BestSize.Width), -1);
         foreach (var button in (Button[])[InstallButton, LaterButton, SkipButton]) {
             buttons.Add(button, new SizerFlags().Border(Direction.Right, border));
         }
@@ -165,7 +179,7 @@ internal sealed class UpdateDialog: Dialog {
     /// <summary>Install, the default button.</summary>
     internal Button InstallButton { get; }
 
-    /// <summary>Remind Me Later, which Escape presses.</summary>
+    /// <summary>Remind Me Later, or Cancel Download while the installer downloads, which Escape presses.</summary>
     internal Button LaterButton { get; }
 
     /// <summary>Skip This Version.</summary>
@@ -223,6 +237,14 @@ internal sealed class UpdateDialog: Dialog {
         HideProgress();
         ShowError(problem);
     }
+
+    private static string LaterText =>
+        // TRANSLATORS: A button: does nothing now, and Stilion tells of the new version again another day.
+        _("Remind Me &Later");
+
+    private static string CancelText =>
+        // TRANSLATORS: A button, in place of Remind Me Later while the update downloads: stops it and closes the window.
+        _("&Cancel Download");
 
     private static string ProgressText => _("Download progress:");
 
@@ -288,6 +310,7 @@ internal sealed class UpdateDialog: Dialog {
         ProgressLabel.Label = ProgressText;
         ProgressLabel.Show();
         Progress.Show();
+        LaterButton.Label = CancelText;
         // A hidden or disabled button never keeps the focus.
         if (SkipButton.HasFocus) {
             InstallButton.SetFocus();
@@ -300,6 +323,7 @@ internal sealed class UpdateDialog: Dialog {
     private void HideProgress() {
         ProgressLabel.Hide();
         Progress.Hide();
+        LaterButton.Label = LaterText;
         SkipButton.IsEnabled = true;
         Layout();
     }

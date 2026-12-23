@@ -55,7 +55,7 @@ For a silent install, use Inno Setup's options: `/VERYSILENT /SUPPRESSMSGBOXES`,
 settings; add `/REMOVESETTINGS` to remove them.
 
 When Stilion updates itself, it starts its new installer with `/SILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE`, and
-`/ALLUSERS` or `/CURRENTUSER` as it's installed now. With `/UPDATE`, the installer waits until Stilion has closed, and
+`/ALLUSERS` or `/CURRENTUSER` as it's installed now, and `/LOG=` with a file in Stilion's logs folder. With `/UPDATE`, the installer waits until Stilion has closed, and
 opens it again at the end, updated or not (`docs/architecture/updates.md`).
 
 ## Testing

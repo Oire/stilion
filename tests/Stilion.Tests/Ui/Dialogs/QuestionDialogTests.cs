@@ -14,7 +14,7 @@ public sealed class QuestionDialogTests {
 
             var answer = QuestionDialog.Ask(
                 frame,
-                new Question("notes.bin looks like a binary file. Open it anyway?", "&Open", "Do&n't Open", isNoDefault)
+                new Question("notes.bin looks like a binary file. Open it anyway?", QuestionButtons.Open, isNoDefault)
             );
 
             (await press).Should().BeTrue("the question was shown");

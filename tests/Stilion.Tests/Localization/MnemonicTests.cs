@@ -42,7 +42,8 @@ public sealed partial class MnemonicTests {
             "&Файл: N is taken by &New\tCtrl+N and Збереге&nня\tCtrl+S",
             "Find: Шукати далі has no mnemonic",
             "Replace: Шукати далі has no mnemonic",
-            "Question &Save: N is taken by Збереге&nня and Do&n't Save"
+            "Question Save: N is taken by Збереге&nня and Do&n't Save",
+            "Question SaveChanges: N is taken by Збереге&nня and Do&n't Save"
         );
     });
 

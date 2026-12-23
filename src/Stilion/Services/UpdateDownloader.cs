@@ -10,8 +10,8 @@ namespace Oire.Stilion.Services;
 /// A request is a plain GET of the address: no version, language, name, cookie or User-Agent goes with it.
 /// </remarks>
 internal sealed class UpdateDownloader: IDisposable {
-    /// <summary>How long the server may stay silent before the read fails.</summary>
-    internal static readonly TimeSpan SilenceLimit = TimeSpan.FromSeconds(30);
+    /// <summary>How long the server may stay silent before the read fails, unless a test gives less.</summary>
+    internal static readonly TimeSpan DefaultSilenceLimit = TimeSpan.FromSeconds(30);
 
     /// <summary>How many times one address may lead to another.</summary>
     private const int MaximumRedirections = 5;
@@ -19,24 +19,29 @@ internal sealed class UpdateDownloader: IDisposable {
     private const int BufferSize = 81920;
 
     private readonly Func<Uri, bool> isAllowed;
+    private readonly TimeSpan silenceLimit;
 
     // Made for the first check, not as Stilion starts.
-    private readonly Lazy<HttpClient> client = new(static () => new HttpClient(new SocketsHttpHandler {
-        // Followed here instead, each address checked first.
-        AllowAutoRedirect = false,
-        UseCookies = false,
-        ActivityHeadersPropagator = null,
-        ConnectTimeout = SilenceLimit,
-    }) {
-        // SilenceLimit instead: a long download is no failure.
-        Timeout = Timeout.InfiniteTimeSpan,
-    });
+    private readonly Lazy<HttpClient> client;
 
     /// <param name="isAllowed">Whether an address may be read.</param>
-    public UpdateDownloader(Func<Uri, bool> isAllowed) {
+    /// <param name="silenceLimit">How long the server may stay silent; <see cref="DefaultSilenceLimit"/> when null.</param>
+    public UpdateDownloader(Func<Uri, bool> isAllowed, TimeSpan? silenceLimit = null) {
         ArgumentNullException.ThrowIfNull(isAllowed);
 
         this.isAllowed = isAllowed;
+        var limit = silenceLimit ?? DefaultSilenceLimit;
+        this.silenceLimit = limit;
+        client = new(() => new HttpClient(new SocketsHttpHandler {
+            // Followed here instead, each address checked first.
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            ActivityHeadersPropagator = null,
+            ConnectTimeout = limit,
+        }) {
+            // The silence limit instead: a long download is no failure.
+            Timeout = Timeout.InfiniteTimeSpan,
+        });
     }
 
     /// <summary>The whole of a small file.</summary>
@@ -99,7 +104,7 @@ internal sealed class UpdateDownloader: IDisposable {
 
         using var silence = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try {
-            silence.CancelAfter(SilenceLimit);
+            silence.CancelAfter(silenceLimit);
             using var response = await OpenAsync(address, silence.Token);
             if (response.Content.Headers.ContentLength > limit) {
                 throw TooLarge(address, limit);
@@ -109,7 +114,7 @@ internal sealed class UpdateDownloader: IDisposable {
             var buffer = new byte[BufferSize];
             var total = 0L;
             while (true) {
-                silence.CancelAfter(SilenceLimit);
+                silence.CancelAfter(silenceLimit);
                 var count = await content.ReadAsync(buffer, silence.Token);
                 if (count == 0) {
                     return total;

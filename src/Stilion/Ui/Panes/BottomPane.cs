@@ -4,7 +4,7 @@ namespace Oire.Stilion.Ui.Panes;
 
 /// <summary>
 /// The bottom pane, which the user knows as the panel: a notebook under the editor tabs whose pages
-/// are their owners', in the order they were added. <see cref="BottomPaneSplitter"/> shows, hides and
+/// are their owners', in the order they were added. <see cref="PaneSplitter"/> shows, hides and
 /// sizes it.
 /// </summary>
 /// <remarks>

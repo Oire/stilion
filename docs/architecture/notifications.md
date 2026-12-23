@@ -66,4 +66,6 @@ window, what gives its first control the focus (F6 lands there), and what makes 
 - What fills a page in the background never moves its selection or the focus.
 - Its letters share Alt with the menu bar: `WindowCatalog` has the panel shown.
 - The panel's keys are the window's (`PaneNavigator`, `ChordHandler`): F6, Escape, Ctrl+K Up and Down. A page's own
-  keys go through `MainWindow`'s `CharHook`, as `NotificationsPane.HandleKey` does.
+  keys go through `MainWindow.HandleKey`, which its `CharHook` gives every key, as `NotificationsPane.HandleKey` does.
+- A page that may be empty says so as the user comes to it (`NotificationsPane.FocusPage`): a screen reader reads an
+  empty list as its name alone.

@@ -35,9 +35,10 @@ internal static class SaveChangesDialog {
             App.Name,
             MessageDialogStyle.YesNo | MessageDialogStyle.Cancel | MessageDialogStyle.IconWarning
         );
-        dialog.YesLabel = _("&Save");
-        dialog.NoLabel = _("Do&n't Save");
-        dialog.CancelLabel = _("Cancel");
+        var buttons = QuestionButtons.SaveChanges;
+        dialog.YesLabel = buttons.Yes;
+        dialog.NoLabel = buttons.No;
+        dialog.CancelLabel = buttons.Cancel!;
         return ToAnswer(dialog.ShowModal());
     }
 
@@ -66,9 +67,10 @@ internal static class SaveChangesDialog {
             App.Name,
             MessageDialogStyle.YesNo | MessageDialogStyle.Cancel | MessageDialogStyle.IconWarning
         );
-        dialog.YesLabel = _("Save &All");
-        dialog.NoLabel = _("Do&n't Save");
-        dialog.CancelLabel = _("Cancel");
+        var buttons = QuestionButtons.SaveAllChanges;
+        dialog.YesLabel = buttons.Yes;
+        dialog.NoLabel = buttons.No;
+        dialog.CancelLabel = buttons.Cancel!;
         return ToAnswer(dialog.ShowModal());
     }
 

@@ -18,15 +18,16 @@ using Serilog;
 using WxKit;
 using static Oire.Stilion.Utils.Translation;
 using App = Oire.Stilion.Utils.Constants.App;
+using EngineCodePage = Oire.Stilion.Engine.Utils.Constants.CodePage;
 
 namespace Oire.Stilion.Ui;
 
 /// <summary>
 /// Stilion's main window: the menus built from its <see cref="CommandCatalog"/>, the
 /// <see cref="ExplorerPane"/> on the left once a folder is open, the open documents in
-/// <see cref="EditorTabs"/> filling the rest, the two in a <see cref="SideBarSplitter"/>, the
+/// <see cref="EditorTabs"/> filling the rest, the two in a <see cref="PaneSplitter"/>, the
 /// <see cref="Panes.BottomPane"/> under the documents once the user shows it, in a
-/// <see cref="BottomPaneSplitter"/>, F6 and Shift+F6 moving between them
+/// second one, F6 and Shift+F6 moving between them
 /// (<see cref="PaneNavigator"/>), and the native status bar with the fields of
 /// <see cref="StatusBarField"/>, for the current document. Its title is <c>&lt;file&gt; - Stilion</c>,
 /// with <c>*</c> before a modified file's name, as Notepad shows it, the folder's name between them
@@ -64,11 +65,9 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     private static readonly Size InitialSize = new(900, 650);
 
     /// <summary>
-    /// The width of each status bar field, in the order of <see cref="StatusBarField"/>, in
-    /// device-independent pixels; the messages field, -1, takes what the others leave. The connection and the
-    /// problems, empty until Phases 5 and 4, take next to nothing until then: 100 and 90 will do.
+    /// The space beside a status bar field's text, and the width of one empty for now, in device-independent pixels.
     /// </summary>
-    private static readonly int[] FieldWidths = [-1, 150, 110, 50, 110, 10, 10, 120];
+    private const int FieldGap = 10;
 
     private readonly AppFolders folders;
     private readonly SettingsService settings;
@@ -77,7 +76,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     private readonly ThemeCatalog themes;
     private readonly UpdateController? updates;
     private readonly ILogger logger = Log.ForContext<MainWindow>();
-    private readonly string[] shownFields = new string[FieldWidths.Length];
+    private readonly string[] shownFields = new string[Enum.GetValues<StatusBarField>().Length];
 
     /// <summary>
     /// The tabs restored from their backups whose files haven't been checked on disk yet, which may
@@ -207,13 +206,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         // The explorer on the left, the tabs on the right, over the bottom pane; the sashes between
         // them move with the mouse, and with View, Wider Side Bar and Narrower Side Bar, Taller Panel
         // and Shorter Panel.
-        Splitter = new SideBarSplitter(this);
+        // A quarter of the window at first; 225 is that of the width it opens at.
+        Splitter = new PaneSplitter(this, Direction.Left, defaultShare: 4, fallbackSize: 225);
         // Before the tabs, so Tab goes from it to them, as it's on their left. Hidden until a folder opens.
         Explorer = new ExplorerPane(Splitter, Announcer, settings) {
             OpenFile = async (workspace, path) => await OpenFileAsync(workspace, path),
         };
         Recent = new RecentHistory(settings);
-        PanelSplitter = new BottomPaneSplitter(Splitter);
+        // A third at first; 200 is about that of the height the window opens at.
+        PanelSplitter = new PaneSplitter(Splitter, Direction.Bottom, defaultShare: 3, fallbackSize: 200);
         Tabs = new EditorTabs(PanelSplitter, catalog, themes.Choose(settings.Current.Appearance, ReadSystemTheme())) {
             TextFont = EditorFont.From(settings.Current.Editor),
         };
@@ -227,11 +228,11 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             NotificationsPane.PageName,
             NotificationsPane.PageTitle,
             NotificationsPane,
-            NotificationsPane.FocusList,
+            NotificationsPane.FocusPage,
             NotificationsPane.Build
         ));
         PanelSplitter.SetPanes(Tabs, BottomPane);
-        Splitter.SetPanes(Explorer, PanelSplitter);
+        Splitter.SetPanes(PanelSplitter, Explorer);
         NavigatedPane editorPane = new(Tabs, Tabs.FocusCurrent);
         // F6 goes from the explorer to the editor, then to the bottom pane.
         Navigator = new PaneNavigator(
@@ -297,20 +298,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         Chords = new ChordHandler(Commands, ShowMessage, Announcer);
         // Every key, before the focused control has it: a chord's keys go no further.
         CharHook += (_, e) => {
-            // Escape while Ctrl+Tab chooses stays where it was, wherever the focus is; Escape in the
-            // explorer or the bottom pane goes back to the editor.
-            if (!Switcher.HandleKey(e.KeyCode)
-                && !Chords.HandleKey(e.KeyCode, e.Modifiers)
-                && !NotificationsPane.HandleKey(e.KeyCode, e.Modifiers)
-                && !Navigator.HandleKey(e.KeyCode, e.Modifiers)) {
+            if (!HandleKey(e.KeyCode, e.Modifiers)) {
                 e.Skip();
             }
         };
 
         // The native status bar, which screen readers read on request. Menu items have no help
         // text to show in it.
-        CreateStatusBar(FieldWidths.Length);
-        SetStatusWidths(FieldWidths.Select(width => width < 0 ? width : FromDip(width)));
+        var statusBar = CreateStatusBar(shownFields.Length);
+        SetStatusWidths(Enum.GetValues<StatusBarField>().Select(field => WidthOf(field, statusBar)));
 
         Idle += OnIdle;
         // Windows went light, dark or high contrast, or its colors changed: wxWidgets raises it for
@@ -399,13 +395,13 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// The splitter of the explorer, on the left, and the tabs: whether the explorer is shown, and its
     /// width, which the session keeps (Task 27).
     /// </summary>
-    internal SideBarSplitter Splitter { get; }
+    internal PaneSplitter Splitter { get; }
 
     /// <summary>
     /// The splitter of the tabs and the bottom pane under them: whether the pane is shown, and its
     /// height, which the session keeps.
     /// </summary>
-    internal BottomPaneSplitter PanelSplitter { get; }
+    internal PaneSplitter PanelSplitter { get; }
 
     /// <summary>The bottom pane, the panel, whose pages their owners add; hidden until the user shows it.</summary>
     internal BottomPane BottomPane { get; }
@@ -570,6 +566,18 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         set => Documents.ChooseSavePath = value;
     }
 
+    /// <summary>
+    /// Gives a key to what takes it before the focused control has it, in this order: Ctrl+Tab's switcher, whose
+    /// Escape stays where it was wherever the focus is; a chord; the Notifications page's own keys; and F6 and
+    /// Escape between the panes. The window's <c>CharHook</c> gives it every key.
+    /// </summary>
+    /// <returns>Whether one took it; one that wasn't taken goes on to the focused control.</returns>
+    internal bool HandleKey(KeyCode key, KeyModifiers modifiers) =>
+        Switcher.HandleKey(key)
+        || Chords.HandleKey(key, modifiers)
+        || NotificationsPane.HandleKey(key, modifiers)
+        || Navigator.HandleKey(key, modifiers);
+
     /// <summary>What a field of the status bar shows.</summary>
     internal string GetStatusText(StatusBarField field) => StatusBar?.GetStatusText((int)field) ?? String.Empty;
 
@@ -665,7 +673,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         }
 
         // The user asked for the folder: the explorer shows it, even if it was hidden.
-        Splitter.ShowSideBar();
+        Splitter.ShowPane();
         Recent.AddFolder(workspace.Root);
         await ShowFolderAsync(workspace);
         // The user asked for the folder: its tree takes the focus, which the screen reader reads.
@@ -738,10 +746,10 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         var shown = new WindowState {
             Folder = Workspace is { Kind: WorkspaceKind.Local } folder ? folder.Root : null,
             Geometry = SaveGeometry()?.ToString(),
-            ExplorerVisible = Splitter.IsSideBarShown,
-            ExplorerWidth = Splitter.SideBarWidth,
+            ExplorerVisible = Splitter.IsPaneShown,
+            ExplorerWidth = Splitter.PaneSize,
             BottomPaneVisible = PanelSplitter.IsPaneShown,
-            BottomPaneHeight = PanelSplitter.PaneHeight,
+            BottomPaneHeight = PanelSplitter.PaneSize,
             BottomPanePage = BottomPane.Current?.Name,
             Tabs = tabs,
             ActiveTab = Tabs.Current is { } current ? kept.IndexOf(current) : -1,
@@ -855,7 +863,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         }
 
         if (state.ExplorerWidth is { } width) {
-            Splitter.SideBarWidth = width;
+            Splitter.PaneSize = width;
         }
 
         RestoreBottomPane(state);
@@ -865,7 +873,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             var (workspace, isThere) = await FindFolderAsync(folderPath);
             if (isThere) {
                 if (state.ExplorerVisible) {
-                    Splitter.ShowSideBar();
+                    Splitter.ShowPane();
                 }
 
                 await ShowFolderAsync(workspace);
@@ -1489,7 +1497,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Kind = MenuItemKind.Check,
             Run = ToggleExplorer,
             IsEnabled = () => Workspace is not null,
-            IsChecked = () => Splitter.IsSideBarShown,
+            IsChecked = () => Splitter.IsPaneShown,
             Refused = () => Announcer.Announce(
                 // TRANSLATORS: Name the menu and the command, "Open &Folder...", as you translated them.
                 _("No folder is open. To open one, use Open Folder on the File menu."),
@@ -1506,8 +1514,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             // TRANSLATORS: The side bar is the part of the window on the left that holds the explorer.
             Label = _("Wi&der Side Bar"),
             Shortcut = "Ctrl+K Right",
-            Run = () => ResizeSideBar(Splitter.Widen(), _("The side bar can't get any wider.")),
-            IsEnabled = () => Splitter.IsSideBarShown,
+            Run = () => ResizeSideBar(Splitter.Enlarge(), _("The side bar can't get any wider.")),
+            IsEnabled = () => Splitter.IsPaneShown,
             Refused = RefuseHiddenSideBar,
         });
         Commands.Add(new AppCommand {
@@ -1516,8 +1524,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Group = -1,
             Label = _("&Narrower Side Bar"),
             Shortcut = "Ctrl+K Left",
-            Run = () => ResizeSideBar(Splitter.Narrow(), _("The side bar can't get any narrower.")),
-            IsEnabled = () => Splitter.IsSideBarShown,
+            Run = () => ResizeSideBar(Splitter.Shrink(), _("The side bar can't get any narrower.")),
+            IsEnabled = () => Splitter.IsPaneShown,
             Refused = RefuseHiddenSideBar,
         });
         Commands.Add(new AppCommand {
@@ -1540,7 +1548,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Group = -1,
             Label = _("Talle&r Panel"),
             Shortcut = "Ctrl+K Up",
-            Run = () => ResizePanel(PanelSplitter.Heighten(), _("The panel can't get any taller.")),
+            Run = () => ResizePanel(PanelSplitter.Enlarge(), _("The panel can't get any taller.")),
             IsEnabled = () => PanelSplitter.IsPaneShown,
             Refused = RefuseHiddenPanel,
         });
@@ -1550,7 +1558,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Group = -1,
             Label = _("&Shorter Panel"),
             Shortcut = "Ctrl+K Down",
-            Run = () => ResizePanel(PanelSplitter.Shorten(), _("The panel can't get any shorter.")),
+            Run = () => ResizePanel(PanelSplitter.Shrink(), _("The panel can't get any shorter.")),
             IsEnabled = () => PanelSplitter.IsPaneShown,
             Refused = RefuseHiddenPanel,
         });
@@ -2230,15 +2238,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             return;
         }
 
-        if (Splitter.IsSideBarShown && ReferenceEquals(Navigator.Current?.Window, Explorer)) {
+        if (Splitter.IsPaneShown && ReferenceEquals(Navigator.Current?.Window, Explorer)) {
             // The focus leaves first, so it never stays in a hidden window or falls to the frame.
             Navigator.FocusEditor();
-            Splitter.HideSideBar();
+            Splitter.HidePane();
             Announcer.Announce(_("The explorer is hidden."), AnnouncementPriority.Medium);
             return;
         }
 
-        Splitter.ShowSideBar();
+        Splitter.ShowPane();
         Explorer.Tree.SetFocus();
     }
 
@@ -2248,7 +2256,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// </summary>
     private void ResizeSideBar(bool moved, string limit) {
         // TRANSLATORS: {0} is a number, the side bar's share of the window's width.
-        var message = moved ? _("The side bar takes {0}% of the window.", Splitter.SideBarPercentage) : limit;
+        var message = moved ? _("The side bar takes {0}% of the window.", Splitter.PanePercentage) : limit;
         Announcer.Announce(message, AnnouncementPriority.Medium);
     }
 
@@ -2326,11 +2334,34 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <summary>Puts how many notifications the window lists on the status bar; nothing with none.</summary>
     private void ShowNotificationCount() {
         var count = Notifications.For(this).Count;
-        SetField(
-            StatusBarField.Notifications,
-            // TRANSLATORS: On the status bar; {0} is how many notifications there are.
-            count == 0 ? String.Empty : _n("{0} notification", "{0} notifications", count, count)
-        );
+        SetField(StatusBarField.Notifications, count == 0 ? String.Empty : NotificationCountText(count));
+    }
+
+    private static string NotificationCountText(int count) =>
+        // TRANSLATORS: On the status bar; {0} is how many notifications there are.
+        _n("{0} notification", "{0} notifications", count, count);
+
+    /// <summary>
+    /// The width of <paramref name="field"/> in pixels, room for the longest texts it's expected to show in the
+    /// interface language; -1 for the messages, which take what the others leave. The connection and the problems
+    /// take next to nothing until Phases 5 and 4 fill them.
+    /// </summary>
+    private int WidthOf(StatusBarField field, StatusBar statusBar) {
+        string[] texts = field switch {
+            StatusBarField.Message => [],
+            StatusBarField.Position => [PositionText((99999, 999))],
+            StatusBarField.Encoding => [
+                FormatNames.OfEncoding(new TextFileFormat(EngineCodePage.Utf8, true, LineEnding.Lf)),
+                // As long as any legacy code page's name, which would load them all here.
+                "Windows-1252",
+            ],
+            StatusBarField.LineEnding => [FormatNames.OfLineEnding(LineEnding.CrLf)],
+            StatusBarField.Language => [EditorPage.LargeFileText],
+            // Other languages have a form of their own for some of these.
+            StatusBarField.Notifications => [NotificationCountText(21), NotificationCountText(22), NotificationCountText(99)],
+            _ => [String.Empty],
+        };
+        return texts.Length == 0 ? -1 : texts.Max(text => statusBar.GetTextExtent(text).Width) + FromDip(FieldGap);
     }
 
     /// <summary>
@@ -2370,7 +2401,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// </summary>
     private void RestoreBottomPane(WindowState state) {
         if (state.BottomPaneHeight is { } height) {
-            PanelSplitter.PaneHeight = height;
+            PanelSplitter.PaneSize = height;
         }
 
         if (state.BottomPanePage is { } name && !BottomPane.Select(name)) {

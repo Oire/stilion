@@ -108,7 +108,7 @@ public sealed class MainWindowTests: IDisposable {
     private static async Task PressShortcut(MainWindow window, string shortcut, Func<bool> condition) {
         var keystrokes = shortcut.Split(' ').Select(keystroke => Accelerator.Parse(keystroke, 1)).ToList();
         if (keystrokes.Count > 1) {
-            keystrokes.ForEach(keystroke => window.Chords.HandleKey(keystroke.Key, keystroke.Modifiers).Should().BeTrue());
+            keystrokes.ForEach(keystroke => window.HandleKey(keystroke.Key, keystroke.Modifiers).Should().BeTrue());
             await Gui.WaitUntil(condition);
             return;
         }
@@ -789,6 +789,24 @@ public sealed class MainWindowTests: IDisposable {
                 Path.Combine(folder, "Local", App.ManufacturerNameShort, App.Name, "logs")
             );
             opened.Should().OnlyContain(path => Directory.Exists(path), "a folder is created before it's shown");
+        }, folders);
+    }
+
+    [Fact]
+    public Task SaysWhyAFolderToOpenCouldNotBeCreated() {
+        AppFolders folders = new(Path.Combine(folder, "Roaming"), Path.Combine(folder, "Local"));
+        // A file where the logs folder goes.
+        var logs = folders.Logs;
+        Directory.Delete(logs);
+        File.WriteAllText(logs, "not a folder");
+        return WithWindow(window => {
+            List<string> errors = [];
+            window.ShowError = errors.Add;
+            window.OpenFolder = static path => throw new InvalidOperationException($"Opened {path}.");
+
+            window.ProcessCommand((int)CommandId.OpenLogFolder).Should().BeTrue();
+
+            errors.Should().Equal("Stilion couldn't create the folder. The log has the details.");
         }, folders);
     }
 

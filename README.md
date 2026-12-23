@@ -56,7 +56,7 @@ settings too, and keeps them unless you say Yes.
 Stilion looks for a new version once a day, and tells you in a notification when there is one. Help, Check for
 Updates looks at once. A window then shows what is new, in your language, with the buttons Install, Remind Me
 Later and Skip This Version. If you choose Install, Stilion downloads the installer, closes, and opens again
-with your tabs and unsaved changes once it's done. It installs only what is signed with Oire's key.
+with your tabs and unsaved changes once it's done, and tells you whether it was updated. It installs only what is signed with Oire's key.
 
 To turn the daily check off, uncheck "Check for updates every day" in Settings, General. A check downloads a
 small file from `stilion.oire.dev`, and tells that server nothing about you, your computer or your version of
@@ -226,8 +226,8 @@ The installer puts `stilion` on your `PATH`, for cmd.exe, PowerShell and Git Bas
 
 - Settings, and the themes and grammars you import: `%APPDATA%\Oire\Stilion`, which roams with your
   Windows account. Help, Open Settings Folder opens it.
-- Logs, a file a day, the last 14 kept: `%LOCALAPPDATA%\Oire\Stilion\logs`. Help, Open Log Folder
-  opens it.
+- Logs, a file a day, the last 14 kept, and the last update's: `%LOCALAPPDATA%\Oire\Stilion\logs`. Help,
+  Open Log Folder opens it.
 - The session and the backups of unsaved tabs: `%LOCALAPPDATA%\Oire\Stilion\session`, which stays
   on this computer.
 - An update it is about to install, and when it last looked for one: `%LOCALAPPDATA%\Oire\Stilion\updates`.
@@ -277,7 +277,8 @@ dotnet build src/Stilion -t:WxKitUpdateCatalogs
 Then translate what is new or marked fuzzy, take the `fuzzy` marks off, and run
 `./scripts/Check-Catalogs.ps1`. It fails when the template is out of date, or when a catalog lacks a
 translation. To add a language, make its catalog from `src/Stilion`, for example for Polish:
-`msginit --input=po/Stilion.pot --output-file=po/pl.po --locale=pl --no-translator`. WxKit's
+`msginit --input=po/Stilion.pot --output-file=po/pl.po --locale=pl --no-translator`. The installer needs the
+language too: see [`docs/architecture/localization.md`](docs/architecture/localization.md). WxKit's
 [translating guide](https://github.com/trypsynth/wxkit/blob/master/docs/translating.md) has the details.
 
 The words to use are in [`docs/glossaries`](docs/glossaries), a file for each language: `en.json` for the English

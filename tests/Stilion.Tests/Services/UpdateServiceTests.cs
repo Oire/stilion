@@ -17,9 +17,14 @@ public sealed class UpdateServiceTests: IDisposable {
     /// <summary>How long a call may take before its test fails.</summary>
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(20);
 
+    /// <summary>How long a server that goes silent is waited for, where a test has one.</summary>
+    private static readonly TimeSpan ShortSilence = TimeSpan.FromMilliseconds(300);
+
     private readonly SignedAppcast appcast = new();
 
     public void Dispose() => appcast.Dispose();
+
+    private string AttemptFile => Path.Combine(appcast.Folders.Updates, UpdateService.AttemptFileName);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -242,11 +247,54 @@ public sealed class UpdateServiceTests: IDisposable {
         (await Check(appcast.CreateService())).Should().Be(UpdateCheckResult.Failed);
     }
 
-    [Fact]
-    public async Task AVersionOfThisCopyThatCantBeReadTakesNoUpdate() {
+    // Not "up to date": the copy would stay as it is for ever, without a word.
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("1.0.0.33-beta")]
+    [InlineData("")]
+    public async Task AVersionOfThisCopyThatCantBeReadFailsTheCheck(string version) {
         appcast.Publish();
 
-        (await Check(appcast.CreateService(installedVersion: "unknown"))).Update.Should().BeNull();
+        await CheckShouldBeRefused(appcast.CreateService(installedVersion: version), "can't be compared");
+
+        appcast.Server.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ThisCopysOwnVersionCanBeCompared() {
+        var version = Version.Parse(UpdateSource.Stilion.InstalledVersion);
+
+        version.Build.Should().BeGreaterThanOrEqualTo(0);
+        version.Revision.Should().BeGreaterThanOrEqualTo(0, "every version has four parts");
+    }
+
+    [Fact]
+    public async Task AVersionForAnotherSystemIsNone() {
+        string Item(string version, string system) =>
+            $"""<item><enclosure url="{appcast.Server.AddressOf("/" + version)}" sparkle:version="{version}" sparkle:os="{system}" length="5" sparkle:signature="c2ln" /></item>""";
+        appcast.PublishAppcast(
+            """<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>"""
+                + Item("1.0.0.300", "macos") + Item("1.0.0.250", "windows") + Item("1.0.0.400", "linux") + "</channel></rss>");
+
+        (await Check(appcast.CreateService())).Update!.Version.Should().Be(new Version(1, 0, 0, 250));
+    }
+
+    // The server took the request and says no more.
+    [Fact]
+    public async Task AServerThatGoesSilentFailsTheCheck() {
+        appcast.Server.Stall(SignedAppcast.AppcastPath, 1000, "<rss"u8.ToArray());
+
+        await CheckShouldBeRefused(appcast.CreateService(silenceLimit: ShortSilence), "stopped answering");
+    }
+
+    [Fact]
+    public async Task AServerThatGoesSilentFailsTheDownloadAndLeavesNothing() {
+        appcast.Server.Stall(SignedAppcast.InstallerPath, appcast.Installer.Length, appcast.Installer[..100_000]);
+
+        (await Download(appcast.CreateService(silenceLimit: ShortSilence), appcast.Offer())).Should().BeNull();
+
+        appcast.Downloads.Should().BeEmpty();
+        appcast.Log.Events.Should().Contain(entry => entry.Exception is TimeoutException);
     }
 
     [Fact]
@@ -402,6 +450,57 @@ public sealed class UpdateServiceTests: IDisposable {
 
         appcast.Starter.Started.Should().ContainSingle();
         appcast.Downloads.Should().BeEmpty();
+        service.TakeLastAttempt().Should().BeNull("Stilion never closed for it");
+    }
+
+    // The installer opens Stilion again either way: only the version it opens says how it went.
+    [Theory]
+    [InlineData(SignedAppcast.InstalledVersion, false)]
+    [InlineData(SignedAppcast.NewerVersion, true)]
+    [InlineData("1.0.0.300", true)]
+    public async Task TheNextStartKnowsHowAnUpdateEnded(string versionAfterwards, bool isInstalled) {
+        appcast.Publish();
+        var service = appcast.CreateService();
+        appcast.Starter.Starting = _ => File.ReadAllText(AttemptFile).Should().Be(SignedAppcast.NewerVersion, "Stilion closes as soon as it's ready");
+        var downloaded = await Download(service, appcast.Offer());
+        (await service.InstallAsync(downloaded!)).Should().BeTrue();
+
+        var next = appcast.CreateService(installedVersion: versionAfterwards);
+
+        next.TakeLastAttempt().Should().Be(new UpdateAttempt(new Version(1, 0, 0, 250), isInstalled));
+        next.TakeLastAttempt().Should().BeNull("it's told once");
+        downloaded!.Dispose();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("not a version")]
+    public void WithNoVersionKeptThereWasNoUpdate(string? text) {
+        if (text is not null) {
+            File.WriteAllText(AttemptFile, text);
+        }
+
+        appcast.CreateService().TakeLastAttempt().Should().BeNull();
+
+        File.Exists(AttemptFile).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task TheInstallerKeepsALogBesideStilionsAndThatOfTheUpdateBeforeGoes() {
+        appcast.Publish();
+        var old = Path.Combine(appcast.Folders.Logs, "update-1.0.0.200.log");
+        var own = Path.Combine(appcast.Folders.Logs, "stilion-20261223.log");
+        File.WriteAllText(old, "old");
+        File.WriteAllText(own, "own");
+        var service = appcast.CreateService();
+
+        var downloaded = await Download(service, appcast.Offer());
+        await service.InstallAsync(downloaded!);
+
+        appcast.Starter.LogPath.Should().Be(Path.Combine(appcast.Folders.Logs, "update-1.0.0.250.log"));
+        File.Exists(old).Should().BeFalse();
+        File.Exists(own).Should().BeTrue();
+        downloaded!.Dispose();
     }
 
     [Fact]

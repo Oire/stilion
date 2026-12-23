@@ -381,7 +381,7 @@ public sealed class SessionServiceTests: IDisposable {
         try {
             first.Attach(window);
             (await window.OpenFolderAsync(folderPath)).Should().BeTrue();
-            window.Splitter.SideBarWidth = 180;
+            window.Splitter.PaneSize = 180;
             await window.OpenFileAsync(window.Workspace!, unicode);
             await window.OpenFileAsync(window.Workspace!, code);
             var codePage = window.Page;
@@ -409,8 +409,8 @@ public sealed class SessionServiceTests: IDisposable {
             await restored.RestoreAsync(state.Windows[0]);
 
             restored.Workspace!.Root.Should().Be(folderPath);
-            restored.Splitter.IsSideBarShown.Should().BeTrue();
-            restored.Splitter.SideBarWidth.Should().Be(180);
+            restored.Splitter.IsPaneShown.Should().BeTrue();
+            restored.Splitter.PaneSize.Should().Be(180);
             restored.Tabs.Pages.Select(page => page.DocumentName)
                 .Should().Equal("wide.txt", "plain.cs", "cr.txt", kept.Tabs[3].UntitledName);
             restored.Page.DocumentName.Should().Be("plain.cs", "it was current");
@@ -455,8 +455,8 @@ public sealed class SessionServiceTests: IDisposable {
             await window.RestoreAsync(state.Windows[0]);
 
             window.Workspace!.Root.Should().Be(folderPath);
-            window.Splitter.IsSideBarShown.Should().BeFalse();
-            window.Splitter.SideBarWidth.Should().Be(210);
+            window.Splitter.IsPaneShown.Should().BeFalse();
+            window.Splitter.PaneSize.Should().Be(210);
             window.Tabs.Count.Should().Be(0, "the window had no tab open");
         } finally {
             window.Destroy();

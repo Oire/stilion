@@ -59,6 +59,7 @@ public sealed class TextDirectionTests {
                 FindDialog find => [find.FindField, find.ReplaceField],
                 GoToLineDialog goTo => [goTo.Field],
                 NameDialog names => [names.Field],
+                LanguageDialog language => [language.Filter],
                 SettingsDialog settings => [settings.Files.Excludes],
                 _ => [],
             };
@@ -74,8 +75,8 @@ public sealed class TextDirectionTests {
         using var scope = ScopeOf("he");
 
         WindowCatalog.WithDialogs((_, dialog) => {
-            if (dialog is LanguageDialog language) {
-                IsLeftToRight(language.Filter).Should().BeFalse();
+            if (dialog is UpdateDialog update) {
+                IsLeftToRight(update.Notes).Should().BeFalse("the release notes are in Hebrew");
             }
         });
     });

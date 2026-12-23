@@ -207,8 +207,18 @@ internal sealed class NotificationsPane: Panel {
         }
     }
 
-    /// <summary>Gives the list the focus, on the notification it's on.</summary>
-    internal void FocusList() {
+    /// <summary>
+    /// The user came to the page: gives the list the focus, on the notification it's on, which the screen reader
+    /// reads, or says that there is none.
+    /// </summary>
+    internal void FocusPage() {
+        FocusList();
+        if (listed.Count == 0) {
+            TellNone();
+        }
+    }
+
+    private void FocusList() {
         Build();
         list.SetFocus();
     }
@@ -332,7 +342,7 @@ internal sealed class NotificationsPane: Panel {
         if (action.Dismisses) {
             // First, so what the action shows, and the focus it moves, come after.
             center.Dismiss(notification);
-            FocusList();
+            FocusPage();
         }
 
         action.Run();
@@ -346,17 +356,13 @@ internal sealed class NotificationsPane: Panel {
         }
 
         center.Dismiss(notification);
-        FocusList();
-        if (listed.Count == 0) {
-            TellNone();
-        }
+        FocusPage();
     }
 
     /// <summary>Dismisses every notification listed, and says that there is none left.</summary>
     private void ClearAll() {
         center.Clear(window);
-        FocusList();
-        TellNone();
+        FocusPage();
     }
 
     /// <summary>Says that the list is empty, which screen readers don't make clear by themselves.</summary>

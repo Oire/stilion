@@ -16,6 +16,7 @@ public sealed class UpdateSchedulerTests: IDisposable {
     private readonly ManualClock clock = new();
     private bool isWanted = true;
     private bool works = true;
+    private Exception? failure;
     private int checks;
 
     public UpdateSchedulerTests() => folders = new AppFolders(root, root);
@@ -33,7 +34,7 @@ public sealed class UpdateSchedulerTests: IDisposable {
         ManualDelayTimer timer = new();
         using UpdateScheduler scheduler = new(updates, () => {
             checks++;
-            return Task.FromResult(works);
+            return failure is null ? Task.FromResult(works) : throw failure;
         }, () => isWanted, folders, timer, clock);
         scheduler.Start();
         await body(timer, async () => {
@@ -85,6 +86,36 @@ public sealed class UpdateSchedulerTests: IDisposable {
         checks.Should().Be(1);
 
         clock.Now += TimeSpan.FromHours(3);
+        await wait();
+        checks.Should().Be(2);
+    });
+
+    [Fact]
+    public Task ACheckThatThrowsIsTriedAgainAtTheNextTick() => WithScheduler(async (timer, wait) => {
+        failure = new InvalidOperationException("It broke.");
+        await wait();
+        checks.Should().Be(1);
+        timer.IsRunning.Should().BeTrue();
+        timer.LastDelay.Should().Be(UpdateScheduler.Tick);
+        File.Exists(LastCheckFile).Should().BeFalse();
+
+        failure = null;
+        await wait();
+        checks.Should().Be(2);
+    });
+
+    [Fact]
+    public Task WithoutItsFileItStillChecksOnceADay() => WithScheduler(async (timer, wait) => {
+        // A folder where the file goes: it can be neither read nor written.
+        Directory.CreateDirectory(LastCheckFile);
+
+        await wait();
+        checks.Should().Be(1);
+        timer.IsRunning.Should().BeTrue();
+        clock.Now += TimeSpan.FromHours(23);
+        await wait();
+        checks.Should().Be(1);
+        clock.Now += TimeSpan.FromHours(1);
         await wait();
         checks.Should().Be(2);
     });

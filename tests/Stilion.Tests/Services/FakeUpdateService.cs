@@ -19,6 +19,9 @@ internal sealed class FakeUpdateService: IUpdateService {
     /// <summary>Whether starting an installer works, asked as it would start; it doesn't when null.</summary>
     public Func<DownloadedUpdate, bool>? Install { get; set; }
 
+    /// <summary>How the last update ended, taken once; null for none.</summary>
+    public UpdateAttempt? LastAttempt { get; set; }
+
     /// <summary>How many times the earlier installers were deleted.</summary>
     public int Cleanings { get; private set; }
 
@@ -64,6 +67,13 @@ internal sealed class FakeUpdateService: IUpdateService {
         var isStarted = Install?.Invoke(downloaded) == true;
         downloaded.Dispose();
         return Task.FromResult(isStarted);
+    }
+
+    /// <inheritdoc/>
+    public UpdateAttempt? TakeLastAttempt() {
+        var attempt = LastAttempt;
+        LastAttempt = null;
+        return attempt;
     }
 
     /// <inheritdoc/>

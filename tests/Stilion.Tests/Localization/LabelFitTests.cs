@@ -1,7 +1,10 @@
 using AwesomeAssertions;
+using Oire.Stilion.Tests.Ui;
+using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Dialogs;
 using Oire.Stilion.Utils;
 using WxKit;
+using static WxKit.Gettext;
 
 namespace Oire.Stilion.Tests.Localization;
 
@@ -46,6 +49,36 @@ public sealed class LabelFitTests {
                     .Max(title => list.GetTextExtent(title).Width);
                 list.GetColumnWidth(0).Should().BeGreaterThan(widest).And.BeLessThanOrEqualTo(list.ClientSize.Width);
             }
+        });
+    });
+
+    [Theory]
+    [MemberData(nameof(MnemonicTests.Languages), MemberType = typeof(MnemonicTests))]
+    public Task TheStatusBarShowsItsTextsWhole(string language) => Gui.Run(() => {
+        using var scope = language == InterfaceLanguages.English
+            ? new InterfaceLanguageScope(language)
+            : new InterfaceLanguageScope(language, PoCatalog.For(language));
+
+        WindowCatalog.WithMainWindow(window => {
+            MainWindowBuilder.ShowInBackground(window);
+            var statusBar = window.StatusBar!;
+            (StatusBarField Field, string Text)[] texts = [
+                (StatusBarField.Position, _("Line {0}, column {1}", 12345, 125)),
+                (StatusBarField.Encoding, _("UTF-8 with BOM")),
+                (StatusBarField.Encoding, "ISO-8859-15"),
+                (StatusBarField.LineEnding, "CRLF"),
+                (StatusBarField.Language, _("Plain Text, large file")),
+                .. ((int[])[1, 2, 5, 12, 21]).Select(static count =>
+                    (StatusBarField.Notifications, _n("{0} notification", "{0} notifications", count, count))),
+            ];
+
+            foreach (var (field, text) in texts) {
+                var room = statusBar.GetFieldRect((int)field)!.Value.Width - (2 * statusBar.Borders.Width);
+                room.Should().BeGreaterThanOrEqualTo(statusBar.GetTextExtent(text).Width, $"{field} shows {text}");
+            }
+
+            statusBar.GetFieldRect((int)StatusBarField.Message)!.Value.Width
+                .Should().BeGreaterThan(window.ClientSize.Width / 4, "messages need room too");
         });
     });
 

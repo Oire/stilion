@@ -32,6 +32,15 @@ internal sealed class UpdateService: IUpdateService, IDisposable {
     /// <summary>What the appcast's signature adds to its address.</summary>
     internal const string SignatureSuffix = ".signature";
 
+    /// <summary>
+    /// The file with the version whose installer was started last, in <see cref="AppFolders.Updates"/>, until the
+    /// next start has read it.
+    /// </summary>
+    internal const string AttemptFileName = "installing.txt";
+
+    /// <summary>What the name of an installer's own log begins with, in <see cref="AppFolders.Logs"/>; its version follows.</summary>
+    internal const string InstallerLogPrefix = "update-";
+
     /// <summary>An Ed25519 signature is 88 characters; one more line break or two do no harm.</summary>
     private const int MaximumSignatureSize = 256;
 
@@ -52,12 +61,16 @@ internal sealed class UpdateService: IUpdateService, IDisposable {
     /// <param name="starter">What starts the installer.</param>
     /// <param name="getLanguage">Gives the interface language, for the release notes.</param>
     /// <param name="logger">Where failures are logged; Serilog's shared logger when null.</param>
+    /// <param name="silenceLimit">
+    /// How long the server may stay silent; <see cref="UpdateDownloader.DefaultSilenceLimit"/> when null.
+    /// </param>
     public UpdateService(
         AppFolders folders,
         UpdateSource source,
         IInstallerStarter starter,
         Func<string> getLanguage,
-        ILogger? logger = null
+        ILogger? logger = null,
+        TimeSpan? silenceLimit = null
     ) {
         ArgumentNullException.ThrowIfNull(folders);
         ArgumentNullException.ThrowIfNull(source);
@@ -68,7 +81,7 @@ internal sealed class UpdateService: IUpdateService, IDisposable {
         this.starter = starter;
         this.logger = (logger ?? Log.Logger).ForContext<UpdateService>();
         generator = new LocalizedAppCastGenerator(getLanguage, logger);
-        downloader = new UpdateDownloader(source.IsAllowed);
+        downloader = new UpdateDownloader(source.IsAllowed, silenceLimit);
         CanCheck = IsPublicKey(source.PublicKey);
     }
 
@@ -93,6 +106,12 @@ internal sealed class UpdateService: IUpdateService, IDisposable {
     public async Task<UpdateCheckResult> CheckAsync(CancellationToken cancellationToken = default) {
         if (!CanCheck) {
             logger.Warning("Not checking for updates: this build has no public key, so it would refuse every appcast");
+            return UpdateCheckResult.Failed;
+        }
+
+        // Never "up to date": such a copy would stay as it is for ever, without a word.
+        if (ReadVersion(source.InstalledVersion) is null) {
+            logger.Error("Not checking for updates: this copy's version, {Version}, can't be compared", source.InstalledVersion);
             return UpdateCheckResult.Failed;
         }
 
@@ -136,7 +155,10 @@ internal sealed class UpdateService: IUpdateService, IDisposable {
         try {
             if (IsNewer(downloaded.Update.Version) && await Task.Run(() => IsIntact(downloaded)).ConfigureAwait(false)) {
                 logger.Information("Starting the installer of the update {Version}", downloaded.Update.Version);
-                isStarted = await starter.StartAsync(downloaded.FilePath).ConfigureAwait(false);
+                // Before it starts: Stilion closes as soon as the installer is ready.
+                WriteAttempt(downloaded.Update.Version);
+                isStarted = await starter.StartAsync(downloaded.FilePath, PrepareInstallerLog(downloaded.Update.Version))
+                    .ConfigureAwait(false);
             } else {
                 logger.Error("Refused the installer of the update {Version} just before it started", downloaded.Update.Version);
             }
@@ -147,10 +169,44 @@ internal sealed class UpdateService: IUpdateService, IDisposable {
         if (isStarted) {
             installing = downloaded;
         } else {
+            DeleteAttempt();
             downloaded.Dispose();
         }
 
         return isStarted;
+    }
+
+    /// <inheritdoc/>
+    public UpdateAttempt? TakeLastAttempt() {
+        string text;
+        try {
+            text = File.ReadAllText(Path.Combine(folders.Updates, AttemptFileName));
+        } catch (FileNotFoundException) {
+            return null;
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            logger.Warning(error, "Couldn't read which update was installed last");
+            return null;
+        }
+
+        // Told once, even when it can't be read as a version.
+        DeleteAttempt();
+        if (ReadVersion(text.Trim()) is not { } version) {
+            logger.Warning("The update installed last has no version: {Text}", text);
+            return null;
+        }
+
+        var isInstalled = ReadVersion(source.InstalledVersion) is { } installed && installed >= version;
+        if (isInstalled) {
+            logger.Information("The update {Version} is installed", version);
+        } else {
+            logger.Error(
+                "The update {Version} wasn't installed: this is still {Installed}. The installer's log is in the logs folder",
+                version,
+                source.InstalledVersion
+            );
+        }
+
+        return new UpdateAttempt(version, isInstalled);
     }
 
     /// <inheritdoc/>
@@ -168,6 +224,40 @@ internal sealed class UpdateService: IUpdateService, IDisposable {
     public void Dispose() {
         downloader.Dispose();
         GC.KeepAlive(installing);
+    }
+
+    /// <summary>Keeps which version is being installed for the next start; without it, that start says nothing.</summary>
+    private void WriteAttempt(Version version) {
+        try {
+            File.WriteAllText(Path.Combine(folders.Updates, AttemptFileName), version.ToString());
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            logger.Warning(error, "Couldn't keep which update is being installed");
+        }
+    }
+
+    private void DeleteAttempt() {
+        try {
+            File.Delete(Path.Combine(folders.Updates, AttemptFileName));
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            logger.Warning(error, "Couldn't forget which update was being installed");
+        }
+    }
+
+    /// <summary>
+    /// Where the installer of <paramref name="version"/> writes its log, those of earlier updates deleted; null when
+    /// there is no folder for it, since the installer stops when it can't write its log.
+    /// </summary>
+    private string? PrepareInstallerLog(Version version) {
+        try {
+            foreach (var old in Directory.EnumerateFiles(folders.Logs, InstallerLogPrefix + "*.log")) {
+                File.Delete(old);
+            }
+
+            return Path.Combine(folders.Logs, $"{InstallerLogPrefix}{version}.log");
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            logger.Warning(error, "The installer keeps no log");
+            return null;
+        }
     }
 
     /// <summary>Reads the appcast, checks its signature, and only then looks at what it offers.</summary>

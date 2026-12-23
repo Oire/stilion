@@ -231,9 +231,7 @@ internal sealed class DiskChangeWatcher: IDisposable {
             isYes = documents.Ask(new Question(
                 // TRANSLATORS: {0} is a file's name. The buttons are Reload and Keep My Changes.
                 _("{0} changed on disk. Reload it and lose your changes?", document.Name),
-                // TRANSLATORS: Button: reads the file from the disk again.
-                _("&Reload"),
-                _("&Keep My Changes"),
+                QuestionButtons.Reload,
                 IsNoDefault: true
             ));
         } finally {

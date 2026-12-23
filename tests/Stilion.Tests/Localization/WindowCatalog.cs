@@ -1,3 +1,4 @@
+using System.Reflection;
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Services;
@@ -13,26 +14,18 @@ namespace Oire.Stilion.Tests.Localization;
 
 /// <summary>
 /// Every window and menu Stilion shows, made in the language in force, for the checks that go over them all
-/// (mnemonics, direction). A new dialog joins <see cref="Dialogs"/>, a question's buttons <see cref="Questions"/>;
-/// <see cref="MnemonicTests"/> fails until they do.
+/// (mnemonics, direction). A new dialog joins <see cref="Dialogs"/>: <see cref="MnemonicTests"/> fails until it does.
+/// Questions join by themselves (<see cref="QuestionButtons"/>).
 /// </summary>
 /// <remarks>None is shown. Every member must be called on the GUI thread.</remarks>
 internal static class WindowCatalog {
     private static readonly GrammarCatalog Grammars = new();
 
-    /// <summary>
-    /// The buttons of each question, in English: a message box is Windows' own, so it isn't made here.
-    /// </summary>
-    private static readonly string[][] Questions = [
-        ["&Reload", "&Keep My Changes"],
-        ["&Open", "Do&n't Open"],
-        ["&Reopen", "Do&n't Reopen"],
-        ["&Save", "Do&n't Save"],
-        ["Save &As...", "Do&n't Save"],
-        ["Save &All", "Do&n't Save"],
-        ["&Remove", "&Keep"],
-        ["&Yes", "&No", "&Don't ask again"],
-    ];
+    /// <summary>The buttons of each question, read from the app: a message box is Windows' own, so it isn't made here.</summary>
+    private static IEnumerable<(string Name, QuestionButtons Buttons)> Questions => typeof(QuestionButtons)
+        .GetProperties(BindingFlags.Public | BindingFlags.Static)
+        .Where(static property => property.PropertyType == typeof(QuestionButtons))
+        .Select(static property => (property.Name, (QuestionButtons)property.GetValue(null)!));
 
     /// <summary>Every dialog, each page or mode of one on its own.</summary>
     public static IReadOnlyList<(string Name, Func<Window, Dialog> Make)> Dialogs { get; } = [
@@ -54,6 +47,18 @@ internal static class WindowCatalog {
             static _ => Task.FromResult(InstallOutcome.NotStarted),
             new CapturingAnnouncer()
         )),
+        ("Update, downloading", static parent => {
+            UpdateDialog dialog = new(
+                parent,
+                new FakeUpdateService { Download = static (_, _) => new TaskCompletionSource<DownloadedUpdate?>().Task },
+                FakeUpdateService.UpdateTo(),
+                "1.0.0.33",
+                static _ => Task.FromResult(InstallOutcome.NotStarted),
+                new CapturingAnnouncer()
+            );
+            var installing = dialog.InstallAsync();
+            return installing.IsCompleted ? throw new InvalidOperationException("The download has ended.") : dialog;
+        }),
         ("Settings, General", static parent => Settings(parent, 0)),
         ("Settings, Editor", static parent => Settings(parent, 1)),
         ("Settings, Appearance", static parent => Settings(parent, 2)),
@@ -67,7 +72,7 @@ internal static class WindowCatalog {
     public static void WithMainWindow(Action<MainWindow> body) {
         var window = MainWindowBuilder.Build();
         try {
-            window.Splitter.ShowSideBar();
+            window.Splitter.ShowPane();
             window.PanelSplitter.ShowPane();
             // A notification with actions, whose buttons are there with the rest.
             new UpdateController(new FakeUpdateService(), window.Settings, window.Notifications).Offer(FakeUpdateService.UpdateTo());
@@ -111,8 +116,12 @@ internal static class WindowCatalog {
             AddMenu(levels, "Notifications' context menu", notifications);
         });
         WithDialogs((name, dialog) => levels.Add(ReadControls(name, dialog)));
-        levels.AddRange(Questions.Select(static labels =>
-            new LabelLevel($"Question {labels[0]}", [.. labels.Select(static label => _(label))])));
+        levels.AddRange(Questions.Select(static question => new LabelLevel(
+            $"Question {question.Name}",
+            question.Buttons.Labels,
+            // Cancel has none, as Windows' own: Escape presses it.
+            [.. question.Buttons.Labels.Where(static label => label != _("Cancel"))]
+        )));
         return levels;
     }
 

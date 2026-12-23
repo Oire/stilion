@@ -6,6 +6,7 @@ using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Dialogs;
 using Oire.Stilion.Utils.Constants;
 using WxKit;
+using InteropMethods = Oire.Stilion.Interop.NativeMethods;
 
 namespace Oire.Stilion.Tests.Ui.Dialogs;
 
@@ -118,6 +119,7 @@ public sealed class UpdateDialogTests {
         dialog.InstallButton.HasFocus.Should().BeTrue();
         dialog.InstallButton.IsEnabled.Should().BeTrue("a disabled button would leave the focus nowhere");
         dialog.SkipButton.IsEnabled.Should().BeFalse();
+        MsaaChecker.ShouldBe(dialog.LaterButton, MsaaReader.RolePushButton, "Cancel Download");
         for (var percent = 0; percent <= 60; percent++) {
             progress!.Report(percent);
         }
@@ -142,6 +144,34 @@ public sealed class UpdateDialogTests {
         dialog.IsInstallerStarted.Should().BeTrue();
         dialog.IsShown.Should().BeFalse();
         errors.Should().BeEmpty();
+    });
+
+    // The notes have the focus first, and Install is the default button.
+    [Fact]
+    public Task EnterInTheNotesIsInstall() => WithDialog(async dialog => {
+        TaskCompletionSource<DownloadedUpdate?> finish = new();
+        updates.Download = (_, _) => finish.Task;
+
+        await KeyPresser.Post(dialog.Notes.NativeHandle, KeyPresser.Return, () => dialog.Progress.IsShown);
+
+        dialog.Notes.HasFocus.Should().BeTrue();
+        announcer.Messages.Should().Equal("Downloading the update.");
+        finish.SetResult(null);
+    });
+
+    // Enter opened the dialog from the list of notifications, and the user holds it still.
+    [Theory]
+    [InlineData(KeyPresser.Return, true)]
+    [InlineData('A', false)]
+    public Task AKeyHeldSinceBeforeOrAnotherOneInstallsNothing(int key, bool isHeld) => WithDialog(dialog => {
+        // WinUser.h: WM_KEYDOWN, and the bit that says that the key was down already.
+        const int KeyDown = 0x0100;
+        const int WasDown = 1 << 30;
+
+        InteropMethods.SendMessage(dialog.Notes.NativeHandle, KeyDown, key, isHeld ? WasDown | 1 : 1);
+
+        dialog.Progress.IsShown.Should().BeFalse();
+        announcer.Messages.Should().BeEmpty();
     });
 
     // Disabled, Skip This Version would take the focus with it.
@@ -175,6 +205,7 @@ public sealed class UpdateDialogTests {
         dialog.IsInstallerStarted.Should().BeFalse();
         dialog.InstallButton.HasFocus.Should().BeTrue();
         dialog.SkipButton.IsEnabled.Should().BeTrue();
+        dialog.LaterButton.Label.Should().Be("Remind Me &Later");
         dialog.Progress.IsShown.Should().BeFalse();
 
         await dialog.InstallAsync();

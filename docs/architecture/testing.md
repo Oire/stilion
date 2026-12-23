@@ -68,8 +68,8 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
 - **Updates.** No test starts an installer, nor asks a server but its own on this computer
   (`docs/architecture/updates.md`).
 - **Keys through `CharHook`.** wxWidgets raises it for no key posted to a window but Escape, so a chord's keys
-  and the Notifications page's Enter and Delete are given to their handlers (`ChordHandler.HandleKey`,
-  `NotificationsPane.HandleKey`).
+  and the Notifications page's Enter and Delete are given to `MainWindow.HandleKey`, which `CharHook` calls and which
+  asks each handler in turn.
 - **The clipboard is the user's** with `-OnDesktop` or `dotnet test`. So a test that pastes, cuts or copies goes
   through `TestClipboard.With`, which retries while another program holds the clipboard and puts back
   everything it held (`ClipboardSnapshot`: every format in global memory; a metafile, a bitmap
@@ -96,8 +96,9 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
 - **Languages.** A test in another language opens an `InterfaceLanguageScope` before its first window, which
   puts English back after the last. `SampleCatalogs` hold small catalogs of the tests' own, one of them in
   Hebrew, for what must work whatever the real catalogs say. `WindowCatalog` makes every menu and window, the side bar and
-  the panel shown, for `MnemonicTests`, `TextDirectionTests` and `LabelFitTests`: a new dialog, page, menu or question joins it, and
-  `MnemonicTests` fails until each dialog and each label with a mnemonic is there. It reads each catalog from its
+  the panel shown, for `MnemonicTests`, `TextDirectionTests` and `LabelFitTests`: a new dialog, page or menu joins it, and
+  `MnemonicTests` fails until each dialog and each label with a mnemonic is there. Questions join by themselves, since
+  their labels are all in `QuestionButtons`. It reads each catalog from its
   `.po` file, not from `stilion.exe`, so `Test-App.ps1 -Language <code> -NoBuild` checks one after an edit with no
   build. `StockLabelTests` prove that wxWidgets' own buttons take their text from Stilion's catalog.
 - **One colorer at a time.** An `EditorPage` with a language runs its own `ColoringController`. A test that colors through a `TextColorizer` of its

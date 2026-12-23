@@ -769,9 +769,9 @@ public sealed class DocumentServiceTests: IDisposable {
         await window.OpenAsync(path);
         window.Editor.WriteText("x");
 
-        window.Chords.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
+        window.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
         window.GetStatusText(StatusBarField.Message).Should().Be("Ctrl+K was pressed. Waiting for the second key.");
-        window.Chords.HandleKey((KeyCode)'S', KeyModifiers.None).Should().BeTrue();
+        window.HandleKey((KeyCode)'S', KeyModifiers.None).Should().BeTrue();
         await Gui.WaitUntil(() => !window.Page.Document.IsModified);
 
         File.ReadAllText(path).Should().Be("xnotes\n");
@@ -782,8 +782,8 @@ public sealed class DocumentServiceTests: IDisposable {
     public Task SaysWhenAChordIsNoCommand() {
         CapturingAnnouncer announcer = new();
         return WithWindow(window => {
-            window.Chords.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
-            window.Chords.HandleKey((KeyCode)'X', KeyModifiers.None).Should().BeTrue();
+            window.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
+            window.HandleKey((KeyCode)'X', KeyModifiers.None).Should().BeTrue();
 
             announcer.Messages.Should().Equal("Ctrl+K was pressed. Waiting for the second key.", "Ctrl+K X isn't a command.");
             window.GetStatusText(StatusBarField.Message).Should().Be("Ctrl+K X isn't a command.");

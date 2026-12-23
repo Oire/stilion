@@ -205,6 +205,19 @@ public sealed class LanguageImportTests: IDisposable {
     });
 
     [Fact]
+    public Task ImportingAnExtensionAnotherProgramHoldsSaysWhyItCant() => WithWindow((window, announcer, errors) => {
+        var path = WritePunkPackage();
+        using FileStream held = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        window.ChooseLanguageFile = () => path;
+
+        window.Commands.Run(CommandId.ImportLanguage);
+
+        errors.Should().Equal("Stilion couldn't import the language. Another program has the file open. Close it there and try again.");
+        announcer.Messages.Should().BeEmpty();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public Task CancelingTheImportImportsNothing() => WithWindow((window, announcer, errors) => {
         window.ChooseLanguageFile = () => null;
 

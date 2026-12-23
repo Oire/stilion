@@ -39,14 +39,28 @@ public sealed class InterfaceLanguagesTests {
         WxKit.Translations.Current.Should().NotBeNull();
     });
 
-    // Whatever Windows' language, so the language depends on the machine once there are catalogs.
     [Theory]
-    [InlineData("")]
-    [InlineData("xx")]
-    public Task ApplyFollowsWindowsToALanguageThereIsACatalogFor(string setting) => Gui.Run(() => {
+    [InlineData("", "de", "de")]
+    [InlineData("", "de-AT", "de")]
+    [InlineData("xx", "he", "he")]
+    [InlineData("", "ja", "en")]
+    [InlineData("", null, "en")]
+    [InlineData("fr", "de", "fr")]
+    public Task ApplyFollowsWindowsToALanguageThereIsACatalogFor(string setting, string? preferred, string expected) => Gui.Run(() => {
         using InterfaceLanguageScope scope = new("en");
 
-        InterfaceLanguages.Codes.Should().Contain(InterfaceLanguages.Apply(setting));
+        InterfaceLanguages.Apply(setting, () => preferred).Should().Be(expected);
+
+        WxKit.Translations.Current!.Language.Should().Be(expected);
+    });
+
+    // This computer's own language, whatever it is: the one wxWidgets finds for it.
+    [Fact]
+    public Task WithNoSettingWindowsIsAsked() => Gui.Run(() => {
+        using InterfaceLanguageScope scope = new("en");
+        using WxKit.Translations translations = new(new WxKit.EmbeddedTranslationsLoader([typeof(InterfaceLanguages).Assembly]));
+
+        InterfaceLanguages.Apply("").Should().Be(translations.GetBestTranslation("Stilion") ?? "en");
     });
 
     [Fact]

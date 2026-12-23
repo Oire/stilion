@@ -35,6 +35,13 @@ internal interface IUpdateService {
     /// </returns>
     Task<bool> InstallAsync(DownloadedUpdate downloaded);
 
+    /// <summary>
+    /// How the last update Stilion closed for ended, told once: the installer runs without its messages and opens
+    /// Stilion again whether or not it could install, so only this copy's version says it. A failure is logged.
+    /// </summary>
+    /// <returns>Null when no installer was started since the last call.</returns>
+    UpdateAttempt? TakeLastAttempt();
+
     /// <summary>Deletes the installers of earlier updates, which can't delete themselves; call it off the GUI thread.</summary>
     void DeleteOldDownloads();
 }

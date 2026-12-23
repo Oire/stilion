@@ -170,7 +170,7 @@ public sealed class LanguageDialogTests {
 
                 questions.Should().ContainSingle();
                 questions[0].Text.Should().Be("Remove Punk, Punk Lyrics? Stilion will delete the imported files.");
-                questions[0].NoLabel.Should().Be("&Keep");
+                questions[0].Buttons.No.Should().Be("&Keep");
                 questions[0].IsNoDefault.Should().BeTrue("removing loses the import");
                 removed.Should().Equal(Punk);
                 dialog.Shown.Should().NotContain(Punk).And.NotContain(PunkLyrics);

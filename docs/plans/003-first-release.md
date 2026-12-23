@@ -24,7 +24,7 @@ See `docs/plans/000-master-plan.md` for the binding decisions.
 **Written after Phase 1 landed**, from the release plan written on 2026-12-12. It relies on what Phase
 1 built: the published `stilion.exe` (`./scripts/Test-Publish.ps1`), `StartupOptions` and
 `CommandLineRouter`, `SettingsService` and the settings dialog, `InterfaceLanguages`,
-`SessionService` (hot exit), `CommandCatalog`, `MainWindow`, `PaneNavigator`, `SideBarSplitter`.
+`SessionService` (hot exit), `CommandCatalog`, `MainWindow`, `PaneNavigator`, `SideBarSplitter` (➕ `PaneSplitter` now).
 Before Task 1, check each against the code and update this plan where they differ (mark the changes
 with "➕").
 
@@ -366,7 +366,7 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
 - [x] `BottomPane`: a `Notebook` in a splitter under the editor tabs, hidden by default, its pages added
   by their owners (Notifications in Task 5; Search in Phase 3; Problems and References in Phase 4). Its
   visibility, height and current page are kept in the session.
-  ➕ The splitter is `src/Stilion/Ui/BottomPaneSplitter.cs` (`MainWindow.PanelSplitter`), inside the side
+  ➕ The splitter is a `src/Stilion/Ui/PaneSplitter.cs` (`MainWindow.PanelSplitter`), as the side bar's is, inside the side
   bar's. An owner gives `BottomPane.Add` a `BottomPanePage`: the name the session keeps, the tab's label,
   the page's window and what gives its first control the focus, before the session is restored. With no
   page (which Task 5 made impossible), View, Panel said "The panel is empty." and left the pane hidden and
@@ -738,13 +738,15 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
 - [x] Release notes in the interface language: `LocalizedAppCastGenerator` takes the item's `<oire:notes>`
   in the exact language, then the primary one (`de` for `de-AT`), otherwise the English
   `<description>`; a problem with the notes is logged and never stops the check. `ReleaseNotes` makes
-  them plain text. The notes' XML namespace is Stilion's own, the same constant in
+  them plain text. ➕ They are Markdown alone: a tag in them is text, such as `stilion <folder>`. The notes' XML namespace is Stilion's own, the same constant in
   `installer/AppcastNotes.psm1` (Task 11). ➕ It is `LocalizedAppCastGenerator.NotesNamespace`.
 - [x] A background check that finds a new version posts a notification, "Stilion X.Y.Z is available.",
   with Install, which opens `UpdateDialog`, and Skip This Version; one that finds nothing says nothing.
   A manual check opens `UpdateDialog` at once, or says "Stilion is up to date."
   ➕ If the user has gone to another program or a dialog by the time the server answers, a manual check posts the
-  notification too, rather than take the focus.
+  notification too, rather than take the focus. The window that asked last gets the answer.
+  ➕ The next start after an update says in a notification whether it was installed, since the installer opens Stilion
+  again either way and shows no message.
 - [x] `UpdateDialog`: "Stilion X.Y.Z is available. You have A.B.C." with the release notes as plain
   text in a read-only text box (`EnableFocusFromKeyboard`), buttons Install, Remind Me Later and Skip
   This Version; Escape is Remind Me Later. Install downloads with a progress bar whose value the screen
@@ -757,10 +759,11 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   `ExitAllAsync` once the installer says that it's ready. The installer asks for administrator rights itself, waits for
   Stilion to close, and starts it again without those rights, updated or not. ➕ No installer was started: that Windows'
   question, a refusal of it, the wait and the restart work is Task 11's to check, once the user has agreed.
+  ➕ While it downloads, Remind Me Later is Cancel Download. Enter in the notes is Install, the default button.
 - [x] tests: a signed test appcast (a test key generated in the test) with a newer, the same and an
   older version; a bad signature refused; a failed download keeps the app running; the background
   check's notification and its actions; the notes in the exact language, in the primary one, in English
-  without either, and with broken notes; Markdown and HTML as plain text; the dialog's MSAA names and
+  without either, and with broken notes; Markdown as plain text; the dialog's MSAA names and
   Escape; the session saved before the installer starts (a fake starter)
 - [x] validation commands pass, including `./scripts/Test-Publish.ps1`
 

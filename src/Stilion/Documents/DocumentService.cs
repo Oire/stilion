@@ -209,8 +209,7 @@ internal sealed class DocumentService {
         if (isBinary && !Ask(new Question(
             // TRANSLATORS: {0} is a file's name. The buttons are Open and Don't Open.
             _("{0} looks like a binary file. Open it anyway?", name),
-            _("&Open"),
-            _("Do&n't Open"),
+            QuestionButtons.Open,
             IsNoDefault: true
         ))) {
             tabs.FocusCurrent();
@@ -646,8 +645,7 @@ internal sealed class DocumentService {
             // TRANSLATORS: {0} is a file's name. Reopening reads the file again in another encoding. The buttons are
             // Reopen and Don't Reopen.
             _("Reopen {0} and lose your changes?", name),
-            _("&Reopen"),
-            _("Do&n't Reopen"),
+            QuestionButtons.Reopen,
             IsNoDefault: true
         ));
 
@@ -1260,8 +1258,7 @@ internal sealed class DocumentService {
         if (document.IsLossy && (isAutomatic || !Ask(new Question(
             // TRANSLATORS: {0} is a file's name, {1} an encoding's, such as UTF-8.
             _("Saving {0} as {1} will change characters that couldn't be read. Save anyway?", name, encodingName),
-            _("&Save"),
-            _("Do&n't Save"),
+            QuestionButtons.Save,
             IsNoDefault: true
         )))) {
             return SaveOutcome.NotSaved;
@@ -1293,8 +1290,7 @@ internal sealed class DocumentService {
                 if (!document.IsLossy && !Ask(new Question(
                     // TRANSLATORS: {0} is a file's name, {1} an encoding's, such as Windows-1251.
                     _("{0} has characters that {1} can't store. Saving will change them. Save anyway?", name, encodingName),
-                    _("&Save"),
-                    _("Do&n't Save"),
+                    QuestionButtons.Save,
                     IsNoDefault: true
                 ))) {
                     return SaveOutcome.NotSaved;
@@ -1332,8 +1328,7 @@ internal sealed class DocumentService {
             if (page.IsDisposed || !Ask(new Question(
                 // TRANSLATORS: {0} is a file's name. The buttons are Save As and Cancel.
                 _("Stilion couldn't save {0}: you don't have permission to write there. Save it somewhere else?", name),
-                _("Save &As..."),
-                _("Cancel")
+                QuestionButtons.SaveElsewhere
             ))) {
                 return SaveOutcome.NotSaved;
             }
@@ -1469,8 +1464,7 @@ internal sealed class DocumentService {
         return Ask(new Question(
             // TRANSLATORS: {0} is a file's name. The buttons are Save and Don't Save.
             _("{0} changed on disk since Stilion read it. Save over it?", name),
-            _("&Save"),
-            _("Do&n't Save"),
+            QuestionButtons.Save,
             IsNoDefault: true
         )) && !page.IsDisposed;
     }

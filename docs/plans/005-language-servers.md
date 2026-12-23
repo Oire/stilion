@@ -281,7 +281,8 @@ strings and catalogs, letters, right to left, the tests' parts) is listed in Pha
 - [ ] Markdown from hover and documentation turned into plain text for the read-only boxes (headings,
   lists and code blocks kept readable, links as their text, HTML stripped); a small
   `MarkdownToText` class in `Lsp`. ➕ Phase 2's `Utils/ReleaseNotes` already does most of it, for the update dialog:
-  share what is common rather than write it twice. ➕ It also returns the links it found (each link's text and target),
+  share what is common rather than write it twice. It takes Markdown alone, and leaves a tag as the text it is, so
+  stripping HTML is this class's own. ➕ It also returns the links it found (each link's text and target),
   for the Documentation dialog's Links list (Task 13). C#'s `<see cref="..."/>` and PHP's `@see` reach
   the client as the server writes them: a link when the server makes one, otherwise text; a cref the
   server leaves as XML shows as its name ("see String.Format"), never as markup.

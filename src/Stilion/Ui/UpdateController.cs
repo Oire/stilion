@@ -10,8 +10,8 @@ namespace Oire.Stilion.Ui;
 
 /// <summary>
 /// The app's updates as the user meets them, one controller for every window: Help, Check for Updates; the
-/// notification of a version found in the background; the <see cref="UpdateDialog"/>; and closing Stilion once an
-/// installer waits for it, the session kept first.
+/// notification of a version found in the background; the <see cref="UpdateDialog"/>; closing Stilion once an
+/// installer waits for it, the session kept first; and how that ended, once Stilion is open again.
 /// </summary>
 /// <remarks>Every member must be called on the GUI thread.</remarks>
 internal sealed class UpdateController {
@@ -25,6 +25,9 @@ internal sealed class UpdateController {
 
     /// <summary>The version last told of in a notification, and that notification.</summary>
     private (Version Version, Notification Notification)? offered;
+
+    /// <summary>The window Check for Updates was run in last, which gets the answer; null while none waits for one.</summary>
+    private MainWindow? asking;
 
     private bool isChecking;
     private bool isShowing;
@@ -65,13 +68,21 @@ internal sealed class UpdateController {
 
     /// <summary>
     /// Help, Check for Updates in <paramref name="window"/>: shows a new version, skipped or not, or says that there
-    /// is none, or that the check failed. The answer may take a while: when the user has gone to another program or
-    /// a dialog meanwhile, a new version waits in a notification instead of taking the focus there.
+    /// is none, or that the check failed. The answer may take a while. Run again meanwhile, in this window or another,
+    /// it asks nothing more, and the last window it was run in gets the answer. When the user has gone to another
+    /// program or a dialog, or closed the window, a new version waits in a notification instead of taking the focus.
     /// </summary>
     public async Task CheckAsync(MainWindow window) {
         ArgumentNullException.ThrowIfNull(window);
 
-        Say(window, _("Checking for updates."));
+        if (asking is { } earlier && !ReferenceEquals(earlier, window) && IsOpen(earlier)
+            && earlier.GetStatusText(StatusBarField.Message) == CheckingText) {
+            // Its answer goes to the other window.
+            earlier.ShowMessage(String.Empty);
+        }
+
+        asking = window;
+        Say(window, CheckingText);
         if (isChecking) {
             return;
         }
@@ -82,28 +93,66 @@ internal sealed class UpdateController {
             result = await updates.CheckAsync();
         } finally {
             isChecking = false;
+            // Another window may have asked since.
+            window = asking;
+            asking = null;
         }
 
-        if (window.IsDisposed || window.IsBeingDeleted) {
+        var isOpen = IsOpen(window);
+        if (result.Update is { } update) {
+            if (isOpen) {
+                window.ShowMessage(String.Empty);
+            }
+
+            if (isOpen && notifications.IsAppActive() && window.CanShowDialog) {
+                Show(window, update);
+            } else {
+                Offer(update, isAsked: true);
+            }
+
             return;
         }
 
-        switch (result) {
-            case { Update: { } update } when notifications.IsAppActive() && window.CanShowDialog:
-                window.ShowMessage(String.Empty);
-                Show(window, update);
-                break;
-            case { Update: { } update }:
-                window.ShowMessage(String.Empty);
-                Offer(update);
-                break;
-            case { Outcome: UpdateCheckOutcome.UpToDate }:
-                Say(window, _("Stilion is up to date."));
-                break;
-            default:
-                Say(window, _("Stilion couldn't check for updates. Try again later."));
-                break;
+        // The user closed the window, but not Stilion, and still waits.
+        var told = isOpen ? window : notifications.ActiveWindow as MainWindow;
+        if (told is not null && IsOpen(told)) {
+            Say(told, result.Outcome == UpdateCheckOutcome.UpToDate
+                ? _("Stilion is up to date.")
+                : _("Stilion couldn't check for updates. Try again later."));
         }
+    }
+
+    /// <summary>
+    /// Once Stilion is open again after an update, tells in a notification that it's installed, or that it isn't,
+    /// which nothing else says: the installer shows no message, and opens Stilion either way.
+    /// </summary>
+    public void TellOfLastAttempt() {
+        if (updates.TakeLastAttempt() is not { } attempt) {
+            return;
+        }
+
+        if (attempt.IsInstalled) {
+            notifications.Post(new Notification {
+                Key = NotificationKey,
+                // TRANSLATORS: A notification; {0} is the number of the version in use now.
+                Message = _("Stilion was updated to {0}.", attempt.Version.ToString()),
+            });
+            return;
+        }
+
+        Post(
+            attempt.Version,
+            // TRANSLATORS: A notification, once Stilion is open again; {0} is the number of the version that the
+            // installer couldn't install.
+            _("The update to Stilion {0} wasn't installed.", attempt.Version.ToString()),
+            // Where it is and its signature aren't kept: it's looked for again, then shown.
+            async () => {
+                if (notifications.ActiveWindow is MainWindow window && IsOpen(window)) {
+                    await CheckAsync(window);
+                }
+            },
+            NotificationSeverity.Error
+        );
     }
 
     /// <summary>
@@ -129,7 +178,7 @@ internal sealed class UpdateController {
             );
             ShowDialog(dialog);
             if (dialog.IsSkipped) {
-                Skip(update);
+                Skip(update.Version);
             } else if (dialog.IsInstallerStarted && window.Session is { } session) {
                 // Once the dialog is gone: every window closes, the session written once more.
                 Application.Post(async () => await session.ExitAllAsync());
@@ -155,33 +204,55 @@ internal sealed class UpdateController {
         return await updates.InstallAsync(downloaded) ? InstallOutcome.Started : InstallOutcome.NotStarted;
     }
 
-    /// <summary>Tells of <paramref name="update"/> in a notification, unless one for that version is there still.</summary>
-    internal void Offer(UpdateInfo update) {
-        if (offered is { } last && last.Version == update.Version && notifications.Contains(last.Notification)) {
+    /// <summary>
+    /// Tells of <paramref name="update"/> in a notification, unless one for that version is there still. When the
+    /// user asked (<paramref name="isAsked"/>), a new one takes its place, so the question gets its answer.
+    /// </summary>
+    internal void Offer(UpdateInfo update, bool isAsked = false) {
+        ArgumentNullException.ThrowIfNull(update);
+        if (!isAsked
+            && offered is { } last
+            && last.Version == update.Version
+            && notifications.Contains(last.Notification)) {
             return;
         }
 
+        Post(
+            update.Version,
+            // TRANSLATORS: A notification; {0} is the new version's number.
+            _("Stilion {0} is available.", update.Version.ToString()),
+            () => ShowInActiveWindow(update),
+            NotificationSeverity.Information
+        );
+    }
+
+    private static string CheckingText => _("Checking for updates.");
+
+    private static bool IsOpen(MainWindow window) => !window.IsDisposed && !window.IsBeingDeleted;
+
+    /// <summary>Posts a notification about <paramref name="version"/>, with Install and Skip This Version.</summary>
+    private void Post(Version version, string message, Action install, NotificationSeverity severity) {
         Notification notification = new() {
             Key = NotificationKey,
-            // TRANSLATORS: A notification; {0} is the new version's number.
-            Message = _("Stilion {0} is available.", update.Version.ToString()),
+            Message = message,
+            Severity = severity,
             Actions = [
                 // It stays listed: the user may put the dialog off.
-                new NotificationAction(_("&Install"), () => ShowInActiveWindow(update), dismisses: false),
-                new NotificationAction(_("S&kip This Version"), () => Skip(update)),
+                new NotificationAction(_("&Install"), install, dismisses: false),
+                new NotificationAction(_("S&kip This Version"), () => Skip(version)),
             ],
         };
-        offered = (update.Version, notification);
+        offered = (version, notification);
         notifications.Post(notification);
     }
 
-    /// <summary>Doesn't tell of <paramref name="update"/> again.</summary>
-    private void Skip(UpdateInfo update) {
+    /// <summary>Doesn't tell of <paramref name="version"/> again.</summary>
+    private void Skip(Version version) {
         var current = settings.Current;
         settings.Update(current with {
-            Updates = current.Updates with { SkippedVersion = update.Version.ToString() },
+            Updates = current.Updates with { SkippedVersion = version.ToString() },
         });
-        if (offered is { } last && last.Version == update.Version) {
+        if (offered is { } last && last.Version == version) {
             notifications.Dismiss(last.Notification);
         }
     }

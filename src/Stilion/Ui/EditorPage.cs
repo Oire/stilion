@@ -301,6 +301,11 @@ internal sealed class EditorPage: Panel {
     /// </summary>
     internal string LanguageName => Document.LanguageName;
 
+    /// <summary>What stands for the language of a file too large to be colored: the longest the status bar shows.</summary>
+    internal static string LargeFileText =>
+        // TRANSLATORS: What the status bar says of a file that is too large to be colored.
+        _("Plain Text, large file");
+
     /// <summary>The theme the editor is colored with. Setting it colors the text again.</summary>
     internal ThemeColors Theme {
         get => theme;
@@ -458,10 +463,7 @@ internal sealed class EditorPage: Panel {
         if (Document.IsLargeFile || Document.IsBinary) {
             Language = null;
             grammar = null;
-            Document.LanguageName = Document.IsLargeFile
-                // TRANSLATORS: What the status bar says of a file that is too large to be colored.
-                ? _("Plain Text, large file")
-                : _("Plain Text");
+            Document.LanguageName = Document.IsLargeFile ? LargeFileText : _("Plain Text");
             return;
         }
 

@@ -16,6 +16,12 @@ Nothing is distributed: no tag, no GitHub release, no upload. An installer for d
 cycle. The tag would start N again from 0, and the copies installed before it would take every later build for an
 older one, and never update. The first tag is version 1's own, with four parts.
 
+**An installer built on a branch has a higher number than `master` will have after the merge.** Pull requests are
+squashed: a branch of 23 commits becomes one, and N goes back. The copy that installer made takes `master`'s builds for
+older ones, and says that it's up to date, until `master` has more commits than the branch had. Until then it's updated
+by hand, with a build of `master`. Before version 1 is released, check that its N is above that of every build installed
+anywhere.
+
 ## What the installer puts where
 
 `[Files]` in `installer/stilion.iss` lists it, `Test-Installer.ps1` compares the installed folder with a list of its

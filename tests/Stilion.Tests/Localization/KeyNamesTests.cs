@@ -127,8 +127,8 @@ public sealed class KeyNamesTests {
                 .Should().Be("Seitenleiste ver&breitern\tStrg+K Pfeil rechts" + AppCommand.ChordEnd);
             window.Tabs.EmptyMessage.Should().Contain("Strg+N").And.Contain("Strg+O").And.NotContain("Ctrl");
 
-            window.Chords.HandleKey((KeyCode)'K', KeyModifiers.Control);
-            window.Chords.HandleKey(KeyCode.Delete, KeyModifiers.Shift);
+            window.HandleKey((KeyCode)'K', KeyModifiers.Control);
+            window.HandleKey(KeyCode.Delete, KeyModifiers.Shift);
 
             announcer.Messages.Should().Equal(
                 "Strg+K wurde gedrückt. Warten auf die zweite Taste.",

@@ -8,6 +8,7 @@ using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Dialogs;
 using Oire.Stilion.Utils;
 using WxKit;
+using InteropMethods = Oire.Stilion.Interop.NativeMethods;
 
 namespace Oire.Stilion.Tests.Ui;
 
@@ -212,6 +213,150 @@ public sealed class UpdateControllerTests: IDisposable {
 
         shown.Should().BeEmpty();
         notifications.For(window).Should().ContainSingle();
+    });
+
+    // The background check told of it already, and its notification waits still.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task CheckForUpdatesTellsOfAVersionAlreadyListedToo(bool isDialogOpen) => WithWindow(async window => {
+        Find();
+        await controller.CheckInBackgroundAsync();
+        announcer.Clear();
+        TaskCompletionSource answer = new();
+        updates.CheckBlocker = answer.Task;
+        var checking = controller.CheckAsync(window);
+        if (isDialogOpen) {
+            window.IsEnabled = false;
+        } else {
+            notifications.IsAppActive = static () => false;
+        }
+
+        answer.SetResult();
+        await checking;
+
+        announcer.Messages.Should().Equal("Checking for updates.", "Stilion 1.0.0.250 is available.");
+        notifications.For(window).Should().ContainSingle();
+        shown.Should().BeEmpty();
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task TheWindowThatAskedLastGetsTheAnswer(bool isThereOne) => WithWindows(2, async (_, windows) => {
+        if (isThereOne) {
+            Find();
+        }
+
+        Window? parent = null;
+        controller.ShowDialog = dialog => parent = dialog.Parent;
+        TaskCompletionSource answer = new();
+        updates.CheckBlocker = answer.Task;
+        var first = controller.CheckAsync(windows[0]);
+        await controller.CheckAsync(windows[1]);
+        windows[0].GetStatusText(StatusBarField.Message).Should().BeEmpty("its answer goes to the other");
+        windows[1].GetStatusText(StatusBarField.Message).Should().Be("Checking for updates.");
+
+        answer.SetResult();
+        await first;
+
+        updates.Checks.Should().Be(1);
+        parent.Should().BeSameAs(isThereOne ? windows[1] : null);
+        windows[0].GetStatusText(StatusBarField.Message).Should().BeEmpty();
+        windows[1].GetStatusText(StatusBarField.Message).Should().Be(isThereOne ? "" : "Stilion is up to date.");
+    });
+
+    // Closed by the user, who goes on in another window.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public Task TheAnswerComesThoughAWindowThatAskedHasClosed(bool isThereOne, bool hasOtherAsked) => WithWindows(2, async (_, windows) => {
+        if (isThereOne) {
+            Find();
+        }
+
+        TaskCompletionSource answer = new();
+        updates.CheckBlocker = answer.Task;
+        var checking = controller.CheckAsync(windows[0]);
+        if (hasOtherAsked) {
+            await controller.CheckAsync(windows[1]);
+        }
+
+        windows[0].Destroy();
+        await Gui.WaitUntil(() => windows[0].IsDisposed);
+        announcer.Clear();
+        answer.SetResult();
+        await checking;
+
+        if (isThereOne && hasOtherAsked) {
+            shown.Should().ContainSingle();
+        } else {
+            shown.Should().BeEmpty("a dialog would take the focus from a window that asked nothing");
+            announcer.Messages.Should().Equal(isThereOne ? "Stilion 1.0.0.250 is available." : "Stilion is up to date.");
+        }
+    });
+
+    [Fact]
+    public Task AfterAnUpdateItSaysThatItsInstalled() => WithWindow(window => {
+        updates.LastAttempt = new UpdateAttempt(new Version(1, 0, 0, 250), IsInstalled: true);
+
+        controller.TellOfLastAttempt();
+        controller.TellOfLastAttempt();
+
+        announcer.Messages.Should().Equal("Stilion was updated to 1.0.0.250.");
+        notifications.For(window).Should().ContainSingle().Which.Actions.Should().BeEmpty();
+        return Task.CompletedTask;
+    });
+
+    // Its installer couldn't: only this says so, and Install looks for the version again.
+    [Fact]
+    public Task AnUpdateThatWasntInstalledIsToldOfAndCanBeTriedAgain() => WithWindow(async window => {
+        Find();
+        updates.LastAttempt = new UpdateAttempt(new Version(1, 0, 0, 250), IsInstalled: false);
+
+        controller.TellOfLastAttempt();
+        await controller.CheckInBackgroundAsync();
+
+        announcer.Messages.Should().Equal("The update to Stilion 1.0.0.250 wasn't installed.");
+        var notification = notifications.For(window).Should().ContainSingle("the background check adds nothing").Subject;
+        notification.Severity.Should().Be(NotificationSeverity.Error);
+        notification.Actions.Select(action => action.Label).Should().Equal("&Install", "S&kip This Version");
+
+        notification.Actions[0].Run();
+        await Gui.WaitUntil(() => shown.Count == 1);
+        shown.Should().Equal($"Stilion 1.0.0.250 is available. You have {AppVersion.Current}.");
+
+        notification.Actions[1].Run();
+        settings.Current.Updates.SkippedVersion.Should().Be("1.0.0.250");
+        notifications.For(window).Should().BeEmpty();
+    });
+
+    [Fact]
+    public Task WithNoUpdateBeforeItNothingIsTold() => WithWindow(window => {
+        controller.TellOfLastAttempt();
+
+        announcer.Messages.Should().BeEmpty();
+        notifications.For(window).Should().BeEmpty();
+        return Task.CompletedTask;
+    });
+
+    // Windows activated the first one last, though the second opened after it.
+    [Fact]
+    public Task TheNotificationsInstallShowsTheDialogOverTheWindowActiveLast() => WithWindows(2, async (_, windows) => {
+        Find();
+        await controller.CheckInBackgroundAsync();
+        Window? parent = null;
+        controller.ShowDialog = dialog => parent = dialog.Parent;
+
+        InteropMethods.SendMessage(windows[0].NativeHandle, Win32Messages.WmActivate, Win32Messages.Activated, 0);
+        notifications.For(windows[0])[0].Actions[0].Run();
+        parent.Should().BeSameAs(windows[0]);
+
+        InteropMethods.SendMessage(windows[1].NativeHandle, Win32Messages.WmActivate, Win32Messages.Activated, 0);
+        notifications.For(windows[0])[0].Actions[0].Run();
+        parent.Should().BeSameAs(windows[1]);
     });
 
     [Fact]

@@ -82,10 +82,26 @@ internal static class InterfaceLanguages {
     internal static string Apply(string? setting, TranslationsLoader loader) =>
         Apply(setting, Resolve(setting, ReadCodes(loader)), loader);
 
-    private static string Apply(string? setting, string? resolved, TranslationsLoader loader) {
+    /// <summary>
+    /// <see cref="Apply(String)"/> with <paramref name="readPreferred"/> giving the language Windows prefers, null for
+    /// none Stilion has, for a test on a computer in any language.
+    /// </summary>
+    internal static string Apply(string? setting, Func<string?> readPreferred) {
+        ArgumentNullException.ThrowIfNull(readPreferred);
+
+        return Apply(setting, Resolve(setting), Loader(), _ => readPreferred());
+    }
+
+    private static string Apply(
+        string? setting,
+        string? resolved,
+        TranslationsLoader loader,
+        Func<Translations, string?>? readPreferred = null
+    ) {
         Translations translations = new(loader);
         try {
-            var language = resolved ?? translations.GetBestTranslation(App.Name) ?? English;
+            readPreferred ??= static translations => translations.GetBestTranslation(App.Name);
+            var language = resolved ?? Resolve(readPreferred(translations), ReadCodes(loader)) ?? English;
             translations.Language = language;
             translations.Domain = App.Name;
             translations.AddStandardCatalog();

@@ -221,4 +221,12 @@ internal static partial class NativeMethods {
     [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     internal static partial nint GetWindowLongPtr(nint window, int index);
+
+    /// <summary>
+    /// <c>GetMessagePos</c> (<c>WinUser.h</c>): where the pointer was as the thread's last message came, its x in the
+    /// low word and its y in the high one.
+    /// </summary>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial uint GetMessagePos();
 }

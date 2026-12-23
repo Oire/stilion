@@ -117,7 +117,7 @@ public sealed class PaneNavigatorTests: IDisposable {
     public Task F6SkipsTheExplorerOnceItsHidden() => WithWindow(async (window, announcer) => {
         window.Explorer.Tree.SetFocus();
         window.Commands.Run(CommandId.Explorer).Should().BeTrue();
-        window.Splitter.IsSideBarShown.Should().BeFalse();
+        window.Splitter.IsPaneShown.Should().BeFalse();
         announcer.Clear();
 
         window.Commands.Run(CommandId.NextPane).Should().BeTrue();
@@ -145,7 +145,7 @@ public sealed class PaneNavigatorTests: IDisposable {
 
         await KeyPresser.Post(tree.NativeHandle, KeyPresser.Escape, () => Window.FindFocus() == window.Editor);
 
-        window.Splitter.IsSideBarShown.Should().BeTrue("Escape moves the focus and hides nothing");
+        window.Splitter.IsPaneShown.Should().BeTrue("Escape moves the focus and hides nothing");
         announcer.Messages.Should().BeEmpty("the screen reader says the editor's name");
     });
 
@@ -168,7 +168,7 @@ public sealed class PaneNavigatorTests: IDisposable {
         explorer.IsChecked!().Should().BeTrue("the explorer is shown");
         tree.SetFocus();
 
-        await KeyPresser.PostWithControlAndShift(tree.NativeHandle, 'E', () => !window.Splitter.IsSideBarShown);
+        await KeyPresser.PostWithControlAndShift(tree.NativeHandle, 'E', () => !window.Splitter.IsPaneShown);
 
         window.Explorer.IsShown.Should().BeFalse();
         Window.FindFocus().Should().BeSameAs(window.Editor);
@@ -180,13 +180,13 @@ public sealed class PaneNavigatorTests: IDisposable {
     public Task ViewExplorerFromTheEditorFocusesTheShownExplorerAndShowsAHiddenOne() => WithWindow(async (window, announcer) => {
         window.Commands.Run(CommandId.Explorer).Should().BeTrue();
         await Gui.WaitUntil(() => Window.FindFocus() == window.Explorer.Tree);
-        window.Splitter.IsSideBarShown.Should().BeTrue("from the editor, it goes to the explorer");
+        window.Splitter.IsPaneShown.Should().BeTrue("from the editor, it goes to the explorer");
 
         window.Commands.Run(CommandId.Explorer).Should().BeTrue();
-        window.Splitter.IsSideBarShown.Should().BeFalse("from the explorer, it hides it");
+        window.Splitter.IsPaneShown.Should().BeFalse("from the explorer, it hides it");
 
         window.Commands.Run(CommandId.Explorer).Should().BeTrue();
-        window.Splitter.IsSideBarShown.Should().BeTrue();
+        window.Splitter.IsPaneShown.Should().BeTrue();
         await Gui.WaitUntil(() => Window.FindFocus() == window.Explorer.Tree);
         announcer.Messages.Should().Equal("The explorer is hidden.");
     });
@@ -195,17 +195,17 @@ public sealed class PaneNavigatorTests: IDisposable {
     public Task OpeningAFolderShowsAHiddenExplorer() => WithWindow(async (window, _) => {
         window.Explorer.Tree.SetFocus();
         window.Commands.Run(CommandId.Explorer);
-        window.Splitter.IsSideBarShown.Should().BeFalse();
+        window.Splitter.IsPaneShown.Should().BeFalse();
 
         (await window.OpenFolderAsync(folder)).Should().BeTrue();
 
-        window.Splitter.IsSideBarShown.Should().BeTrue();
+        window.Splitter.IsPaneShown.Should().BeTrue();
         await Gui.WaitUntil(() => Window.FindFocus() == window.Explorer.Tree);
     });
 
     [Fact]
     public Task TheExplorerTakesAQuarterOfTheWindowAtFirst() => WithWindow(async (window, _) => {
-        await Gui.WaitUntil(() => window.Splitter.SideBarPercentage == 25);
+        await Gui.WaitUntil(() => window.Splitter.PanePercentage == 25);
 
         window.Splitter.Window1.Should().BeSameAs(window.Explorer);
         window.Splitter.Window2.Should().BeSameAs(window.PanelSplitter, "the editor's part holds the tabs and the bottom pane");
@@ -216,23 +216,23 @@ public sealed class PaneNavigatorTests: IDisposable {
     [Fact]
     public Task WiderAndNarrowerSideBarMoveTheSashByATenthOfTheWindowAndSayTheShare() => WithWindow(async (window, announcer) => {
         var splitter = window.Splitter;
-        await Gui.WaitUntil(() => splitter.SideBarPercentage == 25);
+        await Gui.WaitUntil(() => splitter.PanePercentage == 25);
         var tenth = splitter.ClientSize.Width / 10;
         var before = splitter.SashPosition;
 
         window.Commands.Run(CommandId.WiderSideBar).Should().BeTrue();
 
         splitter.SashPosition.Should().Be(before + tenth);
-        splitter.SideBarPercentage.Should().BeInRange(34, 36);
-        announcer.Messages.Should().Equal($"The side bar takes {splitter.SideBarPercentage}% of the window.");
-        splitter.SideBarWidth.Should().Be(splitter.ToDip(splitter.SashPosition));
+        splitter.PanePercentage.Should().BeInRange(34, 36);
+        announcer.Messages.Should().Equal($"The side bar takes {splitter.PanePercentage}% of the window.");
+        splitter.PaneSize.Should().Be(splitter.ToDip(splitter.SashPosition));
         window.Explorer.Size.Width.Should().Be(splitter.SashPosition, "the explorer follows the sash");
 
         announcer.Clear();
         window.Commands.Run(CommandId.NarrowerSideBar).Should().BeTrue();
 
         splitter.SashPosition.Should().Be(before);
-        announcer.Messages.Should().Equal($"The side bar takes {splitter.SideBarPercentage}% of the window.");
+        announcer.Messages.Should().Equal($"The side bar takes {splitter.PanePercentage}% of the window.");
         window.Commands.Find(CommandId.WiderSideBar)!.Shortcut.Should().Be("Ctrl+K Right");
         window.Commands.Find(CommandId.NarrowerSideBar)!.Shortcut.Should().Be("Ctrl+K Left");
     });
@@ -244,21 +244,21 @@ public sealed class PaneNavigatorTests: IDisposable {
     [Fact]
     public Task CtrlKRightAndCtrlKLeftMoveTheSashFromTheKeyboard() => WithWindow(async (window, announcer) => {
         var splitter = window.Splitter;
-        await Gui.WaitUntil(() => splitter.SideBarPercentage == 25);
+        await Gui.WaitUntil(() => splitter.PanePercentage == 25);
         var before = splitter.SashPosition;
 
-        window.Chords.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
+        window.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
         window.Chords.Pending.Should().Be("Ctrl+K");
-        window.Chords.HandleKey(KeyCode.Right, KeyModifiers.None).Should().BeTrue();
+        window.HandleKey(KeyCode.Right, KeyModifiers.None).Should().BeTrue();
         splitter.SashPosition.Should().BeGreaterThan(before);
         window.Chords.Pending.Should().BeNull();
-        window.Chords.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
-        window.Chords.HandleKey(KeyCode.Left, KeyModifiers.None).Should().BeTrue();
+        window.HandleKey((KeyCode)'K', KeyModifiers.Control).Should().BeTrue();
+        window.HandleKey(KeyCode.Left, KeyModifiers.None).Should().BeTrue();
         splitter.SashPosition.Should().Be(before);
 
         announcer.Messages.Should().HaveCount(4, "each chord's first key says the second is awaited, and each chord says the share");
         announcer.Messages[0].Should().Be("Ctrl+K was pressed. Waiting for the second key.");
-        announcer.Messages[^1].Should().Be($"The side bar takes {splitter.SideBarPercentage}% of the window.");
+        announcer.Messages[^1].Should().Be($"The side bar takes {splitter.PanePercentage}% of the window.");
         Window.FindFocus().Should().BeSameAs(window.Editor, "the focus stays where it was");
         ItemLabel(window, CommandId.WiderSideBar).Should().Be("Wi&der Side Bar\tCtrl+K Right" + AppCommand.ChordEnd);
         ItemLabel(window, CommandId.NarrowerSideBar).Should().Be("&Narrower Side Bar\tCtrl+K Left" + AppCommand.ChordEnd);
@@ -267,7 +267,7 @@ public sealed class PaneNavigatorTests: IDisposable {
     [Fact]
     public Task CtrlAltRightAndCtrlAltLeftDoNothingInStilion() => WithWindow(async (window, announcer) => {
         var splitter = window.Splitter;
-        await Gui.WaitUntil(() => splitter.SideBarPercentage == 25);
+        await Gui.WaitUntil(() => splitter.PanePercentage == 25);
         var before = splitter.SashPosition;
         List<KeyCode> reached = [];
         window.Editor.KeyDown += (_, e) => {
@@ -280,7 +280,7 @@ public sealed class PaneNavigatorTests: IDisposable {
         var editor = window.Editor.NativeHandle;
         await KeyPresser.PostWithControlAndAlt(editor, KeyPresser.Right, () => reached.Contains(KeyCode.NumpadRight));
         await KeyPresser.PostWithControlAndAlt(editor, KeyPresser.Left, () => reached.Contains(KeyCode.NumpadLeft));
-        window.Chords.HandleKey(KeyCode.Right, KeyModifiers.Control | KeyModifiers.Alt).Should().BeFalse("it starts no chord");
+        window.HandleKey(KeyCode.Right, KeyModifiers.Control | KeyModifiers.Alt).Should().BeFalse("it starts no chord");
 
         splitter.SashPosition.Should().Be(before);
         announcer.Messages.Should().BeEmpty();
@@ -298,8 +298,8 @@ public sealed class PaneNavigatorTests: IDisposable {
     [Fact]
     public Task TheSashStopsAtEachPanesNarrowestAndSaysSo() => WithWindow(async (window, announcer) => {
         var splitter = window.Splitter;
-        await Gui.WaitUntil(() => splitter.SideBarPercentage == 25);
-        var narrowest = splitter.FromDip(SideBarSplitter.MinimumPaneWidth);
+        await Gui.WaitUntil(() => splitter.PanePercentage == 25);
+        var narrowest = splitter.FromDip(PaneSplitter.SmallestPane);
 
         for (var press = 0; press < 10; press++) {
             window.Commands.Run(CommandId.NarrowerSideBar);
@@ -321,27 +321,27 @@ public sealed class PaneNavigatorTests: IDisposable {
     [Fact]
     public Task TheExplorerShowsAgainAsWideAsItWas() => WithWindow(async (window, _) => {
         var splitter = window.Splitter;
-        await Gui.WaitUntil(() => splitter.SideBarPercentage == 25);
+        await Gui.WaitUntil(() => splitter.PanePercentage == 25);
         window.Commands.Run(CommandId.WiderSideBar);
-        var width = splitter.SideBarWidth;
+        var width = splitter.PaneSize;
         window.Explorer.Tree.SetFocus();
 
         window.Commands.Run(CommandId.Explorer);
-        splitter.SideBarWidth.Should().Be(width, "a hidden side bar keeps its width");
+        splitter.PaneSize.Should().Be(width, "a hidden side bar keeps its width");
         window.Commands.Run(CommandId.Explorer);
 
-        await Gui.WaitUntil(() => splitter.IsSideBarShown && splitter.SideBarWidth == width);
+        await Gui.WaitUntil(() => splitter.IsPaneShown && splitter.PaneSize == width);
     });
 
     [Fact]
     public Task TheSideBarsWidthCanBeGivenForTheSession() => WithWindow(async (window, _) => {
         var splitter = window.Splitter;
-        await Gui.WaitUntil(() => splitter.SideBarPercentage == 25);
+        await Gui.WaitUntil(() => splitter.PanePercentage == 25);
 
-        splitter.SideBarWidth = 300;
+        splitter.PaneSize = 300;
 
         splitter.SashPosition.Should().Be(splitter.FromDip(300));
-        FluentActions.Invoking(() => splitter.SideBarWidth = 0).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => splitter.PaneSize = 0).Should().Throw<ArgumentOutOfRangeException>();
     });
 
     [Fact]
@@ -350,7 +350,7 @@ public sealed class PaneNavigatorTests: IDisposable {
         window.Commands.Run(CommandId.NarrowerSideBar).Should().BeFalse();
 
         announcer.Messages.Should().Equal("The side bar is hidden.", "The side bar is hidden.");
-        window.Splitter.SideBarWidth.Should().BeNull("it was never shown");
+        window.Splitter.PaneSize.Should().BeNull("it was never shown");
         return Task.CompletedTask;
     }, openFolder: false);
 

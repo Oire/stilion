@@ -227,6 +227,22 @@ public sealed class ThemeMenuTests: IDisposable {
         Checked().Should().Equal(items[0].Label);
     });
 
+    // In the interface language, never .NET's own English.
+    [Fact]
+    public Task ImportingAThemeAnotherProgramHoldsSaysWhyItCant() => WithWindow(Light, (window, _, announcer) => {
+        var path = Path.Combine(root, "owl.json");
+        File.WriteAllText(path, """{ "name": "Night Owl", "colors": {} }""");
+        using FileStream held = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        List<string> errors = [];
+        window.ShowError = errors.Add;
+        window.ChooseThemeFile = () => path;
+
+        window.Commands.Run(CommandId.ImportTheme).Should().BeTrue();
+
+        errors.Should().Equal("Stilion couldn't import the theme. Another program has the file open. Close it there and try again.");
+        announcer.Messages.Should().BeEmpty();
+    });
+
     [Fact]
     public Task ImportingAFileThatIsNotAThemeSaysSo() => WithWindow(Light, (window, _, announcer) => {
         var path = Path.Combine(root, "notes.json");
