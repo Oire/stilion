@@ -58,7 +58,8 @@ internal static class MenuBuilder {
 
     /// <summary>
     /// The accelerators for <paramref name="catalog"/>'s extra shortcuts
-    /// (<see cref="AppCommand.ExtraShortcuts"/>), each sending its command's id, which its menu item
+    /// (<see cref="AppCommand.ExtraShortcuts"/>), and for a shortcut wxWidgets can't read on its item
+    /// (<see cref="AppCommand.IsShortcutMarked"/>), each sending its command's id, which its menu item
     /// takes as it takes its shortcut's: like the menu's, they reach the frame before the focused
     /// control.
     /// </summary>
@@ -66,8 +67,9 @@ internal static class MenuBuilder {
         ArgumentNullException.ThrowIfNull(catalog);
 
         return [
-            .. catalog.Commands.SelectMany(command =>
-                command.ExtraShortcuts.Select(shortcut => Accelerator.Parse(shortcut, (int)command.Id))
+            .. catalog.Commands.SelectMany(static command =>
+                (command.IsShortcutMarked ? command.ExtraShortcuts.Prepend(command.Shortcut!) : command.ExtraShortcuts)
+                    .Select(shortcut => Accelerator.Parse(shortcut, (int)command.Id))
             ),
         ];
     }

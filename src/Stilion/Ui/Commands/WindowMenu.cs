@@ -71,7 +71,7 @@ internal sealed class WindowMenu {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentNullException.ThrowIfNull(label);
 
-        return MenuText.Numbered(index, label, index < ShortcutCount ? ShortcutOf(index) : null);
+        return MenuText.Numbered(index, label, index < ShortcutCount ? KeyNames.Show(ShortcutOf(index)) : null);
     }
 
     /// <summary>The shortcut of the document at <paramref name="index"/>, from 0: Alt+1 to Alt+9.</summary>

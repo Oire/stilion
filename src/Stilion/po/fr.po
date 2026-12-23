@@ -546,23 +546,119 @@ msgstr "{0}, en attente de la deuxième touche."
 msgid "{0} isn't a command."
 msgstr "{0} ne correspond à aucune commande."
 
-#: Ui/Commands/MenuBuilder.cs:179
+#. TRANSLATORS: Here and below: a key, as it is printed on this language's usual keyboard, in menus and in
+#. sentences, such as Strg+N in German. Leave the English where the keyboards have it.
+#: Ui/Commands/KeyNames.cs:42
+msgctxt "keyboard key"
+msgid "Ctrl"
+msgstr "Ctrl"
+
+#: Ui/Commands/KeyNames.cs:43
+msgctxt "keyboard key"
+msgid "Alt"
+msgstr "Alt"
+
+#: Ui/Commands/KeyNames.cs:44
+msgctxt "keyboard key"
+msgid "Shift"
+msgstr "Maj"
+
+#: Ui/Commands/KeyNames.cs:45
+msgctxt "keyboard key"
+msgid "Delete"
+msgstr "Suppr"
+
+#: Ui/Commands/KeyNames.cs:46
+msgctxt "keyboard key"
+msgid "Insert"
+msgstr "Inser"
+
+#: Ui/Commands/KeyNames.cs:47
+msgctxt "keyboard key"
+msgid "Backspace"
+msgstr "Retour arrière"
+
+#: Ui/Commands/KeyNames.cs:48
+msgctxt "keyboard key"
+msgid "Enter"
+msgstr "Entrée"
+
+#: Ui/Commands/KeyNames.cs:49
+msgctxt "keyboard key"
+msgid "Esc"
+msgstr "Échap"
+
+#: Ui/Commands/KeyNames.cs:50
+msgctxt "keyboard key"
+msgid "Space"
+msgstr "Espace"
+
+#: Ui/Commands/KeyNames.cs:51
+msgctxt "keyboard key"
+msgid "Tab"
+msgstr "Tab"
+
+#: Ui/Commands/KeyNames.cs:52
+msgctxt "keyboard key"
+msgid "Home"
+msgstr "Origine"
+
+#: Ui/Commands/KeyNames.cs:53
+msgctxt "keyboard key"
+msgid "End"
+msgstr "Fin"
+
+#: Ui/Commands/KeyNames.cs:54
+msgctxt "keyboard key"
+msgid "Page Up"
+msgstr "Page préc."
+
+#: Ui/Commands/KeyNames.cs:55
+msgctxt "keyboard key"
+msgid "Page Down"
+msgstr "Page suiv."
+
+#. TRANSLATORS: The left arrow key.
+#: Ui/Commands/KeyNames.cs:57
+msgctxt "keyboard key"
+msgid "Left"
+msgstr "Flèche gauche"
+
+#. TRANSLATORS: The right arrow key.
+#: Ui/Commands/KeyNames.cs:59
+msgctxt "keyboard key"
+msgid "Right"
+msgstr "Flèche droite"
+
+#. TRANSLATORS: The up arrow key.
+#: Ui/Commands/KeyNames.cs:61
+msgctxt "keyboard key"
+msgid "Up"
+msgstr "Flèche haut"
+
+#. TRANSLATORS: The down arrow key.
+#: Ui/Commands/KeyNames.cs:63
+msgctxt "keyboard key"
+msgid "Down"
+msgstr "Flèche bas"
+
+#: Ui/Commands/MenuBuilder.cs:181
 msgid "&File"
 msgstr "&Fichier"
 
-#: Ui/Commands/MenuBuilder.cs:180
+#: Ui/Commands/MenuBuilder.cs:182
 msgid "&Edit"
 msgstr "É&dition"
 
-#: Ui/Commands/MenuBuilder.cs:181
+#: Ui/Commands/MenuBuilder.cs:183
 msgid "&View"
 msgstr "&Affichage"
 
-#: Ui/Commands/MenuBuilder.cs:182
+#: Ui/Commands/MenuBuilder.cs:184
 msgid "&Window"
 msgstr "Fe&nêtre"
 
-#: Ui/Commands/MenuBuilder.cs:183
+#: Ui/Commands/MenuBuilder.cs:185
 msgid "&Help"
 msgstr "Aid&e"
 
@@ -826,9 +922,7 @@ msgstr "{0} (importé)"
 #: Ui/Dialogs/LanguageDialog.cs:295
 #, csharp-format
 msgid "Remove {0}? Stilion will delete the imported files."
-msgstr ""
-"Supprimer {0} de la liste des langages ? Stilion supprimera aussi les "
-"fichiers importés."
+msgstr "Supprimer {0} de la liste des langages ? Stilion supprimera aussi les fichiers importés."
 
 #. TRANSLATORS: Button: the answer no to Remove.
 #: Ui/Dialogs/LanguageDialog.cs:298
@@ -905,14 +999,14 @@ msgstr "Sans titre"
 msgid "Plain Text, large file"
 msgstr "Texte brut, fichier volumineux"
 
-#: Ui/EditorTabs.cs:53
-msgid "No file is open. Press Ctrl+N for a new file, or Ctrl+O to open one."
-msgstr ""
-"Aucun fichier n’est ouvert. Appuyez sur Ctrl+N pour créer un fichier, ou sur "
-"Ctrl+O pour en ouvrir un."
+#. TRANSLATORS: {0} is the shortcut of New, such as Ctrl+N, {1} that of Open.
+#: Ui/EditorTabs.cs:55
+#, csharp-format
+msgid "No file is open. Press {0} for a new file, or {1} to open one."
+msgstr "Aucun fichier n’est ouvert. Appuyez sur {0} pour créer un fichier, ou sur {1} pour en ouvrir un."
 
 #. TRANSLATORS: The name of a new file until it's saved; {0} is a number.
-#: Ui/EditorTabs.cs:364
+#: Ui/EditorTabs.cs:370
 #, csharp-format
 msgid "Untitled {0}"
 msgstr "Sans titre {0}"
@@ -1749,32 +1843,32 @@ msgstr "Un nom ne peut pas se terminer par un point ou une espace."
 msgid "Windows reserves the name {0}. Choose another."
 msgstr "Le nom {0} est réservé par Windows. Choisissez-en un autre."
 
-#: Ui/Panes/NotificationsPane.cs:68
+#: Ui/Panes/NotificationsPane.cs:69
 msgid "Notifications"
 msgstr "Notifications"
 
 #. TRANSLATORS: A notification in the list: {0} is its sentence, {1} the time it came, or the date and time.
-#: Ui/Panes/NotificationsPane.cs:97
+#: Ui/Panes/NotificationsPane.cs:98
 #, csharp-format
 msgctxt "notification"
 msgid "{0} {1}"
 msgstr "{0} {1}"
 
 #. TRANSLATORS: Takes the selected notification off the list.
-#: Ui/Panes/NotificationsPane.cs:127 Ui/Panes/NotificationsPane.cs:257
+#: Ui/Panes/NotificationsPane.cs:128 Ui/Panes/NotificationsPane.cs:258
 msgid "&Dismiss"
 msgstr "Effa&cer"
 
-#: Ui/Panes/NotificationsPane.cs:128 Ui/Panes/NotificationsPane.cs:258
+#: Ui/Panes/NotificationsPane.cs:129 Ui/Panes/NotificationsPane.cs:259
 msgid "&Clear All"
 msgstr "&Tout effacer"
 
 #. TRANSLATORS: Said when Enter is pressed on a notification that has no button of its own.
-#: Ui/Panes/NotificationsPane.cs:326
+#: Ui/Panes/NotificationsPane.cs:327
 msgid "This notification has no action."
 msgstr "Cette notification ne propose aucune action."
 
-#: Ui/Panes/NotificationsPane.cs:362
+#: Ui/Panes/NotificationsPane.cs:363
 msgid "There are no notifications."
 msgstr "Il n’y a aucune notification."
 
@@ -1911,42 +2005,43 @@ msgstr ""
 "{2}."
 
 #. TRANSLATORS: The language of Stilion's own text, such as English.
-#: Ui/SettingsPages/GeneralSettingsPage.cs:35
+#: Ui/SettingsPages/GeneralSettingsPage.cs:36
 msgid "Interface &language:"
 msgstr "&Langue de l’interface :"
 
 #. TRANSLATORS: The first interface language in Settings: whichever language Windows is in.
-#: Ui/SettingsPages/GeneralSettingsPage.cs:37
+#: Ui/SettingsPages/GeneralSettingsPage.cs:38
 msgid "System"
 msgstr "Système"
 
-#. TRANSLATORS: In what order Ctrl+Tab goes through the open tabs.
-#: Ui/SettingsPages/GeneralSettingsPage.cs:49
-msgid "Ctrl+Tab &order:"
-msgstr "&Ordre de Ctrl+Tab :"
+#. TRANSLATORS: In what order Ctrl+Tab goes through the open tabs; {0} is Ctrl+Tab.
+#: Ui/SettingsPages/GeneralSettingsPage.cs:50
+#, csharp-format
+msgid "{0} &order:"
+msgstr "&Ordre de {0} :"
 
 #. TRANSLATORS: The two choices for the Ctrl+Tab order.
-#: Ui/SettingsPages/GeneralSettingsPage.cs:51
+#: Ui/SettingsPages/GeneralSettingsPage.cs:52
 msgid "The most recently used tab first"
 msgstr "Onglets utilisés le plus récemment d’abord"
 
 #. TRANSLATORS: The two choices for the Ctrl+Tab order.
-#: Ui/SettingsPages/GeneralSettingsPage.cs:51
+#: Ui/SettingsPages/GeneralSettingsPage.cs:52
 msgid "The order the tabs are shown in"
 msgstr "Ordre d’affichage des onglets"
 
 #. TRANSLATORS: The notifications Windows shows in a corner of the screen; active is the window in use.
-#: Ui/SettingsPages/GeneralSettingsPage.cs:56
+#: Ui/SettingsPages/GeneralSettingsPage.cs:57
 msgid "Show &Windows notifications when Stilion isn't active"
 msgstr ""
 "Afficher des &notifications Windows quand Stilion n’est pas au premier plan"
 
-#: Ui/SettingsPages/GeneralSettingsPage.cs:64
+#: Ui/SettingsPages/GeneralSettingsPage.cs:65
 msgid "A new language applies the next time Stilion starts."
 msgstr "Le changement de langue s’appliquera au prochain démarrage de Stilion."
 
 #. TRANSLATORS: A page of Settings.
-#: Ui/SettingsPages/GeneralSettingsPage.cs:69
+#: Ui/SettingsPages/GeneralSettingsPage.cs:70
 msgid "General"
 msgstr "Général"
 

@@ -54,6 +54,11 @@
       "term": "punctuation that must be heard",
       "rule": "style",
       "details": "Said in words: «открывающая круглая скобка», «обратная косая черта»"
+    },
+    {
+      "term": "keys",
+      "rule": "style",
+      "details": "English names, as on a Russian keyboard and in Windows' own layout: Ctrl, Shift, Delete, Enter, Right. The owner's choice; VS Code says CTRL and SHIFT too, but ВВОД, ПРОБЕЛ and СТРЕЛКА ВВЕРХ"
     }
   ],
   "terms": [

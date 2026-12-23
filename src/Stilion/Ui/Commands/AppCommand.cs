@@ -1,3 +1,4 @@
+using Oire.Stilion.Utils;
 using WxKit;
 
 namespace Oire.Stilion.Ui.Commands;
@@ -47,8 +48,8 @@ internal sealed record AppCommand {
     public required string Label { get; init; }
 
     /// <summary>
-    /// The shortcut as a menu item shows it after its tab, in English, such as "Ctrl+O" or
-    /// "Alt+F4", which wxWidgets reads to make the item's accelerator; null for none.
+    /// The shortcut, in English, such as "Ctrl+O" or "Alt+F4"; null for none. The menu item shows it after
+    /// its tab in the interface language, which wxWidgets reads to make the item's accelerator.
     /// </summary>
     public string? Shortcut { get; init; }
 
@@ -76,14 +77,20 @@ internal sealed record AppCommand {
     public bool CanRun => IsEnabled?.Invoke() ?? true;
 
     /// <summary>
-    /// The menu item's text: the label, then a tab and the shortcut when it has one, a chord's ending
-    /// in a no-break space (<see cref="ChordEnd"/>).
+    /// The menu item's text: the label, then a tab and the shortcut when it has one, its keys named in the
+    /// interface language (<see cref="KeyNames"/>), a chord's ending in a no-break space (<see cref="ChordEnd"/>).
     /// </summary>
     public string MenuLabel => Shortcut switch {
         null => Label,
-        _ when IsChord => $"{Label}\t{Shortcut}{ChordEnd}",
-        _ => $"{Label}\t{Shortcut}",
+        _ when IsChord => $"{Label}\t{KeyNames.Show(Shortcut)}{ChordEnd}",
+        _ => $"{Label}\t{RightToLeftText.Show(KeyNames.Show(Shortcut))}",
     };
+
+    /// <summary>
+    /// Whether the shortcut has a mark on its item (<see cref="RightToLeftText"/>), as "Ctrl+," has in Hebrew:
+    /// wxWidgets can't read it then, so it makes no accelerator, and the window's own take the shortcut.
+    /// </summary>
+    internal bool IsShortcutMarked => Shortcut is not null && !IsChord && RightToLeftText.Show(Shortcut) != Shortcut;
 
     /// <summary>Whether the shortcut is a chord of two keystrokes, such as "Ctrl+K S".</summary>
     public bool IsChord => Shortcut?.Trim().Contains(' ', StringComparison.Ordinal) == true;

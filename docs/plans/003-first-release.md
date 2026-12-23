@@ -504,8 +504,8 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   then and in tests.
   ➕ Every string was marked but .NET's own messages, always in English, in four failures (importing a theme
   or a language, removing one, creating a folder to open): `FailureMessages.Reason` says why instead. The
-  Engine's messages only reach the log. The names of the keys in shortcuts (Ctrl, Shift, Delete) stay English
-  in every language, as in Ondine.
+  Engine's messages only reach the log. The names of the keys in shortcuts (Ctrl, Shift, Delete) stayed
+  English in every language, as in Ondine, until Task 7.
 - [x] CI installs gettext as Ondine's workflow does (pinned release, SHA-256 checked) so the build
   compiles and embeds the catalogs with `msgfmt`; it fails if the committed template is out of date with
   the code. README's "What you need" gains msgfmt, as CLAUDE.md says.
@@ -563,10 +563,14 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   екранного доступу» in Ukrainian, "system tray" «системная панель» and «системна панель». Ondine's
   glossaries hold these and more of the user's choices, in their notes: carry over every shared term.
   ➕ The user's answers (2026-12-23) are in the glossaries as "The owner's choice": «Настройки», «область окна» and
-  «Проводник Windows» in Russian, « Supprimer » for removing a language in French.
+  «Проводник Windows» in Russian, « Supprimer » for removing a language in French, and the names of keys below.
 - [x] For each, create the catalog from the template, translated in full, in short plain sentences as
   the English is; keep placeholders and shortcuts; give every menu and window unique mnemonics; follow
   the glossary.
+- [x] ➕ Keys have the names of each language's keyboards, in menus, messages and sentences alike (the user's
+  decision, 2026-12-23): Strg, Umschalt and Entf in German, Maj and Suppr in French, the English names in Russian,
+  Ukrainian and Hebrew. `KeyNames` has them all, from the catalogs, in wxWidgets' own context, so wxWidgets still
+  reads each shortcut from its menu item.
 - [x] Hebrew: check that the window, the panes, the tabs and every dialog are mirrored, the editor stays
   left to right, and the caret and selection in the editor behave as in English.
   ➕ Look at names that end or begin with punctuation in what is mirrored: `.gitignore` in the explorer's tree

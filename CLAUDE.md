@@ -34,7 +34,7 @@ full.
   command line and the single instance, auto save, changes on disk. Read it before touching
   `src/Stilion.Engine/Workspaces/`, `src/Stilion/Documents/`, `src/Stilion/Services/`, the explorer,
   startup or exit.
-- `docs/architecture/localization.md`: the catalogs and glossaries, letters, right to left.
+- `docs/architecture/localization.md`: the catalogs and glossaries, names of keys, letters, right to left.
   Read it before adding or changing a string, a shortcut or a translation, or showing a name anywhere.
 - `docs/architecture/testing.md`: GUI tests, windows and keys without the foreground, the clipboard, JAWS
   on the developer's machine, silence checks. Read it before writing or changing a test in
@@ -110,6 +110,8 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   word has two senses. The words come from `docs/glossaries/en.json`; `base.json` lists what is never translated.
 - Never show an exception's own message: .NET writes it in English. `FailureMessages` says why in Stilion's
   words, and the log gets the exception.
+- Never write a key's name in a string: a shortcut goes in through a placeholder, named by `KeyNames.Show`
+  (Strg+N in German). In the code, shortcuts are in English.
 - In Hebrew the windows are laid out right to left; the editor, and a field that holds code, a file's name,
   patterns or a position, stay left to right (`TextDirection.MakeLeftToRight`). A name shown alone goes through
   `RightToLeftText.Show`, or its control through `TextDirection.ReadLeftToRight`.

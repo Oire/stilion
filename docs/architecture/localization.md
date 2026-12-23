@@ -42,6 +42,20 @@ it over `WindowCatalog`, with the side bar and the panel shown, since their cont
 bar. A letter must be typed on the language's usual keyboard without a dead key or AltGr.
 `LabelFitTests` checks that no label is cut off at the size a dialog opens with.
 
+## Names of keys
+
+A key has the name its language's keyboards have: Strg and Umschalt in German, Maj in French, and the English
+names in Russian, Ukrainian and Hebrew (the maintainer's decision).
+
+- The code always writes a shortcut in English ("Ctrl+Shift+N"). `KeyNames.Show` names its keys for menus,
+  announcements and sentences. A string never names a key itself: it has a placeholder for the shortcut.
+- wxWidgets makes a menu item's accelerator of the text after the tab, taking a key's English name or its
+  translation in the context "keyboard key", from Stilion's catalog first. `KeyNames` uses the same context and
+  names, so what the menu shows is what wxWidgets reads. It also writes the item's shortcut again itself, with its
+  own catalog's names for any key Stilion's doesn't have, such as "Majuscule" in French. A name marked in another context would leave every
+  shortcut with that key dead in the languages that translate it.
+- `KeyNamesTests` press every command's shortcut in every language.
+
 ## Right to left
 
 In Hebrew, `InterfaceLanguages.Apply` has the windows laid out right to left: the menus, the side bar, the panel,
@@ -62,5 +76,6 @@ the tabs, the status bar and every dialog.
 - **A mark is only for the eye.** It never goes into a file's name, a path, the clipboard, the editor or a list
   with type-ahead, and `CompositeAnnouncer` and `AccessibleNamer` take it out of what is said. In a menu, a name
   that starts with a mark has its first character as its mnemonic (`MenuText.Named`), so the same key still takes
-  it.
+  it. A shortcut that ends with punctuation, "Ctrl+,", has a mark too, which wxWidgets can't read, so the window's
+  own accelerators take it (`AppCommand.IsShortcutMarked`).
 - In a left-to-right interface all of this gives the text back as it is.

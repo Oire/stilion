@@ -1,4 +1,5 @@
 using Oire.Stilion.Services.Configuration;
+using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Utils;
 using WxKit;
 using static Oire.Stilion.Utils.Translation;
@@ -45,8 +46,8 @@ internal sealed class GeneralSettingsPage: SettingsPanel {
         Language.SelectedIndex = shownLanguageIndex;
         LanguageNote = AddNote(RestartNote);
 
-        // TRANSLATORS: In what order Ctrl+Tab goes through the open tabs.
-        OrderLabel = AddLabel(_("Ctrl+Tab &order:"));
+        // TRANSLATORS: In what order Ctrl+Tab goes through the open tabs; {0} is Ctrl+Tab.
+        OrderLabel = AddLabel(_("{0} &order:", KeyNames.Show("Ctrl+Tab")));
         // TRANSLATORS: The two choices for the Ctrl+Tab order.
         Order = new Choice(this, [_("The most recently used tab first"), _("The order the tabs are shown in")]);
         AddField(Order);

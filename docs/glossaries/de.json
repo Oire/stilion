@@ -54,6 +54,11 @@
       "term": "compounds with a name of several words",
       "rule": "style",
       "details": "As Microsoft writes them: „VS Code-Erweiterung“, not Duden's „VS-Code-Erweiterung“. „TextMate-Grammatik“, „Windows-Benachrichtigung“"
+    },
+    {
+      "term": "keys",
+      "rule": "style",
+      "details": "As on a German keyboard, in menus and in sentences alike: Strg, Umschalt, Entf, Einfg, Pos1, Ende, Bild auf, Bild ab, Eingabe, Leertaste, Rücktaste, Pfeil rechts; Alt, Tab and Esc stay. The owner's choice; VS Code and Windows write Strg and Umschalt too, in capitals"
     }
   ],
   "terms": [

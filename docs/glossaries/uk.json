@@ -39,6 +39,11 @@
       "term": "mnemonics",
       "rule": "style",
       "details": "Cyrillic letters only, never ь, nor ґ, which needs AltGr. File, View and Help have Ondine's letters: Ф, В, Д"
+    },
+    {
+      "term": "keys",
+      "rule": "style",
+      "details": "English names, as on a Ukrainian keyboard and in Windows' own layout: Ctrl, Shift, Delete, Enter, Right. The owner's choice; VS Code has no Ukrainian translation"
     }
   ],
   "terms": [

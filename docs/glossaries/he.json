@@ -74,6 +74,11 @@
       "term": "mnemonics",
       "rule": "style",
       "details": "Hebrew letters, not final forms, with & before the letter inside the word: ע&זרה"
+    },
+    {
+      "term": "keys",
+      "rule": "style",
+      "details": "English names, as on a Hebrew keyboard and in Windows' own layout: Ctrl, Shift, Delete, Enter, Right. The owner's choice; VS Code has no Hebrew translation"
     }
   ],
   "terms": [

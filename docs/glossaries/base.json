@@ -151,9 +151,9 @@
       "details": "The names VS Code's themes have; only those in the template are translated"
     },
     {
-      "term": "Ctrl, Shift, Alt, Tab, Enter, Escape, Delete, F1",
+      "term": "F1 to F24, letters and signs in shortcuts",
       "rule": "never-translate",
-      "details": "The names of keys in shortcuts, such as Ctrl+Shift+S: a menu shows them in English in every language"
+      "details": "Such as the N of Ctrl+N. The names of the other keys are in the catalogs, as each language's keyboards have them: Strg in German, Maj in French"
     },
     {
       "term": "*.vsix, *.json, **/bin, 12:5, {0}, %s",

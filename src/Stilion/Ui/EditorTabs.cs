@@ -1,6 +1,7 @@
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Editing;
 using Oire.Stilion.Engine.Workspaces;
+using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Dialogs;
 using Oire.Stilion.Utils;
 using Oire.Stilion.Utils.Constants;
@@ -50,7 +51,12 @@ internal sealed class EditorTabs: Panel {
         Book = new Notebook(this);
         TextDirection.ReadLeftToRight(Book);
         EmptyArea = new Panel(this);
-        EmptyMessage = _("No file is open. Press Ctrl+N for a new file, or Ctrl+O to open one.");
+        // TRANSLATORS: {0} is the shortcut of New, such as Ctrl+N, {1} that of Open.
+        EmptyMessage = _(
+            "No file is open. Press {0} for a new file, or {1} to open one.",
+            KeyNames.Show("Ctrl+N"),
+            KeyNames.Show("Ctrl+O")
+        );
         StaticText message = new(EmptyArea, EmptyMessage);
         // Nothing in it takes the focus, so the panel does, and a screen reader reads its name.
         EmptyArea.AccessibleName = EmptyMessage;

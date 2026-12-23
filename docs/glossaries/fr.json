@@ -59,6 +59,11 @@
       "term": "punctuation that must be heard",
       "rule": "style",
       "details": "Say it in words: parenthèse, crochet (square bracket), accolade (brace), barre oblique inverse (backslash)"
+    },
+    {
+      "term": "keys",
+      "rule": "style",
+      "details": "As on a French keyboard, in menus and in sentences alike: Maj, Suppr, Inser, Origine, Fin, Page préc., Page suiv., Entrée, Échap, Espace, Retour arrière, Flèche droite; Ctrl, Alt and Tab stay. The owner's choice; Maj, Entrée and Échap are VS Code's too. Origine is Windows' name for Home, where VS Code more often says Début"
     }
   ],
   "terms": [

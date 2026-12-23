@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Oire.Stilion.Notifications;
+using Oire.Stilion.Ui.Commands;
 using WxKit;
 using static Oire.Stilion.Utils.Translation;
 
@@ -247,14 +248,14 @@ internal sealed class NotificationsPane: Panel {
         for (var i = 0; i < actions.Count; i++) {
             var index = i;
             // The first one's key and Dismiss's are the list's own.
-            menu.Append(StandardId.Any, i == 0 ? actions[i].Label + "\tEnter" : actions[i].Label).Click += (_, _) => RunAction(index);
+            menu.Append(StandardId.Any, i == 0 ? $"{actions[i].Label}\t{KeyNames.Show("Enter")}" : actions[i].Label).Click += (_, _) => RunAction(index);
         }
 
         if (actions.Count > 0) {
             menu.AppendSeparator();
         }
 
-        menu.Append(StandardId.Any, _("&Dismiss") + "\tDelete").Click += (_, _) => DismissSelected();
+        menu.Append(StandardId.Any, $"{_("&Dismiss")}\t{KeyNames.Show("Delete")}").Click += (_, _) => DismissSelected();
         menu.Append(StandardId.Any, _("&Clear All")).Click += (_, _) => ClearAll();
         return menu;
     }
