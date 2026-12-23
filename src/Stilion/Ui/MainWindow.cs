@@ -196,6 +196,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         ChooseFolder = AskForFolder;
         AskToSaveWindow = names => SaveChangesDialog.AskForWindow(this, names);
         Size = FromDip(InitialSize);
+        WindowIcon.Give(this);
 
         // Filled once the tabs and the switcher its commands run are there (AddCommands).
         Commands = new CommandCatalog();
@@ -1200,7 +1201,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     internal static AboutDialogInfo CreateAboutInfo() {
         var assembly = typeof(MainWindow).Assembly;
         // The description and the license go together: a license of its own would turn Windows'
-        // message box into wxWidgets' own dialog, with the license behind a button.
+        // message box into wxWidgets' own dialog, with the license behind a button. So would an icon.
         return new AboutDialogInfo {
             Name = App.Name,
             Version = AppVersion.Current,

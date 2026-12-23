@@ -837,6 +837,7 @@ public sealed class MainWindowTests: IDisposable {
         info.Version.Should().NotContain("+", "the build metadata is left out");
         info.Description.Should().Contain("Apache License, Version 2.0");
         info.Copyright.Should().Contain("Oire Software");
+        info.Icon.Should().BeNull("an icon would turn Windows' message box into wxWidgets' own dialog");
         window.Commands.Find(CommandId.About)!.Label.Should().Be("&About Stilion");
     });
 

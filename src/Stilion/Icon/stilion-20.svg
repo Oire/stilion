@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
+  <title>Stilion</title>
+  <!-- The icon at 20 pixels: stilion.svg redrawn, with the dot on whole pixels. -->
+  <rect x="0" y="0" width="20" height="20" rx="4.75" fill="#2563EB"/>
+  <path fill="#FFFFFF" d="M12.5 2 L18 7.5 L16.9 8.6 L14.1 8.2 L10.3 12 L6.4 13.6 L8 9.7 L11.8 5.9 L11.4 3.1 Z"/>
+  <circle cx="4.5" cy="15.5" r="2.5" fill="#FFC83D"/>
+</svg>

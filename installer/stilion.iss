@@ -56,6 +56,8 @@ MinVersion=10.0.19041
 
 OutputDir=Output
 OutputBaseFilename=stilion-v{#MyAppVersion}-setup
+; Setup's and the uninstaller's. Everything else takes the icon from stilion.exe.
+SetupIconFile=..\src\Stilion\Icon\stilion.ico
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern

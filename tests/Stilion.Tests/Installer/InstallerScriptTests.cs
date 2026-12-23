@@ -30,6 +30,16 @@ public sealed class InstallerScriptTests {
             .And.Contain($"#define MyAppExeName \"{App.CommandName}.exe\"\n");
     }
 
+    [Fact]
+    public void TheInstallerHasTheAppsIcon() {
+        const string setting = "SetupIconFile=";
+        var line = Script.Split('\n').Should().ContainSingle(line => line.StartsWith(setting)).Subject;
+
+        Path.GetFullPath(line[setting.Length..], Folder)
+            .Should().Be(Path.GetFullPath(RepositoryFolder.Combine("src", "Stilion", "Icon", "stilion.ico")));
+        Script.Should().Contain("\nUninstallDisplayIcon={app}\\{#MyAppExeName}\n", "Windows' list of apps shows it");
+    }
+
     // The app finds its installation by the first, and tells the installer to update it with the others.
     [Fact]
     public void TheInstallerAndTheAppKnowEachOther() {

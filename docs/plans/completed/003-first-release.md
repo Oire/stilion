@@ -677,7 +677,8 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   `PATH` is in `installer/PathEntry.iss`; it keeps the value's registry type, and leaves a `PATH` alone that would
   pass Windows' 32,767 characters. Installed again with a task unchecked, what that task added goes. The menu command
   is also there for drives and for the inside of the open folder. The uninstaller stops while Stilion is running.
-  Stilion has no icon of its own yet, so neither has the installer.
+  Stilion had no icon of its own yet, so neither had the installer; both got one after this plan
+  (`docs/architecture/icon.md`).
 - [x] `Build-Installer.ps1`, from Ondine's: refuses a dirty tree unless `-AllowDirty`; publishes the app
   (`Test-Publish.ps1`); builds the installer with Inno Setup's `ISCC`; signs `stilion.exe`, the installer
   and the uninstaller when `installer/signing.json` exists. Later phases add their parts to it (ripgrep,

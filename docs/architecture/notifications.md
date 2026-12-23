@@ -56,6 +56,8 @@ A notification is what the user may act on later rather than at once. The app ha
 - Activating one brings its window to the front, on the page, with it selected. A modal dialog open there keeps the
   focus.
 - Tests use a `FakeToastPresenter`, and `IsAppActive` says whether Stilion is in use (`testing.md`).
+- Windows shows Stilion's icon beside its name, from that shortcut; a severity shows no picture of its own, since
+  wxWidgets leaves it out of a toast.
 
 ## The panel's pages
 

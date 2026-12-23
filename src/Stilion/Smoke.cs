@@ -26,10 +26,10 @@ namespace Oire.Stilion;
 /// <summary>
 /// The smoke check, run with <c>--smoke</c>: proves that TextMateSharp loads the C# grammar and the
 /// Light+ theme and tokenizes code as expected, then that the settings file is read, that a real
-/// <see cref="MainWindow"/> builds its menus, colors C# and Kotlin through WxKit's <c>SetStyles</c>,
-/// names its editors for screen readers, switches tabs in the order the settings chose and writes no
-/// session, that prism (Refractor) starts, that a
-/// Windows-1251 file is guessed and read, that the grammars Stilion carries load and color Kotlin,
+/// <see cref="MainWindow"/> builds its menus, has the program's icon, colors C# and Kotlin through
+/// WxKit's <c>SetStyles</c>, names its editors for screen readers, switches tabs in the order the
+/// settings chose and writes no session, that prism (Refractor) starts, that a Windows-1251 file is
+/// guessed and read, that the grammars Stilion carries load and color Kotlin,
 /// that VS Code themes and languages import, that a session with an unsaved tab is kept and
 /// restored, that a copy started later hands its command line to the running one, and that an update's
 /// signature and appcast are read, with no server asked, in whatever build runs it. The published build (Native AOT, if it's kept) is checked
@@ -542,6 +542,14 @@ internal static class Smoke {
 
             if (window.MenuBar is not { Menus.Count: > 0 }) {
                 failures.AppendLine("Window: the main window has no menus.");
+            }
+
+            // It's read from the program's resources, which the publish merges with wxWidgets' own.
+            if (window.Icons.Count != WindowIcon.Sizes.Count) {
+                failures.AppendLine(
+                    CultureInfo.InvariantCulture,
+                    $"Window: the main window has its icon in {window.Icons.Count} of {WindowIcon.Sizes.Count} sizes."
+                );
             }
 
             var first = window.Page;
