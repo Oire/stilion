@@ -1175,29 +1175,13 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         // message box into wxWidgets' own dialog, with the license behind a button.
         return new AboutDialogInfo {
             Name = App.Name,
-            Version = VersionOf(assembly),
+            Version = AppVersion.Current,
             // TRANSLATORS: In the About box.
             Description = _("A light, fast, accessible code editor.") + "\n"
                 // TRANSLATORS: In the About box. The license's name stays in English.
                 + _("Licensed under the Apache License, Version 2.0."),
             Copyright = assembly.GetCustomAttribute<AssemblyCopyrightAttribute>()?.Copyright,
         };
-    }
-
-    /// <summary>
-    /// The informational version GitVersion writes, without build metadata after a "+", or the
-    /// assembly version when there's none.
-    /// </summary>
-    internal static string VersionOf(Assembly assembly) {
-        ArgumentNullException.ThrowIfNull(assembly);
-
-        var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        if (String.IsNullOrWhiteSpace(informational)) {
-            return assembly.GetName().Version?.ToString() ?? String.Empty;
-        }
-
-        var metadata = informational.IndexOf('+', StringComparison.Ordinal);
-        return metadata >= 0 ? informational[..metadata] : informational;
     }
 
     /// <summary>Adds the window's commands to <see cref="Commands"/>.</summary>

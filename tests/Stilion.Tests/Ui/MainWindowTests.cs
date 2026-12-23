@@ -815,7 +815,7 @@ public sealed class MainWindowTests: IDisposable {
 
         var info = shown.Should().ContainSingle().Subject;
         info.Name.Should().Be(App.Name);
-        info.Version.Should().Be(MainWindow.VersionOf(typeof(MainWindow).Assembly)).And.NotBeNullOrEmpty();
+        info.Version.Should().Be(AppVersion.Current).And.NotBeNullOrEmpty();
         info.Version.Should().NotContain("+", "the build metadata is left out");
         info.Description.Should().Contain("Apache License, Version 2.0");
         info.Copyright.Should().Contain("Oire Software");

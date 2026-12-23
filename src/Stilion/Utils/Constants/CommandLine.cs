@@ -31,6 +31,12 @@ internal static class CommandLine {
     public const string MeasureColoringFailureFileName = $"{App.CommandName}-measure-coloring.txt";
 
     /// <summary>
+    /// Prints the version to the terminal, file or pipe the command was typed in, and exits. The
+    /// <c>stilion</c> command waits for it only when it comes first.
+    /// </summary>
+    public const string Version = "--version";
+
+    /// <summary>
     /// Followed by a name the copy claims in place of <see cref="App.InstanceName"/>: a Stilion of its
     /// own, apart from the one in use, which keeps its files in the temporary folder, as a check run
     /// does. Tests start copies with it, so they never reach a Stilion the user is running.

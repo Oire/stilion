@@ -25,6 +25,9 @@ internal sealed partial record StartupOptions(bool IsSmoke, bool IsMeasuringColo
     /// </summary>
     public string? InstanceName { get; init; }
 
+    /// <summary><see cref="CommandLine.Version"/>: print the version and exit.</summary>
+    public bool IsVersion { get; init; }
+
     /// <summary>Whether the app runs a check and exits with its result, rather than opening the window.</summary>
     public bool IsCheckRun => IsSmoke || IsMeasuringColoring;
 
@@ -44,6 +47,7 @@ internal sealed partial record StartupOptions(bool IsSmoke, bool IsMeasuringColo
         List<string> paths = [];
         string? outputPath = null;
         string? instanceName = null;
+        var isVersion = false;
         for (var index = 0; index < args.Length; index++) {
             var argument = args[index];
             if (!argument.StartsWith(CommandLine.OptionPrefix, StringComparison.Ordinal)) {
@@ -59,6 +63,8 @@ internal sealed partial record StartupOptions(bool IsSmoke, bool IsMeasuringColo
                 } else {
                     instanceName = String.IsNullOrEmpty(value) ? null : value;
                 }
+            } else if (argument == CommandLine.Version) {
+                isVersion = true;
             }
         }
 
@@ -69,6 +75,7 @@ internal sealed partial record StartupOptions(bool IsSmoke, bool IsMeasuringColo
         ) {
             Paths = paths,
             InstanceName = instanceName,
+            IsVersion = isVersion,
         };
     }
 

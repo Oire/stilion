@@ -8,7 +8,7 @@ namespace Oire.Stilion.Tests.Installer;
 /// both PowerShells and Git Bash: what reaches <c>stilion.exe</c>, and that the shell goes on at once.
 /// </summary>
 public sealed class BinCommandTests: IDisposable {
-    private readonly StubInstallation installation = new();
+    private readonly TestInstallation installation = new();
 
     public void Dispose() => installation.Dispose();
 
@@ -73,7 +73,7 @@ public sealed class BinCommandTests: IDisposable {
         await installation.RunInCmdAsync($"\"{batch}\"");
 
         var start = await installation.WaitForStartAsync();
-        StubInstallation.IsRunning(start).Should().BeTrue("nothing waited for it");
+        TestInstallation.IsRunning(start).Should().BeTrue("nothing waited for it");
         start.Arguments.Should().Equal("a b.cs");
         (await File.ReadAllTextAsync(after, TestContext.Current.CancellationToken)).Trim().Should().Be("after 0");
     }
@@ -130,7 +130,7 @@ public sealed class BinCommandTests: IDisposable {
         var run = await installation.RunInGitBashAsync("echo \"got $(stilion a.cs)\"");
 
         (await run.Output).Trim().Should().Be("got");
-        StubInstallation.IsRunning(await installation.WaitForStartAsync()).Should().BeTrue("nothing waited for it");
+        TestInstallation.IsRunning(await installation.WaitForStartAsync()).Should().BeTrue("nothing waited for it");
     }
 
     [Fact]

@@ -27,12 +27,19 @@ internal static class Program {
     /// folder or a file to open, <c>&lt;file&gt;[:line[:column]]</c> (<see cref="StartupOptions.ResolvePath"/>),
     /// in the copy already running if there's one (<see cref="CommandLineRouter"/>): this copy then
     /// hands it the command line and exits with <see cref="ExitCode.Success"/> at once.
+    /// <c>--version</c> prints the version and exits (<see cref="StandardStreams"/>).
     /// <c>--instance &lt;name&gt;</c> runs a Stilion apart from the one in use, its files in the
     /// temporary folder.
     /// </param>
     [STAThread]
     private static int Main(string[] args) {
         var options = StartupOptions.Parse(args);
+        if (options.IsVersion) {
+            return StandardStreams.TryWriteLine(AppVersion.Current) ? ExitCode.Success : ExitCode.Error;
+        }
+
+        // Nothing is printed from here on, and whoever reads the command's output is waiting for its end.
+        StandardStreams.Release();
 
         // Before anything else, so a copy started while another runs hands over its command line, with
         // the current folder its paths resolve against, and exits at once: no log, no settings, no

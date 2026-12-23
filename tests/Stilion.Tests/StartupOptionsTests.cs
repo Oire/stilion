@@ -219,6 +219,14 @@ public sealed class StartupOptionsTests: IDisposable {
     }
 
     [Fact]
+    public void ReadsTheVersionOptionButNotAsAnotherOptionsValue() {
+        StartupOptions.Parse(["--version"]).IsVersion.Should().BeTrue();
+        StartupOptions.Parse(["a.cs", "--version"]).IsVersion.Should().BeTrue();
+        StartupOptions.Parse(["--out", "--version"]).IsVersion.Should().BeFalse();
+        StartupOptions.Parse(["version"]).IsVersion.Should().BeFalse();
+    }
+
+    [Fact]
     public void RejectsNull() {
         var parse = () => StartupOptions.Parse(null!);
 

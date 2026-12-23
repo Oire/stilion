@@ -49,6 +49,10 @@ these files.
   the prompt. In `stilion.cmd`, nothing goes after `%*` on its line, since a quote left open would swallow it,
   and `%~dp0` is read in a subroutine, since it's wrong when the command was typed in quotes. An argument that
   ends in a quote was a folder typed as `"C:\my folder\"`, and `StartupOptions` gives it its backslash back.
+  `StandardStreams` prints `--version` to the caller's file or pipe, or else to its terminal, which a GUI program
+  has to attach to. For everything else, `Program.Main` first closes the output handles Stilion was given
+  (`StandardStreams.Release`), or a caller that reads the command's output would wait until Stilion exits: nothing
+  can be printed after that.
 - **Auto save** (`AutoSaver`, off by default): after a delay or when the focus leaves the editor. It
   never asks and shows no dialog: it skips an untitled document (hot exit keeps it) and anything that
   would need a question, holds off while the user is asked something or an input method composes,
