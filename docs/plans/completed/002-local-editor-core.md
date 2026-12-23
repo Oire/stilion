@@ -224,6 +224,10 @@ section says what still waits; what landed, and what Punctum keeps all the same,
   hook, once its shape is agreed in the issue): until then `UiaProviderBlocker` and `SidewaysScroller`
   each subclass the editor's window with `SetWindowSubclass`, and so does `AccessibleNamer`, for the
   windows it names.
+- ➕ **wxWidgets' own dialog when another program has the clipboard open**, trypsynth/wxkit#70 (posted 2026-12-23):
+  it opens at the next idle time, though WxKit's calls say that they failed. The tests take what wxWidgets logs
+  (`WxErrorCollector`), which goes once nothing else needs it. The app keeps no workaround: after Copy Path, the user
+  may see that dialog beside the app's own message, and after Paste, that dialog alone.
 - **Narrator in prism's best selection**, ethindp/prism#208 (a discussion): nothing to remove; the
   `LiveRegion` fallback (Task 4) reaches Narrator meanwhile.
 - **Tokenizing speed and GregsEx versions**: TextMateSharp 3.0.2 carries both fixes,

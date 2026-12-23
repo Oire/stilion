@@ -149,11 +149,15 @@ internal static partial class NativeMethods {
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     internal static partial nint FindWindowEx(nint parent, nint after, string? className, string? title);
 
-    /// <summary><c>IsWindowVisible</c> (<c>WinUser.h</c>).</summary>
-    [LibraryImport("user32.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static partial bool IsWindowVisible(nint window);
+    /// <summary><c>WS_VISIBLE</c> (<c>WinUser.h</c>): the window is shown.</summary>
+    private const long WsVisible = 0x10000000;
+
+    /// <summary>Whether the top-level <paramref name="window"/> is shown, by its own style.</summary>
+    /// <remarks>
+    /// Not <c>IsWindowVisible</c>, which asks the desktop's window too: in the window station
+    /// <c>scripts/Test-App.ps1</c> runs the tests in, that one is hidden, so no window would be visible.
+    /// </remarks>
+    internal static bool IsShown(nint window) => (GetWindowLongPtr(window, GwlStyle) & WsVisible) != 0;
 
     /// <summary>
     /// <c>IsWindowEnabled</c> (<c>WinUser.h</c>): whether the window takes input; a modal loop
@@ -164,11 +168,39 @@ internal static partial class NativeMethods {
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool IsWindowEnabled(nint window);
 
+    /// <summary>
+    /// <c>InternalGetWindowText</c> (<c>WinUser.h</c>): a window's title, read without asking the window, whose thread
+    /// may take no message; how many characters it has.
+    /// </summary>
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial int InternalGetWindowText(nint window, [Out] char[] title, int maxCount);
+
     /// <summary><c>PostMessageW</c> (<c>WinUser.h</c>): queues a message for a window, from any thread.</summary>
     [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool PostMessage(nint window, int message, nint wParam, nint lParam);
+
+    /// <summary><c>PostThreadMessageW</c> (<c>WinUser.h</c>): queues a message for a thread, no window's.</summary>
+    [LibraryImport("user32.dll", EntryPoint = "PostThreadMessageW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool PostThreadMessage(uint threadId, int message, nint wParam, nint lParam);
+
+    /// <summary>
+    /// <c>GetMessageW</c> (<c>WinUser.h</c>): waits for the thread's next message and takes it.
+    /// <paramref name="message"/> is a <c>MSG</c>, six 64-bit values: the window, then the message in the lower half
+    /// of the second.
+    /// </summary>
+    [LibraryImport("user32.dll", EntryPoint = "GetMessageW", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial int GetMessage([Out] long[] message, nint window, uint first, uint last);
+
+    /// <summary><c>DispatchMessageW</c> (<c>WinUser.h</c>): gives a message of <see cref="GetMessage"/> to its window.</summary>
+    [LibraryImport("user32.dll", EntryPoint = "DispatchMessageW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint DispatchMessage(long[] message);
 
     /// <summary><c>GWL_STYLE</c> (<c>WinUser.h</c>): the window's style, for <see cref="GetWindowLongPtr"/>.</summary>
     internal const int GwlStyle = -16;

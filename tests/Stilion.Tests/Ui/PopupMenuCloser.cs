@@ -51,6 +51,11 @@ internal static class PopupMenuCloser {
         return Task.Run(async () => {
             var menu = await WaitFor(() => IsInMenu(guiThread) ? FindMenuWindow(guiThread) : 0, timeout);
             if (menu == 0) {
+                // In a menu's loop all the same, whose menu wasn't found: nothing else would end it.
+                if (IsInMenu(guiThread)) {
+                    await EndMenu(guiThread);
+                }
+
                 return ((int, IReadOnlyList<MsaaMenuItem>)?)null;
             }
 
@@ -113,12 +118,12 @@ internal static class PopupMenuCloser {
         return AppNativeMethods.GetGUIThreadInfo(guiThread, ref info) ? info : null;
     }
 
-    /// <summary>A visible menu window of <paramref name="guiThread"/>, or 0 when there is none.</summary>
+    /// <summary>A shown menu window of <paramref name="guiThread"/>, or 0 when there is none.</summary>
     private static nint FindMenuWindow(uint guiThread) {
         for (var window = NativeMethods.FindWindowEx(0, 0, MenuClass, null);
             window != 0;
             window = NativeMethods.FindWindowEx(0, window, MenuClass, null)) {
-            if (NativeMethods.GetWindowThreadProcessId(window, out _) == guiThread && NativeMethods.IsWindowVisible(window)) {
+            if (NativeMethods.GetWindowThreadProcessId(window, out _) == guiThread && NativeMethods.IsShown(window)) {
                 return window;
             }
         }

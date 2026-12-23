@@ -274,8 +274,8 @@ For both:
   Interface changes add `AccessibilityInfo` checks for the controls they create.
 - A test that can't pass until a later task is written anyway with `Skip = "Until Task N"`.
 - **Run the app's tests through `./scripts/Test-App.ps1`**, not `dotnet test`: it puts their windows on hidden
-  desktops, where they don't flash on the screen or disturb the maintainer's screen reader. CI, which
-  has nobody at the screen, uses `dotnet test`.
+  desktops, where they don't flash on the screen or disturb the maintainer's screen reader, away from the
+  user's clipboard. CI, which has nobody at the screen, uses `dotnet test`.
 - **Never take the foreground**: show windows with `ShowWithoutActivating`, send keys as messages to the
   test's own windows, never through `SendInput`.
 - **The clipboard is the user's**: a test uses it only through `TestClipboard.With`, which puts it back.

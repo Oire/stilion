@@ -212,9 +212,10 @@ dotnet format Stilion.slnx --verify-no-changes
 ./scripts/Check-Catalogs.ps1
 ```
 
-Many of the app's tests open windows, so `Test-App.ps1` runs them on hidden desktops, where they don't
-disturb you. Some use the clipboard, and put back what it held afterwards, though not a picture copied as a
-metafile. The Engine's tests need no window and run on Linux too. CI runs the same checks on every push to
+Many of the app's tests open windows and some use the clipboard, so `Test-App.ps1` runs them on hidden
+desktops with a clipboard of their own, where they don't disturb you. Don't run them with `dotnet test` unless
+you can spare your screen: the windows then open in front of you, and the clipboard is yours. The Engine's
+tests need no window and run on Linux too. CI runs the same checks on every push to
 `master` and every pull request to it, and the Engine's tests on Linux as well.
 
 ### Translations

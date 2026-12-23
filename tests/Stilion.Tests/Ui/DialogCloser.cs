@@ -64,7 +64,7 @@ internal static class DialogCloser {
             // A repeat count of 1; the key up also has the previous state and the transition set.
             NativeMethods.PostMessage(dialog, KeyPresser.KeyDown, key, 1);
             NativeMethods.PostMessage(dialog, KeyPresser.KeyUp, key, unchecked((nint)0xC0000001));
-            var closed = await WaitFor(() => NativeMethods.IsWindowVisible(dialog) ? 0 : dialog, deadline);
+            var closed = await WaitFor(() => NativeMethods.IsShown(dialog) ? 0 : dialog, deadline);
             if (closed == 0) {
                 CloseNew(guiThread, before);
                 return false;
@@ -99,7 +99,7 @@ internal static class DialogCloser {
             window = NativeMethods.FindWindowEx(0, window, className, title)) {
             if (!before.Contains(window)
                 && NativeMethods.GetWindowThreadProcessId(window, out _) == guiThread
-                && NativeMethods.IsWindowVisible(window)) {
+                && NativeMethods.IsShown(window)) {
                 return window;
             }
         }
@@ -124,7 +124,7 @@ internal static class DialogCloser {
     /// </summary>
     private static void CloseNew(uint guiThread, HashSet<nint> before) {
         foreach (var window in WindowsOf(guiThread)) {
-            if (!before.Contains(window) && NativeMethods.IsWindowVisible(window) && NativeMethods.IsWindowEnabled(window)) {
+            if (!before.Contains(window) && NativeMethods.IsShown(window) && NativeMethods.IsWindowEnabled(window)) {
                 NativeMethods.PostMessage(window, WmClose, 0, 0);
             }
         }

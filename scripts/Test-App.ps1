@@ -2,10 +2,15 @@
 # working on. The tests open hundreds of real windows, which makes the screen flash and disturbs a screen
 # reader. They run in parallel parts, each a process with a desktop of its own.
 #
+# The desktops are in a window station apart, which has its own clipboard: a test can't reach what the user copied,
+# even when it hangs and is stopped. Windows takes that station to have no screen, so the few classes that need
+# visible windows run on a hidden desktop beside the user's instead, where the clipboard is the user's.
+#
 #   ./scripts/Test-App.ps1                                     every test
-#   ./scripts/Test-App.ps1 -Class Ui.MainWindowTests           only these classes, in one part
+#   ./scripts/Test-App.ps1 -Class Ui.MainWindowTests           only these classes
 #   ./scripts/Test-App.ps1 -Class Accessibility.ColoringSilenceTests -OnDesktop
-#                                                              on the current desktop, with the screen reader
+#                                                              on the current desktop, with the screen reader and
+#                                                              the user's clipboard
 #   ./scripts/Test-App.ps1 -Language fr -NoBuild               one catalog's mnemonics, read from its .po file;
 #                                                              several languages can run at the same time
 param(
@@ -22,15 +27,18 @@ $executable = Join-Path $root "tests\Stilion.Tests\bin\Debug\Stilion.Tests.exe"
 $logs = Join-Path $root "TestResults\app"
 $namespace = "Oire.Stilion.Tests"
 
-# The long classes, in parts of about the same length. Every test that uses the clipboard is in one part,
-# because all desktops share it. Whatever isn't named here runs in a part of its own, "rest".
+# The long classes, in parts of about the same length. Every test that uses the clipboard is in one part, because
+# all the parts apart from the user share one. Whatever isn't named here runs in a part of its own, "rest".
 $parts = [ordered]@{
     clipboard = "Ui.EditorPageTests", "Ui.EditorContextMenuTests", "Ui.ClipboardSnapshotTests",
-        "Editing.PlainTextDropTests"
+        "Editing.PlainTextDropTests", "WxErrorCollectorTests"
     window = "Ui.MainWindowTests", "Ui.PaneNavigatorTests", "Ui.EditorTabsTests", "Ui.ThemeMenuTests",
         "Ui.WordWrapTests"
     coloring = "Coloring.ColoringControllerTests", "Coloring.ColoringLeavesEditingAloneTests",
         "Coloring.UiaProviderBlockerTests", "Coloring.ViewportTests", "Accessibility.ColoringSilenceTests"
+    # Only what fails where no window is visible, and never a class that uses the clipboard: it would be the
+    # user's. A tree takes no new name from a field that isn't visible, and a scroll bar tells no change.
+    visible = "Ui.Panes.ExplorerPaneTests", "Editing.SidewaysScrollerTests"
 }
 
 if (-not $NoBuild) {
@@ -49,7 +57,14 @@ if ($Language) {
     # Without the option, a theory is one test, and its languages' traits aren't seen.
     $runs["language-$Language"] = "-preEnumerateTheories -trait Language=$Language"
 } elseif ($Class) {
-    $runs["chosen"] = ($Class | ForEach-Object { "-class $namespace.$_" }) -join " "
+    $chosen = [ordered]@{ chosen = $Class }
+    if (-not $OnDesktop) {
+        $chosen["chosen"] = @($Class | Where-Object { $_ -notin $parts["visible"] })
+        $chosen["visible"] = @($Class | Where-Object { $_ -in $parts["visible"] })
+    }
+    foreach ($part in $chosen.Keys | Where-Object { $chosen[$_].Count -gt 0 }) {
+        $runs[$part] = ($chosen[$part] | ForEach-Object { "-class $namespace.$_" }) -join " "
+    }
 } elseif ($OnDesktop) {
     $runs["all"] = ""
 } else {
@@ -67,9 +82,16 @@ $results = $runs.GetEnumerator() | ForEach-Object { @{ Name = $_.Key; Filter = $
     ForEach-Object -ThrottleLimit 4 -Parallel {
         $partWatch = [Diagnostics.Stopwatch]::StartNew()
         $log = Join-Path $using:logs "$($_.Name).log"
-        $desktop = $using:OnDesktop ? "" : "StilionTests-$PID-$($_.Name)"
+        $desktop = "StilionTests-$PID-$($_.Name)"
         $command = "cmd.exe /d /s /c `"`"$using:executable`" -noColor $($_.Filter) > `"$log`" 2>&1`""
-        $exitCode = [DesktopRunner]::Run($desktop, $command, $using:root, $using:TimeoutSeconds * 1000)
+        $timeout = $using:TimeoutSeconds * 1000
+        $exitCode = if ($using:OnDesktop) {
+            [DesktopRunner]::Run("", $command, $using:root, $timeout)
+        } elseif ($_.Name -eq "visible") {
+            [DesktopRunner]::Run($desktop, $command, $using:root, $timeout)
+        } else {
+            [DesktopRunner]::RunApart($desktop, $command, $using:root, $timeout)
+        }
         $text = @(Get-Content $log)
         $summary = $text | Select-String "Total: (\d+), Errors: \d+, Failed: \d+, Skipped: \d+" | Select-Object -Last 1
         [pscustomobject]@{

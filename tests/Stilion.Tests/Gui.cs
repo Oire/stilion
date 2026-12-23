@@ -27,6 +27,7 @@ internal static class Gui {
     /// </summary>
     public static void Start() {
         ThreadId = Ui.NativeMethods.GetCurrentThreadId();
+        WxErrorCollector.Start();
         Ui.ForegroundBlocker.Install();
         _keeper = new Frame(null, "Stilion tests");
         Application.UnhandledException += (_, e) => {
@@ -90,7 +91,8 @@ internal static class Gui {
     /// A body that takes longer than <see cref="Timeout"/> fails the test, but goes on running: an
     /// <c>await</c> can't be stopped from outside. The test ends only once the body has, or after
     /// another <see cref="Timeout"/>, so the body doesn't run beside the next test, color in its
-    /// windows or share its grammars, and make it fail too. Every wait in a body has a bound.
+    /// windows or share its grammars, and make it fail too. Every wait in a body has a bound, and
+    /// <see cref="GuiThreadGuard"/> bounds the GUI thread, which those bounds need.
     /// </remarks>
     public static Task<T> Run<T>(Func<Task<T>> body) {
         TaskCompletionSource<T> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -145,9 +147,14 @@ internal static class Gui {
                 completion.SetException(error);
             } catch (Exception error) {
                 completion.SetException(error);
+            } finally {
+                // Not a failure by itself: another program may have the clipboard open, and the call says so too.
+                if (WxErrorCollector.Take() is { Length: > 0 } errors) {
+                    Console.WriteLine($"wxWidgets logged: {errors}");
+                }
             }
         });
-        return completion.Task;
+        return GuiThreadGuard.Watch(completion.Task);
     }
 
     /// <summary>
