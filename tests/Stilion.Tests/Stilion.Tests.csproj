@@ -31,6 +31,8 @@
     <!-- The managed UI Automation client (System.Windows.Automation), which the coloring silence
          tests listen through. Only the tests take WPF; the app's Native AOT build is untouched. -->
     <UseWPF>true</UseWPF>
+    <!-- The app's: its windows take their icon from the running program, which is this one in the tests. -->
+    <ApplicationIcon>..\..\src\Stilion\Icon\stilion.ico</ApplicationIcon>
     <!-- LibraryImport, for the WinEvent hook the coloring silence tests set, needs unsafe code. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>

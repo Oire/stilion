@@ -37,6 +37,18 @@ if ($warnings.Count -gt 0) { throw "Publishing $name gave warnings:`n$($warnings
 $extras = @(Get-ChildItem $output -Force | Where-Object { $_.Name -notin "$name.exe", "$name.pdb" })
 if ($extras.Count -gt 0) { throw "The publish folder holds more than $name.exe: $($extras.Name -join ', ')" }
 
+# Windows shows a program's first icon, which must be Stilion's own and not one of those wxWidgets brings
+# (docs/architecture/icon.md).
+Add-Type -AssemblyName System.Drawing.Common
+$pictures = foreach ($file in (Join-Path $output "$name.exe"), (Join-Path $project "Icon/stilion.ico")) {
+    $icon = [Drawing.Icon]::ExtractIcon((Resolve-Path $file).Path, 0, 48)
+    $bitmap = $icon.ToBitmap()
+    (0..47 | ForEach-Object { $y = $_; 0..47 | ForEach-Object { $bitmap.GetPixel($_, $y).ToArgb() } }) -join " "
+    $bitmap.Dispose()
+    $icon.Dispose()
+}
+if ($pictures[0] -ne $pictures[1]) { throw "The first icon of the published $name.exe isn't Stilion's." }
+
 # Run the executable alone, from a new empty folder, so nothing it needs can come from elsewhere.
 $runFolder = Join-Path ([IO.Path]::GetTempPath()) "$name-publish-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory $runFolder | Out-Null

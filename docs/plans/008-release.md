@@ -169,7 +169,8 @@ catalogs and glossaries (Phase 2); `./scripts/Measure-Performance.ps1`; `docs/la
   search, save, without help). Record both, with what each found and what was fixed.
 - [ ] ➕ Before the release commit: README, "Installing" and "Updates" say that there is something to download, and
   where; `CHANGELOG.md`'s first lines and `installer/README.md` no longer say that nothing is released. Stilion and
-  its installer have no icon of their own yet (Phase 2, Task 9): ask the user whether v1 waits for one.
+  its installer have their icon (`docs/architecture/icon.md`), which the user can't see: ask whether sighted people
+  who looked at it want anything changed before v1.
 - [ ] Release v1 by hand, the first `-Deploy`, tag and GitHub release, as
   `docs/architecture/releasing.md` says (Phase 2), the key from `keys/` on the
   maintainer's machine.

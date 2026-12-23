@@ -229,4 +229,38 @@ internal static partial class NativeMethods {
     [LibraryImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     internal static partial uint GetMessagePos();
+
+    /// <summary>
+    /// <c>LoadLibraryExW</c> (<c>libloaderapi.h</c>): opens a program or a library, for its resources alone when
+    /// <paramref name="flags"/> says so. <paramref name="reserved"/> must be 0.
+    /// </summary>
+    [LibraryImport("kernel32.dll", EntryPoint = "LoadLibraryExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint LoadLibraryEx(string path, nint reserved, uint flags);
+
+    /// <summary><c>FreeLibrary</c> (<c>libloaderapi.h</c>).</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool FreeLibrary(nint module);
+
+    /// <summary><c>FindResourceW</c> (<c>WinBase.h</c>): a resource by its number and its kind's; 0 when there is none.</summary>
+    [LibraryImport("kernel32.dll", EntryPoint = "FindResourceW", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint FindResource(nint module, nint name, nint type);
+
+    /// <summary><c>SizeofResource</c> (<c>libloaderapi.h</c>): how many bytes it has.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial uint SizeofResource(nint module, nint resource);
+
+    /// <summary><c>LoadResource</c> (<c>libloaderapi.h</c>): what <see cref="LockResource"/> takes; it isn't freed.</summary>
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint LoadResource(nint module, nint resource);
+
+    /// <summary><c>LockResource</c> (<c>libloaderapi.h</c>): where its bytes are.</summary>
+    [LibraryImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint LockResource(nint resource);
 }

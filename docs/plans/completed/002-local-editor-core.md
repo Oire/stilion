@@ -235,6 +235,11 @@ section says what still waits; what landed, and what Punctum keeps all the same,
   application's ID in a shortcut as a `VT_LPWSTR` alone, Inno Setup writes a `VT_BSTR`, and the installed app got no
   Windows notification. Until a release reads both, `ToastPresenter.Create` gives wxWidgets a shortcut of its own;
   `ToastTests.WithTheInstallersShortcutThereIsAPresenter` fails once that isn't needed.
+- ➕ **The program's own icon under Native AOT**, trypsynth/wxkit#68 (open since 2026-12-22): Windows takes an
+  executable's first icon, and wxWidgets' come first in the published `stilion.exe`, so File Explorer, the Start menu
+  and the list of installed apps would show wxWidgets'. Until a release has it, `src/Stilion/Icon/stilion.res`, which
+  `scripts/Build-Icon.ps1` makes, names Stilion's icon so that it's first (`WxKitResource` in `Stilion.csproj`). It
+  goes then, with its test; `Test-Publish.ps1`'s check of the first icon stays.
 - **Narrator in prism's best selection**, ethindp/prism#208 (a discussion): nothing to remove; the
   `LiveRegion` fallback (Task 4) reaches Narrator meanwhile.
 - **Tokenizing speed and GregsEx versions**: TextMateSharp 3.0.2 carries both fixes,
