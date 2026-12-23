@@ -564,6 +564,12 @@
       "translation": "віддалений",
       "context": "A computer or a WSL system where the files are, reached over SSH or in WSL",
       "notes": "«віддалений комп'ютер»"
+    },
+    {
+      "term": "Open with Stilion",
+      "translation": "Відкрити за допомогою Stilion",
+      "context": "The command the installer can add to File Explorer's menu for files and folders",
+      "notes": "Windows' own command is «Відкрити за допомогою»"
     }
   ]
 }

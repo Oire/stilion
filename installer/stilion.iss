@@ -1,0 +1,219 @@
+﻿; Stilion's installer (Inno Setup).
+;
+; Build it with Build-Installer.ps1, which publishes stilion.exe and then runs Inno Setup's compiler on this file.
+; Saved as UTF-8 with a byte order mark: without one, the compiler reads it in the ANSI code page.
+
+#define MyAppName "Stilion"
+#define MyAppPublisher "Oire Software"
+#define MyAppCompany "Oire"
+#define MyAppURL "https://github.com/Oire/stilion"
+#define MyAppExeName "stilion.exe"
+
+; The user's settings are in this folder of Oire's, in both of the user's AppData folders. Test-Installer.ps1 builds
+; an installer with another name here, so that removing the settings never touches the user's own.
+#ifndef SettingsFolder
+  #define SettingsFolder MyAppName
+#endif
+
+; Where scripts\Test-Publish.ps1 puts the published stilion.exe, whose version GitVersion gave it.
+#define PublishFolder "..\artifacts\publish"
+#define MyAppVersion GetVersionNumbersString(PublishFolder + "\" + MyAppExeName)
+
+[Setup]
+; What Windows knows Stilion by across every version: never change it.
+AppId={{5090A553-DEF5-4B00-BD5F-7CF38FBB7D8F}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppVerName={#MyAppName} {#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+AppPublisherURL={#MyAppURL}
+AppSupportURL={#MyAppURL}/issues
+AppUpdatesURL={#MyAppURL}/releases
+AppCopyright=Copyright © 2026 {#MyAppPublisher}.
+VersionInfoVersion={#MyAppVersion}
+UninstallDisplayName={#MyAppName}
+UninstallDisplayIcon={app}\{#MyAppExeName}
+
+; For every user, into Program Files. Setup first asks whether to install for this user alone instead, which goes
+; into %LOCALAPPDATA%\Programs and needs no administrator. The {auto...} constants and HKA follow the answer.
+PrivilegesRequired=admin
+PrivilegesRequiredOverridesAllowed=dialog
+DefaultDirName={autopf}\{#MyAppCompany}\{#MyAppName}
+; The Start menu's shortcut has a fixed place, which Windows notifications need (see [Icons]).
+DisableProgramGroupPage=yes
+LicenseFile=..\LICENSE
+
+; x64 only. The minimum is the Windows version stilion.exe is built for (its TargetFramework).
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.19041
+
+OutputDir=Output
+OutputBaseFilename=stilion-v{#MyAppVersion}-setup
+Compression=lzma2/ultra64
+SolidCompression=yes
+WizardStyle=modern
+
+; Programs started after Setup or the uninstaller see the PATH they changed.
+ChangesEnvironment=yes
+
+; Build-Installer.ps1 passes /DSign and the sign tool named azure when installer\signing.json exists.
+#ifdef Sign
+SignTool=azure
+SignedUninstaller=yes
+#endif
+
+[Languages]
+; The interface's languages. Hebrew.isl has Setup laid out right to left.
+Name: "en"; MessagesFile: "compiler:Default.isl,Languages\Custom.en.isl"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl,Languages\Custom.de.isl"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl,Languages\Custom.fr.isl"
+Name: "he"; MessagesFile: "compiler:Languages\Hebrew.isl,Languages\Custom.he.isl"
+Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl,Languages\Custom.ru.isl"
+Name: "uk"; MessagesFile: "compiler:Languages\Ukrainian.isl,Languages\Custom.uk.isl"
+
+[Tasks]
+; The code below does this one's work.
+Name: "path"; Description: "{cm:AddToPath}"
+Name: "explorermenu"; Description: "{cm:AddToExplorerMenu}"; Flags: unchecked
+
+[Files]
+; stilion.exe is a Native AOT build, with the .NET runtime and wxWidgets in it, so Setup installs no runtime.
+Source: "{#PublishFolder}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "bin\stilion.cmd"; DestDir: "{app}\bin"; Flags: ignoreversion
+Source: "bin\stilion"; DestDir: "{app}\bin"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+; The shortcut Windows shows Stilion's notifications through: App.ToastShortcutPath in the Start menu's Programs
+; folder, with App.AppUserModelId (InstallerScriptTests compares them).
+Name: "{autoprograms}\Oire\Stilion"; Filename: "{app}\{#MyAppExeName}"; Comment: "{cm:AppDescription}"; AppUserModelID: "Oire.Stilion"
+
+[Registry]
+; A command in File Explorer's menu for files, folders, the inside of the open folder and drives. The keys above it
+; come first, since they are uninstalled last: a per-user install may have made them, and they go once empty.
+Root: HKA; Subkey: "Software\Classes\*"; Flags: uninsdeletekeyifempty; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory"; Flags: uninsdeletekeyifempty; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Drive"; Flags: uninsdeletekeyifempty; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\*\shell"; Flags: uninsdeletekeyifempty; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\shell"; Flags: uninsdeletekeyifempty; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\Background"; Flags: uninsdeletekeyifempty; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Drive\shell"; Flags: uninsdeletekeyifempty; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell"; Flags: uninsdeletekeyifempty; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\*\shell\{#MyAppName}"; ValueType: string; ValueName: ""; ValueData: "{cm:OpenWithStilion}"; Flags: uninsdeletekey; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\*\shell\{#MyAppName}"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName}"; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\*\shell\{#MyAppName}\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\shell\{#MyAppName}"; ValueType: string; ValueName: ""; ValueData: "{cm:OpenWithStilion}"; Flags: uninsdeletekey; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\shell\{#MyAppName}"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName}"; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\shell\{#MyAppName}\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\{#MyAppName}"; ValueType: string; ValueName: ""; ValueData: "{cm:OpenWithStilion}"; Flags: uninsdeletekey; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\{#MyAppName}"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName}"; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\{#MyAppName}\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%V"""; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Drive\shell\{#MyAppName}"; ValueType: string; ValueName: ""; ValueData: "{cm:OpenWithStilion}"; Flags: uninsdeletekey; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Drive\shell\{#MyAppName}"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName}"; Tasks: explorermenu
+Root: HKA; Subkey: "Software\Classes\Drive\shell\{#MyAppName}\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: explorermenu
+; Installed again with the task unchecked: the command goes.
+Root: HKA; Subkey: "Software\Classes\*\shell\{#MyAppName}"; ValueType: none; Flags: deletekey; Tasks: not explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\shell\{#MyAppName}"; ValueType: none; Flags: deletekey; Tasks: not explorermenu
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\{#MyAppName}"; ValueType: none; Flags: deletekey; Tasks: not explorermenu
+Root: HKA; Subkey: "Software\Classes\Drive\shell\{#MyAppName}"; ValueType: none; Flags: deletekey; Tasks: not explorermenu
+
+[Run]
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
+
+#include "PathEntry.iss"
+
+const
+  MachineEnvironment = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment';
+  UserEnvironment = 'Environment';
+
+// Adds the bin folder to the PATH of whoever Stilion is installed for, or takes it off.
+function SetCommandOnPath(const IsOn: Boolean): Boolean;
+var
+  Key: String;
+begin
+  if IsAdminInstallMode then
+    Key := MachineEnvironment
+  else
+    Key := UserEnvironment;
+
+  Result := SetOnPath(IsAdminInstallMode, Key, ExpandConstant('{app}\bin'), IsOn);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  // Installed again with the task unchecked, the command goes from PATH.
+  if (CurStep = ssPostInstall) and not SetCommandOnPath(WizardIsTaskSelected('path')) then
+    SuppressibleMsgBox(CustomMessage('PathFailed'), mbError, MB_OK, IDOK);
+end;
+
+// Whether a copy of Stilion runs from this installation, for any user: Windows then lets nobody write to the file.
+function IsRunning: Boolean;
+var
+  Executable: String;
+begin
+  Result := False;
+  Executable := ExpandConstant('{app}\{#MyAppExeName}');
+  if FileExists(Executable) then
+    try
+      TFileStream.Create(Executable, fmOpenReadWrite or fmShareDenyNone).Free;
+    except
+      Result := True;
+    end;
+end;
+
+// Windows can't delete a running program, so the uninstaller waits until Stilion is closed, or stops.
+function InitializeUninstall: Boolean;
+begin
+  Result := True;
+  while Result and IsRunning do
+    Result := SuppressibleMsgBox(FmtMessage(SetupMessage(msgUninstallAppRunningError), ['{#MyAppName}']),
+      mbError, MB_OKCANCEL, IDCANCEL) = IDOK;
+end;
+
+// Whether the uninstaller was started with Name, such as /REMOVESETTINGS.
+function HasParameter(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), Name) = 0 then
+      Result := True;
+end;
+
+procedure DeleteSettingsFolder(const Parent: String);
+begin
+  if not DelTree(Parent + '\{#SettingsFolder}', True, True, True) then
+    Log('Settings: something is left in ' + Parent + '\{#SettingsFolder}');
+  // Only when no other application of Oire's has a folder there: RemoveDir takes empty folders alone.
+  RemoveDir(Parent);
+end;
+
+// Asks whether the user's settings go too. No is the default, and a silent uninstall keeps them unless it was
+// started with /REMOVESETTINGS. They are the settings of the account the uninstaller runs as: when someone else's
+// administrator password was used, that isn't the person who asked, whose settings then stay.
+procedure OfferToRemoveSettings;
+var
+  Roaming, Local: String;
+begin
+  Roaming := ExpandConstant('{userappdata}\{#MyAppCompany}');
+  Local := ExpandConstant('{localappdata}\{#MyAppCompany}');
+  if not DirExists(Roaming + '\{#SettingsFolder}') and not DirExists(Local + '\{#SettingsFolder}') then
+    exit;
+
+  if HasParameter('/REMOVESETTINGS') or (SuppressibleMsgBox(CustomMessage('RemoveSettings'), mbConfirmation,
+    MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then begin
+    DeleteSettingsFolder(Roaming);
+    DeleteSettingsFolder(Local);
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    SetCommandOnPath(False)
+  else if CurUninstallStep = usPostUninstall then
+    OfferToRemoveSettings;
+end;

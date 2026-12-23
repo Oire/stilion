@@ -795,6 +795,12 @@
       ],
       "context": "A computer or a WSL system where the files are, reached over SSH or in WSL",
       "notes": "Adjective: ordinateur distant, à distance; from VS Code"
+    },
+    {
+      "term": "Open with Stilion",
+      "translation": "Ouvrir avec Stilion",
+      "context": "The command the installer can add to File Explorer's menu for files and folders",
+      "notes": "Windows' own command is « Ouvrir avec »"
     }
   ]
 }

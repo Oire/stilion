@@ -166,6 +166,7 @@ Delete key). The editor's context menu holds Undo, Redo, Cut, Copy, Paste, Delet
 ```
 stilion <folder>
 stilion <file>[:line[:column]]
+stilion --version
 ```
 
 A folder brings forward the window that already has it, or opens in an empty window or a new
@@ -255,6 +256,11 @@ AOT or linker warning or on any file beside the executable but its symbols, and 
 executable with `--smoke` from an empty folder: it tokenizes a sample, opens the main window with
 C# and Kotlin samples in tabs, reads their colors back, checks each editor's accessible name, and
 closes without touching your settings or session.
+
+### Building the installer
+
+`./installer/Build-Installer.ps1` builds Stilion's installer with Inno Setup. The
+[installer's own README](installer/README.md) says what it needs, what it installs and how to test it.
 
 ### Measuring startup and coloring
 

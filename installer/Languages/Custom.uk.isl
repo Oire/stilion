@@ -1,0 +1,15 @@
+﻿; What Stilion's installer says beyond Inno Setup's own messages, in Ukrainian. The words follow docs\glossaries\uk.json.
+
+[CustomMessages]
+; The shortcut's description: what the About box says, without its period
+AppDescription=Легкий, швидкий і доступний редактор коду
+; A task: the command goes on PATH, the list of folders where typed commands are found
+AddToPath=Додати команду stilion до PATH, для командного рядка
+; A task: the command below in the menu that File Explorer opens on a file or a folder
+AddToExplorerMenu=Додати «Відкрити за допомогою Stilion» до меню Файлового провідника для файлів і папок
+; That command. The name Windows' own "Open with" has in each language, where there is one
+OpenWithStilion=Відкрити за допомогою Stilion
+; Setup's message when PATH is too long or unreadable; it doesn't stop Setup
+PathFailed=Не вдалося додати команду stilion до PATH. Усе інше встановлено.
+; The uninstaller's question, answered with Yes or No; No is the default
+RemoveSettings=Видалити також налаштування?%n%nБуде видалено налаштування Stilion, імпортовані теми й мови програмування, журнал і незбережені зміни, які Stilion зберігає до наступного запуску. Самі файли залишаться як є.

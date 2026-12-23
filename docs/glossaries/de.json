@@ -755,6 +755,12 @@
       "translation": "MB",
       "context": "Sizes of files",
       "notes": "1024-based, as Windows writes them; „Megabyte“, with no ending, in a label. Ondine's"
+    },
+    {
+      "term": "Open with Stilion",
+      "translation": "Mit Stilion öffnen",
+      "context": "The command the installer can add to File Explorer's menu for files and folders",
+      "notes": "As VS Code's „Mit Code öffnen“; Windows' own command is „Öffnen mit“"
     }
   ]
 }

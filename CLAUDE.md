@@ -286,6 +286,8 @@ Before a change is done, these pass:
 - `./scripts/Check-Catalogs.ps1`, after a change to a string
 - `./scripts/Test-Publish.ps1` (publish and smoke run), after a change to packages, interop or
   coloring
+- `./installer/Build-Installer.ps1 -AllowDirty`, after a change to the installer; then
+  `./installer/Test-Installer.ps1`, which really installs on the computer, only once its user has agreed
 
 `./scripts/Measure-Performance.ps1` measures startup (the window appearing, with an empty session,
 a session of several tabs, and a second copy handing over) and coloring against the budgets on the

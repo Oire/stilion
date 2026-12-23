@@ -159,6 +159,11 @@
       "term": "*.vsix, *.json, **/bin, 12:5, {0}, %s",
       "rule": "never-translate",
       "details": "File patterns, examples to type and placeholders: copied as they are"
+    },
+    {
+      "term": "PATH",
+      "rule": "never-translate",
+      "details": "The environment variable, in capitals"
     }
   ]
 }

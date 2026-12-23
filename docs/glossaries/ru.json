@@ -540,6 +540,12 @@
       "translation": "удалённый",
       "context": "A computer or a WSL system where the files are, reached over SSH or in WSL",
       "notes": "VS Code's word. It also means deleted, so always with a noun: «удалённый компьютер», never «удалённый файл»"
+    },
+    {
+      "term": "Open with Stilion",
+      "translation": "Открыть с помощью Stilion",
+      "context": "The command the installer can add to File Explorer's menu for files and folders",
+      "notes": "Windows' own command is «Открыть с помощью»"
     }
   ]
 }

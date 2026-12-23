@@ -571,6 +571,12 @@
       "translation": "הערות הגרסה",
       "context": "What's new in a version",
       "notes": "Ondine: definite plural form"
+    },
+    {
+      "term": "Open with Stilion",
+      "translation": "פתיחה באמצעות Stilion",
+      "context": "The command the installer can add to File Explorer's menu for files and folders",
+      "notes": "A verbal noun, as Stilion's other commands, where Windows' own command has the imperative"
     }
   ]
 }

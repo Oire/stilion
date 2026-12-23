@@ -590,6 +590,13 @@
         "server"
       ],
       "context": "A computer or a WSL system where the files are, reached over SSH or in WSL"
+    },
+    {
+      "term": "Open with Stilion",
+      "avoid": [
+        "Edit with Stilion"
+      ],
+      "context": "The command the installer can add to File Explorer's menu for files and folders"
     }
   ]
 }

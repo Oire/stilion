@@ -618,8 +618,8 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   no quotes around a name without spaces, so `a&b.cs` needs quotes of its own there (`'"a&b.cs"'`), and it
   drops an empty argument. `call stilion` doubles a `^`, even in quotes. In a network folder without a drive
   letter, cmd.exe works from the Windows folder instead, so relative paths fail; Git Bash has none of these limits.
-  ➕ A program that reads the batch file's output to its end, such as `$x = stilion .` in PowerShell, waits until
-  Stilion exits: only the shell script lets go of the output.
+  ➕ A program that reads the batch file's output to its end, such as `$x = stilion .` in PowerShell, waited until
+  Stilion exited: only the shell script lets go of the output. Task 9 has Stilion let go of it itself.
 - [x] `stilion`: a POSIX shell script for Git Bash and MSYS2 that does the same with `"$@"`,
   turning arguments that are MSYS paths (`/c/repo/x.cs`) into Windows paths with `cygpath -w` when
   `cygpath` exists, and leaving everything else alone. LF line endings (`.gitattributes`).
@@ -643,7 +643,7 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   `src/Stilion/StartupOptions.cs`, `src/Stilion/Utils/Constants/CommandLine.cs`
 
 #### Steps
-- [ ] `stilion.iss`, from Ondine's: the Decisions' install folder, privileges (all users by default, the
+- [x] `stilion.iss`, from Ondine's: the Decisions' install folder, privileges (all users by default, the
   privileges dialog for the current user alone) and this phase's contents, with no .NET runtime and no
   `CodeDependencies.iss` (Native AOT); a Start menu shortcut carrying `App.AppUserModelId`, which Windows
   notifications need (Task 5; a test checks that the two match, as Ondine's `InstallerTests` does); the
@@ -652,11 +652,20 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   uninstall; the "Also remove my settings" choice on uninstall; the installer's languages (English and
   Task 7's, Hebrew right to left); Inno Setup's own accessibility kept (no custom pages without labels).
   Keep it ready for components: Phase 4 adds the language servers as components.
-- [ ] `Build-Installer.ps1`, from Ondine's: refuses a dirty tree unless `-AllowDirty`; publishes the app
+  ➕ The settings choice is a question at the end of uninstalling, as Ondine's, since Inno Setup's uninstaller has no
+  page for a check box; No is the default, and a silent uninstall takes `/REMOVESETTINGS`. The code that edits
+  `PATH` is in `installer/PathEntry.iss`; it keeps the value's registry type, and leaves a `PATH` alone that would
+  pass Windows' 32,767 characters. Installed again with a task unchecked, what that task added goes. The menu command
+  is also there for drives and for the inside of the open folder. The uninstaller stops while Stilion is running.
+  Stilion has no icon of its own yet, so neither has the installer.
+- [x] `Build-Installer.ps1`, from Ondine's: refuses a dirty tree unless `-AllowDirty`; publishes the app
   (`Test-Publish.ps1`); builds the installer with Inno Setup's `ISCC`; signs `stilion.exe`, the installer
   and the uninstaller when `installer/signing.json` exists. Later phases add their parts to it (ripgrep,
   the language servers, the agents).
-- [ ] `--version` (Phase 1 has none): add it to `StartupOptions` and `Utils/Constants/CommandLine.cs`,
+  ➕ `installer/InnoSetup.psm1` finds and runs the compiler, whose warnings fail the build. Signing is written but not
+  tried, since there is no `signing.json`. `Test-Publish.ps1` runs its smoke check on a hidden desktop now, through
+  `scripts/DesktopRunner.cs`, which `Test-App.ps1` uses too.
+- [x] `--version` (Phase 1 has none): add it to `StartupOptions` and `Utils/Constants/CommandLine.cs`,
   printing the version and exiting before `Program.Main` claims the single instance. ➕ `MainWindow.VersionOf`
   already reads the version GitVersion gave the build. `stilion.exe` is a GUI program (`WinExe`), which
   has no console of its own. ➕ The commands already wait for `--version` when it's their first argument, and
@@ -665,14 +674,22 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   `GetStdHandle(STD_OUTPUT_HANDLE)` is 0, call `AttachConsole(ATTACH_PARENT_PROCESS)` and write to `CONOUT$`
   opened by name: `Console.Out` alone works from cmd.exe and PowerShell, but not from Git Bash in a console.
   Never attach when there is an output already: what is printed then goes to the terminal instead of the file.
+  ➕ `Utils/StandardStreams`, and `Utils/AppVersion.Current` in place of `MainWindow.VersionOf`. Otherwise Stilion
+  closes, as it starts, every output handle it was given, so that no caller waits for its exit. `AppCommandTests`
+  check both with the app itself, in a terminal without a window (`PseudoConsole`) as well as redirected.
 - [ ] `Test-Installer.ps1`: installs the built installer silently into a temporary folder, for all users
   (it asks for administrator rights) and with `/CURRENTUSER`, checks the files and the `PATH` entry,
   runs the installed `stilion.exe --smoke`, runs `bin\stilion.cmd --version`, uninstalls, and checks that
   everything is gone but the user's settings.
+  ➕ Written, and unticked until the user has agreed to a run: it really installs on the computer. It works in four
+  parts (`-Part`): the `PATH` code on registry keys made for the test, an install for this user, one for every user,
+  and "Remove your settings too?" with a second installer built for folders of the test's own (`SettingsFolder` in
+  `stilion.iss`), so the user's can't be reached. It saves both `PATH`s and the settings first and puts back what
+  differs; `-Restore` does that after a run cut short.
 - [ ] ➕ With Stilion installed, check Windows notifications, which no test shows (the list is under Task 5's
   `ToastPresenter` step). `App.ToastShortcutPath` is where the shortcut must be, `Oire\Stilion.lnk` in the Start
   menu's Programs folder.
-- [ ] `installer/README.md`: how to build and test the installer, what it needs (Inno Setup, the signing
+- [x] `installer/README.md`: how to build and test the installer, what it needs (Inno Setup, the signing
   configuration, `keys/`), and how an installer is built (Task 11).
 - [ ] validation commands pass, including `./installer/Build-Installer.ps1 -AllowDirty` and
   `./installer/Test-Installer.ps1`

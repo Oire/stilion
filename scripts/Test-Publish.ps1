@@ -12,6 +12,7 @@ $root = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $root "src/Stilion"
 $output = Join-Path $root "artifacts/publish"
 $name = "stilion"
+Add-Type -Path (Join-Path $PSScriptRoot "DesktopRunner.cs")
 
 # Native AOT finds the linker through vcvarsall.bat, which in the Visual Studio 2026 Build Tools
 # runs vswhere.exe by name, so the installer's folder has to be on PATH.
@@ -44,16 +45,12 @@ try {
     Copy-Item (Join-Path $output "$name.exe") $executable
     $failureFile = Join-Path ([IO.Path]::GetTempPath()) "$name-smoke.txt"
     Remove-Item $failureFile -ErrorAction SilentlyContinue
-    $process = Start-Process $executable -ArgumentList "--smoke" -WorkingDirectory $runFolder -PassThru
-    # Opening the handle now keeps the exit code readable after the process has gone.
-    $null = $process.Handle
-    if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
-        Stop-Process -Id $process.Id
-        throw "The published $name did not exit within $TimeoutSeconds seconds."
-    }
-    if ($process.ExitCode -ne 0) {
+    # On a desktop of its own: the check opens a window, which would take the user's focus.
+    $exitCode = [DesktopRunner]::Run("StilionPublish-$PID", "`"$executable`" --smoke", $runFolder, $TimeoutSeconds * 1000)
+    if ($null -eq $exitCode) { throw "The published $name did not exit within $TimeoutSeconds seconds." }
+    if ($exitCode -ne 0) {
         $failure = (Test-Path $failureFile) ? "`n$(Get-Content $failureFile -Raw)" : ""
-        throw "The published $name exited with $($process.ExitCode).$failure"
+        throw "The published $name exited with $exitCode.$failure"
     }
 } finally {
     Remove-Item -Recurse -Force $runFolder -ErrorAction SilentlyContinue
