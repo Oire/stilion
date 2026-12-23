@@ -9,6 +9,7 @@
 *.jpg binary
 *.gif binary
 *.ico binary
+*.res binary
 *.wav binary
 *.mo binary
 *.pdf binary

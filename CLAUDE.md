@@ -46,6 +46,8 @@ full.
   key and its backup, the release notes, why there is no `v1.0.0` tag, the steps of a release. Read it before building
   an installer to give to anyone, tagging, adding a file to the installer, or touching
   `installer/Build-Installer.ps1` and its modules, `CHANGELOG.md` or `changelogs/`.
+- `docs/architecture/icon.md`: what the icon looks like, in words, its colors and contrast, how it's made and where it
+  shows. Read it before touching `src/Stilion/Icon/` or `WindowIcon`, or giving a new kind of window an icon.
 - `docs/architecture/testing.md`: GUI tests, windows and keys without the foreground, the clipboard, JAWS
   on the developer's machine, silence checks. Read it before writing or changing a test in
   `tests/Stilion.Tests`.
