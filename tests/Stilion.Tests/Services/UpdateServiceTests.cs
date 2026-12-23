@@ -298,6 +298,16 @@ public sealed class UpdateServiceTests: IDisposable {
         await DownloadShouldBeRefused(appcast.Offer(signature: appcast.Sign("another"u8.ToArray())), "isn't signed");
     }
 
+    // The appcast's own signature is right: someone signed the installer alone with a key of theirs.
+    [Fact]
+    public async Task AnInstallerSignedWithAnotherKeyIsRefused() {
+        using SignedAppcast other = new();
+        appcast.Publish(signature: other.Sign(appcast.Installer));
+        var offer = (await Check(appcast.CreateService())).Update!;
+
+        await DownloadShouldBeRefused(offer, "isn't signed");
+    }
+
     [Fact]
     public async Task AnInstallerThatIsntThereIsNoUpdate() => await DownloadShouldBeRefused(appcast.Offer(), "404");
 
