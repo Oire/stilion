@@ -554,6 +554,21 @@
       "context": "The program that installs Stilion"
     },
     {
+      "term": "release notes",
+      "avoid": [
+        "changelog",
+        "what's new"
+      ],
+      "context": "What changed in a version, shown when it's offered as an update"
+    },
+    {
+      "term": "skip",
+      "avoid": [
+        "ignore"
+      ],
+      "context": "Not to be told of one version of Stilion again"
+    },
+    {
       "term": "language server",
       "avoid": [
         "LSP server"

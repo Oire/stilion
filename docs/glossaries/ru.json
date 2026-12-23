@@ -512,6 +512,18 @@
       "notes": "From Ondine. Feminine; not «инсталлятор» or «установщик»"
     },
     {
+      "term": "release notes",
+      "translation": "примечания к выпуску",
+      "context": "What changed in a version, shown when it's offered as an update",
+      "notes": "As in Ondine"
+    },
+    {
+      "term": "skip",
+      "translation": "пропустить",
+      "context": "Not to be told of one version of Stilion again",
+      "notes": "«Пропустить эту версию»"
+    },
+    {
       "term": "language server",
       "translation": "языковой сервер",
       "context": "The program that gives completion, problems and the rest for a language",

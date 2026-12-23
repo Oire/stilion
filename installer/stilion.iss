@@ -15,6 +15,12 @@
   #define SettingsFolder MyAppName
 #endif
 
+; What Stilion and the installer it starts to update itself tell each other: App.UpdateParameter, App.UpdatingMutex
+; and App.InstallerMutex (InstallerScriptTests compares them).
+#define UpdateParameter "/UPDATE"
+#define UpdatingMutex "Oire.Stilion.Updating"
+#define InstallerMutex "Oire.Stilion.Installer"
+
 ; Where scripts\Test-Publish.ps1 puts the published stilion.exe, whose version GitVersion gave it.
 #define PublishFolder "..\artifacts\publish"
 #define MyAppVersion GetVersionNumbersString(PublishFolder + "\" + MyAppExeName)
@@ -163,16 +169,7 @@ begin
     end;
 end;
 
-// Windows can't delete a running program, so the uninstaller waits until Stilion is closed, or stops.
-function InitializeUninstall: Boolean;
-begin
-  Result := True;
-  while Result and IsRunning do
-    Result := SuppressibleMsgBox(FmtMessage(SetupMessage(msgUninstallAppRunningError), ['{#MyAppName}']),
-      mbError, MB_OKCANCEL, IDCANCEL) = IDOK;
-end;
-
-// Whether the uninstaller was started with Name, such as /REMOVESETTINGS.
+// Whether Setup or the uninstaller was started with Name, such as /REMOVESETTINGS.
 function HasParameter(const Name: String): Boolean;
 var
   I: Integer;
@@ -181,6 +178,63 @@ begin
   for I := 1 to ParamCount do
     if CompareText(ParamStr(I), Name) = 0 then
       Result := True;
+end;
+
+var
+  // Whether the Stilion that started this installer to update itself has closed since.
+  IsStilionClosed: Boolean;
+
+// Stilion started this installer to update itself: tells it that everything is ready, so it closes only now, and
+// waits until it has. An update that can't be installed changes nothing.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Waited: Integer;
+begin
+  Result := '';
+  if not HasParameter('{#UpdateParameter}') then
+    exit;
+
+  CreateMutex('{#InstallerMutex}');
+  // It may ask about files it couldn't keep: two minutes, then the update waits for another day.
+  Waited := 0;
+  while CheckForMutexes('{#UpdatingMutex}') and (Waited < 120000) do begin
+    Sleep(100);
+    Waited := Waited + 100;
+  end;
+  IsStilionClosed := not CheckForMutexes('{#UpdatingMutex}');
+
+  // Someone else on this computer may be using it too.
+  Waited := 0;
+  while IsStilionClosed and IsRunning and (Waited < 10000) do begin
+    Sleep(100);
+    Waited := Waited + 100;
+  end;
+  if IsRunning then
+    Result := FmtMessage(SetupMessage(msgSetupAppRunningError), ['{#MyAppName}']);
+end;
+
+// After an update, installed or not, Stilion opens again, for the user who started it and without the installer's
+// administrator rights.
+procedure DeinitializeSetup;
+var
+  ResultCode: Integer;
+begin
+  if IsStilionClosed then
+    try
+      if not ExecAsOriginalUser(ExpandConstant('{app}\{#MyAppExeName}'), '', '', SW_SHOWNORMAL, ewNoWait, ResultCode) then
+        Log('Update: Stilion did not start again: ' + SysErrorMessage(ResultCode));
+    except
+      Log('Update: Stilion did not start again: ' + GetExceptionMessage);
+    end;
+end;
+
+// Windows can't delete a running program, so the uninstaller waits until Stilion is closed, or stops.
+function InitializeUninstall: Boolean;
+begin
+  Result := True;
+  while Result and IsRunning do
+    Result := SuppressibleMsgBox(FmtMessage(SetupMessage(msgUninstallAppRunningError), ['{#MyAppName}']),
+      mbError, MB_OKCANCEL, IDCANCEL) = IDOK;
 end;
 
 procedure DeleteSettingsFolder(const Parent: String);

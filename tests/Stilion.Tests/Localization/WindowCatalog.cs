@@ -1,6 +1,7 @@
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Services;
+using Oire.Stilion.Tests.Services;
 using Oire.Stilion.Tests.Ui;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Commands;
@@ -45,6 +46,14 @@ internal static class WindowCatalog {
         ("New File", static parent => new NameDialog(parent, _("New File"), "a.txt", new CapturingAnnouncer(), static _ => null)),
         ("Change Language", static parent => new LanguageDialog(parent, Grammars.Languages, null, new CapturingAnnouncer())),
         ("Encoding", static parent => new EncodingDialog(parent, _("Save with Encoding"), EncodingDialog.ChoicesFor(true), null)),
+        ("Update", static parent => new UpdateDialog(
+            parent,
+            new FakeUpdateService { NeedsAdministrator = true },
+            FakeUpdateService.UpdateTo(),
+            "1.0.0.33",
+            static _ => Task.FromResult(InstallOutcome.NotStarted),
+            new CapturingAnnouncer()
+        )),
         ("Settings, General", static parent => Settings(parent, 0)),
         ("Settings, Editor", static parent => Settings(parent, 1)),
         ("Settings, Appearance", static parent => Settings(parent, 2)),
@@ -52,14 +61,16 @@ internal static class WindowCatalog {
     ];
 
     /// <summary>
-    /// Runs <paramref name="body"/> with a main window, its side bar and its panel shown in it, so the controls of
-    /// the Notifications page are there with the rest.
+    /// Runs <paramref name="body"/> with a main window, its side bar and its panel shown in it, and an update in the
+    /// panel, so the controls of the Notifications page are there with the rest.
     /// </summary>
     public static void WithMainWindow(Action<MainWindow> body) {
         var window = MainWindowBuilder.Build();
         try {
             window.Splitter.ShowSideBar();
             window.PanelSplitter.ShowPane();
+            // A notification with actions, whose buttons are there with the rest.
+            new UpdateController(new FakeUpdateService(), window.Settings, window.Notifications).Offer(FakeUpdateService.UpdateTo());
             body(window);
         } finally {
             window.Destroy();
@@ -85,8 +96,7 @@ internal static class WindowCatalog {
         WithMainWindow(window => {
             var bar = window.MenuBar!;
             string[] titles = [.. Enumerable.Range(0, bar.Menus.Count).Select(bar.GetMenuLabel)];
-            // A control with a menu's letter would take Alt and that letter from the menu bar. A notification's own
-            // buttons, once one has any, share this level too.
+            // A control with a menu's letter would take Alt and that letter from the menu bar.
             var controls = ReadControls("Main window", window);
             levels.Add(new LabelLevel("Main window", [.. titles, .. controls.Labels], [.. titles, .. controls.Required]));
             foreach (var (title, menu) in titles.Zip(bar.Menus)) {

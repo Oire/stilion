@@ -67,6 +67,7 @@ public sealed class SettingsServiceTests: IDisposable {
             AutoSaveDelayMilliseconds = 2500,
         },
         Notifications = new NotificationSettings { Toasts = false },
+        Updates = new UpdateSettings { CheckAutomatically = false, SkippedVersion = "1.0.0.250" },
     };
 
     [Fact]
@@ -90,6 +91,8 @@ public sealed class SettingsServiceTests: IDisposable {
         settings.Files.AutoSave.Should().Be(AutoSaveMode.Off);
         settings.Files.AutoSaveDelayMilliseconds.Should().Be(1000);
         settings.Notifications.Toasts.Should().BeTrue();
+        settings.Updates.CheckAutomatically.Should().BeTrue();
+        settings.Updates.SkippedVersion.Should().BeEmpty();
         File.Exists(SettingsFile).Should().BeFalse();
     }
 
@@ -286,6 +289,11 @@ public sealed class SettingsServiceTests: IDisposable {
         service.Update(service.Current with { Notifications = new NotificationSettings { Toasts = false } });
 
         changed.Should().Equal(SettingsSection.Notifications);
+
+        changed.Clear();
+        service.Update(service.Current with { Updates = new UpdateSettings { SkippedVersion = "1.0.0.250" } });
+
+        changed.Should().Equal(SettingsSection.Updates);
     }
 
     [Fact]

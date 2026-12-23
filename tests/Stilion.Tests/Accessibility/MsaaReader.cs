@@ -41,6 +41,9 @@ internal static class MsaaReader {
     /// <summary><c>ROLE_SYSTEM_PUSHBUTTON</c> (<c>oleacc.h</c>): a push button.</summary>
     public const int RolePushButton = 0x2B;
 
+    /// <summary><c>ROLE_SYSTEM_PROGRESSBAR</c> (<c>oleacc.h</c>).</summary>
+    public const int RoleProgressBar = 0x30;
+
     /// <summary><c>ROLE_SYSTEM_CHECKBUTTON</c> (<c>oleacc.h</c>): a check box.</summary>
     public const int RoleCheckButton = 0x2C;
 

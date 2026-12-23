@@ -46,6 +46,12 @@ internal sealed class NotificationCenter {
     /// </summary>
     internal Func<bool> IsAppActive { get; set; } = NativeMethods.IsForegroundOurs;
 
+    /// <summary>The window active last, or still active; null with no window.</summary>
+    internal INotificationWindow? ActiveWindow => windows.LastOrDefault();
+
+    /// <summary>Whether <paramref name="notification"/> is listed still.</summary>
+    public bool Contains(Notification notification) => notifications.Contains(notification);
+
     /// <summary>The notifications <paramref name="window"/> lists, newest first: its own, and those of every window.</summary>
     public IReadOnlyList<Notification> For(INotificationWindow window) {
         ArgumentNullException.ThrowIfNull(window);
@@ -143,7 +149,7 @@ internal sealed class NotificationCenter {
     /// one active last when it has none, or that one closed.
     /// </summary>
     private void Activate(Notification notification) {
-        var window = notification.Window is { } own && windows.Contains(own) ? own : windows.LastOrDefault();
+        var window = notification.Window is { } own && windows.Contains(own) ? own : ActiveWindow;
         window?.ShowNotification(notification);
     }
 }

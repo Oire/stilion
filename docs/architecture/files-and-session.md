@@ -14,7 +14,8 @@ these files.
 - **Where the app's files live** (`AppFolders`; the user's decision: what the user chose roams,
   what belongs to the machine stays): `settings.json` (`SettingsService`, System.Text.Json source
   generation), and the imported `themes\` and `grammars\`, in `%APPDATA%\Oire\Stilion`; `logs\` and
-  `session\` (`session.json` and `backups\`) in `%LOCALAPPDATA%\Oire\Stilion`. Help, Open Settings
+  `session\` (`session.json` and `backups\`), and `updates\` (`docs/architecture/updates.md`), in
+  `%LOCALAPPDATA%\Oire\Stilion`. Help, Open Settings
   Folder and Open Log Folder open them. The settings, the session and imported themes are written
   through a temporary file in the same folder and a rename (`SafeFileWriter`); a settings or session file that doesn't parse
   is set aside with `.bad` and logged, and the app starts with the defaults or nothing to restore. A check run (`--smoke`, `--measure-coloring`) and a copy run apart

@@ -43,6 +43,10 @@ For a silent install, use Inno Setup's options: `/VERYSILENT /SUPPRESSMSGBOXES`,
 `/MERGETASKS="path,explorermenu"`. A silent uninstall (`unins000.exe /VERYSILENT /SUPPRESSMSGBOXES`) keeps the
 settings; add `/REMOVESETTINGS` to remove them.
 
+When Stilion updates itself, it starts its new installer with `/SILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE`, and
+`/ALLUSERS` or `/CURRENTUSER` as it's installed now. With `/UPDATE`, the installer waits until Stilion has closed, and
+opens it again at the end, updated or not (`docs/architecture/updates.md`).
+
 ## Testing
 
 `Test-Installer.ps1` **really installs Stilion on your computer**, several times, and uninstalls it again. It takes

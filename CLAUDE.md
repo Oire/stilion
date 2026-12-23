@@ -36,6 +36,9 @@ full.
   startup or exit.
 - `docs/architecture/localization.md`: the catalogs and glossaries, names of keys, letters, right to left.
   Read it before adding or changing a string, a shortcut or a translation, or showing a name anywhere.
+- `docs/architecture/updates.md`: finding, checking and installing a new version, what is refused, and how Stilion
+  and its installer wait for each other. Read it before touching `UpdateService` and the types beside it,
+  `UpdateController`, `UpdateDialog`, or what `installer/stilion.iss` does for `/UPDATE`.
 - `docs/architecture/testing.md`: GUI tests, windows and keys without the foreground, the clipboard, JAWS
   on the developer's machine, silence checks. Read it before writing or changing a test in
   `tests/Stilion.Tests`.
@@ -210,6 +213,9 @@ run `dotnet format Stilion.slnx` before pushing.
   under Native AOT with no warning.
 - `Refractor` is pinned to `0.1.0`; under Native AOT it links prism into `stilion.exe` (about 1 MB),
   and the smoke run starts prism with its silent No Speech backend to prove it.
+- `NetSparkleUpdater.SparkleUpdater` is pinned to `3.1.0` (MIT, credited in `THIRD-PARTY-NOTICES.md`), for the
+  appcast's format and its Ed25519 signatures; it publishes under Native AOT with no warning, and the smoke run
+  checks a signature and reads an appcast.
 - `UTF.Unknown` is pinned to `2.8.0` in the Engine (MPL-1.1, credited in `THIRD-PARTY-NOTICES.md`); it
   guesses the legacy code page of a file that isn't UTF-8. The code pages themselves come from .NET's
   `CodePagesEncodingProvider`, no package. The smoke run reads a Windows-1251 file to prove both

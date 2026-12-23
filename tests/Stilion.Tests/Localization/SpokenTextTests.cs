@@ -41,7 +41,7 @@ public sealed class SpokenTextTests {
         MainWindow window = new(folders, new SettingsService(folders), prism) { BringForward = static () => { } };
         try {
             MainWindowBuilder.ShowInBackground(window);
-            foreach (var id in (CommandId[])[CommandId.Undo, CommandId.Redo, CommandId.Explorer, CommandId.WordWrap, CommandId.Notifications]) {
+            foreach (var id in (CommandId[])[CommandId.Undo, CommandId.Redo, CommandId.Explorer, CommandId.WordWrap, CommandId.Notifications, CommandId.CheckForUpdates]) {
                 window.Commands.Run(id);
             }
 

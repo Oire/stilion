@@ -744,6 +744,24 @@
       "notes": "Masculine; not «installateur» (Ondine, for Setup)"
     },
     {
+      "term": "release notes",
+      "translation": "notes de version",
+      "avoid": [
+        "notes de publication"
+      ],
+      "context": "What changed in a version, shown when it's offered as an update",
+      "notes": "Feminine plural; from Ondine"
+    },
+    {
+      "term": "skip",
+      "translation": "ignorer",
+      "avoid": [
+        "sauter"
+      ],
+      "context": "Not to be told of one version of Stilion again",
+      "notes": "« Ignorer cette version »"
+    },
+    {
       "term": "KB, MB, GB",
       "translation": "Ko, Mo, Go",
       "context": "Sizes in lists, 1024-based, as File Explorer writes them",

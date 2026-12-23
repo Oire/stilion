@@ -81,6 +81,9 @@
     <!-- Announcements through the running screen reader (Ui/PrismAnnouncer.cs): .NET bindings to
          prism, which Native AOT links into stilion.exe, so nothing ships beside it. -->
     <PackageReference Include="Refractor" Version="0.1.0" />
+    <!-- Updates (Services/UpdateService.cs): NetSparkle's core, for its appcasts and Ed25519 signatures, with
+         none of its interfaces. It publishes under Native AOT with no warning. -->
+    <PackageReference Include="NetSparkleUpdater.SparkleUpdater" Version="3.1.0" />
   </ItemGroup>
 
   <ItemGroup>

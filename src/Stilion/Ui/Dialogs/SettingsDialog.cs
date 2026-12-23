@@ -54,7 +54,7 @@ internal sealed class SettingsDialog: Dialog {
         Pages = new Listbook(this);
         PageList = Pages.ListView ?? throw new InvalidOperationException("The list book has no list.");
         PageList.AccessibleName = PagesName;
-        General = new GeneralSettingsPage(Pages, current.General, current.Notifications);
+        General = new GeneralSettingsPage(Pages, current.General, current.Notifications, current.Updates);
         Editor = new EditorSettingsPage(Pages, current.Editor);
         Appearance = new AppearanceSettingsPage(Pages, current.Appearance, themes, announcer);
         Files = new FilesSettingsPage(Pages, current.Files);
@@ -124,7 +124,7 @@ internal sealed class SettingsDialog: Dialog {
     /// <summary>The list of pages, named "Pages", which has the focus first.</summary>
     internal ListView PageList { get; }
 
-    /// <summary>The General page: the interface language and Ctrl+Tab's order.</summary>
+    /// <summary>The General page: the interface language, Ctrl+Tab's order, Windows notifications and updates.</summary>
     internal GeneralSettingsPage General { get; }
 
     /// <summary>The Editor page: the font, word wrap for new tabs, and the large-file limit.</summary>

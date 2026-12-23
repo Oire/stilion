@@ -102,6 +102,18 @@
       "notes": "Feminine; not «інсталятор». From Ondine's glossary, Setup"
     },
     {
+      "term": "release notes",
+      "translation": "примітки до випуску",
+      "context": "What changed in a version, shown when it's offered as an update",
+      "notes": "As in Ondine"
+    },
+    {
+      "term": "skip",
+      "translation": "пропустити",
+      "context": "Not to be told of one version of Stilion again",
+      "notes": "«Пропустити цю версію»"
+    },
+    {
       "term": "File Explorer",
       "translation": "Файловий провідник",
       "context": "Windows' own program for files",

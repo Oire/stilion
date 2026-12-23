@@ -31,8 +31,8 @@ namespace Oire.Stilion;
 /// session, that prism (Refractor) starts, that a
 /// Windows-1251 file is guessed and read, that the grammars Stilion carries load and color Kotlin,
 /// that VS Code themes and languages import, that a session with an unsaved tab is kept and
-/// restored, and that a copy started later hands its command line to the running one, in whatever
-/// build runs it. The published build (Native AOT, if it's kept) is checked
+/// restored, that a copy started later hands its command line to the running one, and that an update's
+/// signature and appcast are read, with no server asked, in whatever build runs it. The published build (Native AOT, if it's kept) is checked
 /// this way, from a folder holding only the executable: it's what proves WxKit's native shim and its
 /// styling, the settings' and the session's generated serializers, prism, the legacy code pages and
 /// UTF.Unknown, the grammars embedded in the executable, the theme and zip readers, and grammars read
@@ -155,6 +155,20 @@ internal static class Smoke {
         </plist>
         """;
 
+    /// <summary>The appcast the update check reads.</summary>
+    private const string UpdateAppcast = $"""
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:oire="{LocalizedAppCastGenerator.NotesNamespace}">
+          <channel>
+            <item>
+              <description>English</description>
+              <oire:notes xml:lang="de">Deutsch</oire:notes>
+              <enclosure url="https://example.com/setup.exe" sparkle:version="1.2.3.4" length="5" sparkle:os="windows" sparkle:signature="c2ln" />
+            </item>
+          </channel>
+        </rss>
+        """;
+
     /// <summary>
     /// The Kotlin line the grammar check tokenizes, with a grammar embedded in the executable rather
     /// than one of <c>TextMateSharp.Grammars</c>'s.
@@ -274,6 +288,14 @@ internal static class Smoke {
             handOverFailure = $"The hand-over check threw an exception: {ex}";
         }
 
+        string? updateFailure;
+        try {
+            updateFailure = CheckUpdates();
+        } catch (Exception ex) {
+            // NetSparkle's appcast reader or its signatures failing there throws here.
+            updateFailure = $"The update check threw an exception: {ex}";
+        }
+
         string?[] failures = [
             failure,
             windowFailure,
@@ -284,6 +306,7 @@ internal static class Smoke {
             languageFailure,
             sessionFailure,
             handOverFailure,
+            updateFailure,
         ];
         if (failures.All(text => text is null)) {
             return ExitCode.Success;
@@ -298,6 +321,32 @@ internal static class Smoke {
         );
 
         return ExitCode.Error;
+    }
+
+    /// <summary>
+    /// Checks a signature known to be right, and the same one for other bytes, and reads an appcast with notes in
+    /// two languages: what proves NetSparkle works in the published build. It asks no server anything.
+    /// </summary>
+    /// <returns>What failed, or null.</returns>
+    internal static string? CheckUpdates() {
+        // The second test of RFC 8032, section 7.1: nobody's key.
+        var key = Convert.ToBase64String(Convert.FromHexString("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"));
+        var signature = Convert.ToBase64String(Convert.FromHexString(
+            "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da"
+                + "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"
+        ));
+        if (!UpdateService.IsSigned([0x72], signature, key)) {
+            return "The update check refused a right signature.";
+        }
+
+        if (UpdateService.IsSigned([0x73], signature, key)) {
+            return "The update check took a wrong signature.";
+        }
+
+        var item = new LocalizedAppCastGenerator(static () => "de").DeserializeAppCast(UpdateAppcast).Items.SingleOrDefault();
+        return item is { Version: "1.2.3.4", Description: "Deutsch", UpdateSize: 5, IsWindowsUpdate: true }
+            ? null
+            : $"The update check read the appcast as version {item?.Version}, notes {item?.Description}, size {item?.UpdateSize}.";
     }
 
     /// <summary>

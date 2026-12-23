@@ -194,4 +194,7 @@ internal enum CommandId {
     /// selected.
     /// </summary>
     Notifications,
+
+    /// <summary>Help, Check for Updates: shows a newer version of Stilion, or says that there's none.</summary>
+    CheckForUpdates,
 }

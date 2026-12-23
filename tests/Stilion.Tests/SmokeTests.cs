@@ -102,6 +102,9 @@ public sealed class SmokeTests: IDisposable {
 
     // The published build proves imported grammars, JSON and property list, load from their files.
     [Fact]
+    public void UpdateCheckPasses() => Smoke.CheckUpdates().Should().BeNull();
+
+    [Fact]
     public void ImportedLanguageCheckPasses() => Smoke.CheckImportedLanguages().Should().BeNull();
 
     [Fact]

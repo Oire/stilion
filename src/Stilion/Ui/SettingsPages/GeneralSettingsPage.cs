@@ -11,8 +11,8 @@ namespace Oire.Stilion.Ui.SettingsPages;
 /// The General page of Settings: the interface language, "System" first, which follows Windows'
 /// display language, then English and every language whose catalog is embedded
 /// (<see cref="InterfaceLanguages"/>), with a note that a new one applies at the next start; the
-/// order Ctrl+Tab goes through the tabs in; and whether Windows notifications show while another
-/// application is in use.
+/// order Ctrl+Tab goes through the tabs in; whether Windows notifications show while another
+/// application is in use; and whether Stilion looks for updates by itself.
 /// </summary>
 internal sealed class GeneralSettingsPage: SettingsPanel {
     /// <summary>The orders, as the Ctrl+Tab field lists them.</summary>
@@ -25,12 +25,18 @@ internal sealed class GeneralSettingsPage: SettingsPanel {
     private readonly int shownLanguageIndex;
 
     /// <summary>
-    /// Creates the page in <paramref name="parent"/>, showing <paramref name="settings"/> and
-    /// <paramref name="notifications"/>.
+    /// Creates the page in <paramref name="parent"/>, showing <paramref name="settings"/>,
+    /// <paramref name="notifications"/> and <paramref name="updates"/>.
     /// </summary>
-    public GeneralSettingsPage(Window parent, GeneralSettings settings, NotificationSettings notifications) : base(parent) {
+    public GeneralSettingsPage(
+        Window parent,
+        GeneralSettings settings,
+        NotificationSettings notifications,
+        UpdateSettings updates
+    ) : base(parent) {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(notifications);
+        ArgumentNullException.ThrowIfNull(updates);
 
         // TRANSLATORS: The language of Stilion's own text, such as English.
         LanguageLabel = AddLabel(_("Interface &language:"));
@@ -58,6 +64,9 @@ internal sealed class GeneralSettingsPage: SettingsPanel {
             IsChecked = notifications.Toasts,
         };
         AddLabeled(Toasts);
+        // TRANSLATORS: A check box: Stilion looks for a new version of itself once a day.
+        Updates = new CheckBox(this, _("Check for &updates every day")) { IsChecked = updates.CheckAutomatically };
+        AddLabeled(Updates);
         Finish();
     }
 
@@ -87,6 +96,9 @@ internal sealed class GeneralSettingsPage: SettingsPanel {
     /// <summary>Whether Windows notifications show while another application is in use.</summary>
     internal CheckBox Toasts { get; }
 
+    /// <summary>Whether Stilion looks for a new version by itself, once a day.</summary>
+    internal CheckBox Updates { get; }
+
     /// <summary>The language chosen, as the settings keep it: empty for System, or a code such as <c>en</c>.</summary>
     internal string LanguageSetting => Language.SelectedIndex == shownLanguageIndex
         ? shownLanguage
@@ -102,6 +114,7 @@ internal sealed class GeneralSettingsPage: SettingsPanel {
                 CtrlTabOrder = Orders[Math.Clamp(Order.SelectedIndex, 0, Orders.Length - 1)],
             },
             Notifications = settings.Notifications with { Toasts = Toasts.IsChecked },
+            Updates = settings.Updates with { CheckAutomatically = Updates.IsChecked },
         };
     }
 }

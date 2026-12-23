@@ -201,6 +201,7 @@ public sealed class SettingsDialogTests: IDisposable {
         foreach (var control in new Window[] {
             dialog.Editor.WordWrap, dialog.Editor.FontButton, dialog.Appearance.FollowWindows, dialog.Appearance.OneTheme,
             dialog.Appearance.ImportButton, dialog.Files.ConfirmDelete, dialog.General.Toasts,
+            dialog.General.Updates,
         }) {
             control.Label.Should().Contain("&", "a check box, a radio button or a button carries its own letter");
         }
@@ -218,7 +219,19 @@ public sealed class SettingsDialogTests: IDisposable {
         page.Order.SelectedIndex.Should().Be(0, "the tab used last comes first by default");
         MsaaChecker.ShouldBe(page.Toasts, MsaaReader.RoleCheckButton, "Show Windows notifications when Stilion isn't active");
         page.Toasts.IsChecked.Should().BeTrue();
+        MsaaChecker.ShouldBe(page.Updates, MsaaReader.RoleCheckButton, "Check for updates every day");
+        page.Updates.IsChecked.Should().BeTrue();
     });
+
+    [Fact]
+    public Task CheckingForUpdatesCanBeTurnedOffAndTheVersionSkippedIsKept() => WithDialog((dialog, recorded) => {
+        dialog.General.Updates.IsChecked.Should().BeTrue();
+        dialog.General.Updates.IsChecked = false;
+
+        dialog.Apply().Should().BeTrue();
+
+        recorded.Settings.Current.Updates.Should().Be(new UpdateSettings { CheckAutomatically = false, SkippedVersion = "1.0.0.250" });
+    }, settings => settings with { Updates = new UpdateSettings { SkippedVersion = "1.0.0.250" } });
 
     [Fact]
     public Task ListsSystemFirstThenEnglishAndSelectsSystemForAnEmptyLanguage() => WithDialog((dialog, _) => {

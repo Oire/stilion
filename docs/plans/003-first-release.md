@@ -711,27 +711,41 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   `tests/Stilion.Tests/Ui/Dialogs/UpdateDialogTests.cs`,
   `tests/Stilion.Tests/Services/LocalizedAppCastGeneratorTests.cs`,
   `tests/Stilion.Tests/Utils/ReleaseNotesTests.cs`
+- ➕ Also create, in `src/Stilion`: `Services/UpdateCheckOutcome.cs`, `UpdateSource.cs`, `UpdateDownloader.cs`,
+  `DownloadedUpdate.cs`, `UpdateScheduler.cs`, `IInstallerStarter.cs` and `InstallerStarter.cs`,
+  `Utils/PrivateFolder.cs`, `Ui/UpdateController.cs` and `InstallOutcome.cs`; and `docs/architecture/updates.md`. Modify
+  `installer/stilion.iss` (`/UPDATE`).
 
 #### Steps
-- [ ] Add `NetSparkleUpdater.SparkleUpdater` at Ondine's version (3.1.0, or a later one if needed) and
+- [x] Add `NetSparkleUpdater.SparkleUpdater` at Ondine's version (3.1.0, or a later one if needed) and
   check it publishes under Native AOT with no warning. If it doesn't, mark this step ⚠️ and use only what
   Stilion needs of it (the appcast's format and Ed25519 verification, both small) in a class of its own,
   recording why; the rest of the task is the same.
-- [ ] `UpdateService`, following Ondine's: checks the appcast (Help, Check for Updates; and once a day in
+  ➕ 3.1.0 publishes with no warning, and all of this task adds about 1.5 MB to `stilion.exe`, 31.1 MB now. Only its
+  appcasts and signatures are used, not its `SparkleUpdater`: that one downloads a file of any size, and starts the
+  installer from a script once the app has closed, so a refusal of Windows' question would leave the user without
+  Stilion.
+- [x] `UpdateService`, following Ondine's: checks the appcast (Help, Check for Updates; and once a day in
   the background when `updates.checkAutomatically` is on, the default), verifies the Ed25519 signature
   with the public key in `App` (Task 11 puts the real one there; until then the check refuses every
   appcast and logs why), compares versions, downloads the installer to a temporary folder and verifies
   it. A failure says so in one sentence on a manual check and only logs on a background one. Until v1
   nothing is at the appcast's URL, so that is what every check gives.
-- [ ] Release notes in the interface language: `LocalizedAppCastGenerator` takes the item's `<oire:notes>`
+  ➕ Without a key it asks no server at all. The appcast's address is `https://stilion.oire.dev/appcast.xml`, after
+  Ondine's and SIC!'s. The installer goes into a folder of the user's own under `%LOCALAPPDATA%\Oire\Stilion\updates`
+  rather than the temporary folder, which a computer may have in a place its users share, and is held open until it
+  runs.
+- [x] Release notes in the interface language: `LocalizedAppCastGenerator` takes the item's `<oire:notes>`
   in the exact language, then the primary one (`de` for `de-AT`), otherwise the English
   `<description>`; a problem with the notes is logged and never stops the check. `ReleaseNotes` makes
   them plain text. The notes' XML namespace is Stilion's own, the same constant in
-  `installer/AppcastNotes.psm1` (Task 11).
-- [ ] A background check that finds a new version posts a notification, "Stilion X.Y.Z is available.",
+  `installer/AppcastNotes.psm1` (Task 11). ➕ It is `LocalizedAppCastGenerator.NotesNamespace`.
+- [x] A background check that finds a new version posts a notification, "Stilion X.Y.Z is available.",
   with Install, which opens `UpdateDialog`, and Skip This Version; one that finds nothing says nothing.
   A manual check opens `UpdateDialog` at once, or says "Stilion is up to date."
-- [ ] `UpdateDialog`: "Stilion X.Y.Z is available. You have A.B.C." with the release notes as plain
+  ➕ If the user has gone to another program or a dialog by the time the server answers, a manual check posts the
+  notification too, rather than take the focus.
+- [x] `UpdateDialog`: "Stilion X.Y.Z is available. You have A.B.C." with the release notes as plain
   text in a read-only text box (`EnableFocusFromKeyboard`), buttons Install, Remind Me Later and Skip
   This Version; Escape is Remind Me Later. Install downloads with a progress bar whose value the screen
   reader can read, then saves every window's session and backups (hot exit), starts the installer
@@ -739,12 +753,16 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   asks for administrator rights first; the dialog says so beside the Install button. ➕ Saving the
   session is `SessionService.Exit`, which says whether it was kept, and `ExitAllAsync` closes every
   window after it, or asks about unsaved tabs when it wasn't.
-- [ ] tests: a signed test appcast (a test key generated in the test) with a newer, the same and an
+  ➕ `SessionService.WriteNow` comes before the installer starts, since after `Exit` nothing more is kept, and
+  `ExitAllAsync` once the installer says that it's ready. The installer asks for administrator rights itself, waits for
+  Stilion to close, and starts it again without those rights, updated or not. ➕ No installer was started: that Windows'
+  question, a refusal of it, the wait and the restart work is Task 11's to check, once the user has agreed.
+- [x] tests: a signed test appcast (a test key generated in the test) with a newer, the same and an
   older version; a bad signature refused; a failed download keeps the app running; the background
   check's notification and its actions; the notes in the exact language, in the primary one, in English
   without either, and with broken notes; Markdown and HTML as plain text; the dialog's MSAA names and
   Escape; the session saved before the installer starts (a fake starter)
-- [ ] validation commands pass, including `./scripts/Test-Publish.ps1`
+- [x] validation commands pass, including `./scripts/Test-Publish.ps1`
 
 ### Task 11: Build signed installers by hand
 
@@ -760,7 +778,8 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   file's contents into `App.UpdatePublicKey`. Tell the user to back up `keys/NetSparkle_Ed25519.priv`
   off the machine at once (losing it strands every installed copy), and, on another
   machine, to restore it into `keys/` rather than make a new pair. Never commit it, never send it
-  anywhere.
+  anywhere. ➕ `UpdateServiceTests.TheAppHasAKeyToCheckUpdatesWith` is skipped until then; from then on every Stilion that
+  isn't run apart really asks `App.AppcastUrl`, once a day.
 - [ ] `Build-Installer.ps1 -Appcast`, from Ondine's: after Authenticode signing (the Ed25519 signature
   covers the signed installer's bytes), writes `appcast.xml` and its signature to `installer/Output/`,
   with the English release notes from `changelogs/<X.Y.Z>.md` (a `<X.Y.Z.N>.md` first if there is one)
@@ -780,6 +799,11 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
 - [ ] Build an installer with `-Appcast` and trial notes, without `-Deploy`, install an older build with
   `Test-Installer.ps1`, and check that a locally served appcast offers the newer one, with the notes in
   the interface language, and updates to it.
+  ➕ Stilion takes HTTPS addresses alone and has no option for another appcast, so the older build is made with
+  `App.AppcastUrl` and `UpdateSource.IsAllowed` changed for this computer's server, with `-AllowDirty`, and the change
+  is never committed. Check too what Task 10 couldn't: for all users, Windows' question refused (Stilion stays open and
+  says so) and accepted; Stilion opened again without administrator rights, in the foreground, with its unsaved tabs; an
+  update that can't be installed opening Stilion again; and the same for the current user alone.
 - [ ] Give the user the installer's full path, for daily use. From here on, an installer is built whenever
   the user wants one: `./installer/Build-Installer.ps1`, nothing tagged, released or uploaded.
 - [ ] validation commands pass
@@ -792,7 +816,8 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   building the installer.
 - [ ] `docs/architecture/notifications.md`: what goes there, what stays a dialog, announced once, a toast
   instead while no window is active. `docs/architecture/releasing.md` (Task 11): the installer and its
-  layout, updates and the key too. `docs/architecture/localization.md` (Task 7): the English glossary.
+  layout and the key too; ➕ updates have `docs/architecture/updates.md` (Task 10).
+  `docs/architecture/localization.md` (Task 7): the English glossary.
 - [ ] CLAUDE.md: each new file in "Where the details are", with when to read it; and that Stilion never
   writes beside `stilion.exe`.
 - [ ] Tick Phase 2 in `docs/plans/000-master-plan.md`, and change later phases if this one changed them.

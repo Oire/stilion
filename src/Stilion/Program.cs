@@ -144,7 +144,7 @@ internal static class Program {
                 }
 
                 // Before any window, whose text is translated as it's made: a new language takes a new start.
-                InterfaceLanguages.Apply(settings.Current.General.InterfaceLanguage);
+                var language = InterfaceLanguages.Apply(settings.Current.General.InterfaceLanguage);
                 // Menus, dialogs and the frame follow Windows' light or dark setting, as the editor's
                 // theme does; Windows applications don't unless they ask.
                 Application.SetAppearance(Appearance.System);
@@ -155,10 +155,15 @@ internal static class Program {
                 // shortcut, wxWidgets would make one, and a Stilion apart from it isn't what the user would
                 // take them to come from.
                 var toasts = options.IsSeparateInstance ? null : ToastPresenter.Create(ToastShortcut.Find());
+                // A Stilion apart from the one in use asks no server anything, as a check run doesn't.
+                var updates = options.IsSeparateInstance
+                    ? null
+                    : new UpdateService(folders, UpdateSource.Stilion, new InstallerStarter(), () => language);
                 StartWindows(
                     folders,
                     settings,
                     toasts,
+                    updates,
                     session,
                     options.Paths.Count > 0 ? commandLine : null,
                     instance,
@@ -210,6 +215,7 @@ internal static class Program {
     /// <param name="folders">The app's folders.</param>
     /// <param name="settings">The settings, which every window shares.</param>
     /// <param name="toasts">What shows Windows notifications, disposed with the last window; null when none are shown.</param>
+    /// <param name="updates">What finds updates, disposed with the last window; null for a copy that never looks for any.</param>
     /// <param name="session">What keeps the session; null when none is kept.</param>
     /// <param name="commandLine">
     /// This copy's command line as <see cref="CommandLineRouter.CreateMessage"/> makes it; null when it
@@ -221,6 +227,7 @@ internal static class Program {
         AppFolders folders,
         SettingsService settings,
         ToastPresenter? toasts,
+        UpdateService? updates,
         SessionService? session,
         IReadOnlyList<string>? commandLine,
         SingleInstance? instance,
@@ -229,10 +236,18 @@ internal static class Program {
         // One catalog of languages, so one a window imports or removes reaches every window.
         var grammars = MainWindow.CreateGrammars(folders);
         NotificationCenter notifications = new(toasts, () => settings.Current.Notifications.Toasts);
+        var controller = updates is null ? null : new UpdateController(updates, settings, notifications);
+        // Only the copy that keeps the session can update Stilion without losing what isn't saved.
+        var scheduler = controller is null || instance is null ? null : new UpdateScheduler(
+            updates!,
+            controller.CheckInBackgroundAsync,
+            () => settings.Current.Updates.CheckAutomatically,
+            folders
+        );
         PrismAnnouncer prism = new();
         try {
             WindowStarter starter = new(
-                () => new MainWindow(folders, settings, prism, grammars, notifications),
+                () => new MainWindow(folders, settings, prism, grammars, notifications, controller),
                 window => window.ShowWithEditorFocused(),
                 session,
                 () => {
@@ -240,6 +255,8 @@ internal static class Program {
                     released();
                     prism.Dispose();
                     toasts?.Dispose();
+                    scheduler?.Dispose();
+                    updates?.Dispose();
                 }
             );
             if (instance is not null) {
@@ -249,9 +266,18 @@ internal static class Program {
             }
 
             starter.Start(commandLine);
+            if (scheduler is not null) {
+                _ = StartOnceRestoredAsync(scheduler, starter.Restored);
+            }
         } catch {
             prism.Dispose();
             throw;
         }
+    }
+
+    /// <summary>Looks for updates in the background once every window is back, never while Stilion starts.</summary>
+    private static async Task StartOnceRestoredAsync(UpdateScheduler scheduler, Task restored) {
+        await restored;
+        scheduler.Start();
     }
 }

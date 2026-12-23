@@ -132,7 +132,7 @@ public sealed class MainWindowTests: IDisposable {
         try {
             MainWindowBuilder.ShowInBackground(window);
             var commands = window.Commands.Commands
-                .Where(command => command.Refused is not null && command.Menu != CommandMenu.Explorer)
+                .Where(command => command is { Refused: not null, Shortcut: not null } && command.Menu != CommandMenu.Explorer)
                 .ToList();
             commands.Select(command => command.Id).Should().Contain([CommandId.Undo, CommandId.Redo, CommandId.Explorer]);
             foreach (var command in commands) {

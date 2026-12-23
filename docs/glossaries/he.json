@@ -489,6 +489,18 @@
       "notes": "Ondine's, for Setup: definite form"
     },
     {
+      "term": "release notes",
+      "translation": "הערות גרסה",
+      "context": "What changed in a version, shown when it's offered as an update",
+      "notes": "Definite form הערות הגרסה. As in Ondine"
+    },
+    {
+      "term": "skip",
+      "translation": "דילוג",
+      "context": "Not to be told of one version of Stilion again",
+      "notes": "דילוג על גרסה זו"
+    },
+    {
       "term": "language server",
       "translation": "שרת שפה",
       "context": "The program that gives completion, problems and the rest for a language",

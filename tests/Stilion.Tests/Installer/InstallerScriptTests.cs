@@ -30,6 +30,15 @@ public sealed class InstallerScriptTests {
             .And.Contain($"#define MyAppExeName \"{App.CommandName}.exe\"\n");
     }
 
+    // The app finds its installation by the first, and tells the installer to update it with the others.
+    [Fact]
+    public void TheInstallerAndTheAppKnowEachOther() {
+        Script.Should().Contain($"\nAppId={{{App.InstallerId}\n")
+            .And.Contain($"#define UpdateParameter \"{App.UpdateParameter}\"\n")
+            .And.Contain($"#define UpdatingMutex \"{App.UpdatingMutex}\"\n")
+            .And.Contain($"#define InstallerMutex \"{App.InstallerMutex}\"\n");
+    }
+
     // The layout of docs/plans/003-first-release.md, which later phases add to.
     [Fact]
     public void InstallsEveryFileOfTheLayout() => SectionLines("Files")

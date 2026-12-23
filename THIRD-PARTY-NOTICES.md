@@ -1422,6 +1422,95 @@ Serilog.Sinks.File 7.0.0, compiled into `stilion.exe`.
 Each repository's `LICENSE` is the Apache License 2.0, wrapped differently from Stilion's copy, and
 none of the three repositories has a `NOTICE` file.
 
+## NetSparkle
+
+Stilion reads the list of its new versions with NetSparkle (the NetSparkleUpdater.SparkleUpdater
+3.1.0 package).
+
+- Source: https://github.com/NetSparkleUpdater/NetSparkle
+- Authors: Deadpikle, Dirk Eisenberg and contributors
+- License: MIT License
+
+NetSparkle is distributed unchanged, compiled into `stilion.exe`. The text is `LICENSE.md` of
+NetSparkle's repository at tag `3.1.0`.
+
+```text
+The MIT License
+
+Copyright (c) 2026 Deadpikle
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### Chaos.NaCl
+
+NetSparkle checks the signatures of updates with Chaos.NaCl (the NetSparkleUpdater.Chaos.NaCl 0.9.4
+package), compiled into `stilion.exe` too.
+
+- Source: https://github.com/NetSparkleUpdater/Chaos.NaCl
+- Authors: Christian Winnerlein (CodesInChaos), Deadpikle, and those the text names
+- License: MIT License, with parts in the public domain
+
+The text is `LICENSE.md` of the NetSparkleUpdater.Chaos.NaCl 0.9.4 package.
+
+```text
+The MIT License
+
+Copyright (c) 2024 Deadpikle
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Ed25519Signer class based on work done by BouncyCastle (https://github.com/bcgit/bc-csharp). Their license is as follows (retrieved on 2024-07-13):
+
+Copyright (c) 2000-2024 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org). Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sub license, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Original C# port + code by Christian Winnerlein (CodesInChaos)
+* Public domain
+* Original repo: https://github.com/CodesInChaos/Chaos.NaCl
+
+Poly1305 in c
+* written by Andrew M. (floodyberry)
+* original license: MIT or PUBLIC DOMAIN
+* https://github.com/floodyberry/poly1305-donna/blob/master/poly1305-donna-unrolled.c
+
+Curve25519 and Ed25519 in c
+* written by Dan Bernstein (djb)
+* public domain
+* from Ref10 in SUPERCOP http://bench.cr.yp.to/supercop.html
+
+(H)Salsa20 in c
+* written by Dan Bernstein (djb)
+* public domain
+* from SUPERCOP http://bench.cr.yp.to/supercop.html
+
+SHA512
+* written by Christian Winnerlein (CodesInChaos)
+* public domain
+* directly from the specification
+```
+
 ## UTF.Unknown
 
 Stilion uses UTF.Unknown 2.8.0 to guess the encoding of a text file that isn't UTF-8.

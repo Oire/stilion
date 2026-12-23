@@ -45,6 +45,8 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
 - **The installer.** `InstallerScriptTests` compare `installer/stilion.iss` and its message files with the app.
   `./installer/Test-Installer.ps1` really installs Stilion on the computer it runs on, for everyone too, and edits
   both `PATH`s (`installer/README.md` says what it changes): run it only when that computer's user has agreed.
+- **Updates.** No test starts an installer, nor asks a server but its own on this computer
+  (`docs/architecture/updates.md`).
 - **Keys through `CharHook`.** wxWidgets raises it for no key posted to a window but Escape, so a chord's keys
   and the Notifications page's Enter and Delete are given to their handlers (`ChordHandler.HandleKey`,
   `NotificationsPane.HandleKey`).

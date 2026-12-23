@@ -10,6 +10,7 @@ namespace Oire.Stilion.Utils;
 internal sealed class AppFolders {
     private const string LogsFolderName = "logs";
     private const string SessionFolderName = "session";
+    private const string UpdatesFolderName = "updates";
     private const string ThemesFolderName = "themes";
     private const string GrammarsFolderName = "grammars";
 
@@ -51,6 +52,12 @@ internal sealed class AppFolders {
 
     /// <summary>The session and the hot-exit backups, in the local folder: they belong to this machine.</summary>
     public string Session => Created(Path.Combine(localPath, SessionFolderName));
+
+    /// <summary>
+    /// The installers of updates, each in a folder of its own while it's needed, in the local folder: they belong to
+    /// this machine.
+    /// </summary>
+    public string Updates => Created(Path.Combine(localPath, UpdatesFolderName));
 
     /// <summary>
     /// The themes the user imported, in the settings folder: like the settings, they are the user's

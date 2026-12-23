@@ -99,6 +99,7 @@ internal sealed class SettingsService {
         var appearance = settings.Appearance ?? Fixed(defaultAppearance, "appearance", fixes);
         var files = settings.Files ?? Fixed(defaultFiles, "files", fixes);
         var notifications = settings.Notifications ?? Fixed(new NotificationSettings(), "notifications", fixes);
+        var updates = settings.Updates ?? Fixed(new UpdateSettings(), "updates", fixes);
         var recent = settings.Recent ?? Fixed(new RecentSettings(), "recent", fixes);
 
         var normalized = settings with {
@@ -142,6 +143,9 @@ internal sealed class SettingsService {
                 ),
             },
             Notifications = notifications,
+            Updates = updates with {
+                SkippedVersion = updates.SkippedVersion ?? Fixed(String.Empty, "updates.skippedVersion", fixes),
+            },
             Recent = recent with {
                 Folders = NormalizePaths(recent.Folders, "recent.folders", fixes),
                 Files = NormalizePaths(recent.Files, "recent.files", fixes),
@@ -182,6 +186,10 @@ internal sealed class SettingsService {
 
         if (!SameJson(before.Notifications, after.Notifications, json.NotificationSettings)) {
             changed.Add(SettingsSection.Notifications);
+        }
+
+        if (!SameJson(before.Updates, after.Updates, json.UpdateSettings)) {
+            changed.Add(SettingsSection.Updates);
         }
 
         if (!SameJson(before.Recent, after.Recent, json.RecentSettings)) {

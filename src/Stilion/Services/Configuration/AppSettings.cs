@@ -31,6 +31,9 @@ internal sealed record AppSettings {
     /// <summary>Windows notifications.</summary>
     public NotificationSettings Notifications { get; set; } = new();
 
+    /// <summary>Looking for a new version of Stilion.</summary>
+    public UpdateSettings Updates { get; set; } = new();
+
     /// <summary>The folders and files opened lately.</summary>
     public RecentSettings Recent { get; set; } = new();
 

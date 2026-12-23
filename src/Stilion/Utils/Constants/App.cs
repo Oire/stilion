@@ -38,4 +38,30 @@ internal static class App {
     /// menu's Programs folder.
     /// </summary>
     public const string ToastShortcutPath = $@"{ManufacturerNameShort}\{Name}.lnk";
+
+    /// <summary>
+    /// The list of versions updates are found in, a NetSparkle appcast; its signature is at the same address with
+    /// <c>.signature</c> after it. Nothing is there before version 1.
+    /// </summary>
+    public const string AppcastUrl = "https://stilion.oire.dev/appcast.xml";
+
+    /// <summary>
+    /// The Ed25519 public key the appcast and the installers are signed with, base64 of 32 bytes: what the
+    /// <c>.pub</c> file in <c>keys/</c> holds once the pair is made (docs/plans/003-first-release.md, Task 11).
+    /// Empty until then, so no appcast is even asked for. Once it's there it never changes: installed copies take
+    /// only what is signed with it.
+    /// </summary>
+    public const string UpdatePublicKey = "";
+
+    /// <summary>The installer's <c>AppId</c>, which Windows' list of installed apps knows Stilion by.</summary>
+    public const string InstallerId = "{5090A553-DEF5-4B00-BD5F-7CF38FBB7D8F}";
+
+    /// <summary>Tells the installer that Stilion started it, to update itself.</summary>
+    public const string UpdateParameter = "/UPDATE";
+
+    /// <summary>What Stilion holds while an installer it started waits for it to close.</summary>
+    public const string UpdatingMutex = $"{ManufacturerNameShort}.{Name}.Updating";
+
+    /// <summary>What the installer holds once it's ready to update Stilion.</summary>
+    public const string InstallerMutex = $"{ManufacturerNameShort}.{Name}.Installer";
 }

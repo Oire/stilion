@@ -75,6 +75,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     private readonly Func<LiveRegion, IAnnouncer> createAnnouncer;
     private readonly GrammarCatalog catalog;
     private readonly ThemeCatalog themes;
+    private readonly UpdateController? updates;
     private readonly ILogger logger = Log.ForContext<MainWindow>();
     private readonly string[] shownFields = new string[FieldWidths.Length];
 
@@ -118,14 +119,18 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// The app's one center of notifications, which every window lists; one of the window's own, with no
     /// Windows notifications, when null.
     /// </param>
+    /// <param name="updates">
+    /// The app's updates; null for a copy that never looks for any, such as one run apart (<c>--instance</c>).
+    /// </param>
     public MainWindow(
         AppFolders folders,
         SettingsService settings,
         PrismAnnouncer prism,
         GrammarCatalog? grammars = null,
-        NotificationCenter? notifications = null
+        NotificationCenter? notifications = null,
+        UpdateController? updates = null
     )
-        : this(folders, settings, AnnouncerFor(prism), grammars, notifications) { }
+        : this(folders, settings, AnnouncerFor(prism), grammars, notifications, updates) { }
 
     /// <summary>
     /// The app's announcer for a window, made of its live region: <paramref name="prism"/> first, and
@@ -166,14 +171,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <paramref name="createAnnouncer"/> makes of the window's live region, so tests capture the
     /// announcements, and coloring through <paramref name="grammars"/>, which the windows it opens
     /// share, or a catalog of its own when null (<see cref="CreateGrammars"/>), as with
-    /// <paramref name="notifications"/>.
+    /// <paramref name="notifications"/>. It never looks for updates when <paramref name="updates"/> is null.
     /// </summary>
     internal MainWindow(
         AppFolders folders,
         SettingsService settings,
         Func<LiveRegion, IAnnouncer> createAnnouncer,
         GrammarCatalog? grammars = null,
-        NotificationCenter? notifications = null
+        NotificationCenter? notifications = null,
+        UpdateController? updates = null
     )
         : base(null, App.Name) {
         ArgumentNullException.ThrowIfNull(folders);
@@ -183,6 +189,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         this.folders = folders;
         this.settings = settings;
         this.createAnnouncer = createAnnouncer;
+        this.updates = updates;
         BringForward = BringToFront;
         ShowAboutBox = info => AboutBox.Show(info, this);
         ChooseThemeFile = AskForThemeFile;
@@ -1668,6 +1675,19 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Run = () => OpenInExplorer(() => folders.Logs),
         });
         Commands.Add(new AppCommand {
+            Id = CommandId.CheckForUpdates,
+            Menu = CommandMenu.Help,
+            Group = 2,
+            Label = _("Check for &Updates"),
+            Run = async () => {
+                if (updates is not null) {
+                    await updates.CheckAsync(this);
+                }
+            },
+            IsEnabled = () => updates is not null,
+            Refused = () => Announcer.Announce(_("This copy of Stilion doesn't look for updates."), AnnouncementPriority.Medium),
+        });
+        Commands.Add(new AppCommand {
             Id = CommandId.About,
             Menu = CommandMenu.Help,
             Group = 2,
@@ -2194,7 +2214,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// shown with the focus in its editor.
     /// </summary>
     private void OpenNewWindow() {
-        MainWindow window = new(folders, settings, createAnnouncer, catalog, Notifications) { ShowNewWindow = ShowNewWindow };
+        MainWindow window = new(folders, settings, createAnnouncer, catalog, Notifications, updates) { ShowNewWindow = ShowNewWindow };
         Session?.Attach(window);
         WindowOpened?.Invoke(this, window);
         ShowNewWindow(window);
@@ -2267,6 +2287,9 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         NotificationsPane.ShowNotification(notification);
     }
 
+    /// <summary>Whether no dialog is open over the window, which would have the focus.</summary>
+    internal bool CanShowDialog => NativeMethods.IsWindowEnabled(NativeHandle);
+
     /// <inheritdoc/>
     IAnnouncer INotificationWindow.Announcer => Announcer;
 
@@ -2282,7 +2305,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
         BringForward();
         // A dialog over the window keeps the focus: the notification waits on the status bar and the page.
-        if (NativeMethods.IsWindowEnabled(NativeHandle)) {
+        if (CanShowDialog) {
             ShowNotifications(notification);
         }
     }

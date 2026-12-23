@@ -702,6 +702,24 @@
       "notes": "Neuter, «das Setup»; «Setup-Programm» is also used. Ondine's"
     },
     {
+      "term": "release notes",
+      "translation": "Versionshinweise",
+      "avoid": [
+        "Release Notes"
+      ],
+      "context": "What changed in a version, shown when it's offered as an update",
+      "notes": "Masculine plural; Ondine's"
+    },
+    {
+      "term": "skip",
+      "translation": "überspringen",
+      "avoid": [
+        "ignorieren"
+      ],
+      "context": "Not to be told of one version of Stilion again",
+      "notes": "„Diese Version überspringen“"
+    },
+    {
       "term": "language server",
       "translation": "Sprachserver",
       "avoid": [
