@@ -2084,7 +2084,7 @@ the same: editors such as VS Code retry such a rename briefly.
   `Program` follows every window (`WindowOpened`) and disposes the shared `PrismAnnouncer` with the
   last. Open Recent... (`RecentHistory`: two `FileHistory`s, folders and files, nine each, in the
   new `recent` section through `FileHistory.Files`, which every window follows) pops up
-  `RecentMenu`: the folders, a separator, the files, each "&1 punctum in C:\repos"; with both empty it's
+  `RecentMenu`: the folders, a separator, the files, each "&1 punctum in C:\projects"; with both empty it's
   refused with "No folder or file was opened lately."; one no longer there says so and leaves the
   list. The chord's second key with Ctrl already worked in `ChordHandler`; but wxWidgets reads the
   menu item's "Ctrl+K Ctrl+O" as Ctrl+O, Open's accelerator, so a chord's shortcut text ends in a

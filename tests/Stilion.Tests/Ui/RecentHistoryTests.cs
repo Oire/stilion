@@ -92,7 +92,7 @@ public sealed class RecentHistoryTests: IDisposable {
     });
 
     [Theory]
-    [InlineData(0, @"C:\repos\stilion", @"&1 stilion in C:\repos")]
+    [InlineData(0, @"C:\projects\stilion", @"&1 stilion in C:\projects")]
     [InlineData(8, @"C:\notes.txt", @"&9 notes.txt in C:\")]
     [InlineData(9, @"C:\tom & jerry\a.txt", @"1&0 a.txt in C:\tom && jerry")]
     [InlineData(10, @"C:\b.txt", @"b.txt in C:\")]

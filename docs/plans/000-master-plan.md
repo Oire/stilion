@@ -1,8 +1,8 @@
 # Stilion v1 roadmap
 
-This is the master plan. `/planning:plan-exec` does not run it: each phase below has its own plan in
-`docs/plans/`, and each phase plan becomes its own pull request. The plans for Phases 1 and 3 to 7
-were written on 2026-12-12, before Phase 1 started, so each later plan names what the earlier ones
+This is the master plan. `/planning:plan-exec` (from [github.com/Oire/debussy](https://github.com/Oire/debussy))
+does not run it: each phase below has its own plan in `docs/plans/`, and each phase plan becomes its own
+pull request. The plans for Phases 1 and 3 to 7 were written on 2026-12-12, before Phase 1 started, so each later plan names what the earlier ones
 build: before a phase starts, check its plan against what the phases before it actually built, and
 update it. When a phase lands, tick it here and adjust the phases after it if what we learned changes
 them.

@@ -6,7 +6,7 @@ namespace Oire.Stilion.Ui.Commands;
 /// <summary>
 /// The menu File, Open Recent pops up: the folders opened lately, then, after a separator, the
 /// files, each the most recent first (<see cref="RecentHistory"/>). Each item says the name, then
-/// the folder it's in, such as "stilion in C:\repos"; the first nine have their number as their
+/// the folder it's in, such as "stilion in C:\projects"; the first nine have their number as their
 /// mnemonic, the tenth 0, and the rest none.
 /// </summary>
 internal static class RecentMenu {

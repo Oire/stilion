@@ -287,12 +287,12 @@ public sealed class SettingsServiceTests: IDisposable {
         service.Changed += (_, e) => changed.Add(e.Section);
 
         service.Update(service.Current with {
-            Recent = new RecentSettings { Folders = [@"C:\repos\stilion"], Files = [@"C:\notes.txt", @"C:\todo.md"] },
+            Recent = new RecentSettings { Folders = [@"C:\projects\stilion"], Files = [@"C:\notes.txt", @"C:\todo.md"] },
         });
 
         changed.Should().Equal(SettingsSection.Recent);
         var reloaded = Loaded().Current.Recent;
-        reloaded.Folders.Should().Equal(@"C:\repos\stilion");
+        reloaded.Folders.Should().Equal(@"C:\projects\stilion");
         reloaded.Files.Should().Equal(@"C:\notes.txt", @"C:\todo.md");
         ReadFileAsJson()["recent"]!["files"]!.AsArray().Count.Should().Be(2);
     }

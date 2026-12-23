@@ -36,7 +36,7 @@ says so, marked "➕".
 
 - [x] the name Punctum has passed a trademark search, recorded, or the user has chosen what to do about
   a conflict: the app is renamed to Stilion
-- [ ] committed files name no private repository, private tool or local path, or the user has chosen
+- [x] committed files name no private repository, private tool or local path, or the user has chosen
   how the plans are handled; Claude has told the user that the repository can go public (Task 3)
 - [x] Stilion uses WxKit 0.2.0-preview.7 or later, and every workaround it makes moot is gone
 - [ ] the bottom pane exists (View, Panel), with a Notifications page (View, Notifications, Ctrl+K N)
@@ -326,25 +326,28 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
 - Modify: `docs/plans/**`, `CLAUDE.md`, `README.md`, anything else the search finds
 
 #### Steps
-- [ ] Find every mention of private repositories, private tools and local paths in committed files, and
+- [x] Find every mention of private repositories, private tools and local paths in committed files, and
   replace each with a public reference or a plain description. Ondine is public now, so its mentions
   stay. A search on 2026-12-22 for the name of every private Oire repository found none, in the files or
   in any commit; run it again, since this phase adds files, with the list from
   `gh repo list Oire --visibility private` (never written into a committed file).
-- [ ] What that search did find: `docs/plans/completed/001-coloring-spike.md`'s post-completion still says
-  Ondine is private; and `C:\repos\stilion` is the example path in `RecentMenu`'s doc comment, its tests and
-  `SettingsServiceTests`, and with the old name in plan 002, which becomes a neutral one, such as
-  `C:\projects\stilion`.
-  ➕ The tests are in `tests/Stilion.Tests/Ui/RecentHistoryTests.cs`; the doc comment has it as "stilion
-  in C:\repos" and plan 002 as "punctum in C:\repos", so search for `C:\repos`; and this plan names it
-  here.
-- [ ] Search every commit for secrets (keys, tokens, passwords), since going public shows the history too.
-- [ ] Check that GitHub shows Oire's organization-wide security policy, contributing guide and code of
+  ➕ Run again on 2026-12-23: none, in the files, in any commit or in what GitHub keeps beside them (the
+  pull requests' own commits and texts, and the CI logs), which goes public too.
+- [x] What that search did find: `docs/plans/completed/001-coloring-spike.md`'s post-completion said that
+  Ondine is private; and the example path in `RecentMenu`'s doc comment, `RecentHistoryTests`,
+  `SettingsServiceTests` and plan 002 looked like a real folder, so it's `C:\projects` now.
+  ➕ Also changed: an example address in plan 007 no longer carries a real first name, the master plan says
+  where `plan-exec` comes from, and what `docs/release/trademark-search.md` says of Stilion is facts alone.
+  ➕ Commits before 2026-12-23 keep two local folder paths, of the Ondine and WxKit checkouts, with no user
+  name in them; only rewriting the history would remove them.
+- [x] Search every commit for secrets (keys, tokens, passwords), since going public shows the history too.
+  ➕ None found, by patterns checked on planted samples; no scanner such as gitleaks was run.
+- [x] Check that GitHub shows Oire's organization-wide security policy, contributing guide and code of
   conduct for the repository; the README links to them rather than to files of its own.
-- [ ] README: a first paragraph for strangers (what Stilion is, for whom, a short feature list), how to
+- [x] README: a first paragraph for strangers (what Stilion is, for whom, a short feature list), how to
   install (from v1; until then, building it), how to build, how to contribute, the license.
-- [ ] validation commands pass
-- [ ] With Task 2 clear and this task done, tell the user plainly that the repository can become public,
+- [x] validation commands pass
+- [x] With Task 2 clear and this task done, tell the user plainly that the repository can become public,
   with anything still against it. Making it public is the user's step.
 
 ### Task 4: Add the bottom pane
