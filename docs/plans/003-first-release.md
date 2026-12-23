@@ -2,27 +2,27 @@
 
 ## Overview
 
-Phase 1 made Punctum an editor the maintainer wants to use every day. This phase makes it installable
+Phase 1 made Stilion an editor the maintainer wants to use every day. This phase makes it installable
 and keeps it up to date, so daily use starts now rather than at the end of v1 (the user's decision,
-2026-12-20). It covers a trademark search for the name, the repository made ready to go public, the
-bottom pane with a Notifications page, the interface in French, German, Russian, Ukrainian and Hebrew
-(Hebrew right to left), the `punctum` and `punc` commands, an Inno Setup installer (as Ondine's),
-updates through NetSparkle, and installers built by hand on the maintainer's machine, as Ondine's and
-SIC!'s are.
+2026-12-20). It covers a trademark search for the name (the app was called Punctum until then), the
+repository made ready to go public, the bottom pane with a Notifications page, the interface in French,
+German, Russian, Ukrainian and Hebrew (Hebrew right to left), the `stilion` command, an Inno Setup installer
+(as Ondine's), updates through NetSparkle, and installers built by hand on the maintainer's machine, as
+Ondine's and SIC!'s are.
 
 **Nothing is distributed before v1** (the user's decision, 2026-12-22): there are no 0.x versions and no
 previews. Installers are simply built as 1.0.0.N, whatever N is, with no tag, no GitHub release and no
 upload; the first distributed release is v1's own (Phase 7).
 
 The release work used to be the last phase. It was split on 2026-12-20: this phase takes what makes
-Punctum installable and updatable, and Phase 7 (`008-release.md`) keeps the user manual, the release
+Stilion installable and updatable, and Phase 7 (`008-release.md`) keeps the user manual, the release
 checklist and closing v1. The phases between add their own parts to the installer: ripgrep (Phase 3),
 the language servers (Phase 4) and the Linux agents (Phase 5).
 
 See `docs/plans/000-master-plan.md` for the binding decisions.
 
 **Written after Phase 1 landed**, from the release plan written on 2026-12-12. It relies on what Phase
-1 built: the published `punctum.exe` (`./scripts/Test-Publish.ps1`), `StartupOptions` and
+1 built: the published `stilion.exe` (`./scripts/Test-Publish.ps1`), `StartupOptions` and
 `CommandLineRouter`, `SettingsService` and the settings dialog, `InterfaceLanguages`,
 `SessionService` (hot exit), `CommandCatalog`, `MainWindow`, `PaneNavigator`, `SideBarSplitter`.
 Before Task 1, check each against the code and update this plan where they differ (mark the changes
@@ -38,33 +38,33 @@ says so, marked "➕".
   a conflict: the app is renamed to Stilion
 - [ ] committed files name no private repository, private tool or local path, or the user has chosen
   how the plans are handled; Claude has told the user that the repository can go public (Task 3)
-- [x] Punctum uses WxKit 0.2.0-preview.7 or later, and every workaround it makes moot is gone
+- [x] Stilion uses WxKit 0.2.0-preview.7 or later, and every workaround it makes moot is gone
 - [ ] the bottom pane exists (View, Panel), with a Notifications page (View, Notifications, Ctrl+K N)
   whose notifications carry their own actions; a new notification is announced once and never moves the
-  focus; while no Punctum window is active it comes as a Windows notification instead, unless the user
+  focus; while no Stilion window is active it comes as a Windows notification instead, unless the user
   turns that off
 - [ ] the interface is translated into French, German, Russian, Ukrainian and Hebrew, chosen in Settings,
   with no fuzzy or empty entries and unique mnemonics; in Hebrew the window is laid out right to left
   while the editor stays left to right
-- [ ] the installer installs Punctum for all users into Program Files by default (or for the current user
-  alone, if they choose), puts a `bin` folder on `PATH` with `punctum.cmd`, `punc.cmd` and extensionless
-  `punctum` and `punc` shell scripts for Git Bash, and uninstalls cleanly
+- [ ] the installer installs Stilion for all users into Program Files by default (or for the current user
+  alone, if they choose), puts a `bin` folder on `PATH` with `stilion.cmd` and an extensionless
+  `stilion` shell script for Git Bash, and uninstalls cleanly
 - [ ] Help, Check for Updates and a daily check (a setting) find, verify and install a new version
   through NetSparkle, saving the session first (hot exit); a background check that finds one posts a
   notification
 - [ ] `./installer/Build-Installer.ps1 -Appcast` builds a signed installer and an appcast signed with
-  Punctum's own Ed25519 key, whose private half stays in the gitignored `keys/` on the maintainer's
+  Stilion's own Ed25519 key, whose private half stays in the gitignored `keys/` on the maintainer's
   machine; an installed build updates itself to a newer one from a locally served appcast, with the
   release notes in the interface language
 - [ ] all validation commands pass
 
 ## Validation commands
 
-- build: `dotnet build Punctum.slnx`
+- build: `dotnet build Stilion.slnx`
 - test: `./scripts/Test-App.ps1`
-- Engine tests: `dotnet test --project tests/Punctum.Engine.Tests`
-- format check: `dotnet format Punctum.slnx --verify-no-changes`
-- catalogs (from Task 6): `./src/Punctum/locale/scripts/Check-Catalogs.ps1`, or WxKit's own check if
+- Engine tests: `dotnet test --project tests/Stilion.Engine.Tests`
+- format check: `dotnet format Stilion.slnx --verify-no-changes`
+- catalogs (from Task 6): `./src/Stilion/locale/scripts/Check-Catalogs.ps1`, or WxKit's own check if
   Task 6 picks its layout
 - publish and smoke run: `./scripts/Test-Publish.ps1`
 - installer (from Task 9): `./installer/Build-Installer.ps1 -AllowDirty` for a trial build, then its
@@ -81,14 +81,14 @@ says so, marked "➕".
   - `files-and-session.md`: before Task 1a (the session's end, the single instance), Task 4 (the pane's
     place in the session), Task 5 (auto save's failure, the settings), Task 8 (the command line), Task 9
     (`--version`) and Task 10 (the session saved before an update).
-  - `testing.md`: before writing any test in `tests/Punctum.Tests`.
+  - `testing.md`: before writing any test in `tests/Stilion.Tests`.
 - Ondine's release tooling (`github.com/Oire/ondine`), the model for this phase:
   `installer/ondine.iss`, `installer/Build-Installer.ps1` (publish, Inno Setup, Authenticode signing
   through Azure Artifact Signing when `installer/signing.json` exists, a NetSparkle Ed25519-signed
   appcast with the key in the gitignored `keys\`, `-Deploy` to the download server from
   `installer/deploy.json`), `installer/Languages/`; its `Services/UpdateService.cs` and the types
-  beside it (NetSparkle 3.1.0 driven by Ondine's own UI). Ondine publishes with Native AOT, as Punctum
-  does, so its installer has no .NET runtime and no `CodeDependencies.iss`, and neither has Punctum's.
+  beside it (NetSparkle 3.1.0 driven by Ondine's own UI). Ondine publishes with Native AOT, as Stilion
+  does, so its installer has no .NET runtime and no `CodeDependencies.iss`, and neither has Stilion's.
 - SIC!'s release notes in the interface language (`github.com/Oire/sic`, #120), the model for Task 10's:
   `src/Sic/Services/LocalizedAppCastGenerator.cs` (puts the notes in the interface language in place of
   the item's English `<description>` before NetSparkle parses the appcast),
@@ -113,29 +113,29 @@ says so, marked "➕".
 
 ### Decisions already made (do not revisit)
 
-- **Installer**: Inno Setup, as Ondine's. For all users by default, into `{autopf}\Oire\Punctum`
+- **Installer**: Inno Setup, as Ondine's. For all users by default, into `{autopf}\Oire\Stilion`
   (Program Files), with administrator rights (the user's decision, 2026-12-20); Inno Setup's
   privileges dialog (`PrivilegesRequiredOverridesAllowed=dialog`) lets the user install for the current
-  user alone instead, into `%LOCALAPPDATA%\Programs\Oire\Punctum`. A per-machine install asks for
+  user alone instead, into `%LOCALAPPDATA%\Programs\Oire\Stilion`. A per-machine install asks for
   administrator rights (UAC) for every update too, since the updater runs the installer. Contents in
-  this phase: `punctum.exe`; `bin\` with `punctum.cmd`, `punc.cmd`, `punctum` and `punc`; `LICENSE` and
+  this phase: `stilion.exe`; `bin\` with `stilion.cmd` and `stilion`; `LICENSE` and
   `THIRD-PARTY-NOTICES.md`. Later phases add `rg.exe` (Phase 3); `servers\` with the bundled language
   servers and `servers\runtimes\` with their runtimes (Phase 4); `agent\linux-x64\`,
-  `agent\linux-arm64\` and `agent\linux-musl-x64\`, each with `punctum-agent` and `rg` (Phase 5); and
-  `manual\` (Phase 7). These are the paths those phases look for beside `punctum.exe` (see Technical
+  `agent\linux-arm64\` and `agent\linux-musl-x64\`, each with `stilion-agent` and `rg` (Phase 5); and
+  `manual\` (Phase 7). These are the paths those phases look for beside `stilion.exe` (see Technical
   details).
-- **Punctum never writes beside `punctum.exe`.** Program Files isn't writable without administrator
+- **Stilion never writes beside `stilion.exe`.** Program Files isn't writable without administrator
   rights, so whatever the app downloads later (ripgrep, language servers; Phases 3 and 4) goes under
-  `%LOCALAPPDATA%\Oire\Punctum\tools\`, per user, as the machine's own files do. Not `%ProgramData%`:
+  `%LOCALAPPDATA%\Oire\Stilion\tools\`, per user, as the machine's own files do. Not `%ProgramData%`:
   all it would add is one copy shared between several users of a computer, which is rare, and the
   user's own folder needs no permissions set up.
 - **`PATH`**: the installer adds `bin` to the machine's `PATH` (or the user's, for a per-user install)
   and removes it on uninstall, as VS Code's installer does, with a task the user can uncheck.
-- **Settings, logs, sessions and backups are the user's**: the uninstaller leaves `%APPDATA%\Oire\Punctum`
-  and `%LOCALAPPDATA%\Oire\Punctum` alone unless the user checks "Also remove my settings".
-- **Updates**: NetSparkle with Ed25519-signed appcasts, its core driven by Punctum's own WxKit dialog
+- **Settings, logs, sessions and backups are the user's**: the uninstaller leaves `%APPDATA%\Oire\Stilion`
+  and `%LOCALAPPDATA%\Oire\Stilion` alone unless the user checks "Also remove my settings".
+- **Updates**: NetSparkle with Ed25519-signed appcasts, its core driven by Stilion's own WxKit dialog
   (never NetSparkle's WinForms or WPF UI). The release notes show as plain text in the interface
-  language, as SIC!'s do. Punctum has its own key pair, generated with
+  language, as SIC!'s do. Stilion has its own key pair, generated with
   `netsparkle-generate-appcast --generate-keys` in the release task, as Ondine's and SIC!'s were. The
   pair lives in the gitignored `keys/` on the maintainer's machine, its private half backed up off the
   machine by the user; it's never committed and never stored anywhere else, CI included (the user's
@@ -143,9 +143,9 @@ says so, marked "➕".
   updates signed with it.
 - **No updater library of Oire's own for now** (➕ 2026-12-22, Claude's recommendation on the user's
   question). Most of an updater differs from app to app: SIC! implements NetSparkle's UI factory, Ondine
-  drives NetSparkle's core and binds its connections to the VPN, and Punctum posts a notification and
+  drives NetSparkle's core and binds its connections to the VPN, and Stilion posts a notification and
   saves the session first. What is the same is small, SIC!'s two classes and one PowerShell module for
-  localized notes, about 300 lines; Punctum copies them, with its names changed. When Ondine takes
+  localized notes, about 300 lines; Stilion copies them, with its names changed. When Ondine takes
   localized notes too, a third copy, those three pieces become a small package, and nothing more does.
 - **Installers are built by hand** on the maintainer's machine, as Ondine's are: CI never builds one to
   distribute (it has no key). `Build-Installer.ps1 -Appcast` builds, signs and writes the appcast.
@@ -167,13 +167,14 @@ says so, marked "➕".
   may act on later rather than at once: an update available, a missing tool to download, a stopped
   language server to restart, a lost connection to retry. Each notification is a short sentence with
   its own actions (buttons); posting one is announced once and changes the status bar's count, and
-  never opens the pane or moves the focus. While no Punctum window is active, a Windows notification (a
+  never opens the pane or moves the focus. While no Stilion window is active, a Windows notification (a
   toast) takes the announcement's place, since screen readers read it themselves; a setting, on by
   default (the user's decision, 2026-12-22), turns these off. A question that needs an answer now (save
   changes, a file changed on disk while edited here) stays a dialog.
 - **The repository's community files are Oire's**: no `SECURITY.md`, `CONTRIBUTING.md` or
-  `CODE_OF_CONDUCT.md` of Punctum's own; GitHub shows the organization's from `github.com/Oire/.github`.
-- **The agent and `punc` print English**: they're Linux console programs with no catalogs in v1.
+  `CODE_OF_CONDUCT.md` of Stilion's own; GitHub shows the organization's from `github.com/Oire/.github`.
+- **The agent and the remote `stilion` command print English**: they're Linux console programs with no
+  catalogs in v1.
 
 ## Development approach
 
@@ -216,15 +217,15 @@ upstream" section (`docs/plans/completed/002-local-editor-core.md`) waits for, a
 many members.
 
 #### Files
-- Modify: `src/Punctum/Punctum.csproj`, everything that uses a renamed member, `CLAUDE.md`,
+- Modify: `src/Stilion/Stilion.csproj`, everything that uses a renamed member, `CLAUDE.md`,
   `docs/architecture/*.md`,
   `docs/plans/completed/002-local-editor-core.md` ("Waiting upstream": what landed, what still waits)
-- Delete, as the steps say: `src/Punctum/Coloring/Tom/TabStopSetter.cs`, `src/Punctum/Ui/FontFaces.cs`,
-  `src/Punctum/Editing/RichEditOleCallback.cs`, `src/Punctum/Services/Session/EndSessionListener.cs`, and
+- Delete, as the steps say: `src/Stilion/Coloring/Tom/TabStopSetter.cs`, `src/Stilion/Ui/FontFaces.cs`,
+  `src/Stilion/Editing/RichEditOleCallback.cs`, `src/Stilion/Services/Session/EndSessionListener.cs`, and
   the tests of what goes
-- ➕ What only those use goes with them: `src/Punctum/Editing/RichEditOle/` (three types) and
-  `Utils/Constants/DataTransfer.cs` with `RichEditOleCallback`; `src/Punctum/Ui/LogFontW.cs` and its
-  `NativeMethods` import with `FontFaces`; `src/Punctum/Coloring/Tom/TextRangeW.cs` with
+- ➕ What only those use goes with them: `src/Stilion/Editing/RichEditOle/` (three types) and
+  `Utils/Constants/DataTransfer.cs` with `RichEditOleCallback`; `src/Stilion/Ui/LogFontW.cs` and its
+  `NativeMethods` import with `FontFaces`; `src/Stilion/Coloring/Tom/TextRangeW.cs` with
   `EM_GETTEXTRANGE`. Check each for other uses first. `AutoIndenterTests` and `EditorFontTests` measure
   the tab stop through `TabStopSetter.Get` and `WidthInPoints`, so they need another way to read it.
   `ITextDocument` and `ITextRange` stay whole, for `TomDocument.Replace`.
@@ -259,7 +260,7 @@ many members.
   the empty message the tests' `Gui.WaitUntil` posted (#58).
   ➕ wxWidgets raises nothing when the session goes on after another program refused to end it, so
   `SessionService` writes the session as Windows asks and keeps every window open. A shutdown refused
-  elsewhere no longer closes Punctum. Checked on the published build with Windows' own messages.
+  elsewhere no longer closes Stilion. Checked on the published build with Windows' own messages.
 - [x] The editor's name: `AccessibleName` keeps RichEdit's own accessible object now (#45), so the editor no
   longer needs `AccessibleNamer`. The explorer's rename field still does (wxWidgets#27580); keep only
   what it uses.
@@ -294,11 +295,11 @@ many members.
 
 ### Task 2: Search for trademarks on the name (gate)
 
-Outcome: the app is renamed to **Stilion** (the user's decision, 2026-12-23). For Punctum, PUNQTUM is registered in
-class 9 in the US (for software among other goods) and in Israel, PUNCTUA is applied for in the US in classes 9 and
-42, and a German software company is named punctum. For Stilion, no identical mark was found in the American, Israeli
-or EU registers; national French and German marks, TMview, WIPO and the UK IPO are not searched. Everything is in
-`docs/release/trademark-search.md`.
+Outcome: the app is renamed to **Stilion** (the user's decision, 2026-12-23). For Punctum, PUNQTUM is
+registered in class 9 in the US (for software among other goods) and in Israel, PUNCTUA is applied for in
+the US in classes 9 and 42, and a German software company is named punctum. For Stilion, no identical mark
+was found in the American, Israeli or EU registers; national French and German marks, TMview, WIPO and the
+UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
 
 #### Files
 - Create: `docs/release/trademark-search.md`
@@ -331,14 +332,16 @@ or EU registers; national French and German marks, TMview, WIPO and the UK IPO a
   in any commit; run it again, since this phase adds files, with the list from
   `gh repo list Oire --visibility private` (never written into a committed file).
 - [ ] What that search did find: `docs/plans/completed/001-coloring-spike.md`'s post-completion still says
-  Ondine is private; and `C:\repos\punctum` is the example path in `RecentMenu`'s doc comment, its tests,
-  `SettingsServiceTests` and plan 002, which becomes a neutral one, such as `C:\projects\punctum`.
-  ➕ The tests are in `tests/Punctum.Tests/Ui/RecentHistoryTests.cs`; the doc comment and plan 002 have
-  it as "punctum in C:\repos", so search for `C:\repos`; and this plan names it here.
+  Ondine is private; and `C:\repos\stilion` is the example path in `RecentMenu`'s doc comment, its tests and
+  `SettingsServiceTests`, and with the old name in plan 002, which becomes a neutral one, such as
+  `C:\projects\stilion`.
+  ➕ The tests are in `tests/Stilion.Tests/Ui/RecentHistoryTests.cs`; the doc comment has it as "stilion
+  in C:\repos" and plan 002 as "punctum in C:\repos", so search for `C:\repos`; and this plan names it
+  here.
 - [ ] Search every commit for secrets (keys, tokens, passwords), since going public shows the history too.
 - [ ] Check that GitHub shows Oire's organization-wide security policy, contributing guide and code of
   conduct for the repository; the README links to them rather than to files of its own.
-- [ ] README: a first paragraph for strangers (what Punctum is, for whom, a short feature list), how to
+- [ ] README: a first paragraph for strangers (what Stilion is, for whom, a short feature list), how to
   install (from v1; until then, building it), how to build, how to contribute, the license.
 - [ ] validation commands pass
 - [ ] With Task 2 clear and this task done, tell the user plainly that the repository can become public,
@@ -347,12 +350,12 @@ or EU registers; national French and German marks, TMview, WIPO and the UK IPO a
 ### Task 4: Add the bottom pane
 
 #### Files
-- Create: `src/Punctum/Ui/Panes/BottomPane.cs`
-- Modify: `src/Punctum/Ui/MainWindow.cs`, `src/Punctum/Ui/PaneNavigator.cs`, `CommandCatalog.cs`,
-  the session state (`src/Punctum/Services/Session/WindowState.cs`: its visibility and height)
-- Create: `tests/Punctum.Tests/Ui/Panes/BottomPaneTests.cs`
-- ➕ The real paths, for every later task too: `src/Punctum/Ui/Commands/CommandCatalog.cs` only holds the
-  commands; a new one is an id in `src/Punctum/Ui/Commands/CommandId.cs` and an `AppCommand` in
+- Create: `src/Stilion/Ui/Panes/BottomPane.cs`
+- Modify: `src/Stilion/Ui/MainWindow.cs`, `src/Stilion/Ui/PaneNavigator.cs`, `CommandCatalog.cs`,
+  the session state (`src/Stilion/Services/Session/WindowState.cs`: its visibility and height)
+- Create: `tests/Stilion.Tests/Ui/Panes/BottomPaneTests.cs`
+- ➕ The real paths, for every later task too: `src/Stilion/Ui/Commands/CommandCatalog.cs` only holds the
+  commands; a new one is an id in `src/Stilion/Ui/Commands/CommandId.cs` and an `AppCommand` in
   `MainWindow.AddCommands`. `WindowState` is filled by `MainWindow.CaptureState`, put back by
   `MainWindow.RestoreAsync` and checked by `SessionService.Normalize`. The panes F6 goes through are the
   `NavigatedPane` list `MainWindow` gives `PaneNavigator`; the bottom pane comes after the editor.
@@ -376,21 +379,21 @@ or EU registers; national French and German marks, TMview, WIPO and the UK IPO a
 ### Task 5: Add notifications
 
 #### Files
-- Create: `src/Punctum/Notifications/NotificationCenter.cs`, `Notification.cs`, `NotificationAction.cs`,
-  `NotificationSeverity.cs`, `src/Punctum/Ui/Panes/NotificationsPane.cs`
-- Modify: `src/Punctum/Ui/MainWindow.cs` (the page, the status bar's field), `src/Punctum/Ui/StatusBarField.cs`,
-  `CommandCatalog.cs`, `src/Punctum/Documents/AutoSaver.cs` (its failure)
-- Create, for Windows notifications: `src/Punctum/Notifications/IToastPresenter.cs`, `ToastPresenter.cs`,
-  `ToastShortcut.cs`, `src/Punctum/Services/Configuration/NotificationSettings.cs`; modify
-  `src/Punctum/Services/Configuration/AppSettings.cs`, `src/Punctum/Services/SettingsJsonContext.cs`,
-  `src/Punctum/Ui/SettingsPages/GeneralSettingsPage.cs`, `src/Punctum/Utils/Constants/App.cs`
+- Create: `src/Stilion/Notifications/NotificationCenter.cs`, `Notification.cs`, `NotificationAction.cs`,
+  `NotificationSeverity.cs`, `src/Stilion/Ui/Panes/NotificationsPane.cs`
+- Modify: `src/Stilion/Ui/MainWindow.cs` (the page, the status bar's field), `src/Stilion/Ui/StatusBarField.cs`,
+  `CommandCatalog.cs`, `src/Stilion/Documents/AutoSaver.cs` (its failure)
+- Create, for Windows notifications: `src/Stilion/Notifications/IToastPresenter.cs`, `ToastPresenter.cs`,
+  `ToastShortcut.cs`, `src/Stilion/Services/Configuration/NotificationSettings.cs`; modify
+  `src/Stilion/Services/Configuration/AppSettings.cs`, `src/Stilion/Services/SettingsJsonContext.cs`,
+  `src/Stilion/Ui/SettingsPages/GeneralSettingsPage.cs`, `src/Stilion/Utils/Constants/App.cs`
   (`AppUserModelId`, the shortcut's path)
-- ➕ Also modify, for the new settings section: `src/Punctum/Services/Configuration/SettingsSection.cs` and
-  `src/Punctum/Services/SettingsService.cs` (`Normalize` and `ChangedSections`). A new `StatusBarField`
+- ➕ Also modify, for the new settings section: `src/Stilion/Services/Configuration/SettingsSection.cs` and
+  `src/Stilion/Services/SettingsService.cs` (`Normalize` and `ChangedSections`). A new `StatusBarField`
   needs its width in `MainWindow.FieldWidths`.
-- Create: `tests/Punctum.Tests/Notifications/NotificationCenterTests.cs`,
-  `tests/Punctum.Tests/Notifications/ToastTests.cs`,
-  `tests/Punctum.Tests/Ui/Panes/NotificationsPaneTests.cs`
+- Create: `tests/Stilion.Tests/Notifications/NotificationCenterTests.cs`,
+  `tests/Stilion.Tests/Notifications/ToastTests.cs`,
+  `tests/Stilion.Tests/Ui/Panes/NotificationsPaneTests.cs`
 
 #### Steps
 - [ ] `NotificationCenter`, one for the app: `Post(Notification)`, `Dismiss`, `Changed`. A `Notification`
@@ -411,13 +414,13 @@ or EU registers; national French and German marks, TMview, WIPO and the UK IPO a
   page with the newest notification selected.
 - [ ] Auto save's failure (Phase 1: said once, on the status bar and through the announcer) also posts a
   notification, so it can be read again later; it's announced once, not twice.
-- [ ] Windows notifications: while no Punctum window is active, `Post` shows a toast with the same
+- [ ] Windows notifications: while no Stilion window is active, `Post` shows a toast with the same
   sentence through WxKit's `NotificationMessage` instead of announcing it, never both, since JAWS and NVDA
   read toasts themselves; the pane and the status bar's count change as always. Activating the toast
   brings the notification's window forward on the Notifications page, with it selected. If Windows can't
-  show it, the sentence is announced. Auto save's failure as the focus leaves Punctum is the case to
+  show it, the sentence is announced. Auto save's failure as the focus leaves Stilion is the case to
   check by ear.
-- [ ] Settings, General gains a check box, "Show &Windows notifications when Punctum isn't active"
+- [ ] Settings, General gains a check box, "Show &Windows notifications when Stilion isn't active"
   (`notifications.toasts`, on by default; another mnemonic if W is taken). When it's off, the sentence
   is announced as before.
 - [ ] `ToastPresenter` and `ToastShortcut` follow Ondine's: `NotificationMessage.MswUseToasts` once at
@@ -438,11 +441,11 @@ or EU registers; national French and German marks, TMview, WIPO and the UK IPO a
 
 #### Files
 - Create: the template and `Check-Catalogs.ps1`, where the chosen layout puts them (Ondine's:
-  `src/Punctum/locale/Punctum.pot`, `src/Punctum/locale/scripts/Check-Catalogs.ps1`), and
-  `src/Punctum.Engine/Utils/EngineText.cs` if the Engine has strings the user sees
-- Modify: `src/Punctum/Punctum.csproj`, `.github/workflows/dotnet.yml` (the gettext step), `.gitignore`
-  (`.mo` files), `src/Punctum/Utils/InterfaceLanguages.cs` (the layout direction)
-- Create: `tests/Punctum.Tests/Localization/TranslationCatalogTests.cs`, `MnemonicTests.cs`
+  `src/Stilion/locale/Stilion.pot`, `src/Stilion/locale/scripts/Check-Catalogs.ps1`), and
+  `src/Stilion.Engine/Utils/EngineText.cs` if the Engine has strings the user sees
+- Modify: `src/Stilion/Stilion.csproj`, `.github/workflows/dotnet.yml` (the gettext step), `.gitignore`
+  (`.mo` files), `src/Stilion/Utils/InterfaceLanguages.cs` (the layout direction)
+- Create: `tests/Stilion.Tests/Localization/TranslationCatalogTests.cs`, `MnemonicTests.cs`
 
 #### Steps
 - [ ] ➕ (Task 1a moves WxKit on: check these against the version pinned by then. Preview 7 has the same
@@ -483,19 +486,19 @@ or EU registers; national French and German marks, TMview, WIPO and the UK IPO a
 #### Files
 - Create: a catalog for each of `fr`, `de`, `ru`, `uk` and `he`, where Task 6's layout puts them;
   `docs/glossaries/<code>.json` for each, `docs/glossaries/en.json` for the English itself, and
-  `docs/glossaries/base.json` for what is never translated (Punctum, Oire, JAWS, NVDA), as Ondine's
+  `docs/glossaries/base.json` for what is never translated (Stilion, Oire, JAWS, NVDA), as Ondine's
 - Create: `installer/Languages/` files come with Task 9
 
 #### Steps
-- [ ] Write the English glossary first (`docs/glossaries/en.json`): the one word Punctum uses for each
+- [ ] Write the English glossary first (`docs/glossaries/en.json`): the one word Stilion uses for each
   thing, and the words it avoids, for the interface, the documentation and later the manual. "Check"
   and "uncheck" for check boxes, never "tick" and "untick"; "screen reader"; "system tray";
-  "notification" for Punctum's own and "Windows notification" for a toast; and so on. Then bring the
+  "notification" for Stilion's own and "Windows notification" for a toast; and so on. Then bring the
   interface's English strings in line with it, before anything is translated from them.
 - [ ] Before translating, write each language's glossary (`docs/glossaries/<code>.json`): the fixed terms
   (editor, tab, pane, explorer, workspace, folder, search, match, notification, language server,
   completion, hot exit's wording, and the like), taken from VS Code's own translations
-  (`github.com/microsoft/vscode-loc`), Notepad++'s and Ondine's catalogs, so Punctum says what users of
+  (`github.com/microsoft/vscode-loc`), Notepad++'s and Ondine's catalogs, so Stilion says what users of
   other editors already know. The user reviews only where something clashes. The user's own choices come
   before any of these: "screen reader" is «программа экранного доступа» in Russian and «програма
   екранного доступу» in Ukrainian, "system tray" «системная панель» and «системна панель». Ondine's
@@ -515,22 +518,24 @@ or EU registers; national French and German marks, TMview, WIPO and the UK IPO a
   window's layout direction is right to left and the editor's left to right
 - [ ] validation commands pass, including the catalog check
 
-### Task 8: Write the `bin` commands
+### Task 8: Write the `bin` command
+
+➕ `stilion` is the only command, with no short form (the user's decision, 2026-12-23).
 
 #### Files
-- Create: `installer/bin/punctum.cmd`, `installer/bin/punc.cmd`, `installer/bin/punctum`, `installer/bin/punc`
-- Create: `tests/Punctum.Tests/Installer/BinCommandTests.cs`
+- Create: `installer/bin/stilion.cmd`, `installer/bin/stilion`
+- Create: `tests/Stilion.Tests/Installer/BinCommandTests.cs`
 
 #### Steps
-- [ ] `punctum.cmd` and `punc.cmd`: start `..\punctum.exe` (relative to the script) with every argument
-  passed through untouched (`%*`), without waiting (it's a GUI program), from the caller's current
-  folder, so relative paths resolve there; the exit code is 0 once handed over. They are the
-  repository's first batch files, which cmd.exe can misread with LF endings: add `*.cmd text eol=crlf`
-  to `.gitattributes` and change its comment, which says there are none.
-- [ ] `punctum` and `punc`: POSIX shell scripts for Git Bash and MSYS2 that do the same with `"$@"`,
+- [ ] `stilion.cmd`: starts `..\stilion.exe` (relative to the script) with every argument passed through
+  untouched (`%*`), without waiting (it's a GUI program), from the caller's current folder, so relative
+  paths resolve there; the exit code is 0 once handed over. It is the repository's first batch file, which
+  cmd.exe can misread with LF endings: add `*.cmd text eol=crlf` to `.gitattributes` and change its comment,
+  which says there are none.
+- [ ] `stilion`: a POSIX shell script for Git Bash and MSYS2 that does the same with `"$@"`,
   turning arguments that are MSYS paths (`/c/repo/x.cs`) into Windows paths with `cygpath -w` when
   `cygpath` exists, and leaving everything else alone. LF line endings (`.gitattributes`).
-- [ ] tests: from a temporary folder, `punc.cmd file.cs:12` hands `punctum.exe` (a test stub executable
+- [ ] tests: from a temporary folder, `stilion.cmd file.cs:12` hands `stilion.exe` (a test stub executable
   that records its arguments and current folder) the right arguments and folder; arguments with spaces
   and `&`; the shell script under Git Bash when it's installed (skipped quickly when not)
 - [ ] validation commands pass
@@ -538,34 +543,34 @@ or EU registers; national French and German marks, TMview, WIPO and the UK IPO a
 ### Task 9: Build the installer
 
 #### Files
-- Create: `installer/punctum.iss`, `installer/Build-Installer.ps1`, `installer/Test-Installer.ps1`,
+- Create: `installer/stilion.iss`, `installer/Build-Installer.ps1`, `installer/Test-Installer.ps1`,
   `installer/Languages/Custom.<code>.isl` (English and each Task 7 language), `installer/signing.example.json`,
   `installer/deploy.example.json`, `installer/README.md`
 - Modify: `.gitignore` (`installer/signing.json`, `installer/deploy.json`, `keys/`, `installer/Output/`),
-  `src/Punctum/StartupOptions.cs`, `src/Punctum/Utils/Constants/CommandLine.cs`
+  `src/Stilion/StartupOptions.cs`, `src/Stilion/Utils/Constants/CommandLine.cs`
 
 #### Steps
-- [ ] `punctum.iss`, from Ondine's: the Decisions' install folder, privileges (all users by default, the
+- [ ] `stilion.iss`, from Ondine's: the Decisions' install folder, privileges (all users by default, the
   privileges dialog for the current user alone) and this phase's contents, with no .NET runtime and no
   `CodeDependencies.iss` (Native AOT); a Start menu shortcut carrying `App.AppUserModelId`, which Windows
   notifications need (Task 5; a test checks that the two match, as Ondine's `InstallerTests` does); the
   `PATH` task (on by default, the machine's or the user's `PATH` to match the install); an optional "Add
-  'Open with Punctum' to File Explorer's menu" task for files and folders (off by default), removed on
+  'Open with Stilion' to File Explorer's menu" task for files and folders (off by default), removed on
   uninstall; the "Also remove my settings" choice on uninstall; the installer's languages (English and
   Task 7's, Hebrew right to left); Inno Setup's own accessibility kept (no custom pages without labels).
   Keep it ready for components: Phase 4 adds the language servers as components.
 - [ ] `Build-Installer.ps1`, from Ondine's: refuses a dirty tree unless `-AllowDirty`; publishes the app
-  (`Test-Publish.ps1`); builds the installer with Inno Setup's `ISCC`; signs `punctum.exe`, the installer
+  (`Test-Publish.ps1`); builds the installer with Inno Setup's `ISCC`; signs `stilion.exe`, the installer
   and the uninstaller when `installer/signing.json` exists. Later phases add their parts to it (ripgrep,
   the language servers, the agents).
 - [ ] `--version` (Phase 1 has none): add it to `StartupOptions` and `Utils/Constants/CommandLine.cs`,
   printing the version and exiting before `Program.Main` claims the single instance. ➕ `MainWindow.VersionOf`
-  already reads the version GitVersion gave the build. `punctum.exe` is a GUI program (`WinExe`), which
-  has no console of its own, and the `bin` commands don't wait for it (Task 8): check that what it prints
+  already reads the version GitVersion gave the build. `stilion.exe` is a GUI program (`WinExe`), which
+  has no console of its own, and `stilion.cmd` doesn't wait for it (Task 8): check that what it prints
   reaches the terminal, or the file it's redirected to, before `Test-Installer.ps1` relies on it.
 - [ ] `Test-Installer.ps1`: installs the built installer silently into a temporary folder, for all users
   (it asks for administrator rights) and with `/CURRENTUSER`, checks the files and the `PATH` entry,
-  runs the installed `punctum.exe --smoke`, runs `bin\punc.cmd --version`, uninstalls, and checks that
+  runs the installed `stilion.exe --smoke`, runs `bin\stilion.cmd --version`, uninstalls, and checks that
   everything is gone but the user's settings.
 - [ ] `installer/README.md`: how to build and test the installer, what it needs (Inno Setup, the signing
   configuration, `keys/`), and how an installer is built (Task 11).
@@ -575,25 +580,25 @@ or EU registers; national French and German marks, TMview, WIPO and the UK IPO a
 ### Task 10: Update through NetSparkle
 
 #### Files
-- Create: `src/Punctum/Services/UpdateService.cs`, `src/Punctum/Services/IUpdateService.cs`,
-  `src/Punctum/Services/UpdateInfo.cs`, `src/Punctum/Services/UpdateCheckResult.cs`,
-  `src/Punctum/Ui/Dialogs/UpdateDialog.cs`, `src/Punctum/Services/Configuration/UpdateSettings.cs`
-- Modify: `src/Punctum/Punctum.csproj`, `CommandCatalog.cs`, `src/Punctum/Utils/Constants/App.cs` (the
-  appcast URL and the public key's place), `src/Punctum/Ui/SettingsPages/GeneralSettingsPage.cs`,
-  `src/Punctum/Services/Configuration/AppSettings.cs` (the `updates` section),
-  `src/Punctum/Services/SettingsJsonContext.cs`, ➕ `src/Punctum/Services/Configuration/SettingsSection.cs`,
-  `src/Punctum/Services/SettingsService.cs` (`Normalize` and `ChangedSections`)
-- Create, from SIC!'s: `src/Punctum/Services/LocalizedAppCastGenerator.cs`,
-  `src/Punctum/Utils/ReleaseNotes.cs`
-- Create: `tests/Punctum.Tests/Services/UpdateServiceTests.cs`,
-  `tests/Punctum.Tests/Ui/Dialogs/UpdateDialogTests.cs`,
-  `tests/Punctum.Tests/Services/LocalizedAppCastGeneratorTests.cs`,
-  `tests/Punctum.Tests/Utils/ReleaseNotesTests.cs`
+- Create: `src/Stilion/Services/UpdateService.cs`, `src/Stilion/Services/IUpdateService.cs`,
+  `src/Stilion/Services/UpdateInfo.cs`, `src/Stilion/Services/UpdateCheckResult.cs`,
+  `src/Stilion/Ui/Dialogs/UpdateDialog.cs`, `src/Stilion/Services/Configuration/UpdateSettings.cs`
+- Modify: `src/Stilion/Stilion.csproj`, `CommandCatalog.cs`, `src/Stilion/Utils/Constants/App.cs` (the
+  appcast URL and the public key's place), `src/Stilion/Ui/SettingsPages/GeneralSettingsPage.cs`,
+  `src/Stilion/Services/Configuration/AppSettings.cs` (the `updates` section),
+  `src/Stilion/Services/SettingsJsonContext.cs`, ➕ `src/Stilion/Services/Configuration/SettingsSection.cs`,
+  `src/Stilion/Services/SettingsService.cs` (`Normalize` and `ChangedSections`)
+- Create, from SIC!'s: `src/Stilion/Services/LocalizedAppCastGenerator.cs`,
+  `src/Stilion/Utils/ReleaseNotes.cs`
+- Create: `tests/Stilion.Tests/Services/UpdateServiceTests.cs`,
+  `tests/Stilion.Tests/Ui/Dialogs/UpdateDialogTests.cs`,
+  `tests/Stilion.Tests/Services/LocalizedAppCastGeneratorTests.cs`,
+  `tests/Stilion.Tests/Utils/ReleaseNotesTests.cs`
 
 #### Steps
 - [ ] Add `NetSparkleUpdater.SparkleUpdater` at Ondine's version (3.1.0, or a later one if needed) and
   check it publishes under Native AOT with no warning. If it doesn't, mark this step ⚠️ and use only what
-  Punctum needs of it (the appcast's format and Ed25519 verification, both small) in a class of its own,
+  Stilion needs of it (the appcast's format and Ed25519 verification, both small) in a class of its own,
   recording why; the rest of the task is the same.
 - [ ] `UpdateService`, following Ondine's: checks the appcast (Help, Check for Updates; and once a day in
   the background when `updates.checkAutomatically` is on, the default), verifies the Ed25519 signature
@@ -604,16 +609,16 @@ or EU registers; national French and German marks, TMview, WIPO and the UK IPO a
 - [ ] Release notes in the interface language: `LocalizedAppCastGenerator` takes the item's `<oire:notes>`
   in the exact language, then the primary one (`de` for `de-AT`), otherwise the English
   `<description>`; a problem with the notes is logged and never stops the check. `ReleaseNotes` makes
-  them plain text. The notes' XML namespace is Punctum's own, the same constant in
+  them plain text. The notes' XML namespace is Stilion's own, the same constant in
   `installer/AppcastNotes.psm1` (Task 11).
-- [ ] A background check that finds a new version posts a notification, "Punctum X.Y.Z is available.",
+- [ ] A background check that finds a new version posts a notification, "Stilion X.Y.Z is available.",
   with Install, which opens `UpdateDialog`, and Skip This Version; one that finds nothing says nothing.
-  A manual check opens `UpdateDialog` at once, or says "Punctum is up to date."
-- [ ] `UpdateDialog`: "Punctum X.Y.Z is available. You have A.B.C." with the release notes as plain
+  A manual check opens `UpdateDialog` at once, or says "Stilion is up to date."
+- [ ] `UpdateDialog`: "Stilion X.Y.Z is available. You have A.B.C." with the release notes as plain
   text in a read-only text box (`EnableFocusFromKeyboard`), buttons Install, Remind Me Later and Skip
   This Version; Escape is Remind Me Later. Install downloads with a progress bar whose value the screen
   reader can read, then saves every window's session and backups (hot exit), starts the installer
-  silently with a flag that restarts Punctum after it, and exits. For a per-machine install, Windows
+  silently with a flag that restarts Stilion after it, and exits. For a per-machine install, Windows
   asks for administrator rights first; the dialog says so beside the Install button. ➕ Saving the
   session is `SessionService.Exit`, which says whether it was kept, and `ExitAllAsync` closes every
   window after it, or asks about unsaved tabs when it wasn't.
@@ -629,10 +634,10 @@ or EU registers; national French and German marks, TMview, WIPO and the UK IPO a
 #### Files
 - Create: `CHANGELOG.md`, `installer/AppcastNotes.psm1` (from SIC!'s)
 - Modify: `installer/Build-Installer.ps1` (`-Appcast` and `-Deploy`, from Ondine's),
-  `src/Punctum/Utils/Constants/App.cs` (`UpdatePublicKey`), `installer/README.md`
+  `src/Stilion/Utils/Constants/App.cs` (`UpdatePublicKey`), `installer/README.md`
 
 #### Steps
-- [ ] Generate Punctum's key pair here, once, with NetSparkle's own command, as Ondine's and SIC!'s were:
+- [ ] Generate Stilion's key pair here, once, with NetSparkle's own command, as Ondine's and SIC!'s were:
   `dotnet tool install --global NetSparkleUpdater.Tools.AppCastGenerator`, then
   `netsparkle-generate-appcast --generate-keys --key-path keys` (`keys/` is gitignored). Put the `.pub`
   file's contents into `App.UpdatePublicKey`. Tell the user to back up `keys/NetSparkle_Ed25519.priv`
@@ -665,14 +670,14 @@ or EU registers; national French and German marks, TMview, WIPO and the UK IPO a
 ### Task 12: Update documentation
 
 #### Steps
-- [ ] README: building and installing Punctum (no download before v1), updates, the `punctum` and
-  `punc` commands, the interface languages, the bottom pane and notifications with their shortcuts;
+- [ ] README: building and installing Stilion (no download before v1), updates, the `stilion`
+  command, the interface languages, the bottom pane and notifications with their shortcuts;
   building the installer.
 - [ ] `docs/architecture/notifications.md`: what goes there, what stays a dialog, announced once, a toast
   instead while no window is active. `docs/architecture/releasing.md` (Task 11): the installer and its
   layout, updates and the key too. `docs/architecture/localization.md` (Task 7): the English glossary.
-- [ ] CLAUDE.md: each new file in "Where the details are", with when to read it; and that Punctum never
-  writes beside `punctum.exe`.
+- [ ] CLAUDE.md: each new file in "Where the details are", with when to read it; and that Stilion never
+  writes beside `stilion.exe`.
 - [ ] Tick Phase 2 in `docs/plans/000-master-plan.md`, and change later phases if this one changed them.
 - [ ] validation commands pass
 
@@ -683,21 +688,21 @@ or EU registers; national French and German marks, TMview, WIPO and the UK IPO a
 What this phase installs, and what later phases add:
 
 ```
-Punctum\
-  punctum.exe
+Stilion\
+  stilion.exe
   rg.exe                                        Phase 3
-  agent\linux-x64\punctum-agent, rg             Phase 5
-  agent\linux-arm64\punctum-agent, rg           Phase 5
-  agent\linux-musl-x64\punctum-agent, rg        Phase 5
+  agent\linux-x64\stilion-agent, rg             Phase 5
+  agent\linux-arm64\stilion-agent, rg           Phase 5
+  agent\linux-musl-x64\stilion-agent, rg        Phase 5
   servers\<language>\ (the server's files)      Phase 4
   servers\runtimes\node\, java\                 Phase 4
-  bin\punctum.cmd, punc.cmd, punctum, punc
+  bin\stilion.cmd, stilion
   manual\<language>\index.html, ...             Phase 7
   LICENSE, THIRD-PARTY-NOTICES.md
 ```
 
-Downloaded later, per user (Phases 3 and 4): `%LOCALAPPDATA%\Oire\Punctum\tools\ripgrep\<version>\`,
-`%LOCALAPPDATA%\Oire\Punctum\tools\servers\<language>\<version>\`.
+Downloaded later, per user (Phases 3 and 4): `%LOCALAPPDATA%\Oire\Stilion\tools\ripgrep\<version>\`,
+`%LOCALAPPDATA%\Oire\Stilion\tools\servers\<language>\<version>\`.
 
 ### Release, step by step
 
@@ -708,8 +713,8 @@ maintainer's machine, as Ondine's CLAUDE.md says:
    fuzzy entries), write `changelogs/<X.Y.Z>.md` and its translations, `changelogs/<X.Y.Z>/<code>.md`,
    and move `CHANGELOG.md`'s `[Unreleased]` entries under the version; commit, so the tree is clean.
 2. `./installer/Build-Installer.ps1 -Appcast` (try the installer), then `-Deploy`: it signs
-   `punctum.exe`, the installer and its uninstaller, writes the appcast and its Ed25519 signature, and
-   uploads them. The file names carry the version, `punctum-v1.0.0.250-setup.exe`.
+   `stilion.exe`, the installer and its uninstaller, writes the appcast and its Ed25519 signature, and
+   uploads them. The file names carry the version, `stilion-v1.0.0.250-setup.exe`.
 3. Tag that commit with the same four-part version and push the tag:
    `git tag -s v1.0.0.250 -m "Release 1.0.0.250"`, then `git push origin v1.0.0.250`; add the version's link
    at the end of `CHANGELOG.md`.

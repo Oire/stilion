@@ -1,6 +1,6 @@
-# Punctum
+# Stilion
 
-Punctum is a light, fast, accessible code editor for Windows, designed with screen reader users
+Stilion is a light, fast, accessible code editor for Windows, designed with screen reader users
 (JAWS, NVDA) in mind and meant to be just as good for everyone else: syntax coloring, a VS Code-like
 layout and VS Code themes, with every part of it working as well from the keyboard and with a screen
 reader. It is in early development: it edits files in local folders today, and language servers, a
@@ -90,7 +90,7 @@ Window menu:
 - Previous Tab: Ctrl+Shift+Tab
 - The open files: Alt+1 to Alt+9
 
-Help menu: Open Settings Folder, Open Log Folder, and About Punctum. F1 is kept for the user manual,
+Help menu: Open Settings Folder, Open Log Folder, and About Stilion. F1 is kept for the user manual,
 which comes later.
 
 The explorer's own commands are on its context menu (Shift+F10 or the Applications key): New File,
@@ -100,24 +100,24 @@ Delete key). The editor's context menu holds Undo, Redo, Cut, Copy, Paste, Delet
 ## The command line
 
 ```
-punctum <folder>
-punctum <file>[:line[:column]]
+stilion <folder>
+stilion <file>[:line[:column]]
 ```
 
 A folder brings forward the window that already has it, or opens in an empty window or a new
 one. A file opens in the window that has it open or whose folder holds it, or else in the last
 active window, at the line and column given, counted from 1. Relative paths resolve against the folder you typed the command in.
-If Punctum is already running, the new copy hands its command line to it and exits. Until the
-installer puts `punctum` on your `PATH`, run `artifacts/publish/punctum.exe` after publishing (see
-below), or `dotnet run --project src/Punctum -- <folder>` from a build.
+If Stilion is already running, the new copy hands its command line to it and exits. Until the
+installer puts `stilion` on your `PATH`, run `artifacts/publish/stilion.exe` after publishing (see
+below), or `dotnet run --project src/Stilion -- <folder>` from a build.
 
-## Where Punctum keeps its files
+## Where Stilion keeps its files
 
-- Settings, and the themes and grammars you import: `%APPDATA%\Oire\Punctum`, which roams with your
+- Settings, and the themes and grammars you import: `%APPDATA%\Oire\Stilion`, which roams with your
   Windows account. Help, Open Settings Folder opens it.
-- Logs, a file a day, the last 14 kept: `%LOCALAPPDATA%\Oire\Punctum\logs`. Help, Open Log Folder
+- Logs, a file a day, the last 14 kept: `%LOCALAPPDATA%\Oire\Stilion\logs`. Help, Open Log Folder
   opens it.
-- The session and the backups of unsaved tabs: `%LOCALAPPDATA%\Oire\Punctum\session`, which stays
+- The session and the backups of unsaved tabs: `%LOCALAPPDATA%\Oire\Stilion\session`, which stays
   on this computer.
 
 ## What you need
@@ -131,13 +131,13 @@ below), or `dotnet run --project src/Punctum -- <folder>` from a build.
 ## Building and running
 
 ```
-dotnet build Punctum.slnx
-dotnet run --project src/Punctum
+dotnet build Stilion.slnx
+dotnet run --project src/Stilion
 ```
 
-If Punctum is already running, a build you start hands its command line to it and exits. To run a
+If Stilion is already running, a build you start hands its command line to it and exits. To run a
 build apart from it, with its settings and session in a temporary folder, add `--instance`:
-`dotnet run --project src/Punctum -- --instance dev`.
+`dotnet run --project src/Stilion -- --instance dev`.
 
 ## Regular expressions in Find and Replace
 
@@ -152,8 +152,8 @@ from .NET's in a few details.
 
 ```
 ./scripts/Test-App.ps1
-dotnet test --project tests/Punctum.Engine.Tests
-dotnet format Punctum.slnx --verify-no-changes
+dotnet test --project tests/Stilion.Engine.Tests
+dotnet format Stilion.slnx --verify-no-changes
 ```
 
 Many of the app's tests open windows, so `Test-App.ps1` runs them on hidden desktops, where they don't
@@ -168,7 +168,7 @@ and the Engine's tests on Linux as well.
 ./scripts/Test-Publish.ps1
 ```
 
-This publishes `punctum.exe` as one Native AOT executable to `artifacts/publish`, fails on any trim,
+This publishes `stilion.exe` as one Native AOT executable to `artifacts/publish`, fails on any trim,
 AOT or linker warning or on any file beside the executable but its symbols, and then runs the
 executable with `--smoke` from an empty folder: it tokenizes a sample, opens the main window with
 C# and Kotlin samples in tabs, reads their colors back, checks each editor's accessible name, and
@@ -183,7 +183,7 @@ closes without touching your settings or session.
 This publishes as above, then measures the published build against the budgets. Startup first: the
 executable is started 10 times until its window appears, with an empty session (budget 300 ms, the
 first run cold), with a session of several tabs and a folder to restore, and as a second copy
-handing a file to the one running; each copy runs apart from the Punctum in use, with its settings
+handing a file to the one running; each copy runs apart from the Stilion in use, with its settings
 and session in a temporary folder. Then coloring: the published build runs with
 `--measure-coloring` on a 5,000-line sample in each language, against the lines in view colored
 within 300 ms of opening and a keystroke colored in under 16 ms at the 95th percentile. The numbers
@@ -194,4 +194,4 @@ doesn't run it.
 
 ## License
 
-Punctum is licensed under the Apache License 2.0; see `LICENSE`.
+Stilion is licensed under the Apache License 2.0; see `LICENSE`.

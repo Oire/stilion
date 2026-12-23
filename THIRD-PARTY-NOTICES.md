@@ -1,15 +1,15 @@
 # Third-party notices
 
-Punctum is licensed under the Apache License 2.0 (see `LICENSE`). Its published build is one
-Native AOT executable, `punctum.exe`, which contains the following third-party components, each
+Stilion is licensed under the Apache License 2.0 (see `LICENSE`). Its published build is one
+Native AOT executable, `stilion.exe`, which contains the following third-party components, each
 under its own license. Each section says where its license text was copied from: a file inside a
 NuGet package, named with the package's name and version, or a file in a public repository.
 
 ## WxKit
 
-Punctum's interface is built with WxKit 0.2.0-preview.7, .NET bindings to wxWidgets, and its
+Stilion's interface is built with WxKit 0.2.0-preview.7, .NET bindings to wxWidgets, and its
 native library for Windows, from the WxKit.Native.win-x64 0.2.0-preview.7 package, which Native AOT
-links statically into `punctum.exe`.
+links statically into `stilion.exe`.
 
 - Source: https://github.com/trypsynth/wxkit
 - Author: Quin Gillespie
@@ -45,8 +45,8 @@ SOFTWARE.
 ## wxWidgets
 
 WxKit's native library contains wxWidgets 3.4.0, with WxKit's fixes, and the libraries wxWidgets
-builds in, listed below. They are linked statically into `punctum.exe`; the linker keeps only the
-parts that Punctum's code reaches. The list and the license texts come from the
+builds in, listed below. They are linked statically into `stilion.exe`; the linker keeps only the
+parts that Stilion's code reaches. The list and the license texts come from the
 `THIRD-PARTY-NOTICES.md` file and the `licenses` folder of the WxKit.Native.win-x64
 0.2.0-preview.7 package.
 
@@ -597,7 +597,7 @@ misrepresented as being the original software.
 ### Expat
 
 wxWidgets reads XML with its own copy of Expat, built into WxKit's native library as
-`wxexpat.lib`, which `punctum.exe` links.
+`wxexpat.lib`, which `stilion.exe` links.
 
 - Version: 2.10.0
 - Source: https://github.com/libexpat/libexpat; wxWidgets 3.4.0 takes it from
@@ -634,7 +634,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ### Scintilla and Lexilla
 
 wxWidgets' styled text control bundles Scintilla 5.0.0 and Lexilla 5.5.4. WxKit's notices say an
-application links them only when it uses `StyledTextCtrl`; Punctum's editor is a RichEdit control
+application links them only when it uses `StyledTextCtrl`; Stilion's editor is a RichEdit control
 and doesn't use it.
 
 - Website: https://www.scintilla.org
@@ -670,7 +670,7 @@ OR PERFORMANCE OF THIS SOFTWARE.
 ### WebView2 loader
 
 WxKit's Windows packages contain the static loader of Microsoft's WebView2 SDK 1.0.3485.44. WxKit's
-notices say an application links it only when it uses `WebView`; Punctum never creates a web view.
+notices say an application links it only when it uses `WebView`; Stilion never creates a web view.
 
 - Website: https://learn.microsoft.com/microsoft-edge/webview2/
 - License: Microsoft's BSD 3-Clause License, with the SDK's third-party notices in
@@ -711,8 +711,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Refractor
 
-Punctum speaks through the running screen reader with Refractor 0.1.0, .NET bindings to prism,
-whose native library for Windows Native AOT links statically into `punctum.exe`.
+Stilion speaks through the running screen reader with Refractor 0.1.0, .NET bindings to prism,
+whose native library for Windows Native AOT links statically into `stilion.exe`.
 
 - Source: https://github.com/trypsynth/refractor
 - Author: Quin Gillespie
@@ -757,7 +757,7 @@ the Windows build.
 - Author: Ethin Probst
 - License: Mozilla Public License 2.0
 
-prism is distributed unchanged, compiled into `punctum.exe`. Its source code is available under the
+prism is distributed unchanged, compiled into `stilion.exe`. Its source code is available under the
 Mozilla Public License 2.0 at the address above.
 
 The text is `licenses/prism/prism/prism/mpl-2.0.txt` of the Refractor 0.1.0 package.
@@ -924,7 +924,7 @@ copyright holder gave prism express permission to relicense them under the Mozil
 ### simdutf, in prism
 
 - Source: https://github.com/simdutf/simdutf
-- License: Apache License 2.0, the same terms as Punctum's `LICENSE`
+- License: Apache License 2.0, the same terms as Stilion's `LICENSE`
 
 The package's copy of the license is `licenses/prism/simdutf/simdutf/apache-2.0.txt` of the
 Refractor 0.1.0 package.
@@ -932,7 +932,7 @@ Refractor 0.1.0 package.
 ### Highway, in prism
 
 - Source: https://github.com/google/highway
-- License: Apache License 2.0 (the same terms as Punctum's `LICENSE`) or BSD 3-Clause License
+- License: Apache License 2.0 (the same terms as Stilion's `LICENSE`) or BSD 3-Clause License
 
 The text is the BSD 3-Clause part of `licenses/prism/highway/highway/LICENSE` of the Refractor
 0.1.0 package, which carries both licenses.
@@ -1214,7 +1214,7 @@ SOFTWARE.
 
 ## .NET runtime
 
-Native AOT compiles the parts of .NET's runtime and libraries that Punctum uses into `punctum.exe`.
+Native AOT compiles the parts of .NET's runtime and libraries that Stilion uses into `stilion.exe`.
 
 - Source: https://github.com/dotnet/runtime
 - Authors: .NET Foundation and contributors
@@ -1253,7 +1253,7 @@ SOFTWARE.
 
 ## TextMateSharp
 
-Punctum colors code with TextMateSharp 3.0.2 and the grammars and themes of TextMateSharp.Grammars
+Stilion colors code with TextMateSharp 3.0.2 and the grammars and themes of TextMateSharp.Grammars
 3.0.2, both built from commit `ff31780aee5b9d6aa5597728c6aa2e157cc467bc` of TextMateSharp's
 repository.
 
@@ -1261,7 +1261,7 @@ repository.
 - Author: Daniel Peñalba
 - License: MIT License, for both packages
 
-TextMateSharp is distributed unchanged, compiled into `punctum.exe`. Neither package carries a
+TextMateSharp is distributed unchanged, compiled into `stilion.exe`. Neither package carries a
 license file; the text is `LICENSE.md` of TextMateSharp's repository at that commit.
 
 ```text
@@ -1291,7 +1291,7 @@ SOFTWARE.
 ### Grammars and themes, in TextMateSharp.Grammars
 
 TextMateSharp.Grammars embeds TextMate grammars and color themes, which are compiled into
-`punctum.exe` with it.
+`stilion.exe` with it.
 
 Most grammars come from Visual Studio Code's built-in language extensions, a few from other VS Code
 extensions. Each grammar's folder in TextMateSharp's repository,
@@ -1340,14 +1340,14 @@ SOFTWARE.
 
 ## GregsEx
 
-Punctum uses GregsEx 0.7.2, through TextMateSharp, to match the regular expressions of TextMate
+Stilion uses GregsEx 0.7.2, through TextMateSharp, to match the regular expressions of TextMate
 grammars when it colors code.
 
 - Source: https://github.com/sebastienros/gregsex
 - Author: Sébastien Ros
 - License: MIT License
 
-GregsEx is distributed unchanged, compiled into `punctum.exe`. The text is `LICENSE` of GregsEx's
+GregsEx is distributed unchanged, compiled into `stilion.exe`. The text is `LICENSE` of GregsEx's
 repository at commit `4b9e60d840c4b966b61d68f7660dcf3bc719a419`, the one the GregsEx 0.7.2 package
 was built from.
 
@@ -1407,8 +1407,8 @@ ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Serilog
 
-Punctum writes its log with Serilog 4.4.0, Serilog.Formatting.Compact 3.0.0 and
-Serilog.Sinks.File 7.0.0, compiled into `punctum.exe`.
+Stilion writes its log with Serilog 4.4.0, Serilog.Formatting.Compact 3.0.0 and
+Serilog.Sinks.File 7.0.0, compiled into `stilion.exe`.
 
 - Sources:
   - https://github.com/serilog/serilog
@@ -1417,14 +1417,14 @@ Serilog.Sinks.File 7.0.0, compiled into `punctum.exe`.
 - Authors: Serilog Contributors. Their source files say "Copyright 2013-2015 Serilog Contributors"
   (Serilog), "Copyright 2016 Serilog Contributors" (Serilog.Formatting.Compact) and "Copyright
   2013-2017 Serilog Contributors" (Serilog.Sinks.File).
-- License: Apache License 2.0, the same terms as Punctum's `LICENSE`, for all three
+- License: Apache License 2.0, the same terms as Stilion's `LICENSE`, for all three
 
-Each repository's `LICENSE` is the Apache License 2.0, wrapped differently from Punctum's copy, and
+Each repository's `LICENSE` is the Apache License 2.0, wrapped differently from Stilion's copy, and
 none of the three repositories has a `NOTICE` file.
 
 ## UTF.Unknown
 
-Punctum uses UTF.Unknown 2.8.0 to guess the encoding of a text file that isn't UTF-8.
+Stilion uses UTF.Unknown 2.8.0 to guess the encoding of a text file that isn't UTF-8.
 
 - Source: https://github.com/CharsetDetector/UTF-unknown
 - Authors: Julian Verdurmen, Rustam Sayfutdinov, Rudi Pettazzi, Shy Shalom
@@ -1433,9 +1433,9 @@ Punctum uses UTF.Unknown 2.8.0 to guess the encoding of a text file that isn't U
   Communications Corporation.
 - License: Mozilla Public License 1.1 (https://www.mozilla.org/MPL/1.1/). UTF.Unknown may also be
   used under the GNU General Public License 2.0 or later, or the GNU Lesser General Public License
-  2.1 or later; Punctum uses it under the Mozilla Public License 1.1.
+  2.1 or later; Stilion uses it under the Mozilla Public License 1.1.
 
-UTF.Unknown is distributed unchanged, compiled into `punctum.exe`. Its source code is available
+UTF.Unknown is distributed unchanged, compiled into `stilion.exe`. Its source code is available
 under the Mozilla Public License 1.1 at the address above.
 
 The text is `license/MPL-1.1.txt` of UTF.Unknown's repository at commit
@@ -1915,15 +1915,15 @@ EXHIBIT A -Mozilla Public License.
 
 ## TextMate grammars
 
-Punctum carries TextMate grammars for languages `TextMateSharp.Grammars` doesn't bundle, each from
-its language's Visual Studio Code extension, to color code. They are in `src/Punctum/Coloring/Grammars`
-and embedded in `punctum.exe`, unchanged unless their section says otherwise.
+Stilion carries TextMate grammars for languages `TextMateSharp.Grammars` doesn't bundle, each from
+its language's Visual Studio Code extension, to color code. They are in `src/Stilion/Coloring/Grammars`
+and embedded in `stilion.exe`, unchanged unless their section says otherwise.
 
 ### Kotlin
 
 - Source: https://github.com/fwcd/vscode-kotlin/blob/4a7c1538754828c1d22a8bee8ff3400045b4352a/syntaxes/kotlin.tmLanguage.json
 - Commit: `4a7c1538754828c1d22a8bee8ff3400045b4352a` of https://github.com/fwcd/vscode-kotlin
-- In Punctum: `kotlin.tmLanguage.json`
+- In Stilion: `kotlin.tmLanguage.json`
 - Authors: George Fraser, fwcd
 - License: MIT License
 
@@ -1944,7 +1944,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 - Source: https://github.com/Pure-D/code-d/blob/a7db7750247fcb7ffa3aead0fc8f6ad6936d55ad/syntaxes/d.json
 - Commit: `a7db7750247fcb7ffa3aead0fc8f6ad6936d55ad` of https://github.com/Pure-D/code-d
-- In Punctum: `d.tmLanguage.json`
+- In Stilion: `d.tmLanguage.json`
 - Authors: Jan Jurzitza (code-d); the grammar comes from Jan Van Uytven's d-struct
   (https://github.com/ysgard/d-struct)
 - License: MIT License, for code-d and for the grammar (code-d's `syntaxes/d.yml-LICENSE`)
@@ -1990,7 +1990,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
   - https://github.com/elixir-lsp/vscode-elixir-ls/blob/e3590494deed42cb38879ee190539d1a4331ae65/syntaxes/eex.json
   - https://github.com/elixir-lsp/vscode-elixir-ls/blob/e3590494deed42cb38879ee190539d1a4331ae65/syntaxes/html-eex.json
 - Commit: `e3590494deed42cb38879ee190539d1a4331ae65` of https://github.com/elixir-lsp/vscode-elixir-ls
-- In Punctum: `elixir.tmLanguage.json`, `eex.tmLanguage.json`, `html-eex.tmLanguage.json`
+- In Stilion: `elixir.tmLanguage.json`, `eex.tmLanguage.json`, `html-eex.tmLanguage.json`
 - Authors: The Elixir community
 - License: MIT License
 
@@ -2022,12 +2022,12 @@ SOFTWARE.
 
 - Source: https://github.com/erlang-ls/grammar/blob/49f7a9ab6a69a11e097482a1e885e2321cbb1dd7/Erlang.plist
 - Commit: `49f7a9ab6a69a11e097482a1e885e2321cbb1dd7` of https://github.com/erlang-ls/grammar
-- In Punctum: `erlang.tmLanguage.json`
+- In Stilion: `erlang.tmLanguage.json`
 - Authors: The Erlang LS contributors; forked from the Erlang TextMate bundle
   (https://github.com/textmate/erlang.tmbundle)
-- License: Apache License 2.0, the same text as Punctum's own `LICENSE`
+- License: Apache License 2.0, the same text as Stilion's own `LICENSE`
 
-Punctum converted `Erlang.plist`, a property list, to JSON, the form TextMateSharp reads, and
+Stilion converted `Erlang.plist`, a property list, to JSON, the form TextMateSharp reads, and
 changed nothing else; the file says so in its `information_for_contributors` key.
 
 The Erlang TextMate bundle it was forked from was published with this notice:
@@ -2043,11 +2043,11 @@ suitability for any purpose.
 
 - Source: https://github.com/JustusAdam/language-haskell/blob/455c8fa1d5cb52198f177a89a2fcb82c2e7f9491/syntaxes/haskell.YAML-tmLanguage
 - Commit: `455c8fa1d5cb52198f177a89a2fcb82c2e7f9491` of https://github.com/JustusAdam/language-haskell
-- In Punctum: `haskell.tmLanguage.json`
+- In Stilion: `haskell.tmLanguage.json`
 - Authors: Justus Adam and the language-haskell contributors
 - License: BSD 3-Clause License
 
-Punctum converted `haskell.YAML-tmLanguage` from YAML to JSON, as the project's own build does, and
+Stilion converted `haskell.YAML-tmLanguage` from YAML to JSON, as the project's own build does, and
 changed nothing else; the file says so in its `information_for_contributors` key.
 
 ```text
@@ -2087,7 +2087,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 - Source: https://github.com/nim-lang/vscode-nim/blob/ebe8b3483970639e5186917e912c4b4c76fafc61/syntaxes/nim.json
 - Commit: `ebe8b3483970639e5186917e912c4b4c76fafc61` of https://github.com/nim-lang/vscode-nim
-- In Punctum: `nim.tmLanguage.json`
+- In Stilion: `nim.tmLanguage.json`
 - Authors: Xored Software Inc. and the vscode-nim contributors
 - License: MIT License
 
@@ -2121,7 +2121,7 @@ THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
   - https://github.com/ocamllabs/vscode-ocaml-platform/blob/a1c4a849fa5d1127e2aaa4f31bc8744aba1c3bc2/syntaxes/ocaml.interface.json
   - https://github.com/ocamllabs/vscode-ocaml-platform/blob/a1c4a849fa5d1127e2aaa4f31bc8744aba1c3bc2/syntaxes/ocamldoc.json
 - Commit: `a1c4a849fa5d1127e2aaa4f31bc8744aba1c3bc2` of https://github.com/ocamllabs/vscode-ocaml-platform
-- In Punctum: `ocaml.tmLanguage.json`, `ocaml.interface.tmLanguage.json`, `ocamldoc.tmLanguage.json`
+- In Stilion: `ocaml.tmLanguage.json`, `ocaml.interface.tmLanguage.json`, `ocamldoc.tmLanguage.json`
 - Authors: OCaml Labs
 - License: ISC License
 
@@ -2147,7 +2147,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 - Source: https://github.com/scala/vscode-scala-syntax/blob/4fef64ae00af924abbe17674cc5f8437dd914b19/syntaxes/Scala.tmLanguage.json
 - Commit: `4fef64ae00af924abbe17674cc5f8437dd914b19` of https://github.com/scala/vscode-scala-syntax
-- In Punctum: `scala.tmLanguage.json`
+- In Stilion: `scala.tmLanguage.json`
 - Authors: Nicolas Stucki and the vscode-scala-syntax contributors
 - License: MIT License
 
@@ -2179,7 +2179,7 @@ SOFTWARE.
 
 - Source: https://github.com/tamasfe/taplo/blob/08f343be02ce1b20296470396a42f0fa47820449/editors/vscode/toml.tmLanguage.json
 - Commit: `08f343be02ce1b20296470396a42f0fa47820449` of https://github.com/tamasfe/taplo
-- In Punctum: `toml.tmLanguage.json`
+- In Stilion: `toml.tmLanguage.json`
 - Authors: Ferenc Tamás and the Taplo contributors
 - License: MIT License
 
@@ -2211,7 +2211,7 @@ SOFTWARE.
 
 - Source: https://github.com/ziglang/vscode-zig/blob/38309f0b1dc0c1bdc4b23e78594302bf28ef43d1/syntaxes/zig.tmLanguage.json
 - Commit: `38309f0b1dc0c1bdc4b23e78594302bf28ef43d1` of https://github.com/ziglang/vscode-zig
-- In Punctum: `zig.tmLanguage.json`
+- In Stilion: `zig.tmLanguage.json`
 - Authors: Marc Tiehuis and the vscode-zig contributors
 - License: MIT License
 

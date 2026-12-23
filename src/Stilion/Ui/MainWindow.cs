@@ -1,0 +1,2215 @@
+using System.Reflection;
+using Oire.Stilion.Coloring;
+using Oire.Stilion.Documents;
+using Oire.Stilion.Editing;
+using Oire.Stilion.Engine.Ignoring;
+using Oire.Stilion.Engine.Text;
+using Oire.Stilion.Engine.Workspaces;
+using Oire.Stilion.Services;
+using Oire.Stilion.Services.Configuration;
+using Oire.Stilion.Services.Session;
+using Oire.Stilion.Ui.Commands;
+using Oire.Stilion.Ui.Dialogs;
+using Oire.Stilion.Ui.Panes;
+using Oire.Stilion.Utils;
+using Oire.Stilion.Utils.Constants;
+using Serilog;
+using WxKit;
+using static WxKit.Gettext;
+using App = Oire.Stilion.Utils.Constants.App;
+
+namespace Oire.Stilion.Ui;
+
+/// <summary>
+/// Stilion's main window: the menus built from its <see cref="CommandCatalog"/>, the
+/// <see cref="ExplorerPane"/> on the left once a folder is open, the open documents in
+/// <see cref="EditorTabs"/> filling the rest, the two in a <see cref="SideBarSplitter"/>, F6 and
+/// Shift+F6 moving between them (<see cref="PaneNavigator"/>), and the native status bar with the fields of
+/// <see cref="StatusBarField"/>, for the current document. Its title is <c>&lt;file&gt; - Stilion</c>,
+/// with <c>*</c> before a modified file's name, as Notepad shows it, the folder's name between them
+/// once one is open, and Stilion alone with no document open.
+/// </summary>
+/// <remarks>
+/// <para>
+/// It announces through <see cref="Announcer"/>: the app's one <see cref="PrismAnnouncer"/> first,
+/// then a <see cref="LiveRegionAnnouncer"/> over a <see cref="LiveRegion"/> of its own.
+/// </para>
+/// <para>
+/// A window shows one folder at most: opening another closes its tabs first, asking to save those
+/// with changes, and File, New Window opens another window for a second folder.
+/// </para>
+/// <para>
+/// With a <see cref="Session"/>, exiting never asks: closing the last window, and File, Exit, back up
+/// every unsaved tab and the session, which the next start restores (<see cref="RestoreAsync"/>).
+/// Closing a window while another stays open asks first whether to save its modified tabs, with Save
+/// All, Don't Save and Cancel, since its session isn't kept; so does closing a window with no session.
+/// File, Close Window (Alt+F4), the title bar's close button and the system menu's Close all close it
+/// this way.
+/// </para>
+/// <para>
+/// The status bar changes a field only when its text changes, and the line and column only when
+/// the insertion point moves to another one, at idle time: a screen reader may announce each
+/// change. The line and column are the file's (<see cref="EditorPage.Lines"/>), never RichEdit's
+/// display lines, which count wrapped lines and soft line breaks too. Every member must be called
+/// on the GUI thread.
+/// </para>
+/// </remarks>
+internal sealed class MainWindow: Frame {
+    /// <summary>
+    /// The size the window opens at, in device-independent pixels, unless the session restores its own.
+    /// </summary>
+    private static readonly Size InitialSize = new(900, 650);
+
+    /// <summary>
+    /// The width of each status bar field, in the order of <see cref="StatusBarField"/>, in
+    /// device-independent pixels; the messages field, -1, takes what the others leave.
+    /// </summary>
+    private static readonly int[] FieldWidths = [-1, 150, 110, 50, 110, 100, 90];
+
+    private readonly AppFolders folders;
+    private readonly SettingsService settings;
+    private readonly Func<LiveRegion, IAnnouncer> createAnnouncer;
+    private readonly GrammarCatalog catalog;
+    private readonly ThemeCatalog themes;
+    private readonly ILogger logger = Log.ForContext<MainWindow>();
+    private readonly string[] shownFields = new string[FieldWidths.Length];
+
+    /// <summary>
+    /// The tabs restored from their backups whose files haven't been checked on disk yet, which may
+    /// have changed, or gone, since: none saves itself until its check is done.
+    /// </summary>
+    private readonly HashSet<EditorPage> notCheckedYet = [];
+
+    private (int Line, int Column) shownPosition = (-1, -1);
+
+    /// <summary>
+    /// The language each open document's name gave it as the languages started changing
+    /// (<see cref="OnLanguagesChanging"/>); null the rest of the time.
+    /// </summary>
+    private Dictionary<EditorPage, CodeLanguage?>? languagesBefore;
+
+    /// <summary>Whether the user answered the question before the window closes, which mustn't come again.</summary>
+    private bool isCloseConfirmed;
+
+    /// <summary>Whether the question before the window closes is coming or being asked now.</summary>
+    private bool isConfirmingClose;
+
+    /// <summary>
+    /// Whether <see cref="ConfirmCloseAsync"/> is asking about, or saving, the window's tabs, or has
+    /// closed the window: its files don't save themselves meanwhile, so Don't Save means it.
+    /// </summary>
+    private bool isHoldingForClose;
+
+    /// <summary>
+    /// Creates the window with one new untitled document, announcing through <paramref name="prism"/> first.
+    /// </summary>
+    /// <param name="folders">The app's folders, which Help opens.</param>
+    /// <param name="settings">The settings, read as they're needed, such as Ctrl+Tab's order.</param>
+    /// <param name="prism">The app's one announcer through prism.</param>
+    /// <param name="grammars">
+    /// The app's one catalog of languages (<see cref="CreateGrammars"/>), which every window shares; a
+    /// catalog of the window's own when null.
+    /// </param>
+    public MainWindow(AppFolders folders, SettingsService settings, PrismAnnouncer prism, GrammarCatalog? grammars = null)
+        : this(folders, settings, AnnouncerFor(prism), grammars) { }
+
+    /// <summary>
+    /// The app's announcer for a window, made of its live region: <paramref name="prism"/> first, and
+    /// what <paramref name="createFallback"/> makes of the live region, the window's
+    /// <see cref="LiveRegionAnnouncer"/> unless a test gives its own, only when prism has no screen
+    /// reader (<see cref="CompositeAnnouncer"/>).
+    /// </summary>
+    internal static Func<LiveRegion, IAnnouncer> AnnouncerFor(
+        PrismAnnouncer prism,
+        Func<LiveRegion, IAnnouncer>? createFallback = null
+    ) {
+        ArgumentNullException.ThrowIfNull(prism);
+
+        return region => new CompositeAnnouncer(prism, createFallback?.Invoke(region) ?? new LiveRegionAnnouncer(region));
+    }
+
+    /// <summary>
+    /// The catalog of languages the app's windows share, over the grammars folder of
+    /// <paramref name="folders"/>, or over none when it couldn't be made, which is logged: then
+    /// nothing can be imported.
+    /// </summary>
+    internal static GrammarCatalog CreateGrammars(AppFolders folders) {
+        ArgumentNullException.ThrowIfNull(folders);
+
+        string? grammarsFolder;
+        try {
+            grammarsFolder = folders.Grammars;
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            Log.ForContext<MainWindow>().Warning(error, "Unable to create the grammars folder");
+            grammarsFolder = null;
+        }
+
+        return new GrammarCatalog(grammarsFolder);
+    }
+
+    /// <summary>
+    /// Creates the window with one new untitled document, announcing through what
+    /// <paramref name="createAnnouncer"/> makes of the window's live region, so tests capture the
+    /// announcements, and coloring through <paramref name="grammars"/>, which the windows it opens
+    /// share, or a catalog of its own when null (<see cref="CreateGrammars"/>).
+    /// </summary>
+    internal MainWindow(
+        AppFolders folders,
+        SettingsService settings,
+        Func<LiveRegion, IAnnouncer> createAnnouncer,
+        GrammarCatalog? grammars = null
+    )
+        : base(null, App.Name) {
+        ArgumentNullException.ThrowIfNull(folders);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(createAnnouncer);
+
+        this.folders = folders;
+        this.settings = settings;
+        this.createAnnouncer = createAnnouncer;
+        ShowAboutBox = info => AboutBox.Show(info, this);
+        ChooseThemeFile = AskForThemeFile;
+        ChooseLanguageFile = AskForLanguageFile;
+        ChooseFolder = AskForFolder;
+        AskToSaveWindow = names => SaveChangesDialog.AskForWindow(this, names);
+        Size = FromDip(InitialSize);
+
+        // Filled once the tabs and the switcher its commands run are there (AddCommands).
+        Commands = new CommandCatalog();
+        catalog = grammars ?? CreateGrammars(folders);
+        themes = new ThemeCatalog(catalog, ThemesFolder(folders));
+        // It shows nothing, so it stays out of the sizer.
+        Announcer = createAnnouncer(new LiveRegion(this));
+        // The explorer on the left, the tabs on the right; the sash between them moves with the
+        // mouse, and with View, Wider Side Bar and Narrower Side Bar.
+        Splitter = new SideBarSplitter(this);
+        // Before the tabs, so Tab goes from it to them, as it's on their left. Hidden until a folder opens.
+        Explorer = new ExplorerPane(Splitter, Announcer, settings) {
+            OpenFile = async (workspace, path) => await OpenFileAsync(workspace, path),
+        };
+        Recent = new RecentHistory(settings);
+        Tabs = new EditorTabs(Splitter, catalog, themes.Choose(settings.Current.Appearance, ReadSystemTheme())) {
+            TextFont = EditorFont.From(settings.Current.Editor),
+        };
+        Splitter.SetPanes(Explorer, Tabs);
+        NavigatedPane editorPane = new(Tabs, Tabs.FocusCurrent);
+        // F6 goes from the explorer to the editor, and Phase 2's bottom pane comes after the editor.
+        Navigator = new PaneNavigator([new NavigatedPane(Explorer, Explorer.Tree.SetFocus), editorPane], editorPane, Announcer);
+        // The setting is the default for each new tab, the first one included.
+        Tabs.PageAdded += (_, page) => {
+            page.IsWordWrapped = this.settings.Current.Editor.WordWrap;
+            // Pages are added once the catalog is filled, from the first untitled one on.
+            page.EditorContextMenu = new EditorContextMenu(page.Editor, Commands);
+            // Lines Tab and Shift+Tab change through TOM, which screen readers don't echo.
+            page.Indenter.Announce = message => Announcer.Announce(message, AnnouncementPriority.Medium);
+        };
+        ChooseLanguage = current => LanguageDialog.Ask(this, catalog, current, Announcer, RemoveLanguage);
+        UndoAnnouncer = new UndoAnnouncer(Announcer);
+        Documents = new DocumentService(this, Tabs, Announcer, settings) { ShowMessage = ShowMessage };
+        Tabs.Save = Documents.SaveAsync;
+        // The documents of the files the explorer renames or deletes follow them.
+        Explorer.ItemRenamed = Documents.FollowRename;
+        Explorer.ItemDeleted = Documents.FollowDelete;
+        // Through the documents', which tests replace through ShowError.
+        Explorer.ShowError = message => Documents.ShowError(message);
+        // What the window must say or ask about a file changed on disk waits until it's the active
+        // window, with no dialog of its own over it. The open folder's files follow its explorer's watch.
+        DiskWatcher = new DiskChangeWatcher(Tabs, Documents) { CanTellNow = () => IsActive };
+        // An automatic save that found its file changed or gone wrote nothing: the user is told or asked.
+        Documents.CheckOnDisk = page => DiskWatcher.CheckFilesAsync([page]);
+        // A save by hand asks before writing over a file changed on disk whose question waits, as in a
+        // tab in the background that Save All or closing the window saves.
+        Documents.HasDiskQuestion = DiskWatcher.HasQuestion;
+        Explorer.ChangesOnDisk = async (workspace, changes) =>
+            await DiskWatcher.ApplyChangesAsync(workspace, changes);
+        // Files save themselves as the settings say, never while a question about one waits, nor while
+        // the explorer moves files about, nor before a tab restored from its backup has had its file
+        // checked on disk, nor while the window asks whether to save its tabs before it closes.
+        AutoSaver = new AutoSaver(Tabs, Documents, settings, Announcer) {
+            ShowMessage = ShowMessage,
+            IsOnHold = page => isHoldingForClose || DiskWatcher.HasQuestion(page) || Explorer.IsMovingItems
+                || notCheckedYet.Contains(page),
+        };
+        BoxSizer sizer = new(Orientation.Horizontal);
+        sizer.Add(Splitter, new SizerFlags(1).Expand());
+        Sizer = sizer;
+        Switcher = new TabSwitcher(Tabs, Announcer, () => this.settings.Current.General.CtrlTabOrder);
+        // Ctrl+Tab reaches the switcher wherever the focus is, and so must Ctrl's release.
+        Switcher.Watch(Explorer.Tree);
+        Switcher.Watch(Tabs.Book);
+        Switcher.Watch(Tabs.EmptyArea);
+        FindReplace = new FindReplaceController(this, Tabs, Announcer) { ShowMessage = ShowMessage };
+
+        AddCommands();
+        MenuBuilder.Attach(this, Commands);
+        ExplorerMenu = new ExplorerContextMenu(Explorer, Commands);
+        WindowMenu = new WindowMenu(this, Tabs);
+        ThemeMenu = new ThemeMenu(this, Commands, themes, () => this.settings.Current.Appearance, ChooseTheme);
+        Chords = new ChordHandler(Commands, ShowMessage, Announcer);
+        // Every key, before the focused control has it: a chord's keys go no further.
+        CharHook += (_, e) => {
+            // Escape while Ctrl+Tab chooses stays where it was, wherever the focus is; Escape in the
+            // explorer goes back to the editor.
+            if (!Switcher.HandleKey(e.KeyCode) && !Chords.HandleKey(e.KeyCode, e.Modifiers) && !Navigator.HandleKey(e.KeyCode, e.Modifiers)) {
+                e.Skip();
+            }
+        };
+
+        // The native status bar, which screen readers read on request. Menu items have no help
+        // text to show in it.
+        CreateStatusBar(FieldWidths.Length);
+        SetStatusWidths(FieldWidths.Select(width => width < 0 ? width : FromDip(width)));
+
+        Idle += OnIdle;
+        // Windows went light, dark or high contrast, or its colors changed: wxWidgets raises it for
+        // WM_SYSCOLORCHANGE, and for WM_SETTINGCHANGE with ImmersiveColorSet, the light or dark setting.
+        SystemColorsChanged += (_, e) => {
+            e.Skip();
+            ApplyTheme();
+        };
+        settings.Changed += OnSettingsChanged;
+        // A language another window imports or removes colors this window's documents too.
+        catalog.LanguagesChanging += OnLanguagesChanging;
+        catalog.LanguagesChanged += OnLanguagesChanged;
+        Closing += OnClosing;
+        // The settings and the languages outlive the window.
+        Disposed += (_, _) => {
+            this.settings.Changed -= OnSettingsChanged;
+            catalog.LanguagesChanging -= OnLanguagesChanging;
+            catalog.LanguagesChanged -= OnLanguagesChanged;
+            Recent.Dispose();
+            AutoSaver.Dispose();
+            DiskWatcher.Dispose();
+        };
+        Tabs.CurrentChanged += (_, _) => {
+            // A message, or a chord waiting, was about the document before.
+            Chords.Cancel();
+            ShowMessage(String.Empty);
+            ShowTitle();
+            ShowStatus();
+        };
+        Documents.DocumentChanged += (_, page) => {
+            if (ReferenceEquals(page, Tabs.Current)) {
+                ShowTitle();
+                ShowStatus();
+            }
+        };
+        Tabs.PageEdited += (sender, e) => {
+            if (ReferenceEquals(sender, Tabs.Current)) {
+                ShowTitle();
+            }
+
+            // An undo or a redo Edit, Undo or Edit, Redo ran says what it changed; typing says nothing.
+            UndoAnnouncer.Announce(e);
+        };
+        // Ctrl may be released in another window, and the release never comes here.
+        Activated += (_, e) => {
+            e.Skip();
+            if (!e.IsActive) {
+                Switcher.Forget();
+                Chords.Cancel();
+            } else {
+                // Said or asked about a file changed on disk while the window was in the background.
+                DiskWatcher.ShowNoticeLater();
+            }
+        };
+
+        Tabs.AddUntitled();
+        ShowTitle();
+        ShowStatus();
+    }
+
+    /// <summary>The open documents, each on a tab.</summary>
+    internal EditorTabs Tabs { get; }
+
+    /// <summary>
+    /// What keeps the window's session for the next start, which <see cref="SessionService.Attach"/>
+    /// sets; null while none does, as in tests and check runs: then closing the window asks to save its
+    /// modified tabs, and File, Exit closes it alone.
+    /// </summary>
+    internal SessionService? Session { get; set; }
+
+    /// <summary>
+    /// Asks whether to save the window's modified documents, by their names, before it closes; tests
+    /// replace it, since the dialog waits for the user.
+    /// </summary>
+    internal Func<IReadOnlyList<string>, SaveChangesAnswer> AskToSaveWindow { get; set; }
+
+    /// <summary>The open folder's tree, on the left; hidden while no folder is open.</summary>
+    internal ExplorerPane Explorer { get; }
+
+    /// <summary>
+    /// The splitter of the explorer, on the left, and the tabs: whether the explorer is shown, and its
+    /// width, which the session keeps (Task 27).
+    /// </summary>
+    internal SideBarSplitter Splitter { get; }
+
+    /// <summary>F6 and Shift+F6 between the explorer and the editor, and Escape back to the editor.</summary>
+    internal PaneNavigator Navigator { get; }
+
+    /// <summary>The open folder; null while none is.</summary>
+    internal IWorkspace? Workspace { get; private set; }
+
+    /// <summary>The settings the window reads, and changes, such as when deleting stops asking.</summary>
+    internal SettingsService Settings => settings;
+
+    /// <summary>The explorer's context menu, of the explorer's commands.</summary>
+    internal ExplorerContextMenu ExplorerMenu { get; }
+
+    /// <summary>
+    /// The Recycle Bin the explorer sends files and folders to, given to each folder opened; tests
+    /// give their own, so they never touch the user's.
+    /// </summary>
+    internal IRecycleBin RecycleBin { get; set; } = new WindowsRecycleBin();
+
+    /// <summary>The folders and files opened lately, which File, Open Recent lists.</summary>
+    internal RecentHistory Recent { get; }
+
+    /// <summary>
+    /// Raised when File, New Window made another window, before it's shown, so the app can follow
+    /// every window it has.
+    /// </summary>
+    internal event EventHandler<MainWindow>? WindowOpened;
+
+    /// <summary>
+    /// Shows a window File, New Window made, with the focus in its editor; tests replace it, so a
+    /// test's window never takes the foreground. The new window takes it on.
+    /// </summary>
+    internal Action<MainWindow> ShowNewWindow { get; set; } = static window => window.ShowWithEditorFocused();
+
+    /// <summary>
+    /// Asks for a folder to open, and gives its path, or null when the user canceled; tests replace
+    /// it, since the dialog waits for the user.
+    /// </summary>
+    internal Func<string?> ChooseFolder { get; set; }
+
+    /// <summary>Ctrl+Tab and Ctrl+Shift+Tab.</summary>
+    internal TabSwitcher Switcher { get; }
+
+    /// <summary>The Window menu's list of the open documents.</summary>
+    internal WindowMenu WindowMenu { get; }
+
+    /// <summary>Opens files into the tabs and saves them.</summary>
+    internal DocumentService Documents { get; }
+
+    /// <summary>Follows the open files on disk: reloads them, or asks, when another program changes them.</summary>
+    internal DiskChangeWatcher DiskWatcher { get; }
+
+    /// <summary>Saves the documents by themselves, after a delay or when the focus leaves their editor, as the settings say.</summary>
+    internal AutoSaver AutoSaver { get; }
+
+    /// <summary>Find and Replace in the current document, and the Find dialog.</summary>
+    internal FindReplaceController FindReplace { get; }
+
+    /// <summary>View, Theme: Follow Windows, every theme, and Import Theme.</summary>
+    internal ThemeMenu ThemeMenu { get; }
+
+    /// <summary>The themes the editors can be shown in, bundled and imported.</summary>
+    internal ThemeCatalog Themes => themes;
+
+    /// <summary>The languages the editors color, bundled and imported.</summary>
+    internal GrammarCatalog Grammars => catalog;
+
+    /// <summary>Waits for the second key of a chord, such as Save All's Ctrl+K S.</summary>
+    internal ChordHandler Chords { get; }
+
+    /// <summary>The current document's editor page.</summary>
+    /// <exception cref="InvalidOperationException">No document is open.</exception>
+    internal EditorPage Page => Tabs.Current ?? throw new InvalidOperationException("No document is open.");
+
+    /// <summary>The text control the current document is shown and edited in.</summary>
+    /// <exception cref="InvalidOperationException">No document is open.</exception>
+    internal TextCtrl Editor => Page.Editor;
+
+    /// <summary>Keeps the editor's lines in view colored.</summary>
+    /// <exception cref="InvalidOperationException">The file's language has no grammar.</exception>
+    internal ColoringController Coloring => Page.Coloring;
+
+    /// <summary>The window's commands, which its menus are built from.</summary>
+    internal CommandCatalog Commands { get; }
+
+    /// <summary>What the window announces through: prism's screen reader, or else its live region.</summary>
+    internal IAnnouncer Announcer { get; }
+
+    /// <summary>Says what Undo and Redo changed, or that there was nothing to undo or redo.</summary>
+    internal UndoAnnouncer UndoAnnouncer { get; }
+
+    /// <summary>The format of the current document: how its file stores the text.</summary>
+    /// <exception cref="InvalidOperationException">No document is open.</exception>
+    internal TextFileFormat Format => Page.Document.Format;
+
+    /// <summary>Opens a folder in File Explorer, false when Windows couldn't; tests replace it.</summary>
+    internal Func<string, bool> OpenFolder { get; set; } = Desktop.Open;
+
+    /// <summary>
+    /// Asks for the language a document is colored as, its own (null for plain text) selected, and
+    /// gives the choice, or null when the user canceled (<see cref="LanguageDialog"/>); tests replace
+    /// it, since the dialog waits for the user.
+    /// </summary>
+    internal Func<CodeLanguage?, LanguageChoice?> ChooseLanguage { get; set; }
+
+    /// <summary>
+    /// Reads what Windows shows, light, dark or high contrast, and its window colors
+    /// (<see cref="SystemTheme.Read"/>); tests replace it, so they never change the machine's theme.
+    /// The window reads it again when Windows' colors change, and the theme follows.
+    /// </summary>
+    internal Func<SystemTheme> ReadSystemTheme { get; set; } = SystemTheme.Read;
+
+    /// <summary>
+    /// Asks for a VS Code theme file or extension package to import, and gives its path, or null when
+    /// the user canceled; tests replace it, since the dialog waits for the user.
+    /// </summary>
+    internal Func<string?> ChooseThemeFile { get; set; }
+
+    /// <summary>
+    /// Asks for a VS Code extension package to import languages from, and gives its path, or null
+    /// when the user canceled; tests replace it, since the dialog waits for the user.
+    /// </summary>
+    internal Func<string?> ChooseLanguageFile { get; set; }
+
+    /// <summary>
+    /// Shows the Settings dialog File, Settings made, and gives what closed it; tests replace it,
+    /// since the dialog waits for the user.
+    /// </summary>
+    internal Func<SettingsDialog, int> ShowSettingsDialog { get; set; } = static dialog => dialog.ShowModal();
+
+    /// <summary>Shows the About box; tests replace it, since it waits for the user.</summary>
+    internal Action<AboutDialogInfo> ShowAboutBox { get; set; }
+
+    /// <summary>Tells the user something went wrong; tests replace it, since it waits for the user.</summary>
+    internal Action<string> ShowError {
+        get => Documents.ShowError;
+        set => Documents.ShowError = value;
+    }
+
+    /// <summary>
+    /// Asks where to save the document named so, starting in the folder given (null for none), null
+    /// when the user canceled; tests replace it, since the dialog waits for the user.
+    /// </summary>
+    internal Func<string?, string, string?> ChooseSavePath {
+        get => Documents.ChooseSavePath;
+        set => Documents.ChooseSavePath = value;
+    }
+
+    /// <summary>What a field of the status bar shows.</summary>
+    internal string GetStatusText(StatusBarField field) => StatusBar?.GetStatusText((int)field) ?? String.Empty;
+
+    /// <summary>
+    /// Shows the window with the focus in the current editor, where typing and the screen reader
+    /// start, or in the empty area with no document open.
+    /// </summary>
+    internal void ShowWithEditorFocused() {
+        Show();
+        Tabs.FocusCurrent();
+    }
+
+    /// <summary>
+    /// Shows <paramref name="text"/> in the current editor as a file just opened, colored with the grammar
+    /// of the language of <paramref name="fileName"/> and with the focus in the editor
+    /// (<see cref="EditorPage.ShowText"/>), and puts its language in the status bar.
+    /// </summary>
+    /// <param name="text">The file's text; its line breaks may be <c>\r\n</c>, <c>\r</c> or <c>\n</c>.</param>
+    /// <param name="fileName">
+    /// The file's name, or an extension with its dot, such as <c>.cs</c>
+    /// (<see cref="GrammarCatalog.FindLanguage"/>).
+    /// </param>
+    internal void ShowText(string text, string fileName) {
+        Page.ShowText(text, fileName);
+        ShowTitle();
+        ShowStatus();
+    }
+
+    /// <summary>
+    /// Opens the file at <paramref name="path"/> through the open folder's workspace when it's in it,
+    /// or else a <see cref="LocalWorkspace"/> on its own folder (<see cref="DocumentService.OpenAsync"/>),
+    /// or switches to its tab when it's open.
+    /// </summary>
+    /// <returns>The file's page, or null when it didn't open.</returns>
+    internal async Task<EditorPage?> OpenAsync(string path) {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        var fullPath = Path.GetFullPath(path);
+        return await OpenFileAsync(WorkspaceOf(fullPath), fullPath);
+    }
+
+    /// <summary>
+    /// Opens a new, empty document for <paramref name="path"/>, a file not there yet, which saving
+    /// creates (<see cref="DocumentService.OpenNewAsync"/>), through the open folder's workspace when
+    /// it's in it, or switches to its tab when it's open. It isn't put on File, Open Recent, since
+    /// there's no file to open again until it's saved.
+    /// </summary>
+    /// <returns>The document's page, or null when the window went away meanwhile.</returns>
+    internal async Task<EditorPage?> OpenNewFileAsync(string path) {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        var fullPath = Path.GetFullPath(path);
+        return await Documents.OpenNewAsync(WorkspaceOf(fullPath), fullPath);
+    }
+
+    /// <summary>
+    /// Opens the file <paramref name="path"/> of <paramref name="workspace"/> in a tab, with the focus
+    /// in its editor (<see cref="DocumentService.OpenAsync"/>), and puts it first on File, Open Recent.
+    /// </summary>
+    /// <returns>The file's page, or null when it didn't open.</returns>
+    internal async Task<EditorPage?> OpenFileAsync(IWorkspace workspace, string path) {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        var page = await Documents.OpenAsync(workspace, path);
+        // Only local paths can be opened again from the list.
+        if (page is not null && workspace.Kind == WorkspaceKind.Local && !IsDisposed) {
+            Recent.AddFile(path);
+        }
+
+        return page;
+    }
+
+    /// <summary>
+    /// Opens <paramref name="folder"/> in the explorer, which takes the focus, and puts it first on
+    /// File, Open Recent. A window that has a folder closes its tabs first, asking to save those with
+    /// changes: a window shows one folder. A folder that isn't there says so, and leaves the list.
+    /// </summary>
+    /// <returns>Whether it opened: false when it isn't there, or the user kept a tab open.</returns>
+    internal async Task<bool> OpenFolderAsync(string folder) {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+
+        var (workspace, isThere) = await FindFolderAsync(folder);
+        if (!isThere) {
+            Recent.Remove(workspace.Root);
+            ShowError(_("The folder {0} isn't there anymore.", workspace.Root));
+            return false;
+        }
+
+        if (Workspace is not null && !await CloseAllTabsAsync()) {
+            return false;
+        }
+
+        // The user asked for the folder: the explorer shows it, even if it was hidden.
+        Splitter.ShowSideBar();
+        Recent.AddFolder(workspace.Root);
+        await ShowFolderAsync(workspace);
+        // The user asked for the folder: its tree takes the focus, which the screen reader reads.
+        if (!IsDisposed && ReferenceEquals(Workspace, workspace)) {
+            Explorer.Tree.SetFocus();
+        }
+
+        return true;
+    }
+
+    /// <summary>A workspace on <paramref name="folder"/>, and whether it's there, a folder.</summary>
+    private async Task<(LocalWorkspace Workspace, bool IsThere)> FindFolderAsync(string folder) {
+        LocalWorkspace workspace = new(folder, RecycleBin);
+        WorkspaceFileInfo? info;
+        try {
+            info = await workspace.GetInfoAsync(workspace.Root, CancellationToken.None);
+        } catch (WorkspaceException error) {
+            logger.Warning(error, "Unable to open the folder {Folder}", workspace.Root);
+            info = null;
+        }
+
+        return (workspace, info is not null && IgnoreRules.IsFolder(info.Kind));
+    }
+
+    /// <summary>
+    /// Makes <paramref name="workspace"/> the window's folder and shows it in the explorer, whose watch
+    /// its files follow, if it could start one, rather than watches of their own.
+    /// </summary>
+    private async Task ShowFolderAsync(LocalWorkspace workspace) {
+        Workspace = workspace;
+        ShowTitle();
+        await Explorer.ShowFolderAsync(workspace, settings.Current.Files.Excludes);
+        if (!IsDisposed && ReferenceEquals(Workspace, workspace)) {
+            DiskWatcher.Folder = Explorer.IsWatching ? workspace : null;
+        }
+
+        logger.Information("Opened the folder {Folder}", workspace.Root);
+    }
+
+    /// <summary>
+    /// What the session keeps of the window (<see cref="WindowState"/>): its folder, place and side
+    /// bar, and its tabs in order, each with the backup <paramref name="backupOf"/> gives it, null for
+    /// none, the current one, and the order they were used in.
+    /// </summary>
+    /// <param name="progress">
+    /// How far the window's restore has come, while it's restored: the tabs not back yet stay as the
+    /// session kept them, with their backups, at their places among those back, and a window whose
+    /// tabs haven't begun coming back stays as it was; null once restored.
+    /// </param>
+    /// <param name="backupOf">The backup of a page's unsaved text, null for none.</param>
+    internal WindowState CaptureState(RestoreProgress? progress, Func<EditorPage, string?> backupOf) {
+        ArgumentNullException.ThrowIfNull(backupOf);
+
+        if (progress is { HasStarted: false }) {
+            return progress.State;
+        }
+
+        List<EditorPage> kept = [];
+        List<TabState> tabs = [];
+        foreach (var page in Tabs.Pages) {
+            // Only this machine's files can be opened again.
+            if (page.Document.Workspace is { Kind: not WorkspaceKind.Local }) {
+                continue;
+            }
+
+            kept.Add(page);
+            tabs.Add(CaptureTab(page, backupOf(page)));
+        }
+
+        var shown = new WindowState {
+            Folder = Workspace is { Kind: WorkspaceKind.Local } folder ? folder.Root : null,
+            Geometry = SaveGeometry()?.ToString(),
+            ExplorerVisible = Splitter.IsSideBarShown,
+            ExplorerWidth = Splitter.SideBarWidth,
+            Tabs = tabs,
+            ActiveTab = Tabs.Current is { } current ? kept.IndexOf(current) : -1,
+            RecentlyUsed = [.. Tabs.RecentlyUsed.Select(page => kept.IndexOf(page)).Where(index => index >= 0)],
+        };
+        return progress is null ? shown : WithTabsNotBackYet(shown, kept, progress);
+    }
+
+    /// <summary>
+    /// <paramref name="shown"/>, the window as it shows while it's restored, with the tabs not back yet
+    /// put in at their places as the session kept them (<paramref name="progress"/>), and the tabs the
+    /// user opened meanwhile after them; an empty untitled tab with no changes, the one the window
+    /// opened with, is left out.
+    /// </summary>
+    private static WindowState WithTabsNotBackYet(WindowState shown, List<EditorPage> kept, RestoreProgress progress) {
+        var state = progress.State;
+        List<TabState> tabs = [];
+        List<EditorPage?> pages = [];
+        Dictionary<int, int> fromSession = [];
+        HashSet<EditorPage> placed = [];
+        for (var index = 0; index < state.Tabs.Count; index++) {
+            if (!progress.IsDone(index)) {
+                fromSession[index] = tabs.Count;
+                tabs.Add(state.Tabs[index]);
+                pages.Add(null);
+            } else if (progress.PageAt(index) is { } page && kept.IndexOf(page) is var at and >= 0 && placed.Add(page)) {
+                fromSession[index] = tabs.Count;
+                tabs.Add(shown.Tabs[at]);
+                pages.Add(page);
+            }
+        }
+
+        foreach (var page in kept) {
+            if (placed.Contains(page)
+                || (page.Document is { IsUntitled: true, IsModified: false } && page.Editor.LastPosition == 0)) {
+                continue;
+            }
+
+            tabs.Add(shown.Tabs[kept.IndexOf(page)]);
+            pages.Add(page);
+        }
+
+        int IndexOfShown(int shownIndex) => shownIndex >= 0 && shownIndex < kept.Count ? pages.IndexOf(kept[shownIndex]) : -1;
+
+        var active = IndexOfShown(shown.ActiveTab);
+        if (active < 0 && fromSession.TryGetValue(state.ActiveTab, out var fromState)) {
+            active = fromState;
+        }
+
+        List<int> recentlyUsed = [.. shown.RecentlyUsed.Select(IndexOfShown).Where(index => index >= 0)];
+        recentlyUsed.AddRange(state.RecentlyUsed
+            .Where(index => !progress.IsDone(index) && fromSession.ContainsKey(index))
+            .Select(index => fromSession[index]));
+        return shown with {
+            Folder = shown.Folder ?? state.Folder,
+            Tabs = tabs,
+            ActiveTab = active >= 0 ? active : tabs.Count - 1,
+            RecentlyUsed = [.. recentlyUsed.Distinct()],
+        };
+    }
+
+    /// <summary>What the session keeps of <paramref name="page"/>'s tab, its backup <paramref name="backup"/>.</summary>
+    private TabState CaptureTab(EditorPage page, string? backup) {
+        var document = page.Document;
+        var format = document.Format;
+        // A language chosen by hand, plain text among them, over the one the name gives; a large or
+        // binary file has none to choose.
+        string? language = null;
+        if (!document.IsLargeFile && !document.IsBinary && !Equals(page.Language, catalog.FindLanguage(page.DocumentName))) {
+            language = page.Language?.Id ?? TabState.PlainTextLanguage;
+        }
+
+        return new TabState {
+            Path = document.Path,
+            UntitledName = document.IsUntitled ? document.UntitledName : null,
+            CodePage = format.CodePage,
+            ByteOrderMark = format.HasByteOrderMark,
+            LineEnding = format.LineEnding,
+            Language = language,
+            SelectionStart = page.Editor.SelectionStart,
+            SelectionLength = page.Editor.SelectionLength,
+            FirstVisibleLine = page.Viewport.FirstVisibleLine,
+            Backup = backup,
+            DiskContent = document.DiskContent,
+            Lossy = document.IsLossy,
+        };
+    }
+
+    /// <summary>
+    /// Opens again what the session kept of the window (<paramref name="state"/>): its place, which
+    /// takes effect best before the window is shown, its folder and side bar, and its tabs in order,
+    /// each with its text, from its backup when it had unsaved changes, still unsaved, its format, its
+    /// language when chosen by hand, its selection and view; then the current tab, and the order
+    /// Ctrl+Tab follows. The untitled tab the window opened with makes way. Asks nothing and shows no
+    /// dialog: a folder or file no longer there is said once in the status bar, and a backup whose
+    /// file changed or went since is said or asked about as a change on disk is
+    /// (<see cref="DiskChangeWatcher"/>). Must be called on the GUI thread.
+    /// </summary>
+    /// <param name="state">The window as the session kept it.</param>
+    /// <param name="currentRestored">
+    /// Called once the window's place, its folder and its current tab are back, before the other tabs,
+    /// so the window can be shown with the current tab while they come back behind it, each on its tab
+    /// in order, none made current nor given the focus. Null restores every tab first, as does a
+    /// current tab that couldn't come back; it's then called after them.
+    /// </param>
+    internal async Task RestoreAsync(WindowState state, Action? currentRestored = null) {
+        ArgumentNullException.ThrowIfNull(state);
+
+        if (state.Geometry is { } text && WindowGeometry.TryParse(text, out var geometry) && geometry is not null) {
+            RestoreGeometry(geometry);
+        }
+
+        if (state.ExplorerWidth is { } width) {
+            Splitter.SideBarWidth = width;
+        }
+
+        List<string> missing = [];
+        List<string> unread = [];
+        if (state.Folder is { } folderPath) {
+            var (workspace, isThere) = await FindFolderAsync(folderPath);
+            if (isThere) {
+                if (state.ExplorerVisible) {
+                    Splitter.ShowSideBar();
+                }
+
+                await ShowFolderAsync(workspace);
+            } else {
+                logger.Warning("Not restoring the folder {Folder}: it isn't there anymore", folderPath);
+                missing.Add(folderPath);
+            }
+        }
+
+        if (IsDisposed) {
+            return;
+        }
+
+        var spare = Tabs.Current is { Document.IsUntitled: true, Document.IsModified: false } first && first.Editor.LastPosition == 0
+            ? first
+            : null;
+        var restored = new EditorPage?[state.Tabs.Count];
+        List<EditorPage> fromBackups = [];
+        // Told each tab done, so the session written meanwhile keeps those not back yet.
+        var progress = Session?.RestoreProgressOf(this);
+
+        // Restores the tab at index: behind the current one, at its place among the tabs back so far,
+        // once the window is shown; otherwise current, after the others or in the spare's place.
+        async Task<bool> RestoreTabAsync(int index, bool isBehind) {
+            var tab = state.Tabs[index];
+            var backup = tab.Backup is { } name ? Session?.ReadBackup(name) : null;
+            // There, but held by another program or barred: the tab comes back without it, and it's kept.
+            var unreadBackup = backup is null && tab.Backup is { } named && Session?.HasBackup(named) == true ? named : null;
+            int? behindAt = isBehind ? restored.Take(index).OfType<EditorPage>().Distinct().Count() : null;
+            var page = await Documents.RestoreAsync(
+                isBehind ? null : spare,
+                tab.Path is { } path ? WorkspaceOf(path) : null,
+                tab,
+                backup,
+                behindAt
+            );
+            if (IsDisposed) {
+                return false;
+            }
+
+            if (unreadBackup is not null) {
+                // Named again only by the tab's own page: not when none came back, nor when a tab
+                // before it holds the file.
+                var owner = page is not null && Array.IndexOf(restored, page) is var holder && (holder < 0 || holder == index)
+                    ? page
+                    : null;
+                Session?.KeepUnread(owner, unreadBackup);
+                unread.Add(tab.Path is { } unreadPath ? Path.GetFileName(unreadPath) : tab.UntitledName ?? unreadBackup);
+            }
+
+            if (page is null) {
+                missing.Add(tab.Path ?? tab.UntitledName ?? String.Empty);
+                progress?.Restored(index, null);
+                return true;
+            }
+
+            // A file the session named twice, as two tabs of one file once could: the tab restored
+            // first holds it, and keeps its own backup, not this one's.
+            if (Array.IndexOf(restored, page) is var earlier and >= 0 && earlier != index) {
+                logger.Warning("Not restoring {Path} a second time: a tab before it holds it", tab.Path);
+                progress?.Restored(index, null);
+                return true;
+            }
+
+            if (ReferenceEquals(page, spare)) {
+                spare = null;
+            }
+
+            restored[index] = page;
+            if (backup is not null && tab.Backup is { } kept) {
+                fromBackups.Add(page);
+                notCheckedYet.Add(page);
+                if (page.Document.IsModified) {
+                    Session?.Adopt(page, kept);
+                }
+            }
+
+            RestoreLanguage(page, tab.Language);
+            page.RestoreView(tab.SelectionStart, tab.SelectionLength, tab.FirstVisibleLine);
+            progress?.Restored(index, page);
+            return true;
+        }
+
+        // The current tab first, alone, when the window is to be shown with it: the others, each a
+        // file read and colored, would keep the window from appearing a quarter of a second each.
+        var activeIndex = state.ActiveTab >= 0 && state.ActiveTab < restored.Length ? state.ActiveTab : -1;
+        var isShown = false;
+        if (currentRestored is not null && activeIndex >= 0) {
+            if (!await RestoreTabAsync(activeIndex, isBehind: false)) {
+                return;
+            }
+
+            if (restored[activeIndex] is { } current && ReferenceEquals(Tabs.Current, current)) {
+                // The untitled tab the window opened with went in its place, or goes now, before the
+                // window shows it.
+                if (spare is not null && Tabs.Pages.Contains(spare)) {
+                    Tabs.CloseKeepingFocus(spare);
+                    spare = null;
+                }
+
+                ShowTitle();
+                ShowStatus();
+                isShown = true;
+                currentRestored();
+            }
+        }
+
+        for (var index = 0; index < state.Tabs.Count; index++) {
+            if (isShown && index == activeIndex) {
+                continue;
+            }
+
+            if (!await RestoreTabAsync(index, isBehind: isShown)) {
+                return;
+            }
+        }
+
+        // The untitled tab the window opened with goes, unless no tab came back in its place; a window
+        // left with no tab comes back with none.
+        if (spare is not null && Tabs.Pages.Contains(spare) && (state.Tabs.Count == 0 || restored.Any(page => page is not null))) {
+            Tabs.CloseKeepingFocus(spare);
+        }
+
+        // Once shown, the current tab is the user's to change.
+        if (!isShown && activeIndex >= 0 && restored[activeIndex] is { } active) {
+            Tabs.Select(active);
+        }
+
+        Tabs.RestoreRecentlyUsed(state.RecentlyUsed.Select(index => restored[index]).OfType<EditorPage>());
+        Session?.FinishRestore(this);
+        ShowTitle();
+        ShowStatus();
+        if (missing.Count > 0) {
+            Documents.Tell(_n(
+                "Stilion couldn't reopen {0}: it isn't there anymore.",
+                "Stilion couldn't reopen {0}: they aren't there anymore.",
+                missing.Count,
+                String.Join(", ", missing)
+            ));
+        }
+
+        if (unread.Count > 0) {
+            Documents.Tell(_(
+                "Stilion couldn't read the unsaved changes to {0}. It will try again next time it starts.",
+                String.Join(", ", unread)
+            ));
+        }
+
+        if (!isShown) {
+            currentRestored?.Invoke();
+        }
+
+        // A file changed, or gone, since its backup was written: said, or asked about, as any change on disk.
+        try {
+            await DiskWatcher.CheckFilesAsync(fromBackups.Where(page => !page.IsDisposed));
+        } finally {
+            notCheckedYet.ExceptWith(fromBackups);
+        }
+    }
+
+    /// <summary>
+    /// The workspace a file opened or restored is read and saved through: the open folder's when it's
+    /// in it, or else a <see cref="LocalWorkspace"/> on its own folder. The document keeps it, to save
+    /// through; a local workspace holds nothing to dispose.
+    /// </summary>
+    private IWorkspace WorkspaceOf(string path) {
+        var fullPath = Path.GetFullPath(path);
+        return Workspace is { Kind: WorkspaceKind.Local } open && open.IsUnder(fullPath, open.Root)
+            ? open
+            : new LocalWorkspace(Path.GetDirectoryName(fullPath) ?? fullPath);
+    }
+
+    /// <summary>
+    /// Colors a restored page as the language chosen by hand that the session kept
+    /// (<see cref="TabState.Language"/>): plain text, or a language by its id; one no longer there
+    /// leaves the language its name gives.
+    /// </summary>
+    private void RestoreLanguage(EditorPage page, string? languageId) {
+        if (languageId is null || page.Document.IsLargeFile || page.Document.IsBinary) {
+            return;
+        }
+
+        if (String.Equals(languageId, TabState.PlainTextLanguage, StringComparison.Ordinal)) {
+            page.ChangeLanguage(null);
+        } else if (catalog.FindLanguageById(languageId) is { } language) {
+            page.ChangeLanguage(language);
+        } else {
+            logger.Warning("Not restoring the language {Language}: there's no such language now", languageId);
+        }
+    }
+
+    /// <summary>
+    /// Before the window closes. Exiting, or Windows ending the session, asks nothing: the session is
+    /// written already. The last window writes it, every unsaved tab backed up, and closes without
+    /// asking. Any other window, a window with no session, and the last window when the session
+    /// couldn't be written, asks first whether to save its modified tabs (<see cref="ConfirmCloseAsync"/>),
+    /// its close vetoed until the user answers, since its tabs won't come back.
+    /// </summary>
+    private void OnClosing(object? sender, CloseEventArgs e) {
+        if (isCloseConfirmed || Session is { IsExiting: true }) {
+            e.Skip();
+            return;
+        }
+
+        // Kept for the next start, unless it couldn't be written: then it asks as without a session,
+        // since its unsaved tabs wouldn't come back.
+        if (Session is { } session && session.IsLastWindow(this) && (session.Exit() || !e.CanCancel)) {
+            e.Skip();
+            return;
+        }
+
+        if (!e.CanCancel || !Tabs.Pages.Any(page => page.Document.IsModified)) {
+            e.Skip();
+            return;
+        }
+
+        e.Cancel = true;
+        if (isConfirmingClose) {
+            return;
+        }
+
+        // Not posted when the application is exiting.
+        isConfirmingClose = Application.TryPost(async () => {
+            try {
+                await ConfirmCloseAsync();
+            } finally {
+                isConfirmingClose = false;
+            }
+        });
+    }
+
+    /// <summary>
+    /// Asks whether to save the window's modified tabs before it closes, with Save All, Don't Save and
+    /// Cancel, then closes it: Save All saves each, and keeps the window open if one isn't saved, and
+    /// asks again when tabs are modified still, typed into while they were written; Cancel, or Escape,
+    /// keeps it open, the focus back in its editor. No file saves itself meanwhile.
+    /// </summary>
+    /// <returns>Whether the window closed.</returns>
+    internal async Task<bool> ConfirmCloseAsync() {
+        if (IsDisposed) {
+            return true;
+        }
+
+        isHoldingForClose = true;
+        try {
+            var modified = ModifiedPages();
+            while (modified.Count > 0) {
+                var answer = AskToSaveWindow([.. modified.Select(page => page.DocumentName)]);
+                if (answer == SaveChangesAnswer.DontSave) {
+                    break;
+                }
+
+                if (answer != SaveChangesAnswer.Save) {
+                    Tabs.FocusCurrent();
+                    return false;
+                }
+
+                foreach (var page in modified) {
+                    if (IsDisposed) {
+                        return true;
+                    }
+
+                    if (Tabs.Pages.Contains(page) && page.Document.IsModified && !await Documents.SaveAsync(page)) {
+                        Tabs.FocusCurrent();
+                        return false;
+                    }
+                }
+
+                if (IsDisposed) {
+                    return true;
+                }
+
+                modified = ModifiedPages();
+            }
+
+            if (IsDisposed) {
+                return true;
+            }
+
+            isCloseConfirmed = true;
+            Close();
+            return true;
+        } finally {
+            // Held until the window is gone, once it closes.
+            isHoldingForClose = isCloseConfirmed;
+        }
+    }
+
+    /// <summary>The window's tabs whose documents are modified, in the order of the tabs.</summary>
+    private List<EditorPage> ModifiedPages() => [.. Tabs.Pages.Where(page => page.Document.IsModified)];
+
+    /// <summary>
+    /// The window's title: the document's name, with <c>*</c> before it when it's modified, then the
+    /// folder's when one is open, then Stilion.
+    /// </summary>
+    internal static string FormatTitle(string documentName, bool isModified, string? folderName) {
+        ArgumentException.ThrowIfNullOrEmpty(documentName);
+
+        var shownName = isModified ? "*" + documentName : documentName;
+        return folderName is null
+            ? _("{0} - {1}", shownName, App.Name)
+            : _("{0} - {1} - {2}", shownName, folderName, App.Name);
+    }
+
+    /// <summary>What Help, About shows: the name, the version GitVersion gave the build, and the license.</summary>
+    internal static AboutDialogInfo CreateAboutInfo() {
+        var assembly = typeof(MainWindow).Assembly;
+        // The description and the license go together: a license of its own would turn Windows'
+        // message box into wxWidgets' own dialog, with the license behind a button.
+        return new AboutDialogInfo {
+            Name = App.Name,
+            Version = VersionOf(assembly),
+            Description = _("A light, fast, accessible code editor.") + "\n"
+                + _("Licensed under the Apache License, Version 2.0."),
+            Copyright = assembly.GetCustomAttribute<AssemblyCopyrightAttribute>()?.Copyright,
+        };
+    }
+
+    /// <summary>
+    /// The informational version GitVersion writes, without build metadata after a "+", or the
+    /// assembly version when there's none.
+    /// </summary>
+    internal static string VersionOf(Assembly assembly) {
+        ArgumentNullException.ThrowIfNull(assembly);
+
+        var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (String.IsNullOrWhiteSpace(informational)) {
+            return assembly.GetName().Version?.ToString() ?? String.Empty;
+        }
+
+        var metadata = informational.IndexOf('+', StringComparison.Ordinal);
+        return metadata >= 0 ? informational[..metadata] : informational;
+    }
+
+    /// <summary>Adds the window's commands to <see cref="Commands"/>.</summary>
+    private void AddCommands() {
+        // TRANSLATORS: The letter after & in each menu item is its mnemonic: on each menu, every
+        // item's must differ from the others'.
+        Commands.Add(new AppCommand {
+            Id = CommandId.New,
+            Menu = CommandMenu.File,
+            Group = 0,
+            Label = _("&New"),
+            Shortcut = "Ctrl+N",
+            Run = () => Tabs.AddUntitled(),
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.Open,
+            Menu = CommandMenu.File,
+            Group = 0,
+            Label = _("&Open..."),
+            Shortcut = "Ctrl+O",
+            Run = async () => await ChooseAndOpenAsync(),
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.OpenFolder,
+            Menu = CommandMenu.File,
+            Group = 0,
+            Label = _("Open &Folder..."),
+            // VS Code's chord, the user's decision: Ctrl+Shift+O is Phase 4's Go to Symbol in File.
+            Shortcut = "Ctrl+K Ctrl+O",
+            Run = async () => await ChooseAndOpenFolderAsync(),
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.OpenRecent,
+            Menu = CommandMenu.File,
+            Group = 0,
+            Label = _("Open Recen&t..."),
+            // The user's choice over VS Code's Ctrl+R.
+            Shortcut = "Ctrl+Shift+R",
+            Run = ShowRecentMenu,
+            IsEnabled = () => !Recent.IsEmpty,
+            Refused = () => Announcer.Announce(_("No folder or file was opened lately."), AnnouncementPriority.Medium),
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.NewWindow,
+            Menu = CommandMenu.File,
+            Group = 0,
+            Label = _("New Win&dow"),
+            Shortcut = "Ctrl+Shift+N",
+            Run = OpenNewWindow,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.Save,
+            Menu = CommandMenu.File,
+            Group = 1,
+            Label = _("&Save"),
+            Shortcut = "Ctrl+S",
+            Run = async () => {
+                if (Tabs.Current is { } page) {
+                    await Documents.SaveAsync(page);
+                }
+            },
+            IsEnabled = () => Tabs.Current?.Document.CanSave == true,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.SaveAs,
+            Menu = CommandMenu.File,
+            Group = 1,
+            Label = _("Save &As..."),
+            Shortcut = "Ctrl+Shift+S",
+            Run = async () => {
+                if (Tabs.Current is { } page) {
+                    await Documents.SaveAsAsync(page);
+                }
+            },
+            IsEnabled = () => Tabs.Current?.Document.CanSave == true,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.SaveAll,
+            Menu = CommandMenu.File,
+            Group = 1,
+            Label = _("Save A&ll"),
+            // VS Code's chord, the user's decision: Ctrl+Alt+S would be AltGr+S, a letter on some layouts.
+            Shortcut = "Ctrl+K S",
+            Run = async () => await Documents.SaveAllAsync(),
+            IsEnabled = () => Tabs.Pages.Any(page => page.Document.IsModified && page.Document.CanSave),
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.ReopenWithEncoding,
+            Menu = CommandMenu.File,
+            Group = 2,
+            Label = _("&Reopen with Encoding..."),
+            Run = async () => {
+                if (Tabs.Current is { } page) {
+                    await Documents.ReopenWithEncodingAsync(page);
+                }
+            },
+            IsEnabled = () => Tabs.Current?.Document.IsUntitled == false,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.SaveWithEncoding,
+            Menu = CommandMenu.File,
+            Group = 2,
+            Label = _("Save &with Encoding..."),
+            Run = async () => {
+                if (Tabs.Current is { } page) {
+                    await Documents.SaveWithEncodingAsync(page);
+                }
+            },
+            IsEnabled = () => Tabs.Current?.Document.CanSave == true,
+        });
+        AddLineEndingCommand(CommandId.LineEndingLf, _("&LF (Linux and macOS)"), LineEnding.Lf);
+        AddLineEndingCommand(CommandId.LineEndingCrLf, _("&CRLF (Windows)"), LineEnding.CrLf);
+        AddLineEndingCommand(CommandId.LineEndingCr, _("C&R (classic Mac OS)"), LineEnding.Cr);
+        Commands.Add(new AppCommand {
+            Id = CommandId.CloseTab,
+            Menu = CommandMenu.File,
+            Group = 3,
+            Label = _("&Close Tab"),
+            Shortcut = "Ctrl+W",
+            Run = async () => {
+                if (Tabs.Current is { } page) {
+                    await Tabs.CloseAsync(page);
+                }
+            },
+            IsEnabled = () => Tabs.Current is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.CloseWindow,
+            Menu = CommandMenu.File,
+            Group = 3,
+            Label = _("Close W&indow"),
+            // Windows' own key for closing a window, the user's decision. The accelerator takes it
+            // before Windows makes WM_SYSCOMMAND SC_CLOSE of it; either way it ends in Close, as the
+            // title bar's close button and the system menu's Close do (OnClosing).
+            Shortcut = "Alt+F4",
+            Run = () => Close(),
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.Settings,
+            Menu = CommandMenu.File,
+            Group = 8,
+            Label = _("Settin&gs..."),
+            // VS Code's.
+            Shortcut = "Ctrl+,",
+            Run = ShowSettings,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.Exit,
+            Menu = CommandMenu.File,
+            Group = 9,
+            Label = _("E&xit"),
+            // No shortcut, as VS Code's on Windows: Alt+F4 is Close Window's, the user's decision.
+            // Every window, none asking, once the session is kept, or each asking when it couldn't
+            // be; with no session, this one.
+            Run = async () => {
+                if (Session is { } session) {
+                    await session.ExitAllAsync();
+                } else {
+                    Close();
+                }
+            },
+        });
+
+        Commands.Add(new AppCommand {
+            Id = CommandId.Undo,
+            Menu = CommandMenu.Edit,
+            Group = 0,
+            Label = _("&Undo"),
+            Shortcut = "Ctrl+Z",
+            // The page's, not the control's, so its edit is raised as an undo.
+            Run = () => Tabs.Current?.Undo(),
+            IsEnabled = () => Tabs.Current?.Editor.CanUndo == true,
+            Refused = UndoAnnouncer.AnnounceNothingToUndo,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.Redo,
+            Menu = CommandMenu.Edit,
+            Group = 0,
+            Label = _("&Redo"),
+            Shortcut = "Ctrl+Y",
+            ExtraShortcuts = ["Ctrl+Shift+Z"],
+            Run = () => Tabs.Current?.Redo(),
+            IsEnabled = () => Tabs.Current?.Editor.CanRedo == true,
+            Refused = UndoAnnouncer.AnnounceNothingToRedo,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.Cut,
+            Menu = CommandMenu.Edit,
+            Group = 1,
+            Label = _("Cu&t"),
+            Shortcut = "Ctrl+X",
+            Run = () => Tabs.Current?.Editor.Cut(),
+            IsEnabled = () => Tabs.Current?.Editor.CanCut == true,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.Copy,
+            Menu = CommandMenu.Edit,
+            Group = 1,
+            Label = _("&Copy"),
+            Shortcut = "Ctrl+C",
+            Run = () => Tabs.Current?.Editor.Copy(),
+            IsEnabled = () => Tabs.Current?.Editor.CanCopy == true,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.Paste,
+            Menu = CommandMenu.Edit,
+            Group = 1,
+            Label = _("&Paste"),
+            Shortcut = "Ctrl+V",
+            // Through WM_PASTE, which the page turns into a plain-text paste.
+            Run = () => Tabs.Current?.Editor.Paste(),
+            IsEnabled = () => Tabs.Current?.Editor.CanPaste == true,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.Delete,
+            Menu = CommandMenu.Edit,
+            Group = 1,
+            Label = _("&Delete"),
+            // No shortcut: the Delete key stays the editor's own.
+            Run = () => Tabs.Current?.DeleteSelection(),
+            // What can be cut can be deleted: a selection, in an editor that isn't read-only.
+            IsEnabled = () => Tabs.Current?.Editor.CanCut == true,
+        });
+        // Where Notepad has them, before Go to Line.
+        Commands.Add(new AppCommand {
+            Id = CommandId.Find,
+            Menu = CommandMenu.Edit,
+            Group = 2,
+            Label = _("&Find..."),
+            Shortcut = "Ctrl+F",
+            Run = FindReplace.ShowFind,
+            IsEnabled = () => Tabs.Current is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.FindNext,
+            Menu = CommandMenu.Edit,
+            Group = 2,
+            Label = _("Find &Next"),
+            Shortcut = "F3",
+            Run = FindReplace.FindNext,
+            IsEnabled = () => Tabs.Current is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.FindPrevious,
+            Menu = CommandMenu.Edit,
+            Group = 2,
+            Label = _("Find Pre&vious"),
+            Shortcut = "Shift+F3",
+            Run = FindReplace.FindPrevious,
+            IsEnabled = () => Tabs.Current is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.Replace,
+            Menu = CommandMenu.Edit,
+            Group = 2,
+            Label = _("R&eplace..."),
+            Shortcut = "Ctrl+H",
+            Run = FindReplace.ShowReplace,
+            IsEnabled = () => Tabs.Current is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.GoToLine,
+            // Go, Go to Line, once Phase 3 gives the Go menu more: no menu holds a single item.
+            Menu = CommandMenu.Edit,
+            Group = 2,
+            Label = _("&Go to Line..."),
+            Shortcut = "Ctrl+G",
+            Run = GoToLine,
+            IsEnabled = () => Tabs.Current is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.SelectAll,
+            Menu = CommandMenu.Edit,
+            Group = 3,
+            Label = _("Select &All"),
+            Shortcut = "Ctrl+A",
+            // The text alone: SelectAll would take RichEdit's final paragraph mark too.
+            Run = () => Tabs.Current?.Editor.Select(0..Tabs.Current.Editor.LastPosition),
+            IsEnabled = () => Tabs.Current?.Editor.LastPosition > 0,
+        });
+
+        Commands.Add(new AppCommand {
+            Id = CommandId.Explorer,
+            Menu = CommandMenu.View,
+            // The panes first, as VS Code's View menu has them.
+            Group = -1,
+            Label = _("&Explorer"),
+            Shortcut = "Ctrl+Shift+E",
+            // Checked while it's shown.
+            Kind = MenuItemKind.Check,
+            Run = ToggleExplorer,
+            IsEnabled = () => Workspace is not null,
+            IsChecked = () => Splitter.IsSideBarShown,
+            Refused = () => Announcer.Announce(
+                _("No folder is open. Open Folder, on the File menu, opens one."),
+                AnnouncementPriority.Medium
+            ),
+        });
+        // The sash's keys, chords the chord handler waits for, the user's decision: some graphics
+        // drivers rotate the screen on Ctrl+Alt with an arrow, and NVDA and JAWS move through tables
+        // with it.
+        Commands.Add(new AppCommand {
+            Id = CommandId.WiderSideBar,
+            Menu = CommandMenu.View,
+            Group = -1,
+            Label = _("Wi&der Side Bar"),
+            Shortcut = "Ctrl+K Right",
+            Run = () => ResizeSideBar(Splitter.Widen(), _("The side bar can't get any wider.")),
+            IsEnabled = () => Splitter.IsSideBarShown,
+            Refused = RefuseHiddenSideBar,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.NarrowerSideBar,
+            Menu = CommandMenu.View,
+            Group = -1,
+            Label = _("&Narrower Side Bar"),
+            Shortcut = "Ctrl+K Left",
+            Run = () => ResizeSideBar(Splitter.Narrow(), _("The side bar can't get any narrower.")),
+            IsEnabled = () => Splitter.IsSideBarShown,
+            Refused = RefuseHiddenSideBar,
+        });
+        // Moving between the panes comes first, as VS Code's F6 and Shift+F6.
+        Commands.Add(new AppCommand {
+            Id = CommandId.NextPane,
+            Menu = CommandMenu.View,
+            Group = -2,
+            Label = _("Ne&xt Pane"),
+            Shortcut = "F6",
+            Run = Navigator.Next,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.PreviousPane,
+            Menu = CommandMenu.View,
+            Group = -2,
+            Label = _("&Previous Pane"),
+            Shortcut = "Shift+F6",
+            Run = Navigator.Previous,
+        });
+        AddExplorerCommands();
+        Commands.Add(new AppCommand {
+            Id = CommandId.WordWrap,
+            // View, Word Wrap, as VS Code has it.
+            Menu = CommandMenu.View,
+            Group = 0,
+            Label = _("&Word Wrap"),
+            Shortcut = "Alt+Z",
+            Kind = MenuItemKind.Check,
+            Run = ToggleWordWrap,
+            IsEnabled = () => Tabs.Current is not null,
+            IsChecked = () => Tabs.Current?.IsWordWrapped == true,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.ChangeLanguage,
+            Menu = CommandMenu.View,
+            Group = 1,
+            Label = _("Change &Language..."),
+            // VS Code's chord.
+            Shortcut = "Ctrl+K M",
+            Run = ChangeLanguage,
+            // A large file, or a binary one opened anyway, is never colored.
+            IsEnabled = () => Tabs.Current is { Document.IsLargeFile: false, Document.IsBinary: false },
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.ImportLanguage,
+            Menu = CommandMenu.View,
+            Group = 1,
+            Label = _("&Import Language..."),
+            Run = ImportLanguage,
+            IsEnabled = () => catalog.CanImport,
+        });
+
+        Commands.Add(new AppCommand {
+            Id = CommandId.FollowWindowsTheme,
+            Menu = CommandMenu.View,
+            Group = 2,
+            Label = _("&Follow Windows"),
+            Kind = MenuItemKind.Radio,
+            // On View, Theme, among the themes (ThemeMenu).
+            HasMenuItem = false,
+            Run = FollowWindowsTheme,
+            IsChecked = () => settings.Current.Appearance.ThemeMode == ThemeMode.FollowWindows,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.ImportTheme,
+            Menu = CommandMenu.View,
+            Group = 2,
+            Label = _("&Import Theme..."),
+            HasMenuItem = false,
+            Run = ImportTheme,
+            IsEnabled = () => themes.CanImport,
+        });
+
+        Commands.Add(new AppCommand {
+            Id = CommandId.NextTab,
+            Menu = CommandMenu.Window,
+            Group = 0,
+            Label = _("&Next Tab"),
+            Shortcut = "Ctrl+Tab",
+            Run = Switcher.Next,
+            IsEnabled = () => Switcher.CanSwitch,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.PreviousTab,
+            Menu = CommandMenu.Window,
+            Group = 0,
+            Label = _("&Previous Tab"),
+            Shortcut = "Ctrl+Shift+Tab",
+            Run = Switcher.Previous,
+            IsEnabled = () => Switcher.CanSwitch,
+        });
+
+        Commands.Add(new AppCommand {
+            Id = CommandId.OpenSettingsFolder,
+            Menu = CommandMenu.Help,
+            Group = 1,
+            Label = _("Open &Settings Folder"),
+            Run = () => OpenInExplorer(() => folders.Settings),
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.OpenLogFolder,
+            Menu = CommandMenu.Help,
+            Group = 1,
+            Label = _("Open &Log Folder"),
+            Run = () => OpenInExplorer(() => folders.Logs),
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.About,
+            Menu = CommandMenu.Help,
+            Group = 2,
+            Label = _("&About {0}", App.Name),
+            Run = () => ShowAboutBox(CreateAboutInfo()),
+        });
+    }
+
+    /// <summary>
+    /// Adds the explorer's commands, on its context menu (<see cref="CommandMenu.Explorer"/>), each on
+    /// the explorer's selected item.
+    /// </summary>
+    private void AddExplorerCommands() {
+        Commands.Add(new AppCommand {
+            Id = CommandId.NewFile,
+            Menu = CommandMenu.Explorer,
+            Group = 0,
+            Label = _("New &File..."),
+            Run = async () => {
+                if (Explorer.SelectedNode is { } node) {
+                    await Explorer.CreateAsync(node, isFolder: false);
+                }
+            },
+            IsEnabled = () => Explorer.SelectedNode is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.NewFolder,
+            Menu = CommandMenu.Explorer,
+            Group = 0,
+            Label = _("New F&older..."),
+            Run = async () => {
+                if (Explorer.SelectedNode is { } node) {
+                    await Explorer.CreateAsync(node, isFolder: true);
+                }
+            },
+            IsEnabled = () => Explorer.SelectedNode is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.RevealInFileExplorer,
+            Menu = CommandMenu.Explorer,
+            Group = 1,
+            Label = _("&Reveal in File Explorer"),
+            Run = () => {
+                if (Explorer.SelectedNode is { } node) {
+                    Explorer.Reveal(node);
+                }
+            },
+            // File Explorer shows only this machine's files.
+            IsEnabled = () => Explorer.SelectedNode is not null && Workspace is { Kind: WorkspaceKind.Local },
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.CopyPath,
+            Menu = CommandMenu.Explorer,
+            Group = 2,
+            Label = _("Copy &Path"),
+            Run = () => {
+                if (Explorer.SelectedNode is { } node) {
+                    Explorer.CopyPath(node, isRelative: false);
+                }
+            },
+            IsEnabled = () => Explorer.SelectedNode is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.CopyRelativePath,
+            Menu = CommandMenu.Explorer,
+            Group = 2,
+            Label = _("Copy Relati&ve Path"),
+            Run = () => {
+                if (Explorer.SelectedNode is { } node) {
+                    Explorer.CopyPath(node, isRelative: true);
+                }
+            },
+            IsEnabled = () => Explorer.SelectedNode is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.RenameItem,
+            Menu = CommandMenu.Explorer,
+            Group = 3,
+            Label = _("Re&name"),
+            // The tree's own key, never an accelerator: on no menu of the bar, it reaches the editor.
+            Shortcut = "F2",
+            Run = () => {
+                if (Explorer.SelectedNode is { } node) {
+                    Explorer.BeginRename(node);
+                }
+            },
+            IsEnabled = () => Explorer.SelectedNode is { Parent: not null },
+            Refused = Explorer.RefuseRoot,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.DeleteItem,
+            Menu = CommandMenu.Explorer,
+            Group = 3,
+            Label = _("&Delete"),
+            Shortcut = "Delete",
+            Run = async () => {
+                if (Explorer.SelectedNode is { } node) {
+                    await Explorer.DeleteAsync(node);
+                }
+            },
+            IsEnabled = () => Explorer.SelectedNode is { Parent: not null },
+            Refused = Explorer.RefuseRoot,
+        });
+    }
+
+    /// <summary>
+    /// Adds the item of File, Line Endings that gives the current document <paramref name="lineEnding"/>,
+    /// checked when the document has it.
+    /// </summary>
+    private void AddLineEndingCommand(CommandId id, string label, LineEnding lineEnding) =>
+        Commands.Add(new AppCommand {
+            Id = id,
+            Menu = CommandMenu.File,
+            Group = 2,
+            Submenu = _("Line &Endings"),
+            Label = label,
+            Kind = MenuItemKind.Radio,
+            Run = () => {
+                if (Tabs.Current is { } page) {
+                    Documents.SetLineEnding(page, lineEnding);
+                }
+            },
+            IsEnabled = () => Tabs.Current?.Document.CanSave == true,
+            IsChecked = () => Tabs.Current?.Document.Format.LineEnding == lineEnding,
+        });
+
+    /// <summary>
+    /// Word Wrap: wraps the current editor's lines, or stops, says which, and keeps the choice in the
+    /// settings as the default for new tabs. The other tabs stay as they are.
+    /// </summary>
+    private void ToggleWordWrap() {
+        if (Tabs.Current is not { } page) {
+            return;
+        }
+
+        var isWrapped = !page.IsWordWrapped;
+        page.IsWordWrapped = isWrapped;
+        Announcer.Announce(isWrapped ? _("Word wrap on.") : _("Word wrap off."), AnnouncementPriority.Medium);
+        var current = settings.Current;
+        if (current.Editor.WordWrap != isWrapped) {
+            settings.Update(current with { Editor = current.Editor with { WordWrap = isWrapped } });
+        }
+    }
+
+    /// <summary>
+    /// Shows every editor in the theme the settings and Windows call for now
+    /// (<see cref="ThemeCatalog.Choose"/>), if it isn't shown already, and checks its item on View,
+    /// Theme. Each editor keeps its text, selection, undo history and modified flag.
+    /// </summary>
+    internal void ApplyTheme() {
+        Tabs.Theme = themes.Choose(settings.Current.Appearance, ReadSystemTheme());
+        ThemeMenu.ShowChecks();
+    }
+
+    /// <summary>
+    /// When the settings change: the theme, the font, or what the explorer hides, takes the new
+    /// values. A theme another window imported is listed first, on View, Theme too. The rest is read
+    /// as it's needed: word wrap and the large-file limit as a file opens, Ctrl+Tab's order as it's
+    /// pressed, asking before deleting as an item is deleted, and saving by itself by the
+    /// <see cref="AutoSaver"/>, which follows the settings itself.
+    /// </summary>
+    private async void OnSettingsChanged(object? sender, SettingsChangedEventArgs e) {
+        switch (e.Section) {
+            case SettingsSection.Appearance:
+                if (themes.Refresh()) {
+                    ThemeMenu.Relist();
+                }
+
+                ApplyTheme();
+                break;
+            case SettingsSection.Editor:
+                Tabs.TextFont = EditorFont.From(settings.Current.Editor);
+                break;
+            case SettingsSection.Files:
+                await Explorer.ApplyExcludesAsync(settings.Current.Files.Excludes);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// File, Settings: the Settings dialog (<see cref="SettingsDialog"/>), whose OK and Apply every
+    /// open window follows through <see cref="SettingsService.Changed"/>. A theme it imported is listed
+    /// on View, Theme. The focus goes back where it was as the dialog closes.
+    /// </summary>
+    private void ShowSettings() {
+        using SettingsDialog dialog = new(this, settings, themes, Announcer);
+        dialog.Appearance.ChooseThemeFile = ChooseThemeFile;
+        dialog.Appearance.ShowError = ShowError;
+        ShowSettingsDialog(dialog);
+        if (dialog.Appearance.HasImported && !IsDisposed) {
+            ThemeMenu.Relist();
+        }
+    }
+
+    /// <summary>A theme's item on View, Theme: fixes the theme named <paramref name="name"/>.</summary>
+    private void ChooseTheme(string name) {
+        var current = settings.Current;
+        settings.Update(current with {
+            Appearance = current.Appearance with { ThemeMode = ThemeMode.Fixed, FixedTheme = name },
+        });
+        // Chosen again, it changes no setting, and its item stays checked.
+        ThemeMenu.ShowChecks();
+    }
+
+    /// <summary>View, Theme, Follow Windows: the theme follows Windows' light, dark and high contrast.</summary>
+    private void FollowWindowsTheme() {
+        var current = settings.Current;
+        settings.Update(current with { Appearance = current.Appearance with { ThemeMode = ThemeMode.FollowWindows } });
+        ThemeMenu.ShowChecks();
+    }
+
+    /// <summary>
+    /// View, Theme, Import Theme: asks for a VS Code theme file or extension package, imports its
+    /// themes into the themes folder, lists them on View, Theme, and says which were imported, or
+    /// why none was. The focus goes back where it was, the explorer's tree among them.
+    /// </summary>
+    private void ImportTheme() {
+        var focused = Window.FindFocus();
+        var path = ChooseThemeFile();
+        if (path is not null) {
+            try {
+                var names = themes.Import(path);
+                ThemeMenu.Relist();
+                Announcer.Announce(_("Imported {0}.", String.Join(", ", names)), AnnouncementPriority.Medium);
+            } catch (InvalidDataException error) {
+                logger.Warning(error, "Unable to import the theme {Path}", path);
+                ShowError(error.Message);
+            } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+                logger.Warning(error, "Unable to import the theme {Path}", path);
+                ShowError(_("Stilion couldn't import the theme. {0}", error.Message));
+            }
+        }
+
+        FocusAgain(focused);
+    }
+
+    /// <summary>
+    /// After a dialog: gives the focus back to <paramref name="focused"/>, which had it before, when
+    /// it's still one of the window's own, or else to the current editor, or the empty area.
+    /// </summary>
+    private void FocusAgain(Window? focused) {
+        if (focused is { IsDisposed: false } && IsOwn(focused)) {
+            focused.SetFocus();
+        } else {
+            Tabs.FocusCurrent();
+        }
+    }
+
+    /// <summary>Whether <paramref name="window"/> is this window or inside it.</summary>
+    private bool IsOwn(Window window) {
+        for (Window? at = window; at is not null; at = at.Parent) {
+            if (ReferenceEquals(at, this)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Asks for a VS Code theme file or extension package to import.</summary>
+    private string? AskForThemeFile() {
+        using FileDialog dialog = new(
+            this,
+            _("Import Theme"),
+            wildcard: _("VS Code themes (*.json, *.vsix)|*.json;*.vsix|All files (*.*)|*.*"),
+            style: FileDialogStyle.Open | FileDialogStyle.FileMustExist
+        );
+        return dialog.ShowModal() == StandardId.Ok ? dialog.Path : null;
+    }
+
+    /// <summary>
+    /// View, Import Language: asks for a VS Code extension package, imports its languages and
+    /// grammars into the grammars folder, colors each open document, in every window, as the language
+    /// that now takes it (<see cref="OnLanguagesChanged"/>), and says which languages were imported,
+    /// or why none was. The focus goes back where it was, the explorer's tree among them.
+    /// </summary>
+    private void ImportLanguage() {
+        var focused = Window.FindFocus();
+        var path = ChooseLanguageFile();
+        if (path is not null) {
+            try {
+                var names = catalog.Import(path);
+                Announcer.Announce(_("Imported {0}.", String.Join(", ", names)), AnnouncementPriority.Medium);
+            } catch (InvalidDataException error) {
+                logger.Warning(error, "Unable to import the languages of {Path}", path);
+                ShowError(error.Message);
+            } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+                logger.Warning(error, "Unable to import the languages of {Path}", path);
+                ShowError(_("Stilion couldn't import the language. {0}", error.Message));
+            }
+        }
+
+        FocusAgain(focused);
+    }
+
+    /// <summary>
+    /// Change Language's Remove: deletes the extension <paramref name="language"/> was imported from,
+    /// colors each open document of its languages, in every window, as whatever now takes it
+    /// (<see cref="OnLanguagesChanged"/>), and gives the languages left, for the dialog to list.
+    /// </summary>
+    /// <exception cref="IOException">The extension's folder couldn't be deleted.</exception>
+    /// <exception cref="UnauthorizedAccessException">The extension's folder can't be deleted.</exception>
+    internal IReadOnlyList<CodeLanguage> RemoveLanguage(CodeLanguage language) {
+        try {
+            catalog.Remove(language);
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            logger.Warning(error, "Unable to remove the imported language {Language}", language.Name);
+            throw;
+        }
+
+        return catalog.Languages;
+    }
+
+    /// <summary>
+    /// Before the languages change, imported or removed in this window or another: keeps the language
+    /// each open document's name gives it, for <see cref="OnLanguagesChanged"/>.
+    /// </summary>
+    private void OnLanguagesChanging(object? sender, EventArgs e) =>
+        languagesBefore = IsDisposed ? null : LanguagesByName();
+
+    /// <summary>After the languages changed: colors the open documents as they now say (<see cref="Recolor"/>).</summary>
+    private void OnLanguagesChanged(object? sender, EventArgs e) {
+        var before = languagesBefore ?? [];
+        languagesBefore = null;
+        if (!IsDisposed) {
+            Recolor(before);
+        }
+    }
+
+    /// <summary>The language each open document's name gives it, before the languages change.</summary>
+    private Dictionary<EditorPage, CodeLanguage?> LanguagesByName() =>
+        Tabs.Pages.ToDictionary(page => page, page => catalog.FindLanguage(page.DocumentName));
+
+    /// <summary>
+    /// After languages were imported or removed: colors each open document that was colored as its
+    /// name said (<paramref name="before"/>) as the language its name gives now, and each colored as an
+    /// imported language it chose, which may have changed, again, or as its name says when that
+    /// language is gone. A document colored as a bundled language chosen for it, or as plain text
+    /// chosen for it, stays so. Each keeps its text, selection, undo history and modified flag.
+    /// </summary>
+    private void Recolor(Dictionary<EditorPage, CodeLanguage?> before) {
+        foreach (var page in Tabs.Pages) {
+            var current = page.Language;
+            var byName = catalog.FindLanguage(page.DocumentName);
+            CodeLanguage? language;
+            if (before.TryGetValue(page, out var wasByName) && Equals(current, wasByName)) {
+                language = byName;
+            } else if (current is { IsImported: true }) {
+                language = catalog.Languages.Contains(current) ? current : byName;
+            } else {
+                continue;
+            }
+
+            // An imported language's grammar may have changed with its extension imported again.
+            if (!Equals(language, current) || current is { IsImported: true }) {
+                page.ChangeLanguage(language);
+            }
+        }
+
+        ShowStatus();
+    }
+
+    /// <summary>Asks for a VS Code extension package to import languages from.</summary>
+    private string? AskForLanguageFile() {
+        using FileDialog dialog = new(
+            this,
+            _("Import Language"),
+            wildcard: _("VS Code extensions (*.vsix)|*.vsix|All files (*.*)|*.*"),
+            style: FileDialogStyle.Open | FileDialogStyle.FileMustExist
+        );
+        return dialog.ShowModal() == StandardId.Ok ? dialog.Path : null;
+    }
+
+    /// <summary>The themes folder, or null when it couldn't be made, which is logged: then nothing can be imported.</summary>
+    private string? ThemesFolder(AppFolders appFolders) {
+        try {
+            return appFolders.Themes;
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            logger.Warning(error, "Unable to create the themes folder");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// View, Change Language: asks for the language the current document is colored as
+    /// (<see cref="LanguageDialog"/>), colors it so, and shows it in the status bar, then gives its
+    /// editor the focus back, whether the user chose or canceled.
+    /// </summary>
+    private void ChangeLanguage() {
+        if (Tabs.Current is not { } page) {
+            return;
+        }
+
+        if (ChooseLanguage(page.Language) is { } choice) {
+            page.ChangeLanguage(choice.Language);
+            ShowStatus();
+        }
+
+        Tabs.FocusCurrent();
+    }
+
+    /// <summary>
+    /// Go to Line: asks for a line of the current document and moves its caret there
+    /// (<see cref="GoToLineDialog"/>), then gives its editor the focus, whose line the screen reader
+    /// reads, whether the user went or canceled.
+    /// </summary>
+    private void GoToLine() {
+        if (Tabs.Current is not { } page) {
+            return;
+        }
+
+        GoToLineDialog.Ask(this, page, Announcer);
+        Tabs.FocusCurrent();
+    }
+
+    /// <summary>Puts <paramref name="message"/> in the status bar's messages field; an empty one clears it.</summary>
+    internal void ShowMessage(string message) {
+        ArgumentNullException.ThrowIfNull(message);
+
+        SetField(StatusBarField.Message, message);
+    }
+
+    /// <summary>File, Open Folder: asks for a folder and opens it in the explorer.</summary>
+    private async Task ChooseAndOpenFolderAsync() {
+        if (ChooseFolder() is { } folder) {
+            await OpenFolderAsync(folder);
+        }
+    }
+
+    /// <summary>Asks for a folder to open, starting in the open one.</summary>
+    private string? AskForFolder() {
+        using DirDialog dialog = new(
+            this,
+            _("Open Folder"),
+            Workspace?.Root ?? String.Empty,
+            DirDialogStyle.Default | DirDialogStyle.DirectoryMustExist
+        );
+        return dialog.ShowModal() == StandardId.Ok ? dialog.Path : null;
+    }
+
+    /// <summary>
+    /// Closes every tab, those with changes first, each asking whether to save them, without the
+    /// focus passing through each editor in turn: the caller puts it where it goes. A tab kept, when
+    /// the user canceled, takes the focus.
+    /// </summary>
+    /// <returns>Whether every tab closed: false when the user canceled, or a save didn't happen.</returns>
+    private async Task<bool> CloseAllTabsAsync() {
+        foreach (var page in Tabs.Pages.Where(page => page.Document.IsModified).ToList()) {
+            if (Tabs.Pages.Contains(page) && !await Tabs.CloseAsync(page, moveFocus: false)) {
+                return false;
+            }
+        }
+
+        foreach (var page in Tabs.Pages.ToList()) {
+            if (Tabs.Pages.Contains(page) && !await Tabs.CloseAsync(page, moveFocus: false)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// File, Open Recent: pops up the folders and files opened lately (<see cref="RecentMenu"/>), at
+    /// the top left of the window; the one chosen opens.
+    /// </summary>
+    private void ShowRecentMenu() {
+        using var menu = RecentMenu.Build(
+            Recent.Folders,
+            Recent.Files,
+            async (path, isFolder) => await OpenRecentAsync(path, isFolder)
+        );
+        // Modal: the item chosen starts opening before it returns.
+        PopupMenu(menu, new Point(0, 0));
+    }
+
+    /// <summary>
+    /// Opens a folder or file of File, Open Recent; one that isn't there anymore says so, and leaves
+    /// the list.
+    /// </summary>
+    internal async Task OpenRecentAsync(string path, bool isFolder) {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        if (isFolder) {
+            await OpenFolderAsync(path);
+            return;
+        }
+
+        LocalWorkspace workspace = new(Path.GetDirectoryName(path) ?? path);
+        WorkspaceFileInfo? info;
+        try {
+            info = await workspace.GetInfoAsync(path, CancellationToken.None);
+        } catch (WorkspaceException error) {
+            logger.Warning(error, "Unable to find the recent file {Path}", path);
+            info = null;
+        }
+
+        if (info is null || IgnoreRules.IsFolder(info.Kind)) {
+            Recent.Remove(path);
+            ShowError(_("The file {0} isn't there anymore.", path));
+            return;
+        }
+
+        await OpenAsync(path);
+    }
+
+    /// <summary>
+    /// File, New Window: another main window, with the same settings and one new untitled document,
+    /// shown with the focus in its editor.
+    /// </summary>
+    private void OpenNewWindow() {
+        MainWindow window = new(folders, settings, createAnnouncer, catalog) { ShowNewWindow = ShowNewWindow };
+        Session?.Attach(window);
+        WindowOpened?.Invoke(this, window);
+        ShowNewWindow(window);
+    }
+
+    /// <summary>
+    /// View, Explorer: shows the explorer, if it's hidden, and gives its tree the focus, which the
+    /// screen reader names "Explorer"; with the focus in it already, hides it, the editor taking the
+    /// focus, and says so.
+    /// </summary>
+    private void ToggleExplorer() {
+        if (Workspace is null) {
+            return;
+        }
+
+        if (Splitter.IsSideBarShown && ReferenceEquals(Navigator.Current?.Window, Explorer)) {
+            // The focus leaves first, so it never stays in a hidden window or falls to the frame.
+            Navigator.FocusEditor();
+            Splitter.HideSideBar();
+            Announcer.Announce(_("The explorer is hidden."), AnnouncementPriority.Medium);
+            return;
+        }
+
+        Splitter.ShowSideBar();
+        Explorer.Tree.SetFocus();
+    }
+
+    /// <summary>
+    /// After Wider Side Bar or Narrower Side Bar: says the side bar's new share of the window when the
+    /// sash <paramref name="moved"/>, or else <paramref name="limit"/>, why it didn't.
+    /// </summary>
+    private void ResizeSideBar(bool moved, string limit) {
+        var message = moved ? _("The side bar takes {0}% of the window.", Splitter.SideBarPercentage) : limit;
+        Announcer.Announce(message, AnnouncementPriority.Medium);
+    }
+
+    /// <summary>Wider Side Bar or Narrower Side Bar with the side bar hidden.</summary>
+    private void RefuseHiddenSideBar() =>
+        Announcer.Announce(_("The side bar is hidden."), AnnouncementPriority.Medium);
+
+    /// <summary>File, Open: asks for a file and opens it; canceled, the focus goes back where it was.</summary>
+    private async Task ChooseAndOpenAsync() {
+        var focused = Window.FindFocus();
+        string path;
+        using (FileDialog dialog = new(
+            this,
+            _("Open"),
+            wildcard: _("All files (*.*)|*.*"),
+            style: FileDialogStyle.Open | FileDialogStyle.FileMustExist
+        )) {
+            if (dialog.ShowModal() != StandardId.Ok) {
+                FocusAgain(focused);
+                return;
+            }
+
+            path = dialog.Path;
+        }
+
+        await OpenAsync(path);
+    }
+
+    /// <summary>
+    /// Opens the folder <paramref name="getFolder"/> gives, creating it if it's missing, in File
+    /// Explorer, or says why it can't.
+    /// </summary>
+    private void OpenInExplorer(Func<string> getFolder) {
+        string folder;
+        try {
+            folder = getFolder();
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            logger.Warning(error, "Unable to create a folder to open");
+            ShowError(_("Stilion couldn't create the folder. {0}", error.Message));
+            return;
+        }
+
+        if (!OpenFolder(folder)) {
+            logger.Warning("Windows couldn't open the folder {Folder}", folder);
+            ShowError(_("Windows couldn't open the folder {0}.", folder));
+        }
+    }
+
+    /// <summary>
+    /// Puts the document's name, and whether it's modified, in the title, unless it says that already.
+    /// </summary>
+    private void ShowTitle() {
+        var folderName = Workspace?.DisplayName;
+        var title = Tabs.Current is { } page
+            ? FormatTitle(page.Document.ShownName, page.Document.IsModified, folderName)
+            : folderName is null ? App.Name : _("{0} - {1}", folderName, App.Name);
+        if (!String.Equals(title, Title, StringComparison.Ordinal)) {
+            Title = title;
+        }
+    }
+
+    /// <summary>Puts every field in the status bar, for the current document, or empty with none open.</summary>
+    private void ShowStatus() {
+        if (Tabs.Current is not { } page) {
+            shownPosition = (-1, -1);
+            SetField(StatusBarField.Position, String.Empty);
+            SetField(StatusBarField.Encoding, String.Empty);
+            SetField(StatusBarField.LineEnding, String.Empty);
+            SetField(StatusBarField.Language, String.Empty);
+            return;
+        }
+
+        var format = page.Document.Format;
+        shownPosition = ReadPosition(page);
+        SetField(StatusBarField.Position, PositionText(shownPosition));
+        SetField(StatusBarField.Encoding, FormatNames.OfEncoding(format));
+        SetField(StatusBarField.LineEnding, FormatNames.OfLineEnding(format.LineEnding));
+        SetField(StatusBarField.Language, page.LanguageName);
+    }
+
+    /// <summary>
+    /// When the application is idle, after a key, a click or an edit: shows the insertion point's
+    /// line and column again if either changed. Typing that stays on its line changes the column,
+    /// scrolling changes neither.
+    /// </summary>
+    private void OnIdle(object? sender, IdleEventArgs e) {
+        e.Skip();
+        // Ctrl released where nothing heard it, after Ctrl+Tab: the switch it asked for happens now.
+        Switcher.ReleaseIfControlUp();
+        if (Tabs.Current is not { } page || page.IsDisposed) {
+            return;
+        }
+
+        var position = ReadPosition(page);
+        if (position == shownPosition) {
+            return;
+        }
+
+        shownPosition = position;
+        SetField(StatusBarField.Position, PositionText(position));
+    }
+
+    /// <summary>"Line 12, column 5", for a line and column counted from 1.</summary>
+    private static string PositionText((int Line, int Column) position) =>
+        _("Line {0}, column {1}", position.Line, position.Column);
+
+    /// <summary>
+    /// The insertion point's line and column, both counted from 1, as the file counts them
+    /// (<see cref="EditorPage.Lines"/>): a wrapped line is one line, and a soft line break (VT) is a
+    /// character of its line.
+    /// </summary>
+    private static (int Line, int Column) ReadPosition(EditorPage page) {
+        var lines = page.Lines;
+        var position = Math.Clamp(page.Editor.InsertionPoint, 0, lines.Length);
+        return (lines.GetLine(position) + 1, lines.GetColumn(position));
+    }
+
+    /// <summary>Puts <paramref name="text"/> in <paramref name="field"/>, unless it shows that already.</summary>
+    private void SetField(StatusBarField field, string text) {
+        var index = (int)field;
+        if (String.Equals(shownFields[index], text, StringComparison.Ordinal)) {
+            return;
+        }
+
+        shownFields[index] = text;
+        SetStatusText(text, index);
+    }
+}

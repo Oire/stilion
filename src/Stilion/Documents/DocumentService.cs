@@ -1,0 +1,1525 @@
+using System.Text;
+using Oire.Stilion.Engine.EditorConfig;
+using Oire.Stilion.Engine.Ignoring;
+using Oire.Stilion.Engine.Text;
+using Oire.Stilion.Engine.Workspaces;
+using Oire.Stilion.Services;
+using Oire.Stilion.Services.Session;
+using Oire.Stilion.Ui;
+using Oire.Stilion.Ui.Dialogs;
+using Serilog;
+using WxKit;
+using static WxKit.Gettext;
+using App = Oire.Stilion.Utils.Constants.App;
+
+namespace Oire.Stilion.Documents;
+
+/// <summary>
+/// Opens files into a window's tabs and saves them, through each document's workspace: the
+/// encoding and the line endings a file was read with are the ones it's written back with, and
+/// what the decoder found wrong is said or asked about.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Opening reads and decodes off the GUI thread. A binary file asks first, then opens read-only and
+/// is never saved; a file over the large-file limit opens without coloring; a file over
+/// <see cref="MaximumFileMegabytes"/> doesn't open and says why; a guessed encoding, and mixed line
+/// endings, are said once. The file's <c>.editorconfig</c> files are read with it: they set its
+/// indentation, and an empty file's line ending and encoding.
+/// </para>
+/// <para>
+/// Saving clears the modified flag only once the write succeeded, and only if the text didn't
+/// change meanwhile. Access denied offers Save As; any other failure is told in one sentence, and
+/// the text stays. Text read with bytes its encoding couldn't hold, or holding characters the
+/// encoding can't write, asks before it's saved. The text is written tidied as its
+/// <c>.editorconfig</c> files, read again, say (<c>trim_trailing_whitespace</c>,
+/// <c>insert_final_newline</c>), and once it's written the editor takes the same change, in one edit
+/// Undo takes back; a failed save leaves the text as it was. An untitled document's first save takes
+/// their line ending and encoding. A save by hand of a document whose file another program changed
+/// since the app read it, a tab in the background included, shows that tab and asks before writing
+/// over the file.
+/// </para>
+/// <para>
+/// A save of its own, from <see cref="AutoSaver"/> (<see cref="SaveAutomaticallyAsync"/>), never asks
+/// and never shows a message: it skips what would need a question, and gives back what failed. One
+/// save of a document writes at a time: Save waits for an automatic save of the same document to
+/// end, and an automatic save doesn't start while Save, Save As or a question of theirs is under way
+/// (<see cref="IsSaving"/>). Reopen with Encoding waits for a save writing the document to end, and a
+/// save begun while it reads the file waits for it. The modified flag is cleared only when no edit
+/// came while the file was written (<see cref="EditorPage.EditCount"/>).
+/// </para>
+/// <para>
+/// The questions, the messages and the file dialogs go through delegates tests replace, since the
+/// dialogs wait for the user. Every member must be called on the GUI thread.
+/// </para>
+/// </remarks>
+internal sealed class DocumentService {
+    /// <summary>
+    /// The largest file that opens, in megabytes: past it, RichEdit and the editor's change tracking
+    /// grow too slow to type in (Task 11's measurements, in the plan).
+    /// </summary>
+    public const int MaximumFileMegabytes = 100;
+
+    /// <summary>A megabyte, in bytes.</summary>
+    private const long Megabyte = 1024 * 1024;
+
+    /// <summary>How long a file may take to open before "Opening X." is said.</summary>
+    internal static readonly TimeSpan DefaultOpeningNoticeDelay = TimeSpan.FromSeconds(1);
+
+    private readonly Window parent;
+    private readonly EditorTabs tabs;
+    private readonly IAnnouncer announcer;
+    private readonly SettingsService settings;
+
+    /// <summary>
+    /// The pages Save, Save As, Save with Encoding or Reopen with Encoding is working on, with how
+    /// many of them are (Save As runs inside Save), from their first question to their end.
+    /// </summary>
+    private readonly Dictionary<EditorPage, int> busy = [];
+
+    /// <summary>The pages an automatic save is writing, each with the task that ends with it.</summary>
+    private readonly Dictionary<EditorPage, Task> automaticWrites = [];
+
+    /// <summary>
+    /// The pages a save, by hand or automatic, is writing, or Reopen with Encoding is reading and
+    /// showing, each with the task that ends with it: one at a time for each document
+    /// (<see cref="WriteAsync"/>, <see cref="TakeTurn"/>).
+    /// </summary>
+    private readonly Dictionary<EditorPage, Task> writes = [];
+
+    private ILogger logger = Log.ForContext<DocumentService>();
+
+    /// <summary>Opens and saves the documents of <paramref name="tabs"/>, asking over <paramref name="parent"/>.</summary>
+    /// <param name="parent">The window the questions and the file dialogs are shown over, and whose end cancels reading and writing.</param>
+    /// <param name="tabs">The window's documents.</param>
+    /// <param name="announcer">What the window announces through.</param>
+    /// <param name="settings">The settings, read as they're needed: the large-file limit.</param>
+    public DocumentService(Window parent, EditorTabs tabs, IAnnouncer announcer, SettingsService settings) {
+        ArgumentNullException.ThrowIfNull(parent);
+        ArgumentNullException.ThrowIfNull(tabs);
+        ArgumentNullException.ThrowIfNull(announcer);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        this.parent = parent;
+        this.tabs = tabs;
+        this.announcer = announcer;
+        this.settings = settings;
+        ShowError = message => MessageBox.Show(
+            message,
+            App.Name,
+            MessageDialogStyle.Ok | MessageDialogStyle.IconError,
+            parent
+        );
+        Ask = question => QuestionDialog.Ask(parent, question);
+        ChooseSavePath = ChooseSavePathInDialog;
+        ChooseEncoding = (title, withByteOrderMarks, current) =>
+            EncodingDialog.Ask(parent, title, withByteOrderMarks, current);
+    }
+
+    /// <summary>
+    /// Raised after a document's file, format, language or modified flag changed other than by an
+    /// edit, with its page: after it opened, was saved, reopened, or given other line endings.
+    /// </summary>
+    public event EventHandler<EditorPage>? DocumentChanged;
+
+    /// <summary>Raised after a document's file was written, by any save, with its page.</summary>
+    public event EventHandler<EditorPage>? Saved;
+
+    /// <summary>Tells the user something went wrong; tests replace it, since it waits for the user.</summary>
+    internal Action<string> ShowError { get; set; }
+
+    /// <summary>
+    /// What the service logs to: the app's log, or a test's own, so a test that fails on an error
+    /// shown can say what was logged with it (a failed write's step and HRESULT).
+    /// </summary>
+    internal ILogger Logger {
+        get => logger;
+        set {
+            ArgumentNullException.ThrowIfNull(value);
+            logger = value;
+        }
+    }
+
+    /// <summary>Puts a message in the status bar; the window sets it.</summary>
+    internal Action<string> ShowMessage { get; set; } = static _ => { };
+
+    /// <summary>
+    /// Has a page's file checked on disk, as a change touching it would, so the user is told or
+    /// asked: an automatic save found it changed or gone since the app last read or wrote it, and
+    /// wrote nothing. The window sets it to its <see cref="DiskChangeWatcher"/>'s check.
+    /// </summary>
+    internal Action<EditorPage> CheckOnDisk { get; set; } = static _ => { };
+
+    /// <summary>
+    /// Whether the user has a question to answer about a page's file changed on disk while its
+    /// document had unsaved changes: a save by hand asks before writing over that file. The window
+    /// sets it to its <see cref="DiskChangeWatcher"/>'s <see cref="DiskChangeWatcher.HasQuestion"/>.
+    /// </summary>
+    internal Func<EditorPage, bool> HasDiskQuestion { get; set; } = static _ => false;
+
+    /// <summary>Asks a question, saying whether the answer was yes; tests replace it, since it waits for the user.</summary>
+    internal Func<Question, bool> Ask { get; set; }
+
+    /// <summary>
+    /// Asks where to save the document named so, starting in the folder given (null for none),
+    /// and returns the path, or null when the user canceled; tests replace it, since the dialog
+    /// waits for the user.
+    /// </summary>
+    internal Func<string?, string, string?> ChooseSavePath { get; set; }
+
+    /// <summary>
+    /// Asks for an encoding, with the dialog's title, whether UTF-8 with a byte order mark is listed
+    /// apart, and the document's format, and returns it, or null when the user canceled; tests
+    /// replace it, since the dialog waits for the user.
+    /// </summary>
+    internal Func<string, bool, TextFileFormat, EncodingChoice?> ChooseEncoding { get; set; }
+
+    /// <summary>How long a file may take to open before "Opening X." is said; tests shorten it.</summary>
+    internal TimeSpan OpeningNoticeDelay { get; set; } = DefaultOpeningNoticeDelay;
+
+    /// <summary>The largest file that opens, in bytes; tests lower it.</summary>
+    internal long MaximumFileBytes { get; set; } = MaximumFileMegabytes * Megabyte;
+
+    /// <summary>
+    /// Opens the file <paramref name="path"/> of <paramref name="workspace"/>, or switches to its tab
+    /// when it's open already. It goes on a tab of its own, unless the current tab holds an untitled
+    /// document still empty and unchanged, which it takes the place of; the focus goes to its editor.
+    /// </summary>
+    /// <param name="workspace">The workspace the file is read, and later written, through.</param>
+    /// <param name="path">The file, in the workspace's own path form.</param>
+    /// <returns>The file's page, or null when it didn't open: the user said no, or it couldn't be read.</returns>
+    public async Task<EditorPage?> OpenAsync(IWorkspace workspace, string path) {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        if (tabs.Find(workspace.Kind, path) is { } open) {
+            tabs.Select(open);
+            return open;
+        }
+
+        var name = workspace.GetName(path);
+        if (await ReadAsync(workspace, path, name, codePage: null) is not { } read) {
+            return null;
+        }
+
+        var (file, size, content) = read;
+        var editorConfig = await ReadEditorConfigAsync(workspace, path);
+
+        var isBinary = file.Has(TextFileProblem.Binary);
+        if (isBinary && !Ask(new Question(
+            _("{0} looks like a binary file. Open it anyway?", name),
+            _("&Open"),
+            _("Do&n't Open"),
+            IsNoDefault: true
+        ))) {
+            tabs.FocusCurrent();
+            return null;
+        }
+
+        // Opened meanwhile, by a second Open of the same file.
+        if (tabs.Find(workspace.Kind, path) is { } opened) {
+            tabs.Select(opened);
+            return opened;
+        }
+
+        var page = tabs.Current is { } current && IsUntouched(current) ? current : tabs.Add();
+        var document = page.Document;
+        // An empty file is as good as new: it takes the line ending and encoding its .editorconfig gives.
+        document.Format = size == 0 ? editorConfig.ApplyToNewFile(file.Format) : file.Format;
+        document.IsBinary = isBinary;
+        document.IsLossy = file.Has(TextFileProblem.Lossy);
+        document.IsLargeFile = size > LargeFileLimitBytes;
+        document.DiskContent = content;
+        // Before the text is shown and colored: the screen reader reads the title when the window
+        // comes back to the front, which may be before then.
+        page.SetFile(workspace, path);
+        tabs.ShowLabel(page);
+        tabs.Select(page);
+        var shown = isBinary ? ShowNulCharacters(file.Text) : file.Text;
+        page.ShowText(shown, name);
+        var isKept = KeepsShownText(page, shown);
+        page.ApplyEditorConfig(editorConfig);
+        document.IsReadOnly = isBinary;
+        ShowMessage(String.Empty);
+        DocumentChanged?.Invoke(this, page);
+        logger.Information(
+            "Opened {Path}: {Size} bytes, code page {CodePage}, {LineEnding}, problems {Problems}",
+            path,
+            size,
+            file.Format.CodePage,
+            file.Format.LineEnding,
+            file.Problems
+        );
+
+        List<string> notes = [];
+        if (file.Has(TextFileProblem.InvalidUtf8)) {
+            notes.Add(_(
+                "{0} isn't UTF-8. Opened as {1}. Reopen with Encoding, on the File menu, chooses another.",
+                name,
+                FormatNames.OfEncoding(file.Format)
+            ));
+        }
+
+        if (file.Has(TextFileProblem.MixedLineEndings)) {
+            notes.Add(_("{0} had mixed line endings. They're all LF now.", name));
+        }
+
+        // Bytes that couldn't be read are said already.
+        if (!isKept && !file.Has(TextFileProblem.Lossy)) {
+            notes.Add(ChangedByTheEditorNote(name));
+        }
+
+        if (notes.Count > 0) {
+            Tell(String.Join(" ", notes));
+        }
+
+        return page;
+    }
+
+    /// <summary>
+    /// Opens a new, empty document for the file <paramref name="path"/> of <paramref name="workspace"/>,
+    /// which isn't there yet, as the command line opens a file that doesn't exist, or switches to its
+    /// tab when it's open already. It's unmodified, in the format its <c>.editorconfig</c> gives a new
+    /// file, and saving creates the file; nothing is written before then. It goes on a tab as
+    /// <see cref="OpenAsync"/> does, with the focus in its editor.
+    /// </summary>
+    /// <returns>The document's page, or null when the window went away meanwhile.</returns>
+    public async Task<EditorPage?> OpenNewAsync(IWorkspace workspace, string path) {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        if (tabs.Find(workspace.Kind, path) is { } open) {
+            tabs.Select(open);
+            return open;
+        }
+
+        var editorConfig = await ReadEditorConfigAsync(workspace, path);
+        if (parent.IsDisposed) {
+            return null;
+        }
+
+        // Opened meanwhile.
+        if (tabs.Find(workspace.Kind, path) is { } opened) {
+            tabs.Select(opened);
+            return opened;
+        }
+
+        var name = workspace.GetName(path);
+        var page = tabs.Current is { } current && IsUntouched(current) ? current : tabs.Add();
+        var document = page.Document;
+        document.Format = editorConfig.ApplyToNewFile(Document.UntitledFormat);
+        // No file holds anything yet.
+        document.DiskContent = null;
+        page.SetFile(workspace, path);
+        tabs.ShowLabel(page);
+        tabs.Select(page);
+        page.ShowText(String.Empty, name);
+        page.ApplyEditorConfig(editorConfig);
+        ShowMessage(String.Empty);
+        DocumentChanged?.Invoke(this, page);
+        logger.Information("Opened {Path} as a new file", path);
+        return page;
+    }
+
+    /// <summary>
+    /// Opens a tab of the session again (<see cref="SessionService"/>), on a tab of its own after the
+    /// others, or in <paramref name="spare"/>'s place, an untitled page still empty and unchanged.
+    /// Asks nothing and shows nothing: a file that was opened once opens as it did, binary or not.
+    /// </summary>
+    /// <remarks>
+    /// With <paramref name="backup"/>, the tab gets the backup's text, marked modified, its undo history
+    /// empty, in the format the session kept; a file whose backup is what the file holds now is
+    /// unmodified. Its file needn't be there: a backup whose file is gone still comes back as unsaved
+    /// text, and the window's <see cref="DiskChangeWatcher"/> then finds it deleted, or changed since
+    /// (<see cref="TabState.DiskContent"/>), and says so or asks; it's never written over on its own.
+    /// Without a backup, an untitled tab comes back empty, and a file is read again in the code page
+    /// the session kept.
+    /// </remarks>
+    /// <param name="spare">The page to take the place of, if it's still empty and unchanged; null for none.</param>
+    /// <param name="workspace">The workspace of the tab's file; null for an untitled tab.</param>
+    /// <param name="tab">The tab as the session kept it.</param>
+    /// <param name="backup">The backup's text; null when the tab had no backup, or it couldn't be read.</param>
+    /// <param name="behindAt">
+    /// Where to put the tab behind the current one, neither made current nor given the focus, with
+    /// <paramref name="spare"/> left alone: for the tabs restored with the window shown. Null puts it
+    /// after the others, or in <paramref name="spare"/>'s place, and makes it current.
+    /// </param>
+    /// <returns>The tab's page, or null when it couldn't come back: its file, with no backup, is gone or unreadable.</returns>
+    internal async Task<EditorPage?> RestoreAsync(
+        EditorPage? spare,
+        IWorkspace? workspace,
+        TabState tab,
+        string? backup,
+        int? behindAt = null
+    ) {
+        ArgumentNullException.ThrowIfNull(tab);
+
+        var format = RestoredFormat(tab);
+        var isCurrent = behindAt is null;
+        EditorPage TakePage() => behindAt is { } index
+            ? tabs.Insert(Math.Clamp(index, 0, tabs.Count))
+            : spare is not null && tabs.Pages.Contains(spare) && IsUntouched(spare) ? spare : tabs.Add();
+        void Show(EditorPage page, string text, string name) {
+            if (isCurrent) {
+                tabs.Select(page);
+            }
+
+            page.ShowText(text, name, takeFocus: isCurrent);
+        }
+
+        if (workspace is null || tab.Path is not { } path) {
+            var untitled = TakePage();
+            if (tab.UntitledName is { } untitledName && !tabs.Pages.Any(page =>
+                !ReferenceEquals(page, untitled) && page.Document.IsUntitled
+                    && String.Equals(page.UntitledName, untitledName, StringComparison.Ordinal))) {
+                untitled.UntitledName = untitledName;
+            }
+
+            untitled.Document.Format = format;
+            Show(untitled, backup ?? String.Empty, untitled.UntitledName);
+            if (backup is not null) {
+                untitled.Editor.IsModified = true;
+            }
+
+            tabs.ShowLabel(untitled);
+            DocumentChanged?.Invoke(this, untitled);
+            return untitled;
+        }
+
+        if (tabs.Find(workspace.Kind, path) is { } open) {
+            return open;
+        }
+
+        var name = workspace.GetName(path);
+        var token = parent.DisposedToken;
+        var maximum = MaximumFileBytes;
+        byte[]? bytes;
+        try {
+            bytes = await Task.Run(
+                async () => {
+                    var info = await workspace.GetInfoAsync(path, token).ConfigureAwait(false);
+                    if (info is null || IgnoreRules.IsFolder(info.Kind) || info.Size > maximum) {
+                        return null;
+                    }
+
+                    var read = await workspace.ReadFileAsync(path, token).ConfigureAwait(false);
+                    return read.Length > maximum ? null : read;
+                },
+                token
+            );
+        } catch (WorkspaceException error) {
+            logger.Warning(error, "Unable to read {Path} to restore it", path);
+            bytes = null;
+        } catch (OperationCanceledException) {
+            return null;
+        }
+
+        if (parent.IsDisposed || tabs.Find(workspace.Kind, path) is not null) {
+            return tabs.Find(workspace.Kind, path);
+        }
+
+        if (backup is null && bytes is null) {
+            logger.Warning("Not restoring {Path}: it isn't there, can't be read, or is too large, and it had no backup", path);
+            return null;
+        }
+
+        var editorConfig = await ReadEditorConfigAsync(workspace, path);
+        if (parent.IsDisposed || tabs.Find(workspace.Kind, path) is not null) {
+            return tabs.Find(workspace.Kind, path);
+        }
+
+        var page = TakePage();
+        var document = page.Document;
+        if (backup is null) {
+            var file = Decode(bytes!, format.CodePage);
+            var isBinary = file.Has(TextFileProblem.Binary);
+            document.Format = bytes!.Length == 0 ? editorConfig.ApplyToNewFile(file.Format) : file.Format;
+            document.IsBinary = isBinary;
+            document.IsLossy = file.Has(TextFileProblem.Lossy);
+            document.IsLargeFile = bytes.Length > LargeFileLimitBytes;
+            document.DiskContent = ContentFingerprint.Of(bytes);
+            page.SetFile(workspace, path);
+            var shown = isBinary ? ShowNulCharacters(file.Text) : file.Text;
+            Show(page, shown, name);
+            KeepsShownText(page, shown);
+            page.ApplyEditorConfig(editorConfig);
+            document.IsReadOnly = isBinary;
+        } else {
+            document.Format = format;
+            document.IsLargeFile = (bytes?.LongLength ?? Encoding.UTF8.GetByteCount(backup)) > LargeFileLimitBytes;
+            document.DiskContent = tab.DiskContent;
+            // Characters that couldn't be read are in the backup too: Save still asks before writing them.
+            document.IsLossy = tab.Lossy;
+            page.SetFile(workspace, path);
+            Show(page, backup, name);
+            page.ApplyEditorConfig(editorConfig);
+            // A backup the file holds already, as when a save ended just as the app did, has no changes.
+            if (bytes is not null && TextFileEncoder.TryEncodeExactly(page.Text, format) is { } encoded
+                && ContentFingerprint.Of(encoded) == ContentFingerprint.Of(bytes)) {
+                document.DiskContent = ContentFingerprint.Of(bytes);
+                document.IsLossy = false;
+            } else {
+                page.Editor.IsModified = true;
+            }
+        }
+
+        tabs.ShowLabel(page);
+        DocumentChanged?.Invoke(this, page);
+        logger.Information(
+            "Restored {Path}: code page {CodePage}, {LineEnding}, from {Source}",
+            path,
+            document.Format.CodePage,
+            document.Format.LineEnding,
+            backup is null ? "the file" : "its backup"
+        );
+        return page;
+    }
+
+    /// <summary>
+    /// The format a tab of the session kept, or UTF-8 with no byte order mark, in its line endings,
+    /// when this build has no encoding of its code page.
+    /// </summary>
+    private TextFileFormat RestoredFormat(TabState tab) {
+        try {
+            // Throws when there's no encoding of the code page.
+            TextFileDecoder.Decode([], tab.CodePage);
+            return new TextFileFormat(tab.CodePage, tab.ByteOrderMark, tab.LineEnding);
+        } catch (Exception error) when (error is ArgumentException or NotSupportedException) {
+            logger.Warning(error, "The session's code page {CodePage} has no encoding; using UTF-8", tab.CodePage);
+            return Document.UntitledFormat with { LineEnding = tab.LineEnding };
+        }
+    }
+
+    /// <summary>Decodes a restored file's bytes in <paramref name="codePage"/>, or finds the encoding when it has none.</summary>
+    private static DecodedTextFile Decode(byte[] bytes, int codePage) {
+        try {
+            return TextFileDecoder.Decode(bytes, codePage);
+        } catch (Exception error) when (error is ArgumentException or NotSupportedException) {
+            return TextFileDecoder.Decode(bytes);
+        }
+    }
+
+    /// <summary>
+    /// Saves <paramref name="page"/>'s document in its format, through its workspace, or, while it's
+    /// untitled, where the user chooses (<see cref="SaveAsAsync"/>).
+    /// </summary>
+    /// <returns>Whether it was saved: false when the user canceled or said no, or the write failed.</returns>
+    public async Task<bool> SaveAsync(EditorPage page) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        var document = page.Document;
+        if (!document.CanSave) {
+            return false;
+        }
+
+        Hold(page);
+        try {
+            if (!await WaitForAutomaticWriteAsync(page)) {
+                return false;
+            }
+
+            return document.IsUntitled ? await SaveAsAsync(page) : (await WriteOwnFileAsync(page)).IsSaved;
+        } finally {
+            Release(page);
+        }
+    }
+
+    /// <summary>
+    /// Asks where to save <paramref name="page"/>'s document, starting in its file's folder, and
+    /// saves it there in <paramref name="format"/>, or its own format; the document then holds that
+    /// file, and its language follows the file's extension.
+    /// </summary>
+    /// <returns>Whether it was saved.</returns>
+    public async Task<bool> SaveAsAsync(EditorPage page, TextFileFormat? format = null) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        var document = page.Document;
+        if (!document.CanSave) {
+            return false;
+        }
+
+        Hold(page);
+        try {
+            return await WaitForAutomaticWriteAsync(page) && await SaveElsewhereAsync(page, format);
+        } finally {
+            Release(page);
+        }
+    }
+
+    /// <summary>
+    /// Save As itself: asks where, starting in the document's folder, and writes there in
+    /// <paramref name="format"/>, or the document's format, or what the new file's
+    /// <c>.editorconfig</c> files give an untitled document. A file open in another tab is one tab's
+    /// alone: unmodified, that tab closes, which is said; modified, nothing is saved, and the user is
+    /// told to save or close it first.
+    /// </summary>
+    private async Task<bool> SaveElsewhereAsync(EditorPage page, TextFileFormat? format) {
+        var document = page.Document;
+        var folder = document.Workspace is { } own && document.Path is { } ownPath ? own.GetParent(ownPath) : null;
+        if (ChooseSavePath(folder, document.Name) is not { } chosen) {
+            return false;
+        }
+
+        var path = Path.GetFullPath(chosen);
+        if (tabs.Find(WorkspaceKind.Local, path) is { } other && !ReferenceEquals(other, page)) {
+            if (other.Document.IsModified) {
+                ShowError(_("{0} is open in another tab, with unsaved changes. Save or close it first.", other.DocumentName));
+                return false;
+            }
+
+            // Its tab would hold the same file as this one, and their saves would write over each other's.
+            var name = other.DocumentName;
+            tabs.CloseKeepingFocus(other);
+            Tell(_("The other tab of {0} closed: this one holds it now.", name));
+        }
+
+        // A local workspace holds nothing to dispose; Task 22 gives files under the open folder its workspace.
+        LocalWorkspace workspace = new(Path.GetDirectoryName(path) ?? path);
+        var editorConfig = await ReadEditorConfigAsync(workspace, path);
+        // A new file takes the line ending and encoding its .editorconfig gives, unless the user chose
+        // others: an encoding to save with, or line endings from the File menu.
+        var isNewFormat = format is null && document.IsUntitled && document.Format == Document.UntitledFormat;
+        var chosenFormat = isNewFormat ? editorConfig.ApplyToNewFile(document.Format) : format ?? document.Format;
+        return (await WriteAsync(page, workspace, path, chosenFormat, editorConfig)).IsSaved;
+    }
+
+    /// <summary>
+    /// Saves every modified document that may be saved, in the order of their tabs; an untitled one
+    /// is made current first, then asks where.
+    /// </summary>
+    /// <returns>Whether every one was saved.</returns>
+    public async Task<bool> SaveAllAsync() {
+        var isEverySaved = true;
+        foreach (var page in tabs.Pages.ToList()) {
+            // A page closed while an earlier one saved.
+            if (!tabs.Pages.Contains(page) || !page.Document.IsModified || !page.Document.CanSave) {
+                continue;
+            }
+
+            if (page.Document.IsUntitled) {
+                tabs.Select(page);
+            }
+
+            isEverySaved &= await SaveAsync(page);
+        }
+
+        return isEverySaved;
+    }
+
+    /// <summary>
+    /// Asks for an encoding and reads <paramref name="page"/>'s file again in it, after asking
+    /// whether to discard the changes when the document is modified.
+    /// </summary>
+    /// <returns>Whether the file was read again.</returns>
+    public async Task<bool> ReopenWithEncodingAsync(EditorPage page) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        Hold(page);
+        try {
+            return await WaitForAutomaticWriteAsync(page) && await ReopenAsync(page);
+        } finally {
+            Release(page);
+        }
+    }
+
+    /// <summary>Reopen with Encoding itself: asks for the encoding, and whether to discard the changes, then reads the file.</summary>
+    private async Task<bool> ReopenAsync(EditorPage page) {
+        var document = page.Document;
+        if (document.Workspace is not { } workspace || document.Path is not { } path) {
+            return false;
+        }
+
+        var name = document.Name;
+        if (ChooseEncoding(_("Reopen with Encoding"), false, document.Format) is not { } choice) {
+            return false;
+        }
+
+        bool IsDiscardingAllowed() => Ask(new Question(
+            _("Reopening {0} discards your changes. Reopen it anyway?", name),
+            _("&Reopen"),
+            _("Do&n't Reopen"),
+            IsNoDefault: true
+        ));
+
+        if (document.IsModified && !IsDiscardingAllowed()) {
+            return false;
+        }
+
+        var editsBefore = page.EditCount;
+        // A save writing the document ends first, and none starts until the file is read and shown:
+        // a save ending after the text went in would mark the old text it shows as saved.
+        await WaitForTurnAsync(page);
+        if (page.IsDisposed) {
+            return false;
+        }
+
+        var done = TakeTurn(page);
+        try {
+            return await ReopenInTurnAsync(page, workspace, path, name, choice.CodePage, editsBefore, IsDiscardingAllowed);
+        } finally {
+            EndWrite(page, done);
+        }
+    }
+
+    /// <summary>
+    /// Reopen with Encoding once it has <paramref name="page"/>'s turn to write: reads the file in
+    /// <paramref name="codePage"/> and shows it, unless the file changed meanwhile, or the user, asked
+    /// again after typing into the document meanwhile, keeps the changes.
+    /// </summary>
+    private async Task<bool> ReopenInTurnAsync(
+        EditorPage page,
+        IWorkspace workspace,
+        string path,
+        string name,
+        int codePage,
+        int editsBefore,
+        Func<bool> isDiscardingAllowed
+    ) {
+        var document = page.Document;
+        var knownBefore = document.DiskContent;
+        if (await ReadAsync(workspace, path, name, codePage) is not { File: var file, Content: var content }
+            || page.IsDisposed) {
+            return false;
+        }
+
+        while (true) {
+            // The file was renamed, saved elsewhere, saved or reloaded while it was read, or while the
+            // question below waited, as a save under way may end then: what was read may not be what
+            // the document's file holds now.
+            if (!document.IsFile(workspace.Kind, path) || document.DiskContent != knownBefore) {
+                Tell(_("{0} changed while it was read, so it wasn't reopened. Try again.", name));
+                return false;
+            }
+
+            // Typed into while it was read: those changes would go too.
+            if (page.EditCount == editsBefore || !document.IsModified) {
+                break;
+            }
+
+            if (!isDiscardingAllowed() || page.IsDisposed) {
+                return false;
+            }
+
+            editsBefore = page.EditCount;
+        }
+
+        document.Format = file.Format;
+        document.DiskContent = content;
+        document.IsBinary = file.Has(TextFileProblem.Binary);
+        document.IsLossy = file.Has(TextFileProblem.Lossy);
+        // Editable while its text goes in.
+        document.IsReadOnly = false;
+        tabs.Select(page);
+        var shown = document.IsBinary ? ShowNulCharacters(file.Text) : file.Text;
+        page.ShowText(shown, name);
+        var isKept = KeepsShownText(page, shown);
+        document.IsReadOnly = document.IsBinary;
+        ShowMessage(String.Empty);
+        tabs.ShowLabel(page);
+        DocumentChanged?.Invoke(this, page);
+        logger.Information("Reopened {Path} with code page {CodePage}", path, file.Format.CodePage);
+        if (!isKept && !file.Has(TextFileProblem.Lossy)) {
+            Tell(ChangedByTheEditorNote(name));
+        } else if (document.IsLossy) {
+            Tell(_(
+                "Some bytes of {0} aren't {1} characters. Saving will change them.",
+                name,
+                FormatNames.OfEncoding(file.Format)
+            ));
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Asks for an encoding and saves <paramref name="page"/>'s document in it, its line endings
+    /// kept; an untitled document asks where first. The document takes the encoding once it's saved.
+    /// </summary>
+    /// <returns>Whether it was saved.</returns>
+    public async Task<bool> SaveWithEncodingAsync(EditorPage page) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        var document = page.Document;
+        if (!document.CanSave) {
+            return false;
+        }
+
+        Hold(page);
+        try {
+            if (ChooseEncoding(_("Save with Encoding"), true, document.Format) is not { } choice
+                || !await WaitForAutomaticWriteAsync(page)) {
+                return false;
+            }
+
+            TextFileFormat InChoice(TextFileFormat format) =>
+                format with { CodePage = choice.CodePage, HasByteOrderMark = choice.HasByteOrderMark };
+            return document.IsUntitled
+                ? await SaveAsAsync(page, InChoice(document.Format))
+                : (await WriteOwnFileAsync(page, InChoice)).IsSaved;
+        } finally {
+            Release(page);
+        }
+    }
+
+    /// <summary>
+    /// Whether Save, Save As, Save with Encoding or Reopen with Encoding is working on
+    /// <paramref name="page"/>, a question or a file dialog of theirs included, or an automatic save
+    /// is writing it: then an automatic save of it doesn't start.
+    /// </summary>
+    internal bool IsSaving(EditorPage page) => busy.ContainsKey(page) || automaticWrites.ContainsKey(page);
+
+    /// <summary>
+    /// Whether <paramref name="page"/>'s document may save itself: it has a file, is modified, may be
+    /// saved and edited, its text encodes back into what was read (<see cref="Document.IsLossy"/>),
+    /// its file wasn't deleted, and no save is working on it (<see cref="IsSaving"/>). An untitled
+    /// document is left to hot exit.
+    /// </summary>
+    internal bool CanSaveAutomatically(EditorPage page) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        return !page.IsDisposed
+            && page.Document is {
+                IsUntitled: false, IsModified: true, CanSave: true, IsReadOnly: false, IsLossy: false,
+                IsDeletedFromDisk: false,
+            }
+            && !IsSaving(page);
+    }
+
+    /// <summary>
+    /// Saves <paramref name="page"/>'s document to its file, in its format, through its workspace,
+    /// without a question or a message: a document that may not save itself
+    /// (<see cref="CanSaveAutomatically"/>), or whose text its encoding can't hold, is skipped. The
+    /// text is tidied as its <c>.editorconfig</c> files say only when <paramref name="tidies"/>: a
+    /// save after a delay leaves it alone, so the text doesn't change under the caret while the user
+    /// types.
+    /// </summary>
+    /// <returns>Whether it was saved, and, when the write failed, the sentence that says why.</returns>
+    internal async Task<SaveOutcome> SaveAutomaticallyAsync(EditorPage page, bool tidies) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        if (!CanSaveAutomatically(page) || page.Document is not { Workspace: { } workspace, Path: { } path } document) {
+            return SaveOutcome.NotSaved;
+        }
+
+        TaskCompletionSource done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        automaticWrites[page] = done.Task;
+        try {
+            return await WriteAsync(page, workspace, path, document.Format, isAutomatic: true, tidies: tidies);
+        } finally {
+            automaticWrites.Remove(page);
+            done.SetResult();
+        }
+    }
+
+    /// <summary>Marks <paramref name="page"/> as being saved by hand (<see cref="IsSaving"/>), until <see cref="Release"/>.</summary>
+    private void Hold(EditorPage page) => busy[page] = busy.GetValueOrDefault(page) + 1;
+
+    /// <summary>Takes back one <see cref="Hold"/> of <paramref name="page"/>.</summary>
+    private void Release(EditorPage page) {
+        if (busy.TryGetValue(page, out var count) && count > 1) {
+            busy[page] = count - 1;
+        } else {
+            busy.Remove(page);
+        }
+    }
+
+    /// <summary>
+    /// Waits for an automatic save writing <paramref name="page"/> to end, so two saves of one
+    /// document never write at once.
+    /// </summary>
+    /// <returns>Whether the page is still there to save.</returns>
+    private async Task<bool> WaitForAutomaticWriteAsync(EditorPage page) {
+        while (automaticWrites.TryGetValue(page, out var writing)) {
+            await writing;
+        }
+
+        return !page.IsDisposed;
+    }
+
+    /// <summary>
+    /// Gives <paramref name="page"/>'s document <paramref name="lineEnding"/>, which its next save
+    /// writes; the document becomes modified, unless it has that line ending already.
+    /// </summary>
+    public void SetLineEnding(EditorPage page, LineEnding lineEnding) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        var document = page.Document;
+        if (!document.CanSave || document.Format.LineEnding == lineEnding) {
+            return;
+        }
+
+        document.Format = document.Format with { LineEnding = lineEnding };
+        page.Editor.IsModified = true;
+        tabs.ShowLabel(page);
+        DocumentChanged?.Invoke(this, page);
+    }
+
+    /// <summary>
+    /// After the explorer renamed or moved <paramref name="oldPath"/> to <paramref name="newPath"/> in
+    /// <paramref name="workspace"/>: the document of that file, or of every file under that folder,
+    /// takes its new path and name, on its tab and in the title, and the language of its new name
+    /// when its old name gave it its language. Each keeps its text, selection, undo history and
+    /// modified flag.
+    /// </summary>
+    public void FollowRename(IWorkspace workspace, string oldPath, string newPath) {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentException.ThrowIfNullOrEmpty(oldPath);
+        ArgumentException.ThrowIfNullOrEmpty(newPath);
+
+        foreach (var page in tabs.Pages.ToList()) {
+            var document = page.Document;
+            if (document.Workspace is not { } own || document.Path is not { } path) {
+                continue;
+            }
+
+            string movedPath;
+            if (document.IsFile(workspace.Kind, oldPath)) {
+                movedPath = newPath;
+            } else if (own.Kind == workspace.Kind && workspace.IsUnder(path, oldPath)) {
+                // The part under the folder, without the separator after the folder's path.
+                movedPath = workspace.Combine(newPath, path[(oldPath.Length + 1)..]);
+            } else {
+                continue;
+            }
+
+            // Its own workspace: a file opened from outside the folder has one of its own.
+            page.FollowRename(own, movedPath);
+            tabs.ShowLabel(page);
+            DocumentChanged?.Invoke(this, page);
+            logger.Information("Document {Path} follows its file to {NewPath}", path, movedPath);
+        }
+    }
+
+    /// <summary>
+    /// After the explorer sent <paramref name="deletedPath"/> in <paramref name="workspace"/> to the
+    /// Recycle Bin: the tab of that file, or of every file under that folder, closes when its text has
+    /// no changes, without moving the focus; one with changes stays open, its text kept, marked
+    /// "(deleted)" on its tab and in the title (<see cref="Document.IsDeletedFromDisk"/>), until it's saved.
+    /// </summary>
+    public void FollowDelete(IWorkspace workspace, string deletedPath) {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentException.ThrowIfNullOrEmpty(deletedPath);
+
+        foreach (var page in tabs.Pages.ToList()) {
+            var document = page.Document;
+            if (document.Workspace is not { } own || document.Path is not { } path
+                || !(document.IsFile(workspace.Kind, deletedPath)
+                    || (own.Kind == workspace.Kind && workspace.IsUnder(path, deletedPath)))) {
+                continue;
+            }
+
+            if (!document.IsModified) {
+                tabs.CloseKeepingFocus(page);
+                continue;
+            }
+
+            document.IsDeletedFromDisk = true;
+            tabs.ShowLabel(page);
+            DocumentChanged?.Invoke(this, page);
+        }
+    }
+
+    /// <summary>
+    /// Shows <paramref name="file"/>, what <paramref name="page"/>'s file holds now on disk, in place of
+    /// its text (<see cref="EditorPage.ReloadText"/>): the caret stays on its text line and column, the
+    /// view on its first line, and only what differs is replaced, as one edit Undo takes back. The
+    /// document takes the file's format and is unmodified, its file there; it goes uncolored once the
+    /// file is over the large-file limit, or colored again once it's under it, and mixed line endings
+    /// are said, as opening it says them.
+    /// </summary>
+    /// <param name="page">The page whose file changed on disk.</param>
+    /// <param name="file">The file as it's read and decoded now.</param>
+    /// <param name="content">The fingerprint of its bytes.</param>
+    internal void Reload(EditorPage page, DecodedTextFile file, ContentFingerprint content) {
+        ArgumentNullException.ThrowIfNull(page);
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(content);
+
+        var document = page.Document;
+        var isBinary = file.Has(TextFileProblem.Binary);
+        document.Format = file.Format;
+        document.IsLossy = file.Has(TextFileProblem.Lossy);
+        document.DiskContent = content;
+        document.IsDeletedFromDisk = false;
+        var wasBinary = document.IsBinary;
+        var wasLarge = document.IsLargeFile;
+        document.IsBinary = isBinary;
+        // A log that grew past the limit goes uncolored, as it would opened anew; one that shrank is colored.
+        document.IsLargeFile = content.Length > LargeFileLimitBytes;
+        var shown = isBinary ? ShowNulCharacters(file.Text) : file.Text;
+        page.ReloadText(shown);
+        KeepsShownText(page, shown);
+        if (isBinary != wasBinary) {
+            // Binary now, or no longer: read-only, colored and saved as a file opened anew would be.
+            document.IsReadOnly = isBinary;
+        }
+
+        if (isBinary != wasBinary || document.IsLargeFile != wasLarge) {
+            // Not through ShowText, which would give the editor the focus.
+            page.SetLanguage(document.Name);
+        }
+
+        if (file.Has(TextFileProblem.MixedLineEndings)) {
+            Tell(_("{0} had mixed line endings. They're all LF now.", document.Name));
+        }
+
+        page.Editor.IsModified = false;
+        tabs.ShowLabel(page);
+        DocumentChanged?.Invoke(this, page);
+        logger.Information(
+            "Reloaded {Path}, changed on disk: code page {CodePage}, {LineEnding}",
+            document.Path,
+            file.Format.CodePage,
+            file.Format.LineEnding
+        );
+    }
+
+    /// <summary>
+    /// After <paramref name="page"/>'s file was deleted on disk by another program: the tab stays, its
+    /// text kept and marked modified, so closing it asks to save, and "(deleted)" after its name
+    /// (<see cref="Document.IsDeletedFromDisk"/>) until it's saved or the file comes back.
+    /// </summary>
+    internal void MarkDeletedOnDisk(EditorPage page) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        var document = page.Document;
+        document.IsDeletedFromDisk = true;
+        // A binary file opened anyway is never saved, so it's never modified either.
+        if (document.CanSave) {
+            page.Editor.IsModified = true;
+        }
+
+        tabs.ShowLabel(page);
+        DocumentChanged?.Invoke(this, page);
+        logger.Information("{Path} was deleted on disk; its document keeps its text", document.Path);
+    }
+
+    /// <summary>
+    /// After <paramref name="page"/>'s file, deleted on disk, came back: "(deleted)" goes, and the
+    /// document is unmodified again when its text is still what the file held when the app last read
+    /// or wrote it (<see cref="Document.DiskContent"/>), the user having changed nothing.
+    /// </summary>
+    internal void FollowReturn(EditorPage page) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        var document = page.Document;
+        document.IsDeletedFromDisk = false;
+        if (document.IsModified && document.DiskContent is { } known
+            && TextFileEncoder.TryEncodeExactly(page.Text, document.Format) is { } bytes
+            && ContentFingerprint.Of(bytes) == known) {
+            page.Editor.IsModified = false;
+        }
+
+        tabs.ShowLabel(page);
+        DocumentChanged?.Invoke(this, page);
+        logger.Information("{Path} is back on disk", document.Path);
+    }
+
+    /// <summary>
+    /// What the user is told when a file isn't saved, for <paramref name="error"/>; access denied
+    /// asks instead (<see cref="WriteAsync"/>).
+    /// </summary>
+    internal static string SaveFailureMessage(string name, WorkspaceError error) => error switch {
+        WorkspaceError.NotFound => _("Stilion couldn't save {0}: its folder isn't there.", name),
+        WorkspaceError.AccessDenied => _("Stilion couldn't save {0}: you may not write there.", name),
+        WorkspaceError.InUse => FailureMessages.InUse(name),
+        _ => _("Stilion couldn't save {0}. The log has the details.", name),
+    };
+
+    /// <summary>What the user is told when a file doesn't open, for <paramref name="error"/>.</summary>
+    internal static string OpenFailureMessage(string name, WorkspaceError error) => error switch {
+        WorkspaceError.NotFound => _("Stilion couldn't open {0}: the file isn't there.", name),
+        WorkspaceError.AccessDenied => _("Stilion couldn't open {0}: you may not read it.", name),
+        WorkspaceError.InUse => FailureMessages.InUse(name),
+        _ => _("Stilion couldn't open {0}. The log has the details.", name),
+    };
+
+    /// <summary><paramref name="text"/> with each NUL character as U+2400, the symbol for NUL, which a screen reader can say.</summary>
+    internal static string ShowNulCharacters(string text) => text.Replace('\0', '\u2400');
+
+    /// <summary>
+    /// Whether <paramref name="page"/> holds an untitled document still empty and unchanged, which a
+    /// file opened takes the place of.
+    /// </summary>
+    private static bool IsUntouched(EditorPage page) =>
+        page.Document.IsUntitled && !page.Document.IsModified && page.Editor.LastPosition == 0;
+
+    /// <summary>The large-file limit, in bytes, as the settings say now.</summary>
+    private long LargeFileLimitBytes => settings.Current.Editor.LargeFileLimitMegabytes * Megabyte;
+
+    /// <summary>
+    /// Reads and decodes the file off the GUI thread, saying "Opening X." when it takes longer than
+    /// <see cref="OpeningNoticeDelay"/>, and says why when it can't: it's over the largest size that
+    /// opens, or the workspace failed.
+    /// </summary>
+    /// <returns>The decoded file, its size in bytes and its fingerprint, or null when it didn't open.</returns>
+    private async Task<(DecodedTextFile File, long Size, ContentFingerprint Content)?> ReadAsync(
+        IWorkspace workspace,
+        string path,
+        string name,
+        int? codePage
+    ) {
+        var token = parent.DisposedToken;
+        var maximum = MaximumFileBytes;
+        var reading = Task.Run<(DecodedTextFile? File, long Size, ContentFingerprint? Content)>(
+            async () => {
+                // The size first, so a file too large to open isn't read.
+                if (await workspace.GetInfoAsync(path, token).ConfigureAwait(false) is { Size: var listed }
+                    && listed > maximum) {
+                    return (null, listed, null);
+                }
+
+                var bytes = await workspace.ReadFileAsync(path, token).ConfigureAwait(false);
+                if (bytes.Length > maximum) {
+                    return (null, bytes.Length, null);
+                }
+
+                return (TextFileDecoder.Decode(bytes, codePage), bytes.Length, ContentFingerprint.Of(bytes));
+            },
+            token
+        );
+
+        try {
+            if (await Task.WhenAny(reading, Task.Delay(OpeningNoticeDelay, CancellationToken.None)) != reading
+                && !parent.IsDisposed) {
+                Tell(_("Opening {0}.", name));
+            }
+
+            var (decoded, size, content) = await reading;
+            if (decoded is null || content is null) {
+                logger.Warning("Not opening {Path}: {Size} bytes is over {Maximum}", path, size, maximum);
+                ShowError(_(
+                    "{0} is {1} MB. Stilion opens files up to {2} MB.",
+                    name,
+                    (size + Megabyte - 1) / Megabyte,
+                    maximum / Megabyte
+                ));
+                tabs.FocusCurrent();
+                return null;
+            }
+
+            return (decoded, size, content);
+        } catch (WorkspaceException error) {
+            logger.Warning(error, "Unable to open {Path}", path);
+            ShowError(OpenFailureMessage(name, error.Error));
+            tabs.FocusCurrent();
+            return null;
+        } catch (OperationCanceledException) {
+            // The window went away while the file was read.
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Writes <paramref name="page"/>'s text to <paramref name="path"/> of <paramref name="workspace"/>
+    /// in <paramref name="format"/>, asking first when the save would change characters, after tidying
+    /// it as the file's <c>.editorconfig</c> files say (read again unless
+    /// <paramref name="editorConfig"/> gives them); then the document holds that file in that format,
+    /// unmodified unless the text changed meanwhile, indented as the files say. An automatic save
+    /// (<paramref name="isAutomatic"/>) asks nothing and shows nothing: what would ask is skipped, and
+    /// a failure is given back; and the text is tidied only when <paramref name="tidies"/>.
+    /// </summary>
+    /// <remarks>
+    /// A document's writes run one at a time: one begun while another writes, as when the user saves,
+    /// edits and saves again before the first write ends, waits for it, so an older text never lands
+    /// on disk after a newer one with the document marked unmodified.
+    /// </remarks>
+    private Task<SaveOutcome> WriteAsync(
+        EditorPage page,
+        IWorkspace workspace,
+        string path,
+        TextFileFormat format,
+        EditorConfigProperties? editorConfig = null,
+        bool isAutomatic = false,
+        bool tidies = true
+    ) => WriteInTurnAsync(page, () => (workspace, path, format), editorConfig, isAutomatic, tidies);
+
+    /// <summary>
+    /// Saves <paramref name="page"/>'s document to its own file, as <see cref="WriteAsync"/> does, in
+    /// its format, or what <paramref name="formatOf"/> makes of it: both as they are once no other
+    /// write of the document runs, so a Save waiting for a Save As writes the file Save As gave it,
+    /// and a line ending chosen meanwhile is kept.
+    /// </summary>
+    private Task<SaveOutcome> WriteOwnFileAsync(EditorPage page, Func<TextFileFormat, TextFileFormat>? formatOf = null) =>
+        WriteInTurnAsync(
+            page,
+            () => page.Document is { Workspace: { } workspace, Path: { } path } document
+                ? (workspace, path, formatOf?.Invoke(document.Format) ?? document.Format)
+                : null,
+            editorConfig: null,
+            isAutomatic: false,
+            tidies: true
+        );
+
+    /// <summary>
+    /// <see cref="WriteAsync"/> once no other write of <paramref name="page"/> runs, to where and in the
+    /// format <paramref name="destination"/> gives then; nothing is written when it gives none.
+    /// </summary>
+    private async Task<SaveOutcome> WriteInTurnAsync(
+        EditorPage page,
+        Func<(IWorkspace Workspace, string Path, TextFileFormat Format)?> destination,
+        EditorConfigProperties? editorConfig,
+        bool isAutomatic,
+        bool tidies
+    ) {
+        await WaitForTurnAsync(page);
+        if (page.IsDisposed || destination() is not { } target) {
+            return SaveOutcome.NotSaved;
+        }
+
+        var (workspace, path, format) = target;
+
+        var done = TakeTurn(page);
+        try {
+            return await WriteNowAsync(page, workspace, path, format, editorConfig, isAutomatic, tidies, done);
+        } finally {
+            EndWrite(page, done);
+        }
+    }
+
+    /// <summary>
+    /// Waits until no write of <paramref name="page"/> runs, nor Reopen with Encoding's read of it
+    /// (<see cref="TakeTurn"/>).
+    /// </summary>
+    private async Task WaitForTurnAsync(EditorPage page) {
+        while (writes.TryGetValue(page, out var writing)) {
+            WritesWaiting++;
+            try {
+                await writing;
+            } finally {
+                WritesWaiting--;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Takes <paramref name="page"/>'s turn to write, once <see cref="WaitForTurnAsync"/> has waited
+    /// for it: writes begun meanwhile wait until <see cref="EndWrite"/> ends what's returned.
+    /// </summary>
+    private TaskCompletionSource TakeTurn(EditorPage page) {
+        TaskCompletionSource done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        writes[page] = done.Task;
+        return done;
+    }
+
+    /// <summary>How many writes wait for another write of their document to end, for tests to wait on.</summary>
+    internal int WritesWaiting { get; private set; }
+
+    /// <summary>Ends the write <paramref name="done"/> stands for, of <paramref name="page"/>, unless it's ended already.</summary>
+    private void EndWrite(EditorPage page, TaskCompletionSource done) {
+        if (writes.TryGetValue(page, out var writing) && writing == done.Task) {
+            writes.Remove(page);
+        }
+
+        done.TrySetResult();
+    }
+
+    /// <summary>
+    /// <see cref="WriteAsync"/> itself, once no other write of <paramref name="page"/> runs;
+    /// <paramref name="done"/> ends this one (<see cref="EndWrite"/>) before Save As is offered,
+    /// whose own write would wait for it.
+    /// </summary>
+    private async Task<SaveOutcome> WriteNowAsync(
+        EditorPage page,
+        IWorkspace workspace,
+        string path,
+        TextFileFormat format,
+        EditorConfigProperties? editorConfig,
+        bool isAutomatic,
+        bool tidies,
+        TaskCompletionSource done
+    ) {
+        var document = page.Document;
+        var name = workspace.GetName(path);
+        var encodingName = FormatNames.OfEncoding(format);
+        var isOtherFile = !document.IsFile(workspace.Kind, path);
+        var token = parent.DisposedToken;
+
+        if (document.IsLossy && (isAutomatic || !Ask(new Question(
+            _("Saving {0} as {1} will change characters that couldn't be read. Save anyway?", name, encodingName),
+            _("&Save"),
+            _("Do&n't Save"),
+            IsNoDefault: true
+        )))) {
+            return SaveOutcome.NotSaved;
+        }
+
+        var original = page.Editor.Value;
+        // Any edit from here on, even one undone, leaves the document modified once it's written, and
+        // so does a line ending chosen meanwhile.
+        var editsBefore = page.EditCount;
+        var formatBefore = document.Format;
+        editorConfig ??= await ReadEditorConfigAsync(workspace, path);
+        if (page.IsDisposed) {
+            return SaveOutcome.NotSaved;
+        }
+
+        // The file gets the text tidied; the editor, once it's written, as one edit Undo takes back.
+        var tidied = tidies ? SaveTidier.Tidy(original, editorConfig) : null;
+        var text = tidied?.ApplyTo(original) ?? original;
+        ContentFingerprint written;
+
+        try {
+            var bytes = await Task.Run(() => TextFileEncoder.TryEncodeExactly(text, format), token);
+            if (bytes is null && isAutomatic) {
+                logger.Information("Not saving {Path} automatically: {CodePage} can't hold its text", path, format.CodePage);
+                return SaveOutcome.NotSaved;
+            }
+
+            if (bytes is null) {
+                if (!document.IsLossy && !Ask(new Question(
+                    _("{0} has characters {1} can't hold. Saving will change them. Save anyway?", name, encodingName),
+                    _("&Save"),
+                    _("Do&n't Save"),
+                    IsNoDefault: true
+                ))) {
+                    return SaveOutcome.NotSaved;
+                }
+
+                bytes = await Task.Run(() => TextFileEncoder.Encode(text, format), token);
+            }
+
+            // A save of its own never writes over what the user hasn't seen: a file changed or gone
+            // since the app last read or wrote it, which the watch hasn't reported yet, or never will.
+            if (isAutomatic) {
+                var known = document.DiskContent;
+                var state = await ReadDiskStateAsync(workspace, path, known, token);
+                if (state is not DiskState.AsKnown && !(state is DiskState.Missing && known is null)) {
+                    logger.Information("Not saving {Path} automatically: it changed on disk, or went, since it was read", path);
+                    if (!page.IsDisposed) {
+                        CheckOnDisk(page);
+                    }
+
+                    return SaveOutcome.NotSaved;
+                }
+            } else if (!isOtherFile && !await MaySaveOverDiskAsync(page, workspace, path, name, token)) {
+                return SaveOutcome.NotSaved;
+            }
+
+            written = ContentFingerprint.Of(bytes);
+            // The watch may report the save before it's done; what it brings is the app's own.
+            document.WritingContent = written;
+
+            await workspace.WriteFileAsync(path, bytes, token);
+        } catch (WorkspaceException error) when (error.Error == WorkspaceError.AccessDenied && !isAutomatic) {
+            logger.Warning(error, "Unable to save {Path}", path);
+            // Save As's own write would wait for this one.
+            EndWrite(page, done);
+            if (page.IsDisposed || !Ask(new Question(
+                _("Stilion couldn't save {0}: you may not write there. Save it somewhere else?", name),
+                _("Save &As..."),
+                _("Cancel")
+            ))) {
+                return SaveOutcome.NotSaved;
+            }
+
+            return await SaveAsAsync(page, format) ? SaveOutcome.Saved : SaveOutcome.NotSaved;
+        } catch (WorkspaceException error) {
+            logger.Warning(error, isAutomatic ? "Unable to save {Path} automatically" : "Unable to save {Path}", path);
+            var failure = SaveFailureMessage(name, error.Error);
+            if (isAutomatic) {
+                return SaveOutcome.Failed(failure);
+            }
+
+            ShowError(failure);
+            return SaveOutcome.NotSaved;
+        } catch (OperationCanceledException) {
+            return SaveOutcome.NotSaved;
+        } finally {
+            document.WritingContent = null;
+        }
+
+        if (page.IsDisposed) {
+            return SaveOutcome.Saved;
+        }
+
+        // The explorer renamed or moved its file while it was written: what was written isn't
+        // the document's file now, so the document keeps its changes for the next save.
+        if (!isOtherFile && !document.IsFile(workspace.Kind, path)) {
+            logger.Information("{Path} moved while it was saved; the document stays modified", path);
+            if (!isAutomatic) {
+                Tell(_("{0} was moved or renamed while it was saved. Save it again.", name));
+            }
+
+            return SaveOutcome.NotSaved;
+        }
+
+        if (isOtherFile) {
+            page.SetFile(workspace, path);
+            page.SetLanguage(name);
+        }
+
+        // Unless the text changed while it was written, as it may meanwhile.
+        var isUnchanged = page.EditCount == editsBefore;
+        if (tidied is not null && isUnchanged) {
+            page.ApplyTidied(tidied);
+        }
+
+        // The document takes the format written, but a line ending chosen while it was written, which
+        // its next save writes.
+        document.Format = document.Format == formatBefore
+            ? format
+            : format with { LineEnding = document.Format.LineEnding };
+        var isFormatWritten = document.Format == format;
+
+        document.IsLossy = false;
+        document.DiskContent = written;
+        // The file is there again.
+        document.IsDeletedFromDisk = false;
+        page.ApplyEditorConfig(editorConfig);
+        // The editor shows what was written, tidied as the file is.
+        if (isUnchanged && isFormatWritten) {
+            page.Editor.IsModified = false;
+        }
+
+        tabs.ShowLabel(page);
+        DocumentChanged?.Invoke(this, page);
+        Saved?.Invoke(this, page);
+        logger.Information(
+            isAutomatic ? "Saved {Path} automatically: code page {CodePage}, {LineEnding}" : "Saved {Path}: code page {CodePage}, {LineEnding}",
+            path,
+            format.CodePage,
+            format.LineEnding
+        );
+        return SaveOutcome.Saved;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="page"/>'s editor holds <paramref name="shown"/>, the file's text just
+    /// put in, as it is, its line breaks aside. RichEdit turns LINE SEPARATOR into VT and PARAGRAPH
+    /// SEPARATOR into a line break by itself, so a save would change them: when it doesn't, the
+    /// document is <see cref="Document.IsLossy"/>, and Save asks first, as for bytes that couldn't be read.
+    /// </summary>
+    private bool KeepsShownText(EditorPage page, string shown) {
+        if (String.Equals(page.Text, EditorPage.ToControlLineBreaks(shown), StringComparison.Ordinal)) {
+            return true;
+        }
+
+        page.Document.IsLossy = true;
+        logger.Information("The editor changed characters of {Path} as it took them; saving asks first", page.Document.Path);
+        return false;
+    }
+
+    /// <summary>What is said of a file whose characters the editor changed as it took them (<see cref="KeepsShownText"/>).</summary>
+    private static string ChangedByTheEditorNote(string name) =>
+        _("{0} has characters the editor can't keep as they are, such as line separators. Saving will change them.", name);
+
+    /// <summary>
+    /// Whether a save by hand of <paramref name="page"/>'s document may write over its own file,
+    /// <paramref name="path"/> of <paramref name="workspace"/>, named <paramref name="name"/>: yes,
+    /// unless another program changed the file since the app last read or wrote it, whether the
+    /// watcher has a question waiting about it (<see cref="HasDiskQuestion"/>), as for a tab in the
+    /// background that Save All or closing the window saves, or hasn't heard of it yet. Then its tab is
+    /// made current, and the user is asked first (Escape is No). A file gone is written again.
+    /// </summary>
+    /// <remarks>
+    /// Answered no, the document stays modified, and the question about the file waits still;
+    /// answered yes, the save's end forgets it (<see cref="Saved"/>).
+    /// </remarks>
+    private async Task<bool> MaySaveOverDiskAsync(
+        EditorPage page,
+        IWorkspace workspace,
+        string path,
+        string name,
+        CancellationToken token
+    ) {
+        // A question waiting says enough: the file needn't be read.
+        if (!HasDiskQuestion(page)
+            && await ReadDiskStateAsync(workspace, path, page.Document.DiskContent, token) != DiskState.Changed) {
+            return true;
+        }
+
+        if (page.IsDisposed || !tabs.Pages.Contains(page)) {
+            return false;
+        }
+
+        logger.Information("{Path} changed on disk since it was read; asking before saving over it", path);
+        // The question is about the document shown.
+        if (!ReferenceEquals(tabs.Current, page)) {
+            tabs.Select(page);
+        }
+
+        return Ask(new Question(
+            _("{0} changed on disk since Stilion read it. Save over it?", name),
+            _("&Save"),
+            _("Do&n't Save"),
+            IsNoDefault: true
+        )) && !page.IsDisposed;
+    }
+
+    /// <summary>
+    /// What <paramref name="path"/> of <paramref name="workspace"/> holds next to what the app last
+    /// read from it or wrote to it (<paramref name="known"/>, null when no file held anything yet, as
+    /// for a new file), read off the GUI thread.
+    /// </summary>
+    private async Task<DiskState> ReadDiskStateAsync(
+        IWorkspace workspace,
+        string path,
+        ContentFingerprint? known,
+        CancellationToken token
+    ) {
+        var maximum = MaximumFileBytes;
+        try {
+            return await Task.Run(
+                async () => {
+                    var info = await workspace.GetInfoAsync(path, token).ConfigureAwait(false);
+                    if (info is null) {
+                        return DiskState.Missing;
+                    }
+
+                    if (IgnoreRules.IsFolder(info.Kind)) {
+                        return DiskState.Unreadable;
+                    }
+
+                    if (known is null || info.Size > maximum) {
+                        return DiskState.Changed;
+                    }
+
+                    var bytes = await workspace.ReadFileAsync(path, token).ConfigureAwait(false);
+                    return ContentFingerprint.Of(bytes) == known ? DiskState.AsKnown : DiskState.Changed;
+                },
+                token
+            );
+        } catch (WorkspaceException error) when (error.Error == WorkspaceError.NotFound) {
+            return DiskState.Missing;
+        } catch (WorkspaceException error) {
+            logger.Debug(error, "Unable to read {Path} to check it before saving it", path);
+            return DiskState.Unreadable;
+        }
+    }
+
+    /// <summary>
+    /// What the <c>.editorconfig</c> files say about <paramref name="path"/> of
+    /// <paramref name="workspace"/>; nothing when they can't be read, or the window went away.
+    /// </summary>
+    private async Task<EditorConfigProperties> ReadEditorConfigAsync(IWorkspace workspace, string path) {
+        try {
+            return await EditorConfigReader.ReadAsync(workspace, path, parent.DisposedToken);
+        } catch (OperationCanceledException) {
+            return EditorConfigProperties.None;
+        } catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException) {
+            // The reader treats a file it can't read as none; anything else is a path it can't search.
+            logger.Warning(error, "Unable to read the .editorconfig files of {Path}", path);
+            return EditorConfigProperties.None;
+        }
+    }
+
+    /// <summary>Says <paramref name="message"/> through the announcer, and shows it in the status bar.</summary>
+    internal void Tell(string message) {
+        announcer.Announce(message, AnnouncementPriority.Medium);
+        ShowMessage(message);
+    }
+
+    /// <summary>Asks with the native file dialog where to save the document <paramref name="name"/>, starting in <paramref name="folder"/>.</summary>
+    private string? ChooseSavePathInDialog(string? folder, string name) {
+        using FileDialog dialog = new(
+            parent,
+            _("Save As"),
+            defaultDirectory: folder ?? String.Empty,
+            defaultFileName: name,
+            wildcard: _("All files (*.*)|*.*"),
+            style: FileDialogStyle.Save | FileDialogStyle.OverwritePrompt
+        );
+        return dialog.ShowModal() == StandardId.Ok ? dialog.Path : null;
+    }
+}

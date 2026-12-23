@@ -13,8 +13,8 @@ these files.
   (`WindowsRecycleBin`). The app's own files, below, are local and use `File` directly.
 - **Where the app's files live** (`AppFolders`; the user's decision: what the user chose roams,
   what belongs to the machine stays): `settings.json` (`SettingsService`, System.Text.Json source
-  generation), and the imported `themes\` and `grammars\`, in `%APPDATA%\Oire\Punctum`; `logs\` and
-  `session\` (`session.json` and `backups\`) in `%LOCALAPPDATA%\Oire\Punctum`. Help, Open Settings
+  generation), and the imported `themes\` and `grammars\`, in `%APPDATA%\Oire\Stilion`; `logs\` and
+  `session\` (`session.json` and `backups\`) in `%LOCALAPPDATA%\Oire\Stilion`. Help, Open Settings
   Folder and Open Log Folder open them. The settings, the session and imported themes are written
   through a temporary file in the same folder and a rename (`SafeFileWriter`); a settings or session file that doesn't parse
   is set aside with `.bad` and logged, and the app starts with the defaults or nothing to restore. A check run (`--smoke`, `--measure-coloring`) and a copy run apart
@@ -25,7 +25,7 @@ these files.
   which the next start restores, still unsaved; tabs changed since are backed up every 30 seconds in
   the background. As Windows asks whether the session may end (`Application.SessionEnding`), the
   session is written and every window stays open (`Handled`; wxWidgets would close them), so when
-  another program refuses, Punctum goes on as it was; as it ends (`SessionEnded`), it's written
+  another program refuses, Stilion goes on as it was; as it ends (`SessionEnded`), it's written
   again, with what was typed since. Closing a tab asks to save, and so does closing a window while another stays open,
   since its session isn't kept. When a backup or `session.json` can't be written, or the session
   couldn't be read at startup, the last window and File, Exit ask instead, as without a session
@@ -41,8 +41,8 @@ these files.
   `<file>[:line[:column]]` (`StartupOptions.ResolvePath`) in the window that has it, or else as the
   master plan says, only once the session is restored, and brings that window to the front: the
   user asked for it. A check run never claims the instance nor keeps a session. A Debug build is
-  the same instance as the Punctum in use and uses the user's folders; run it with
-  `--instance <name>` while Punctum is open.
+  the same instance as the Stilion in use and uses the user's folders; run it with
+  `--instance <name>` while Stilion is open.
 - **Auto save** (`AutoSaver`, off by default): after a delay or when the focus leaves the editor. It
   never asks and shows no dialog: it skips an untitled document (hot exit keeps it) and anything that
   would need a question, holds off while the user is asked something or an input method composes,

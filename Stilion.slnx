@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Stilion/Stilion.csproj" />
+    <Project Path="src/Stilion.Engine/Stilion.Engine.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Stilion.Engine.Tests/Stilion.Engine.Tests.csproj" />
+    <Project Path="tests/Stilion.Tests/Stilion.Tests.csproj" />
+  </Folder>
+  <Folder Name="/solution items/">
+    <File Path=".editorconfig" />
+    <File Path=".gitattributes" />
+    <File Path="global.json" />
+    <File Path="GitVersion.yml" />
+    <File Path="README.md" />
+  </Folder>
+</Solution>

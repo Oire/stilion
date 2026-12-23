@@ -44,7 +44,7 @@ Machine for the numbers below: 12th Gen Intel Core i7-1270P, Windows 11 build 26
 
 ### Result
 
-- **Native AOT is kept.** `./scripts/Test-Publish.ps1` publishes one `punctum.exe` (plus its
+- **Native AOT is kept.** `./scripts/Test-Publish.ps1` publishes one `stilion.exe` (plus its
   `.pdb`, which isn't shipped), copies the executable alone into an empty folder, and its `--smoke`
   run exits 0 there.
 - The smoke run loads the C# grammar and the Light+ theme from `TextMateSharp.Grammars`, tokenizes
@@ -86,7 +86,7 @@ Machine for the numbers below: 12th Gen Intel Core i7-1270P, Windows 11 build 26
   package the language is in, not the language's own, so `.cpp` gets `source.c` and `.js` gets
   `source.js.jsx` (reported as danipen/TextMateSharp#148, fixed by
   <https://github.com/danipen/TextMateSharp/pull/150>, merged on December 11, 2026, for the next
-  3.x release, and shipped in 3.0.2). Punctum keeps going through the language even so, since PHP
+  3.x release, and shipped in 3.0.2). Stilion keeps going through the language even so, since PHP
   files start in another grammar than the language's own (below).
 - PHP files use `text.html.php`, as VS Code does: a PHP file is HTML until `<?php`, and
   `text.html.php` embeds `source.php` inside `<?php ... ?>`. The PHP language's first grammar,
@@ -125,7 +125,7 @@ name from a call's. Checked with the bundled grammars:
   `meta.function-call.js`. An arrow function assigned to a variable is a declaration too:
   `meta.definition.variable.js` with `entity.name.function.js`.
 - **Kotlin: yes, in the name's own scope** (Phase 1, Task 20, with the grammar of
-  `fwcd/vscode-kotlin` that Punctum carries). A declared function or method name is
+  `fwcd/vscode-kotlin` that Stilion carries). A declared function or method name is
   `entity.name.function.declaration.kotlin`, generic, `suspend` and extension functions
   (`fun String.ext()`) included; a call is `entity.name.function.call.kotlin`, a member call
   (`this.qux(2)`, `a.b.qux(3)`) and a constructor call (`A()`) too. An anonymous function
@@ -184,7 +184,7 @@ moved coloring onto it (the user's decision) and deleted `TomColorizer`, `ITextR
 `ITextFont`. `TextColorizer` turns the controller's runs into `TextStyleRange`s, one `TextStyle` per
 color, and reads colors back with `GetStyle`; `ShownColorTracker` still decides what to set, since
 `SetStyles` doesn't skip a color the text already shows. `ColoringLeavesEditingAloneTests` prove in
-the editor as Punctum builds it what `TomColorizerTests` proved, a backward selection's caret and
+the editor as Stilion builds it what `TomColorizerTests` proved, a backward selection's caret and
 the scroll position added, and the silence tests pass unchanged.
 
 One difference: `SetStyles` styles the text up to `LastPosition`, not RichEdit's final paragraph
@@ -232,7 +232,7 @@ are the ones the spike found: C# and C++'s comment and closing a comment that ra
 ## WinEvents and UI Automation events raised during coloring
 
 A screen reader hears an edit control through two channels: MSAA WinEvents, and the UI Automation
-events of RichEdit's own provider. The silence tests (`tests/Punctum.Tests/Accessibility`) listen
+events of RichEdit's own provider. The silence tests (`tests/Stilion.Tests/Accessibility`) listen
 on both while coloring a shown, focused control holding 300 lines of C#: a `WinEventRecorder` (an
 out-of-context `SetWinEventHook` on the GUI thread, for the control's window) and a
 `UiaEventRecorder` (the managed UI Automation client, subscribed from the test thread to the
@@ -489,7 +489,7 @@ scrolls it: on Linux, tested under X11 and Wayland, because wxGTK raises them on
 creates with scroll bars of its own, and GTK's text view scrolls itself; on macOS, by the
 maintainer's test, for the same kind of reason (the native text view sits in its own scroll view).
 It could be fixed in wxWidgets, by connecting the text view's own scrolling (GTK's vertical
-adjustment, the macOS scroll view's bounds changes) to these events, but Punctum v1 is Windows only
+adjustment, the macOS scroll view's bounds changes) to these events, but Stilion v1 is Windows only
 and colors on `Idle` anyway, so it doesn't need it. The pull request documents what each platform
 does.
 
@@ -549,7 +549,7 @@ alone.
 
 - 12th Gen Intel Core i7-1270P (4 performance and 8 efficient cores, 16 threads), 16 GB of memory,
   Windows 11 26H2, build 26300.9974, the Balanced power plan, on mains power.
-- The published build: `punctum.exe`, Native AOT, Release, 15.7 MB, .NET 10.0.16, measured with
+- The published build: `stilion.exe`, Native AOT, Release, 15.7 MB, .NET 10.0.16, measured with
   `./scripts/Measure-Coloring.ps1` on 2026-12-10.
 - **JAWS was running** (`jfw.exe`) throughout, as it was for Task 10's numbers, and wasn't stopped:
   this is the maintainer's machine, and the editor is for people who run a screen reader. NVDA
@@ -762,7 +762,7 @@ files in the four languages, tokenized line by line as `LineTokenizer` does, gav
 with both. Every bundled grammar loads and tokenizes a line in the tests.
 
 A benchmark published with Native AOT, on the same machine, on 2026-12-17, JAWS running, outside
-Punctum (TextMateSharp alone, each line a slice of the text with the state of the line before):
+Stilion (TextMateSharp alone, each line a slice of the text with the state of the line before):
 
 - **A line tokenized,** the median over 20 runs of each file: C# 169.5 µs with 2.0.5 against 5.5 µs
   with 3.0.2, C++ 858.5 against 28.3, JavaScript 207.8 against 4.7, PHP 336.4 against 5.4. The worst
@@ -806,7 +806,7 @@ of eight tabs and a folder to restore (five C# files, two Markdown files, a Powe
 longest about 2,900 lines: Phase 1's plan, since replaced by this document, which won't move when
 the plan does), and as a second copy handing a file to the copy running, timed until
 it exits and until the running window's title names the file. Each copy runs apart from the
-Punctum in use (`--instance`), its temporary folder, and so its settings, session and logs, a
+Stilion in use (`--instance`), its temporary folder, and so its settings, session and logs, a
 folder of the script's own. Coloring is measured as before, in a real `MainWindow`.
 
 **The machine was busy.** The same machine as above, on 2026-12-18, the published build (28.4 MB),
@@ -1069,7 +1069,7 @@ sample built from source, with a log of every call JAWS made into the control:
 - **JAWS names the configuration after the module that owns the windows,** which in a
   framework-dependent WxKit application is `wxkitnative.dll`, so all of them share one JAWS
   configuration (<https://github.com/trypsynth/wxkit/issues/33>). A Native AOT build such as
-  Punctum's should get its own name.
+  Stilion's should get its own name.
 
 So Scintilla becomes a workable fallback for JAWS users once wxWidgets takes #27513 and #27512 (or
 WxKit carries them), Say All aside.
@@ -1260,7 +1260,7 @@ reports the role text, as before.
 
 ### Native AOT: kept
 
-The published build is one `punctum.exe` of 15.7 MB with only its `.pdb` beside it, published
+The published build is one `stilion.exe` of 15.7 MB with only its `.pdb` beside it, published
 with no trim, AOT or linker warning and nothing suppressed (Task 3). Its smoke run, from a folder
 holding only the executable, tokenizes with TextMateSharp, shows a real window, colors it through
 TOM with the COM source generator's wrappers, and reads a keyword's color back (Task 9). The
@@ -1320,7 +1320,7 @@ Task 12 put a new first option before Task 11's list, and changed what the other
    and `UiaProviderBlocker` on the editor.
 2. **RichEdit with the provider refused, and screen reader scripts** for the caret, if a screen
    reader reacts to its recreation (reading the line again after each coloring): JAWS scripts and
-   an NVDA app module (an add-on) for `punctum.exe` that ignore, on the editor's window, the
+   an NVDA app module (an add-on) for `stilion.exe` that ignore, on the editor's window, the
    caret's `EVENT_OBJECT_HIDE`, `EVENT_OBJECT_DESTROY`, `EVENT_OBJECT_CREATE` and
    `EVENT_OBJECT_SHOW` (`OBJID_CARET`) that come once per coloring while the caret stays where it
    was. The risk is the same as before: a real caret change looks the same, so the app would have
@@ -1337,7 +1337,7 @@ Task 12 put a new first option before Task 11's list, and changed what the other
    here:
 
    **RichEdit with screen reader scripts:** JAWS scripts and an NVDA app module (an add-on) for
-   `punctum.exe` that drop the events coloring raises on the editor's window. From Task 7's counts,
+   `stilion.exe` that drop the events coloring raises on the editor's window. From Task 7's counts,
    they must filter, per color set: on UI Automation, `TextPattern.TextChangedEvent` (20015) and
    property changes of `ValuePattern.ValueProperty` (30045), one or two of each; on WinEvents, the
    two `EVENT_OBJECT_VALUECHANGE` and the one each of `0x011E`, `0x011F` and `0x0120` that UI
@@ -1364,7 +1364,7 @@ Task 12 put a new first option before Task 11's list, and changed what the other
 ## JAWS and NVDA
 
 The manual check, by the user, decides the rest of the RichEdit or Scintilla verdict. Run it on
-the published build (`./scripts/Test-Publish.ps1`, then `artifacts/publish/punctum.exe`), with a
+the published build (`./scripts/Test-Publish.ps1`, then `artifacts/publish/stilion.exe`), with a
 5,000-line C# file open through File, Open (Ctrl+O); any C# file of a few thousand lines will do.
 Run each step with JAWS, then with NVDA, and write down what each said. The build refuses
 RichEdit's own UI Automation provider (see "Refusing RichEdit's own UI Automation provider"), so
@@ -1434,7 +1434,7 @@ provider refused**, the first fallback, chosen by the user after the check.
 What the check leaves for Phase 1:
 
 - **Undo isn't read back.** JAWS, NVDA and Narrator don't say what Ctrl+Z put back, and Narrator
-  doesn't read Backspace either: UI Automation's proxy raises no text change for an edit. Punctum
+  doesn't read Backspace either: UI Automation's proxy raises no text change for an edit. Stilion
   knows each change (`TextChangeTracker`), so it can announce an undo or a redo itself through its
   announcer, as the master plan's `IAnnouncer` allows, taking care not to double what a screen
   reader already says (JAWS and NVDA echo Backspace themselves).

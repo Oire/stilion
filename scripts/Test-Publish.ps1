@@ -1,4 +1,4 @@
-# Publishes punctum.exe as the project file says (Native AOT, or single-file if AOT was dropped) and
+# Publishes stilion.exe as the project file says (Native AOT, or single-file if AOT was dropped) and
 # runs it with --smoke from a folder holding nothing else. This catches what a normal build can't: a
 # trim or AOT warning, a native library missing from the link or still needed beside the
 # executable, and a grammar or theme that loads under the JIT but not in the published build.
@@ -9,9 +9,9 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
-$project = Join-Path $root "src/Punctum"
+$project = Join-Path $root "src/Stilion"
 $output = Join-Path $root "artifacts/publish"
-$name = "punctum"
+$name = "stilion"
 
 # Native AOT finds the linker through vcvarsall.bat, which in the Visual Studio 2026 Build Tools
 # runs vswhere.exe by name, so the installer's folder has to be on PATH.
@@ -37,12 +37,12 @@ $extras = @(Get-ChildItem $output -Force | Where-Object { $_.Name -notin "$name.
 if ($extras.Count -gt 0) { throw "The publish folder holds more than $name.exe: $($extras.Name -join ', ')" }
 
 # Run the executable alone, from a new empty folder, so nothing it needs can come from elsewhere.
-$runFolder = Join-Path ([IO.Path]::GetTempPath()) "punctum-publish-$([guid]::NewGuid().ToString('N'))"
+$runFolder = Join-Path ([IO.Path]::GetTempPath()) "$name-publish-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory $runFolder | Out-Null
 try {
     $executable = Join-Path $runFolder "$name.exe"
     Copy-Item (Join-Path $output "$name.exe") $executable
-    $failureFile = Join-Path ([IO.Path]::GetTempPath()) "punctum-smoke.txt"
+    $failureFile = Join-Path ([IO.Path]::GetTempPath()) "$name-smoke.txt"
     Remove-Item $failureFile -ErrorAction SilentlyContinue
     $process = Start-Process $executable -ArgumentList "--smoke" -WorkingDirectory $runFolder -PassThru
     # Opening the handle now keeps the exit code readable after the process has gone.

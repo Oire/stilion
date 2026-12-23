@@ -45,19 +45,19 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
 
       - name: Restore dependencies
-        run: dotnet restore Punctum.slnx
+        run: dotnet restore Stilion.slnx
 
       - name: Check format
-        run: dotnet format Punctum.slnx --verify-no-changes --no-restore
+        run: dotnet format Stilion.slnx --verify-no-changes --no-restore
 
       - name: Build
-        run: dotnet build Punctum.slnx --no-restore
+        run: dotnet build Stilion.slnx --no-restore
 
       - name: Test
-        run: dotnet test --project tests/Punctum.Tests --no-build
+        run: dotnet test --project tests/Stilion.Tests --no-build
 
       - name: Test the Engine
-        run: dotnet test --project tests/Punctum.Engine.Tests --no-build
+        run: dotnet test --project tests/Stilion.Engine.Tests --no-build
 
   # The Engine is what the Agent will share on Linux (docs/plans/000-master-plan.md), so its tests run
   # there too. Only the Engine's test project: the app and its tests need Windows.
@@ -84,10 +84,10 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
 
       - name: Restore dependencies
-        run: dotnet restore tests/Punctum.Engine.Tests
+        run: dotnet restore tests/Stilion.Engine.Tests
 
       - name: Build
-        run: dotnet build tests/Punctum.Engine.Tests --no-restore
+        run: dotnet build tests/Stilion.Engine.Tests --no-restore
 
       - name: Test
-        run: dotnet test --project tests/Punctum.Engine.Tests --no-build
+        run: dotnet test --project tests/Stilion.Engine.Tests --no-build

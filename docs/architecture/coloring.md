@@ -22,7 +22,7 @@ needs for JAWS. Read it before changing how the editor is colored.
   its start too), the insertion point and the scroll position stay as they were, and an undo right
   after coloring undoes only the user's last edit. A run outside the text colors nothing. A view
   scrolled part way into a line stays there, and a read-only editor is colored and stays read-only.
-  `ColoringLeavesEditingAloneTests` prove each of these in the editor as Punctum builds it; keep it
+  `ColoringLeavesEditingAloneTests` prove each of these in the editor as Stilion builds it; keep it
   that way.
 - **`TextChanged` during coloring.** RichEdit sends `EN_CHANGE` for every color it sets, even with
   undo suspended; with `ENM_CHANGE` off while `SetStyles` colors, the control raises no
@@ -35,15 +35,15 @@ needs for JAWS. Read it before changing how the editor is colored.
   (`TextCtrl.SetDefaultTabInterval`) is measured in the editor's font, so it's set again when the font
   changes, and after other text is put in, which brings RichEdit's own back.
 - **COM objects released at once.** WxKit releases the TOM objects its shim takes; coloring holds
-  none of its own. A COM object Punctum does take (TOM's `ITextDocument` and `ITextRange`, for
+  none of its own. A COM object Stilion does take (TOM's `ITextDocument` and `ITextRange`, for
   replacing a range without moving the selection, `TomDocument.Replace`, until WxKit offers it:
   "Waiting upstream") gets a wrapper of its own (`UniqueComInterfaceMarshaller`, or `CreateObjectFlags.UniqueInstance`)
   and is released with `ComObject.FinalRelease` as soon as it's used, not left to the finalizer.
 - **COM vtables.** `[GeneratedComInterface]` builds the vtable in declaration order, so a missing
   or misplaced method calls the wrong slot and crashes or, worse, silently does something else.
-  Every COM interface Punctum declares (`ITextDocument` in `Coloring/Tom`, and any other, such as
+  Every COM interface Stilion declares (`ITextDocument` in `Coloring/Tom`, and any other, such as
   `IAccPropServices` for the editor's and the rename field's name) declares every method of its header in its exact
-  place, `IDispatch`'s four first when it derives from it: the ones Punctum calls typed, the rest
+  place, `IDispatch`'s four first when it derives from it: the ones Stilion calls typed, the rest
   placeholders named `Unused<header name>`, each with its slot number (counting `IUnknown`'s three)
   in its doc comment. `tom.h`'s `long` is `int`. Check a new method's slot against the header
   before calling it.

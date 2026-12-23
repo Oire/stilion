@@ -14,10 +14,10 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
-$project = Join-Path $root "tests/Punctum.Tests"
-$executable = Join-Path $root "tests\Punctum.Tests\bin\Debug\Punctum.Tests.exe"
+$project = Join-Path $root "tests/Stilion.Tests"
+$executable = Join-Path $root "tests\Stilion.Tests\bin\Debug\Stilion.Tests.exe"
 $logs = Join-Path $root "TestResults\app"
-$namespace = "Oire.Punctum.Tests"
+$namespace = "Oire.Stilion.Tests"
 
 # The long classes, in parts of about the same length. Every test that uses the clipboard is in one part,
 # because all desktops share it. Whatever isn't named here runs in a part of its own, "rest".
@@ -152,7 +152,7 @@ $results = $runs.GetEnumerator() | ForEach-Object { @{ Name = $_.Key; Filter = $
     ForEach-Object -ThrottleLimit 4 -Parallel {
         $partWatch = [Diagnostics.Stopwatch]::StartNew()
         $log = Join-Path $using:logs "$($_.Name).log"
-        $desktop = $using:OnDesktop ? "" : "PunctumTests-$PID-$($_.Name)"
+        $desktop = $using:OnDesktop ? "" : "StilionTests-$PID-$($_.Name)"
         $command = "cmd.exe /d /s /c `"`"$using:executable`" -noColor $($_.Filter) > `"$log`" 2>&1`""
         $exitCode = [DesktopRunner]::Run($desktop, $command, $using:root, $using:TimeoutSeconds * 1000)
         $text = @(Get-Content $log)

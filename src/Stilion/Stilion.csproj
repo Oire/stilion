@@ -1,0 +1,112 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- Windows x64 only in v1. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- A Native AOT publish is self-contained anyway. A self-contained app can't be referenced by
+         the framework-dependent test executable (NETSDK1151), so the project says false. -->
+    <SelfContained>false</SelfContained>
+    <!-- The SDK refuses a Native AOT publish that isn't self-contained (NETSDK1102). This applies
+         only to dotnet publish, so builds and the test project's reference stay as above. -->
+    <PublishSelfContained>true</PublishSelfContained>
+    <!-- One stilion.exe with nothing beside it: WxKit links statically under Native AOT, which
+         the coloring spike kept (docs/spikes/coloring.md). -->
+    <PublishAot>true</PublishAot>
+    <!-- The COM source generator ([GeneratedComInterface]) and LibraryImport need unsafe code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>stilion</AssemblyName>
+    <RootNamespace>Oire.Stilion</RootNamespace>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <!-- Trims the satellite assemblies NuGet packages ship. Interface strings will come from
+         gettext catalogs, not from .resx. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- MSBuild warnings too: WxKit reports catalog problems and a missing msgfmt as MSBuild
+         warnings, and either must fail the build rather than ship a broken or English-only
+         interface. -->
+    <MSBuildTreatWarningsAsErrors>true</MSBuildTreatWarningsAsErrors>
+    <Product>Stilion</Product>
+    <!-- The FileDescription of the exe, which Task Manager, "Open with" and SmartScreen show;
+         without it they show the assembly name, stilion. -->
+    <AssemblyTitle>$(Product)</AssemblyTitle>
+    <Description>A light, fast, accessible code editor</Description>
+    <Company>Oire Software</Company>
+    <Copyright>Copyright © 2026 Oire Software.</Copyright>
+    <!-- Version numbers come from GitVersion (see GitVersion.yml), never from a literal here.
+         GitVersion already encodes the commit distance in the fourth field, so no +sha suffix. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- The gettext domain is App.Name; WxKit's default would be the assembly name, stilion. -->
+    <WxKitTranslationDomain>$(Product)</WxKitTranslationDomain>
+    <!-- Each trim warning on its own line, instead of one summary warning per package, so every
+         one can be understood and handled. -->
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <DebugSymbols>true</DebugSymbols>
+    <!-- Portable, the SDK's default: what debuggers and stack traces read. -->
+    <DebugType>portable</DebugType>
+    <Optimize>false</Optimize>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugSymbols>false</DebugSymbols>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="GitVersion.MsBuild" Version="7.0.1">
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="11.0.100" PrivateAssets="all" />
+    <!-- Pinned exact: moving it is a deliberate change. 0.2 is where WxKit is heading. -->
+    <PackageReference Include="WxKit" Version="0.2.0-preview.7" />
+    <!-- TextMate grammars and themes, as VS Code uses them, for syntax coloring. TextMateSharp 3
+         matches with GregsEx, a managed regex engine for Oniguruma's syntax, which Native AOT
+         compiles into stilion.exe; 3.0.2 depends on GregsEx 0.7.2, the version it was built and
+         tested against, so GregsEx comes through it rather than a reference of its own. -->
+    <PackageReference Include="TextMateSharp" Version="3.0.2" />
+    <PackageReference Include="TextMateSharp.Grammars" Version="3.0.2" />
+    <!-- Logging to daily files in compact JSON, configured in code (Services/LoggingService.cs). -->
+    <PackageReference Include="Serilog" Version="4.4.0" />
+    <PackageReference Include="Serilog.Formatting.Compact" Version="3.0.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+    <!-- Announcements through the running screen reader (Ui/PrismAnnouncer.cs): .NET bindings to
+         prism, which Native AOT links into stilion.exe, so nothing ships beside it. -->
+    <PackageReference Include="Refractor" Version="0.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Stilion.Engine\Stilion.Engine.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The grammars Stilion carries beyond TextMateSharp.Grammars's (Coloring/ExtraGrammars.cs),
+         in stilion.exe, so nothing ships beside it. -->
+    <EmbeddedResource Include="Coloring\Grammars\*.json" LogicalName="Grammars.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The tests drive the internal window and, later, the internal coloring types. -->
+    <InternalsVisibleTo Include="Stilion.Tests" />
+  </ItemGroup>
+
+  <!-- Under Native AOT the Engine is compiled into stilion.exe and its symbols into stilion.pdb,
+       yet the SDK still copies its managed Stilion.Engine.pdb beside them. One stilion.exe with
+       nothing beside it but its own symbols. -->
+  <Target Name="RemoveReferencedSymbolsFromPublish" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'%(Extension)' == '.pdb' and '%(Filename)' != '$(AssemblyName)'" />
+    </ItemGroup>
+  </Target>
+
+</Project>

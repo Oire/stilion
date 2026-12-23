@@ -1,6 +1,6 @@
-# Punctum — Repo Conventions
+# Stilion — Repo Conventions
 
-Punctum is a light, fast, accessible code editor for Windows, designed with screen reader users
+Stilion is a light, fast, accessible code editor for Windows, designed with screen reader users
 (JAWS, NVDA) in mind and meant to be just as good for sighted users: syntax coloring, a VS Code-like
 layout and VS Code themes. .NET 10, Windows x64 only in v1. The interface is built with
 [WxKit](https://github.com/trypsynth/wxkit) (.NET bindings to wxWidgets). Apache 2.0.
@@ -13,7 +13,7 @@ house conventions follow Oire's other .NET apps, [PlanCake](https://github.com/O
 [SIC!](https://github.com/Oire/sic).
 
 **Upstream gaps.** A gap in WxKit, wxWidgets or a library goes upstream at once (the user's
-decision), and Punctum keeps a small workaround until a pinned release carries the fix. Phase 1's
+decision), and Stilion keeps a small workaround until a pinned release carries the fix. Phase 1's
 plan (`002-local-editor-core.md`, in `docs/plans/` or, once done, `docs/plans/completed/`) lists
 each in its "Waiting upstream" section: the issue or pull request, the workaround, and what goes
 when the fix lands. Read it before moving a package, and remove what the new release makes moot.
@@ -26,17 +26,17 @@ full.
 
 - `docs/architecture/coloring.md`: colors through `SetStyles`, what coloring must leave alone, the color
   tracker, tokenizing through the view, COM objects and vtables, RichEdit's own UI Automation provider.
-  Read it before touching `src/Punctum/Coloring/`, a font or a color of the editor, or any COM interface.
+  Read it before touching `src/Stilion/Coloring/`, a font or a color of the editor, or any COM interface.
 - `docs/architecture/editor.md`: lines and columns (`LineMap`, `Viewport`), pasting and dropping, line
-  breaks, subclassing the editor's window. Read it before touching `src/Punctum/Editing/`, `EditorPage`,
+  breaks, subclassing the editor's window. Read it before touching `src/Stilion/Editing/`, `EditorPage`,
   or anything that shows or takes a line, a column or a position.
 - `docs/architecture/files-and-session.md`: `IWorkspace`, where the app's own files live, hot exit, the
   command line and the single instance, auto save, changes on disk. Read it before touching
-  `src/Punctum.Engine/Workspaces/`, `src/Punctum/Documents/`, `src/Punctum/Services/`, the explorer,
+  `src/Stilion.Engine/Workspaces/`, `src/Stilion/Documents/`, `src/Stilion/Services/`, the explorer,
   startup or exit.
 - `docs/architecture/testing.md`: GUI tests, windows and keys without the foreground, the clipboard, JAWS
   on the developer's machine, silence checks. Read it before writing or changing a test in
-  `tests/Punctum.Tests`.
+  `tests/Stilion.Tests`.
 
 ## Accessibility is load-bearing
 
@@ -52,7 +52,7 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   when the control has the focus, as a file opens in the blank tab or is saved under a new name. It
   goes through MSAA's Dynamic Annotation instead (`AccessibleNamer`), which says nothing. So does the
   explorer's rename field, which WxKit doesn't wrap in time (wxWidgets/wxWidgets#27580).
-- **No WebView2 in Punctum's process.** On Windows 11, once a process has created a WebView2,
+- **No WebView2 in Stilion's process.** On Windows 11, once a process has created a WebView2,
   names set through Dynamic Annotation stop showing for every window in it, and screen readers lose
   the editor's name (found in WxKit's CI, trypsynth/wxkit#45). Show HTML, such as a manual or a
   preview, in the user's browser or in another process.
@@ -94,13 +94,12 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
 
 - Every string the user sees goes through `_()` from the start. Import
   `using static WxKit.Gettext;` and mark strings with `_`, plurals `_n`, context `_p`, both `_pn`.
-- The gettext domain is `App.Name` (`Punctum`); the project sets
-  `<WxKitTranslationDomain>Punctum</WxKitTranslationDomain>`, because WxKit's default is the
-  assembly name, `punctum`.
+- The gettext domain is `App.Name` (`Stilion`); the project sets `WxKitTranslationDomain` to its
+  `Product`, the same name, because WxKit's default is the assembly name, `stilion`.
 - Code that doesn't reference WxKit (the tokenizer, the Engine) gets its own `_` when it first has
   a user-visible string.
 - Translations are gettext catalogs in `po/` (`po/<language>.po`; none yet); WxKit's build compiles
-  them with msgfmt and embeds each as `locale/<language>/Punctum.mo` in `punctum.exe`. A catalog
+  them with msgfmt and embeds each as `locale/<language>/Stilion.mo` in `stilion.exe`. A catalog
   problem or a missing msgfmt is a build error, so the first catalog adds msgfmt to README's "What you
   need". Settings, General, Interface language lists English and every embedded catalog
   (`InterfaceLanguages`), and a new language applies at the next start.
@@ -113,10 +112,10 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
 
 ## Layering
 
-- The projects are App (`src/Punctum`), Engine (`src/Punctum.Engine`) and their tests
-  (`tests/Punctum.Tests`, `tests/Punctum.Engine.Tests`). The Agent project comes with Phase 5 (see
+- The projects are App (`src/Stilion`), Engine (`src/Stilion.Engine`) and their tests
+  (`tests/Stilion.Tests`, `tests/Stilion.Engine.Tests`). The Agent project comes with Phase 5 (see
   the master plan); don't split into more projects for organization's sake.
-- The Engine (`Oire.Punctum.Engine`, `net10.0`, `IsAotCompatible`) holds what the Agent will share
+- The Engine (`Oire.Stilion.Engine`, `net10.0`, `IsAotCompatible`) holds what the Agent will share
   on Linux: text files (encodings, line endings), change tracking (`Engine.Text`), `.editorconfig`,
   ignore rules, the workspace and its file watching. It references no WxKit and nothing
   Windows-only; the app gives it what is Windows' alone (the Recycle Bin) through an interface.
@@ -144,10 +143,10 @@ The rules most easily broken from outside their area; each is explained, with th
 
 ## Code style
 
-`.editorconfig` is authoritative and `dotnet format Punctum.slnx --verify-no-changes` runs in CI;
-run `dotnet format Punctum.slnx` before pushing.
+`.editorconfig` is authoritative and `dotnet format Stilion.slnx --verify-no-changes` runs in CI;
+run `dotnet format Stilion.slnx` before pushing.
 
-- File-scoped namespaces; namespaces follow folder names under `Oire.Punctum`.
+- File-scoped namespaces; namespaces follow folder names under `Oire.Stilion`.
 - Opening brace on the same line; `catch` / `else` / `finally` on the same line as the closing
   brace.
 - `public class Foo: Bar`: no space before the colon, one after.
@@ -170,7 +169,7 @@ run `dotnet format Punctum.slnx` before pushing.
   namespace either (`TextObjectModel`, not `Tom`, beside `Coloring.Tom`).
 - `Utils/Constants/App.cs` is named `App`, not `Application`, on purpose: it would shadow
   `WxKit.Application` in every file that imports the namespace. Import it as
-  `using App = Oire.Punctum.Utils.Constants.App;`.
+  `using App = Oire.Stilion.Utils.Constants.App;`.
 
 ## Layout without a designer
 
@@ -182,7 +181,7 @@ run `dotnet format Punctum.slnx` before pushing.
 
 - Every package is pinned to an exact version, never floating. Moving one is a deliberate change.
 - `WxKit` is pinned to `0.2.0-preview.7`; its positions are `int`.
-- `PublishAot` is true: one `punctum.exe` with nothing beside it. `SelfContained` stays false
+- `PublishAot` is true: one `stilion.exe` with nothing beside it. `SelfContained` stays false
   because a self-contained app can't be referenced by the framework-dependent test executable
   (NETSDK1151). `PublishSelfContained` is true, because the SDK refuses a Native AOT publish that
   isn't self-contained (NETSDK1102); it applies only to `dotnet publish`.
@@ -191,11 +190,11 @@ run `dotnet format Punctum.slnx` before pushing.
   tested against, 0.7.2, with no reference of its own: a TextMateSharp built against one GregsEx can
   break with another (sebastienros/gregsex#56). `TokenizerCompatibilityTests` load every bundled
   grammar and hold the sample sources to TextMateSharp 2.0.5's tokens. GregsEx (MIT) is credited in
-  `THIRD-PARTY-NOTICES.md`, since it ships in `punctum.exe`. `./scripts/Test-Publish.ps1` publishes
+  `THIRD-PARTY-NOTICES.md`, since it ships in `stilion.exe`. `./scripts/Test-Publish.ps1` publishes
   and runs `--smoke` from an empty folder.
 - `Serilog` `4.4.0`, `Serilog.Sinks.File` `7.0.0` and `Serilog.Formatting.Compact` `3.0.0` publish
   under Native AOT with no warning.
-- `Refractor` is pinned to `0.1.0`; under Native AOT it links prism into `punctum.exe` (about 1 MB),
+- `Refractor` is pinned to `0.1.0`; under Native AOT it links prism into `stilion.exe` (about 1 MB),
   and the smoke run starts prism with its silent No Speech backend to prove it.
 - `UTF.Unknown` is pinned to `2.8.0` in the Engine (MPL-1.1, credited in `THIRD-PARTY-NOTICES.md`); it
   guesses the legacy code page of a file that isn't UTF-8. The code pages themselves come from .NET's
@@ -213,7 +212,7 @@ write to the log.
 `Main` claims the single instance first, so a second copy hands over its command line and exits
 before it logs or reads anything; logging starts next: `LoggingService` (Serilog, configured in code, since configuration
 from settings finds sinks by reflection, which Native AOT refuses) writes compact JSON to
-`%LOCALAPPDATA%\Oire\Punctum\logs\punctum-<date>.log`, a file a day, 14 kept; Information, Debug in
+`%LOCALAPPDATA%\Oire\Stilion\logs\stilion-<date>.log`, a file a day, 14 kept; Information, Debug in
 a Debug build. `AppFolders` holds every folder the app writes to (see
 `docs/architecture/files-and-session.md`).
 
@@ -240,9 +239,9 @@ can bring new analyzer warnings, which are errors here.
 
 Two xunit.v3 projects with AwesomeAssertions, run on Microsoft.Testing.Platform (`global.json`):
 
-- `tests/Punctum.Tests`, the app's, on Windows only: WxKit's GUI-thread harness, and WPF for the UI
+- `tests/Stilion.Tests`, the app's, on Windows only: WxKit's GUI-thread harness, and WPF for the UI
   Automation client.
-- `tests/Punctum.Engine.Tests`, the Engine's, with no WxKit and no WPF, so it runs on Windows and,
+- `tests/Stilion.Engine.Tests`, the Engine's, with no WxKit and no WPF, so it runs on Windows and,
   in CI's `engine-linux` job, on Linux: the user's decision, because the Engine and the Agent must
   be proved on Linux, where the app's tests can't run. Engine code is tested here.
 
@@ -266,10 +265,10 @@ How to write each of these is in `docs/architecture/testing.md`.
 
 Before a change is done, these pass:
 
-- `dotnet build Punctum.slnx`
+- `dotnet build Stilion.slnx`
 - `./scripts/Test-App.ps1`, the app's tests
-- `dotnet test --project tests/Punctum.Engine.Tests`
-- `dotnet format Punctum.slnx --verify-no-changes`
+- `dotnet test --project tests/Stilion.Engine.Tests`
+- `dotnet format Stilion.slnx --verify-no-changes`
 - `./scripts/Test-Publish.ps1` (publish and smoke run), after a change to packages, interop or
   coloring
 

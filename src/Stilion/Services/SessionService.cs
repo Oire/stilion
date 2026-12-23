@@ -1,0 +1,767 @@
+using System.Text;
+using System.Text.Json;
+using Oire.Stilion.Documents;
+using Oire.Stilion.Services.Session;
+using Oire.Stilion.Ui;
+using Oire.Stilion.Utils;
+using Serilog;
+using WxKit;
+using CodePage = Oire.Stilion.Engine.Utils.Constants.CodePage;
+
+namespace Oire.Stilion.Services;
+
+/// <summary>
+/// Hot exit and session restore: keeps every main window's folder, place and tabs in
+/// <c>session.json</c>, and each tab's unsaved text in a backup beside it, in the session folder
+/// (<see cref="AppFolders.Session"/>), so exiting never asks to save and the next start opens it all
+/// again, still unsaved.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Every <see cref="BackupInterval"/> the session is written in the background: each tab changed
+/// since its last backup gets a new one, then <c>session.json</c>, then the backups the session no
+/// longer names (a tab saved or closed since) are deleted. The text is read on the GUI thread and
+/// written on a thread of its own, one write after the other, so typing never waits.
+/// </para>
+/// <para>
+/// Exiting writes it all at once, on the GUI thread, and writes nothing after: File, Exit
+/// (<see cref="ExitAllAsync"/>), closing the last window (<see cref="Exit"/>), and Windows ending the
+/// session (<see cref="EndSession"/>), when nothing may be shown and little time is left. As Windows asks
+/// whether the session may end (<see cref="Application.SessionEnding"/>), it's written too, and every
+/// window stays open: when another program refuses, the app goes on as it was.
+/// </para>
+/// <para>
+/// Every file goes through a temporary file in the same folder, flushed to the disk, then renamed
+/// over the old one, so a crash, or a write that fails, leaves the previous file whole. A session
+/// file that doesn't parse is set aside as <c>session.json.bad</c>, with its backups as
+/// <c>backups.bad</c>, logged, and the app starts with nothing to restore; one that can't be read is
+/// never overwritten in that run. It shows no interface: problems are logged. Every member that
+/// touches a window must be called on the GUI thread.
+/// </para>
+/// </remarks>
+internal sealed class SessionService: IDisposable {
+    /// <summary>The session's file name, in <see cref="AppFolders.Session"/>.</summary>
+    public const string FileName = "session.json";
+
+    /// <summary>The folder of the backups, in <see cref="AppFolders.Session"/>.</summary>
+    public const string BackupsFolderName = "backups";
+
+    /// <summary>What a session that doesn't parse, and its backups folder, are renamed with.</summary>
+    public const string BrokenSuffix = SafeFileWriter.BrokenSuffix;
+
+    /// <summary>A backup's extension: it's plain UTF-8 text.</summary>
+    public const string BackupExtension = ".txt";
+
+    /// <summary>How often the changed tabs are backed up, with the session.</summary>
+    public static readonly TimeSpan BackupInterval = TimeSpan.FromSeconds(30);
+
+    /// <summary>The backups' encoding: UTF-8 without a byte order mark.</summary>
+    private static readonly UTF8Encoding BackupEncoding = new(encoderShouldEmitUTF8Identifier: false);
+
+    private readonly ILogger logger;
+    private readonly List<MainWindow> windows = [];
+    private readonly Dictionary<MainWindow, string> windowIds = [];
+
+    /// <summary>The windows being restored, each with how far it has come. GUI thread only.</summary>
+    private readonly Dictionary<MainWindow, RestoreProgress> restoring = [];
+
+    /// <summary>Each modified page's backup name, kept while it stays modified. GUI thread only.</summary>
+    private readonly Dictionary<EditorPage, string> backupNames = [];
+
+    /// <summary>
+    /// Guards <see cref="writtenEditCounts"/> and <see cref="lastReferenced"/>, which the writes,
+    /// off the GUI thread, change.
+    /// </summary>
+    private readonly Lock gate = new();
+
+    /// <summary>The page's edit count each backup on disk was written at.</summary>
+    private readonly Dictionary<string, int> writtenEditCounts = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The backups the session file on disk names: the ones a later write may delete.</summary>
+    private readonly HashSet<string> lastReferenced = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The backups the restore couldn't read (<see cref="KeepUnread"/>): no write of this run deletes
+    /// them, so the unsaved text they hold is still there for a later start.
+    /// </summary>
+    private readonly HashSet<string> unreadKept = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Each page restored without the backup it had, which couldn't be read, while it stays unmodified:
+    /// the session written names that backup for its tab, so the next start tries it again. GUI thread only.
+    /// </summary>
+    private readonly Dictionary<EditorPage, string> unreadBackups = [];
+
+    private IDelayTimer timer;
+    private Task writing = Task.CompletedTask;
+    private int backupsWritten;
+    private bool writesBlocked;
+    private bool isEnded;
+    private bool isDisposed;
+
+    /// <summary>Keeps the session in <paramref name="folders"/>' session folder.</summary>
+    /// <param name="folders">Where the session lives: <see cref="AppFolders.Session"/>.</param>
+    /// <param name="logger">Where problems are logged; Serilog's shared logger when null.</param>
+    /// <exception cref="IOException">The session folder couldn't be created.</exception>
+    /// <exception cref="UnauthorizedAccessException">The session folder may not be created.</exception>
+    public SessionService(AppFolders folders, ILogger? logger = null) {
+        ArgumentNullException.ThrowIfNull(folders);
+
+        Folder = folders.Session;
+        FilePath = Path.Combine(Folder, FileName);
+        BackupsFolder = Path.Combine(Folder, BackupsFolderName);
+        this.logger = (logger ?? Log.Logger).ForContext<SessionService>();
+        timer = new DelayTimer();
+        timer.Elapsed += OnTimerElapsed;
+        Application.SessionEnding += OnSessionEnding;
+        Application.SessionEnded += OnSessionEnded;
+    }
+
+    /// <summary>Raised once Windows ends the session, just before the process ends.</summary>
+    public event EventHandler? SessionEnded;
+
+    /// <summary>The session folder.</summary>
+    public string Folder { get; }
+
+    /// <summary>The session file.</summary>
+    public string FilePath { get; }
+
+    /// <summary>The folder the backups are written to.</summary>
+    public string BackupsFolder { get; }
+
+    /// <summary>The windows whose session is kept, in the order they were opened.</summary>
+    internal IReadOnlyList<MainWindow> Windows => windows;
+
+    /// <summary>
+    /// Whether the app is exiting or Windows is ending the session: the session is written, closing a
+    /// window asks nothing and writes nothing more.
+    /// </summary>
+    internal bool IsExiting => isEnded;
+
+    /// <summary>
+    /// Whether the windows are being restored from the session: nothing is backed up in the background
+    /// meanwhile, and a write, as when the user exits or Windows ends the session, deletes no backup,
+    /// and keeps the tabs and windows not back yet as the session kept them (<see cref="ExpectRestore"/>),
+    /// since they still need their backups. The app sets it around the restore; set false, every
+    /// window's restore is over.
+    /// </summary>
+    internal bool IsRestoring {
+        get;
+        set {
+            field = value;
+            if (!value) {
+                restoring.Clear();
+            }
+        }
+    }
+
+    /// <summary>How many backups were written, for tests to tell a backup written from one left alone.</summary>
+    internal int BackupsWritten => Volatile.Read(ref backupsWritten);
+
+    /// <summary>
+    /// What starts each backup after <see cref="BackupInterval"/>: WxKit's timer, or one tests fire
+    /// themselves. Setting it disposes the one before.
+    /// </summary>
+    internal IDelayTimer Timer {
+        get => timer;
+        set {
+            ArgumentNullException.ThrowIfNull(value);
+            var wasRunning = timer.IsRunning;
+            timer.Elapsed -= OnTimerElapsed;
+            timer.Dispose();
+            timer = value;
+            timer.Elapsed += OnTimerElapsed;
+            if (wasRunning) {
+                timer.Start(BackupInterval);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reads the session file: the windows to open again, or null when there's none, it can't be
+    /// read, or it doesn't parse, which sets it aside with its backups (<see cref="BrokenSuffix"/>).
+    /// Leftover temporary files from a write that never finished are deleted.
+    /// </summary>
+    public SessionState? Load() {
+        DeleteTemporaryFiles();
+        byte[] bytes;
+        try {
+            bytes = File.ReadAllBytes(FilePath);
+        } catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) {
+            logger.Information("No session at {Path}; starting with nothing to restore", FilePath);
+            return null;
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            logger.Error(error, "Couldn't read the session {Path}; starting with nothing to restore, and it won't be overwritten", FilePath);
+            writesBlocked = true;
+            return null;
+        }
+
+        SessionState? read;
+        try {
+            read = JsonSerializer.Deserialize(bytes, SessionJsonContext.Readable.SessionState);
+        } catch (JsonException error) {
+            logger.Error(error, "The session {Path} doesn't parse", FilePath);
+            read = null;
+        }
+
+        if (read is null) {
+            SetBrokenSessionAside();
+            return null;
+        }
+
+        var state = Normalize(read);
+        lock (gate) {
+            foreach (var tab in state.Windows.SelectMany(window => window.Tabs)) {
+                if (tab.Backup is { } backup) {
+                    lastReferenced.Add(backup);
+                }
+            }
+        }
+
+        logger.Information("Read the session {Path}: {Windows} windows", FilePath, state.Windows.Count);
+        return state;
+    }
+
+    /// <summary>
+    /// The text of the backup <paramref name="name"/>, as the session names it; null when it isn't
+    /// there or can't be read, which is logged.
+    /// </summary>
+    public string? ReadBackup(string name) {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+
+        if (!IsBackupName(name)) {
+            logger.Warning("Not reading the backup {Name}: it isn't a backup's name", name);
+            return null;
+        }
+
+        var path = Path.Combine(BackupsFolder, name);
+        try {
+            return File.ReadAllText(path, BackupEncoding);
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            logger.Warning(error, "Couldn't read the backup {Path}", path);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Whether the backup <paramref name="name"/>, as the session names it, is on disk, read or not:
+    /// one that is there but couldn't be read (<see cref="ReadBackup"/>) is kept (<see cref="KeepUnread"/>).
+    /// </summary>
+    public bool HasBackup(string name) =>
+        IsBackupName(name) && File.Exists(Path.Combine(BackupsFolder, name));
+
+    /// <summary>
+    /// Keeps the session of <paramref name="window"/>, until it's destroyed: its tabs are backed up
+    /// with the others, and File, New Window gives the new window to the session too. Starts the
+    /// backups' timer.
+    /// </summary>
+    internal void Attach(MainWindow window) {
+        ArgumentNullException.ThrowIfNull(window);
+        if (windows.Contains(window)) {
+            return;
+        }
+
+        windows.Add(window);
+        windowIds[window] = NewId();
+        window.Session = this;
+        window.Disposed += (_, _) => Forget(window);
+        if (!isEnded && !timer.IsRunning) {
+            timer.Start(BackupInterval);
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="window"/>, which the session keeps, is to be restored as <paramref name="state"/>:
+    /// until it's done (<see cref="FinishRestore"/>), the session written keeps what isn't back yet as
+    /// the session kept it, and a window whose tabs haven't begun coming back as it was.
+    /// </summary>
+    /// <returns>Where the window tells how far its restore has come.</returns>
+    internal RestoreProgress ExpectRestore(MainWindow window, WindowState state) {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(state);
+
+        RestoreProgress progress = new(state);
+        restoring[window] = progress;
+        return progress;
+    }
+
+    /// <summary>How far <paramref name="window"/>'s restore has come; null when it isn't being restored.</summary>
+    internal RestoreProgress? RestoreProgressOf(MainWindow window) => restoring.GetValueOrDefault(window);
+
+    /// <summary><paramref name="window"/> is restored: the session written keeps it as it shows.</summary>
+    internal void FinishRestore(MainWindow window) => restoring.Remove(window);
+
+    /// <summary>
+    /// <paramref name="page"/> holds the text of the backup <paramref name="name"/>, restored and still
+    /// unsaved: it keeps that backup until its text changes.
+    /// </summary>
+    internal void Adopt(EditorPage page, string name) {
+        ArgumentNullException.ThrowIfNull(page);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+
+        backupNames[page] = name;
+        lock (gate) {
+            writtenEditCounts[name] = page.EditCount;
+        }
+    }
+
+    /// <summary>
+    /// The backup <paramref name="name"/> of <paramref name="page"/>'s tab couldn't be read, and the tab
+    /// came back without its unsaved text: the backup is never deleted in this run, and while the page
+    /// stays unmodified, the session written names it for its tab, so the next start tries it again.
+    /// </summary>
+    /// <param name="page">The tab's page; null when the tab couldn't come back at all.</param>
+    /// <param name="name">The backup's name, as the session names it.</param>
+    internal void KeepUnread(EditorPage? page, string name) {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+
+        lock (gate) {
+            unreadKept.Add(name);
+        }
+
+        if (page is not null) {
+            unreadBackups[page] = name;
+        }
+
+        logger.Warning("Keeping the backup {Name}, which couldn't be read, for a later start", name);
+    }
+
+    /// <summary>Whether <paramref name="window"/> is the only window left open.</summary>
+    internal bool IsLastWindow(MainWindow window) =>
+        windows.TrueForAll(other => ReferenceEquals(other, window) || other.IsDisposed || other.IsBeingDeleted);
+
+    /// <summary>
+    /// Writes the session in the background now, after any write under way: the tabs changed since
+    /// their last backup, then the session file, then deletes the backups it no longer names.
+    /// </summary>
+    /// <returns>A task that completes once it's written, or at once when the app is exiting.</returns>
+    internal Task BackUpAsync() {
+        if (isEnded || isDisposed || writesBlocked || IsRestoring) {
+            return Task.CompletedTask;
+        }
+
+        var (state, backups) = Capture();
+        var previous = writing;
+        writing = Task.Run(async () => {
+            await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            Write(state, backups, deletesStale: true);
+        });
+        return writing;
+    }
+
+    /// <summary>
+    /// Writes the session now, on the GUI thread, once any write under way is done: what exiting
+    /// needs, and nothing after it must wait.
+    /// </summary>
+    /// <returns>
+    /// Whether every backup and the session file were written, or were already as exiting wrote them;
+    /// false when the session may not be written in this run (one that couldn't be read, or set
+    /// aside), or a file couldn't be written.
+    /// </returns>
+    internal bool WriteNow() {
+        if (isEnded) {
+            return true;
+        }
+
+        if (isDisposed || writesBlocked) {
+            return false;
+        }
+
+        WaitForWriting();
+        var (state, backups) = Capture();
+        return Write(state, backups, deletesStale: !IsRestoring);
+    }
+
+    /// <summary>
+    /// Exiting, as the last window closes: writes every backup and the session at once, without
+    /// asking, and nothing after; the backups' timer stops. When they couldn't all be written, nothing
+    /// ends: the window must ask about its unsaved tabs, which wouldn't come back.
+    /// </summary>
+    /// <returns>Whether the session, every unsaved tab's backup with it, is kept.</returns>
+    internal bool Exit() {
+        if (isEnded) {
+            return true;
+        }
+
+        if (!WriteNow()) {
+            logger.Warning("Couldn't keep the session on exiting; the windows ask about their unsaved tabs");
+            return false;
+        }
+
+        isEnded = true;
+        timer.Stop();
+        logger.Information("Exiting: the session and {Backups} backups are kept", backupNames.Count);
+        return true;
+    }
+
+    /// <summary>
+    /// File, Exit: <see cref="Exit"/>, then closes every window, none asking. When the session couldn't
+    /// be kept, each window asks about its unsaved tabs instead, one after the other, as closing it
+    /// alone does (<see cref="MainWindow.ConfirmCloseAsync"/>); Cancel in one keeps it and every window
+    /// after it open.
+    /// </summary>
+    /// <returns>A task that completes once every window closed, or one stayed open.</returns>
+    internal async Task ExitAllAsync() {
+        if (Exit()) {
+            foreach (var window in windows.ToList()) {
+                if (!window.IsDisposed) {
+                    window.Close(force: true);
+                }
+            }
+
+            return;
+        }
+
+        foreach (var window in windows.ToList()) {
+            if (!window.IsDisposed && !window.IsBeingDeleted && !await window.ConfirmCloseAsync()) {
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Windows asks whether the session may end: the session is written at once, and the end allowed
+    /// with every window left open, since wxWidgets would close them otherwise, and another program may
+    /// still refuse. Shows nothing.
+    /// </summary>
+    private void OnSessionEnding(object? sender, SessionEndingEventArgs e) {
+        if (windows.Count == 0) {
+            return;
+        }
+
+        e.Handled = true;
+        if (!isEnded) {
+            logger.Information("Windows asks to end the session");
+            WriteNow();
+        }
+    }
+
+    /// <summary>Windows ends the session: the process ends as soon as every handler returned.</summary>
+    private void OnSessionEnded(object? sender, SessionEndedEventArgs e) => EndSession();
+
+    /// <summary>
+    /// Writes the session as Windows ends it, with what was typed since it asked, or all of it when it
+    /// ends without asking, as a forced shutdown may, and nothing after; shows nothing.
+    /// </summary>
+    internal void EndSession() {
+        if (isEnded) {
+            return;
+        }
+
+        WriteNow();
+        isEnded = true;
+        timer.Stop();
+        logger.Information("Windows ends the session");
+        SessionEnded?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Stops the backups' timer and waits for a write under way.</summary>
+    public void Dispose() {
+        if (isDisposed) {
+            return;
+        }
+
+        timer.Stop();
+        timer.Elapsed -= OnTimerElapsed;
+        timer.Dispose();
+        WaitForWriting();
+        isDisposed = true;
+        Application.SessionEnding -= OnSessionEnding;
+        Application.SessionEnded -= OnSessionEnded;
+    }
+
+    /// <summary>
+    /// <paramref name="state"/> as the app can use it: every null list empty, every null window or tab
+    /// left out, numbers out of range put back, an unknown line ending LF, and a backup whose name
+    /// isn't a plain file name in the backups folder dropped.
+    /// </summary>
+    internal static SessionState Normalize(SessionState state) {
+        ArgumentNullException.ThrowIfNull(state);
+
+        List<WindowState> windowStates = [];
+        foreach (var window in state.Windows ?? []) {
+            if (window is null) {
+                continue;
+            }
+
+            List<TabState> tabs = [];
+            foreach (var tab in window.Tabs ?? []) {
+                if (tab is null || (tab.Path is null && String.IsNullOrWhiteSpace(tab.UntitledName) && tab.Backup is null)) {
+                    continue;
+                }
+
+                tabs.Add(tab with {
+                    Path = String.IsNullOrWhiteSpace(tab.Path) ? null : tab.Path,
+                    UntitledName = String.IsNullOrWhiteSpace(tab.UntitledName) ? null : tab.UntitledName,
+                    CodePage = tab.CodePage > 0 ? tab.CodePage : CodePage.Utf8,
+                    LineEnding = Enum.IsDefined(tab.LineEnding) ? tab.LineEnding : default,
+                    Language = String.IsNullOrWhiteSpace(tab.Language) ? null : tab.Language,
+                    SelectionStart = Math.Max(0, tab.SelectionStart),
+                    SelectionLength = Math.Max(0, tab.SelectionLength),
+                    FirstVisibleLine = Math.Max(0, tab.FirstVisibleLine),
+                    Backup = tab.Backup is { } backup && IsBackupName(backup) ? backup : null,
+                });
+            }
+
+            windowStates.Add(window with {
+                Folder = String.IsNullOrWhiteSpace(window.Folder) ? null : window.Folder,
+                Geometry = String.IsNullOrWhiteSpace(window.Geometry) ? null : window.Geometry,
+                ExplorerWidth = window.ExplorerWidth is > 0 ? window.ExplorerWidth : null,
+                Tabs = tabs,
+                ActiveTab = window.ActiveTab >= 0 && window.ActiveTab < tabs.Count ? window.ActiveTab : tabs.Count - 1,
+                RecentlyUsed = [
+                    .. (window.RecentlyUsed ?? []).Where(index => index >= 0 && index < tabs.Count).Distinct(),
+                ],
+            });
+        }
+
+        return state with { Windows = windowStates };
+    }
+
+    /// <summary>
+    /// Whether <paramref name="name"/> can be a backup's name: a plain file name, with the backups'
+    /// extension, so a session edited by hand can't point outside the backups folder.
+    /// </summary>
+    internal static bool IsBackupName(string name) =>
+        !String.IsNullOrWhiteSpace(name)
+        && String.Equals(Path.GetFileName(name), name, StringComparison.Ordinal)
+        && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+        && name.EndsWith(BackupExtension, StringComparison.OrdinalIgnoreCase)
+        && name.Length > BackupExtension.Length;
+
+    /// <summary>A new short ID for a window's or a tab's backups.</summary>
+    private static string NewId() => Guid.NewGuid().ToString("N")[..12];
+
+    /// <summary>
+    /// Takes the session as the windows show it now, on the GUI thread: each window's state, and the
+    /// text of each modified tab whose backup isn't up to date.
+    /// </summary>
+    private (SessionState State, List<BackupText> Backups) Capture() {
+        List<WindowState> states = [];
+        List<BackupText> backups = [];
+        HashSet<EditorPage> modified = [];
+        HashSet<EditorPage> seen = [];
+        Dictionary<string, int> written;
+        lock (gate) {
+            written = new Dictionary<string, int>(writtenEditCounts, StringComparer.OrdinalIgnoreCase);
+        }
+
+        foreach (var window in windows) {
+            if (window.IsDisposed) {
+                continue;
+            }
+
+            var windowId = windowIds[window];
+            states.Add(window.CaptureState(restoring.GetValueOrDefault(window), page => {
+                seen.Add(page);
+                if (!page.Document.IsModified || !page.Document.CanSave) {
+                    // A backup the restore couldn't read stays named, for the next start to try again.
+                    return unreadBackups.GetValueOrDefault(page);
+                }
+
+                // Changed since: its text gets a backup of its own; the one unread stays on disk.
+                unreadBackups.Remove(page);
+                modified.Add(page);
+                if (!backupNames.TryGetValue(page, out var name)) {
+                    name = $"{windowId}-{NewId()}{BackupExtension}";
+                    backupNames[page] = name;
+                }
+
+                if (!written.TryGetValue(name, out var editCount) || editCount != page.EditCount) {
+                    backups.Add(new BackupText(name, page.Text, page.EditCount));
+                }
+
+                return name;
+            }));
+        }
+
+        // A page saved, or closed, since: its backup goes with the next write, and a new change gets a new one.
+        foreach (var page in backupNames.Keys.Where(page => !modified.Contains(page)).ToList()) {
+            backupNames.Remove(page);
+        }
+
+        // A page closed since no longer names its unread backup, which stays on disk all the same.
+        foreach (var page in unreadBackups.Keys.Where(page => !seen.Contains(page)).ToList()) {
+            unreadBackups.Remove(page);
+        }
+
+        return (new SessionState { Windows = states }, backups);
+    }
+
+    /// <summary>
+    /// Writes <paramref name="backups"/>, then the session file for <paramref name="state"/>, then,
+    /// when <paramref name="deletesStale"/>, deletes the backups the session file before named and
+    /// this one doesn't. A backup that fails keeps the one before; a session file that fails keeps the
+    /// one before, and every backup it names.
+    /// </summary>
+    /// <returns>Whether every backup and the session file were written.</returns>
+    private bool Write(SessionState state, List<BackupText> backups, bool deletesStale) {
+        if (backups.Count > 0) {
+            try {
+                Directory.CreateDirectory(BackupsFolder);
+            } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+                logger.Error(error, "Couldn't create the backups folder {Folder}", BackupsFolder);
+            }
+        }
+
+        var isEveryBackupWritten = true;
+        foreach (var backup in backups) {
+            var path = Path.Combine(BackupsFolder, backup.FileName);
+            if (WriteFile(path, BackupEncoding.GetBytes(backup.Text))) {
+                lock (gate) {
+                    writtenEditCounts[backup.FileName] = backup.EditCount;
+                }
+
+                Interlocked.Increment(ref backupsWritten);
+            } else {
+                isEveryBackupWritten = false;
+            }
+        }
+
+        if (!WriteFile(FilePath, JsonSerializer.SerializeToUtf8Bytes(state, SessionJsonContext.Readable.SessionState))) {
+            return false;
+        }
+
+        HashSet<string> referenced = new(
+            state.Windows.SelectMany(window => window.Tabs).Select(tab => tab.Backup).OfType<string>(),
+            StringComparer.OrdinalIgnoreCase
+        );
+        List<string> stale;
+        lock (gate) {
+            stale = deletesStale
+                ? [.. lastReferenced.Where(name => !referenced.Contains(name) && !unreadKept.Contains(name))]
+                : [];
+            if (deletesStale) {
+                lastReferenced.Clear();
+            }
+
+            lastReferenced.UnionWith(referenced);
+            foreach (var name in stale) {
+                writtenEditCounts.Remove(name);
+            }
+        }
+
+        foreach (var name in stale) {
+            var path = Path.Combine(BackupsFolder, name);
+            try {
+                File.Delete(path);
+            } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+                logger.Warning(error, "Couldn't delete the backup {Path}, no longer needed", path);
+            }
+        }
+
+        return isEveryBackupWritten;
+    }
+
+    /// <summary>
+    /// Writes <paramref name="bytes"/> to <paramref name="path"/> through a temporary file
+    /// (<see cref="SafeFileWriter"/>); a failure leaves the file before whole.
+    /// </summary>
+    /// <returns>Whether it was written; a failure is logged.</returns>
+    private bool WriteFile(string path, byte[] bytes) {
+        try {
+            SafeFileWriter.Write(path, bytes, logger);
+            return true;
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            logger.Error(error, "Couldn't write {Path}; the one before stays", path);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Renames a session file that doesn't parse to <c>session.json.bad</c>, and its backups folder to
+    /// <c>backups.bad</c>, each replacing an older one, so the text they hold is kept for the user to
+    /// find; nothing restores from them.
+    /// </summary>
+    private void SetBrokenSessionAside() {
+        var brokenPath = FilePath + BrokenSuffix;
+        try {
+            File.Move(FilePath, brokenPath, overwrite: true);
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            logger.Error(error, "Couldn't rename the broken session {Path}; it won't be overwritten", FilePath);
+            writesBlocked = true;
+            return;
+        }
+
+        var brokenBackups = BackupsFolder + BrokenSuffix;
+        try {
+            if (Directory.Exists(BackupsFolder)) {
+                if (Directory.Exists(brokenBackups)) {
+                    Directory.Delete(brokenBackups, recursive: true);
+                }
+
+                Directory.Move(BackupsFolder, brokenBackups);
+            }
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            logger.Error(error, "Couldn't set the backups of the broken session aside as {Folder}", brokenBackups);
+        }
+
+        logger.Warning(
+            "The broken session is kept as {BrokenPath}, its backups as {BrokenBackups}; starting with nothing to restore",
+            brokenPath,
+            brokenBackups
+        );
+    }
+
+    /// <summary>Deletes temporary files a write left when the app ended in the middle of it.</summary>
+    private void DeleteTemporaryFiles() {
+        foreach (var folder in new[] { Folder, BackupsFolder }) {
+            if (!Directory.Exists(folder)) {
+                continue;
+            }
+
+            try {
+                foreach (var path in Directory.EnumerateFiles(folder, "*" + SafeFileWriter.TemporarySuffix)) {
+                    File.Delete(path);
+                }
+            } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+                logger.Warning(error, "Couldn't delete the temporary files in {Folder}", folder);
+            }
+        }
+    }
+
+    /// <summary>Waits for the write under way, if any; what it failed with was logged there.</summary>
+    private void WaitForWriting() {
+        try {
+            writing.Wait();
+        } catch (AggregateException error) {
+            logger.Error(error, "A backup of the session failed");
+        }
+
+        writing = Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// After <paramref name="window"/> was destroyed: its session is no longer kept, and, unless the
+    /// app is exiting, the session is written without it.
+    /// </summary>
+    private void Forget(MainWindow window) {
+        if (!windows.Remove(window)) {
+            return;
+        }
+
+        windowIds.Remove(window);
+        restoring.Remove(window);
+        if (isDisposed) {
+            return;
+        }
+
+        if (!IsExiting) {
+            _ = BackUpAsync();
+        }
+
+        if (windows.Count == 0) {
+            timer.Stop();
+        }
+    }
+
+    /// <summary>The backups' timer: the changed tabs are backed up, and it starts again.</summary>
+    private void OnTimerElapsed(object? sender, EventArgs e) {
+        if (IsExiting || isDisposed) {
+            return;
+        }
+
+        _ = BackUpAsync();
+        timer.Start(BackupInterval);
+    }
+}
