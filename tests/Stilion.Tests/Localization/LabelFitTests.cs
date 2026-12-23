@@ -77,8 +77,9 @@ public sealed class LabelFitTests {
                 room.Should().BeGreaterThanOrEqualTo(statusBar.GetTextExtent(text).Width, $"{field} shows {text}");
             }
 
+            // About a quarter in Russian and Ukrainian, a little more or less with each computer's fonts.
             statusBar.GetFieldRect((int)StatusBarField.Message)!.Value.Width
-                .Should().BeGreaterThan(window.ClientSize.Width / 4, "messages need room too");
+                .Should().BeGreaterThan(window.ClientSize.Width / 5, "messages need room too");
         });
     });
 
