@@ -5,12 +5,37 @@ these files.
 
 The two test projects, and what every change's tests cover, are in `CLAUDE.md`, "Tests".
 
+- **On hidden desktops.** `./scripts/Test-App.ps1` builds the app's tests and runs them in parallel parts,
+  each a process on a Windows desktop of its own (`CreateDesktop`), so none of their windows shows
+  on the user's. `-Class Ui.MainWindowTests` runs only the classes named, `-NoBuild` skips the build, and
+  the logs are in `TestResults/app/`. Don't count on a screen reader following a hidden desktop: a
+  change to the editor, coloring or what is announced also runs
+  `./scripts/Test-App.ps1 -Class Accessibility.ColoringSilenceTests -OnDesktop` once, with JAWS running.
+- **Away from the user's clipboard.** Those desktops are in a window station apart
+  (`DesktopRunner.RunApart`), which has its own clipboard, so no test there can change the user's, not even
+  one that hangs and is stopped. Windows gives a logon session one such station, so the parts share its
+  clipboard, and a new test class that uses it goes in the script's `clipboard` part.
+  - Windows takes that station to have no screen: a window is shown but never visible
+    (`IsWindowVisible`) nor drawn, and controls have no visual styles. Ask `NativeMethods.IsShown` in a test.
+  - Two things need more: a tree takes a new name only from a visible field, and RichEdit tells of its
+    scroll bar only on a visible window. Classes that check them are in the `visible` part, on a hidden desktop
+    beside the user's, whose clipboard is the user's. A class goes there only when it fails without, and never
+    one that uses the clipboard.
+  - CI runs everything on an ordinary desktop (`dotnet test`), drawn and with visual styles. `-OnDesktop`
+    has the user's desktop and the user's clipboard.
 - **GUI tests** run on CI's `windows-latest`, with no screen reader. Show frames at a fixed size,
   use a few hundred lines rather than 5,000, scroll with `ShowPosition` or `EM_LINESCROLL`, and
   wait with `Gui.WaitUntil`: scrolling this way raises no `SizeChanged`, so the coloring comes
   on `Idle`, as it does after a key or a wheel turn. Every wait fits inside `Gui.Timeout` (10
   seconds) in a Debug build, and a wait that may time out without failing the test (one that
-  skips) takes a shorter timeout of its own, so it ends before the test does.
+  skips) takes a shorter timeout of its own, so it ends before the test does. All of these limits need the GUI
+  thread to take work: when it stops, waiting in a loop that isn't wxWidgets', `GuiThreadGuard` fails the test
+  after 30 seconds and says how the thread was found and which windows it shows, or ends the run.
+- **wxWidgets' own error dialogs.** What it logs as an error, such as a clipboard another program has open, it shows
+  in a dialog at the next idle time, which nobody closes in a test. `WxErrorCollector`, the app's own, takes these
+  for the whole run, and `Gui.Run` writes them to the log.
+- **A clipboard in use** is a `ClipboardHolder`'s, which keeps it open from another thread. It goes in the `clipboard`
+  part (above), never where the clipboard is the user's: other programs would wait for it.
 - **Never the foreground.** A test shows its windows with `ShowWithoutActivating`
   (`MainWindowBuilder.ShowInBackground` for a main window), never `Show` or `Raise`, which can take
   the foreground: the user would lose their place, and their keys and clicks would reach the test.
@@ -20,20 +45,45 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   before showing it: it takes only a window that came after, since a dialog an earlier test
   destroyed can stay on screen until the next idle time, and it fails the test rather than wait
   for ever. A popup menu's test does the same with `PopupMenuCloser`, which ends a menu its key
-  left open (`WM_CANCELMODE` to the owner) and fails the test. The harness gives every top-level
+  left open, or didn't find (`WM_CANCELMODE` to the owner), and fails the test. A menu of the menu bar is opened for real
+  (`MenuBarOpener`, its window with the focus): `WM_INITMENUPOPUP` alone is what Windows sends for a
+  shortcut, whose item stays enabled. The harness gives every top-level
   window of the run `WS_EX_NOACTIVATE` (`ForegroundBlocker`), so the system never hands a test's
   window the foreground when the user closes theirs. `KeyPresser` sets the GUI thread's keyboard
   state whole for each key, the keys the test holds down and every other up, never added to what
   the thread had, and `Gui.Run` sets every key up before each body: the thread keeps a key the user
   held when it last had the foreground, and RichEdit reads it.
-- **The clipboard is the user's.** A test that pastes, cuts or copies goes through
-  `TestClipboard.With`, which retries while another program holds the clipboard and puts back
+- **Never a real Windows notification.** wxWidgets would leave a Start menu shortcut to the test program. A
+  test gives its `NotificationCenter` a `FakeToastPresenter`, and says through `IsAppActive` whether Stilion is
+  in use, since a test's window never is.
+- **The `stilion` command.** `BinCommandTests` start real shells with no window, through `TestInstallation`, which
+  puts a stub in place of `stilion.exe`. A batch file whose `start` can't find its program shows a Windows
+  message box, so run them on the hidden desktop only. `AppCommandTests` have the app itself behind the command;
+  `PseudoConsole` gives them a terminal without a window, whose screen they read.
+- **The installer.** `InstallerScriptTests` compare `installer/stilion.iss` and its message files with the app.
+  `./installer/Test-Installer.ps1` really installs Stilion on the computer it runs on, for everyone too, and edits
+  both `PATH`s (`installer/README.md` says what it changes): run it only when that computer's user has agreed.
+  `InstallerTestStepsTests` run the steps it takes as administrator (`installer/tests/TestSteps.ps1`), without those
+  rights, on a folder and a registry file of the test's own. Whatever a script runs as administrator comes from a
+  folder only administrators can write to, or is read once and has its hash checked.
+- **The release scripts.** `AppcastScriptTests` run the functions of `installer/Release.psm1` and `AppcastNotes.psm1` on
+  files and keys of the test's own, never `Build-Installer.ps1` itself, which could upload once there is a
+  `deploy.json`, nor the repository's `keys/`. Those that need `netsparkle-generate-appcast` are skipped without it, as
+  on CI.
+- **Updates.** No test starts an installer, nor asks a server but its own on this computer
+  (`docs/architecture/updates.md`).
+- **Keys through `CharHook`.** wxWidgets raises it for no key posted to a window but Escape, so a chord's keys
+  and the Notifications page's Enter and Delete are given to `MainWindow.HandleKey`, which `CharHook` calls and which
+  asks each handler in turn.
+- **The clipboard is the user's** with `-OnDesktop` or `dotnet test`. So a test that pastes, cuts or copies goes
+  through `TestClipboard.With`, which retries while another program holds the clipboard and puts back
   everything it held (`ClipboardSnapshot`: every format in global memory; a metafile, a bitmap
   handle, a private format or OLE's `DataObject`, which would point at an object that's gone and
   stall every OLE reader, JAWS among them, for minutes, isn't put back). Each
   step times out within `TestClipboard.Timeout`, and an edit through the clipboard is tried until
   the text changes.
-- **With JAWS running.** On the developer's machine, GUI tests and measurements run with JAWS
+- **With JAWS running.** On the developer's machine, the silence tests
+  (`-OnDesktop`, above) and measurements run with JAWS
   running: the maintainer always has it on, so that's the real case, and some findings only show
   with a screen reader there (it was JAWS that reached RichEdit's own UI Automation provider). Don't
   stop it for cleaner numbers; say whether it ran when recording results. CI has no screen reader,
@@ -48,6 +98,14 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   (`UiaProviderBlocker.Dispose`), so a deaf recorder can't make silence pass. With the provider
   refused, the managed client hears nothing from UI Automation's proxy, typing included, so only
   the WinEvent recorder has a control there (`docs/spikes/coloring.md`).
+- **Languages.** A test in another language opens an `InterfaceLanguageScope` before its first window, which
+  puts English back after the last. `SampleCatalogs` hold small catalogs of the tests' own, one of them in
+  Hebrew, for what must work whatever the real catalogs say. `WindowCatalog` makes every menu and window, the side bar and
+  the panel shown, for `MnemonicTests`, `TextDirectionTests` and `LabelFitTests`: a new dialog, page or menu joins it, and
+  `MnemonicTests` fails until each dialog and each label with a mnemonic is there. Questions join by themselves, since
+  their labels are all in `QuestionButtons`. It reads each catalog from its
+  `.po` file, not from `stilion.exe`, so `Test-App.ps1 -Language <code> -NoBuild` checks one after an edit with no
+  build. `StockLabelTests` prove that wxWidgets' own buttons take their text from Stilion's catalog.
 - **One colorer at a time.** An `EditorPage` with a language runs its own `ColoringController`. A test that colors through a `TextColorizer` of its
   own, or listens to typing, turns the page's coloring off first (`IsColoringOn = false`) or uses a
   bare `Frame` with a `TextCtrl`. Text goes into a page through `ShowText` or `SetText`: text put in

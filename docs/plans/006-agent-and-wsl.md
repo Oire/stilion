@@ -3,28 +3,30 @@
 ## Overview
 
 Until now every folder is local. This phase opens folders inside WSL distributions, through an agent:
-a small Linux program, built from the same Engine as the app, that Punctum uploads and starts on the
+a small Linux program, built from the same Engine as the app, that Stilion uploads and starts on the
 other side and talks to over one stdin and stdout pipe. The app's `RemoteWorkspace` implements the same
 `IWorkspace` as `LocalWorkspace`, so the explorer, the editor, search and language servers work
 remotely without knowing it. Phase 6 adds SSH on top of the same agent; only the transport differs.
 
-The phase also brings the `punc` command to the remote side: typing `punc file.cs` in a WSL terminal
-opens the file in the Punctum window connected to that distribution.
+The phase also brings the `stilion` command to the remote side: typing `stilion file.cs` in a WSL terminal
+opens the file in the Stilion window connected to that distribution.
 
 See `docs/plans/000-master-plan.md`, "Architecture", for the binding design: the wire's framing and
-channels, the bootstrap, the remote `punc`, and the error handling for lost connections.
+channels, the bootstrap, the remote `stilion` command, and the error handling for lost connections.
 
 **Written before Phases 1 to 4 landed.** This plan names types their plans (`002` to `005`, or their
 copies in `completed/`) create: `IWorkspace` and its operations (files, `Watch`, `SearchAsync`,
 `ListFilesAsync`, `StartProcessAsync`, `ToUri`), `LocalWorkspace`, `WorkspaceException` and
 `WorkspaceError`, `JsonRpcEndpoint` and `IMessageFraming`, `RipgrepLocator`, `MainWindow`,
 `ExplorerPane`, `DocumentService`, `DiskChangeWatcher`, `LanguageServerManager`, `CommandLineRouter`,
-`SessionService`, `IAnnouncer`, the second test project `tests/Punctum.Engine.Tests` and the
+`SessionService`, `IAnnouncer`, the second test project `tests/Stilion.Engine.Tests` and the
 `engine-linux` CI job. Before Task 1, check each against the code and update this plan where they
-differ (mark the changes with "➕"). ➕ Phase 2 (`003-first-release.md`, added on 2026-12-20) built the
+differ (mark the changes with "➕"). ➕ Phase 2 (`completed/003-first-release.md`, added on 2026-12-20) built the
 bottom pane, notifications (`NotificationCenter`), the installer and the release script; Phase 3
 built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
-(`LanguageServerCatalog.json`).
+(`LanguageServerCatalog.json`). ➕ What Phase 2 left for later phases (strings and catalogs, letters, right to left,
+the tests' parts) is listed in Phase 3's plan (`004-navigation-and-search.md`, or its copy in `completed/`) and holds
+here too: a remote path, in a field or a list, reads left to right in Hebrew.
 
 ## Done when
 
@@ -34,7 +36,7 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
   and a folder opens it in a window titled with `[WSL: <distribution>]`, with the connection in the
   status bar
 - [ ] the bootstrap checks `uname -sm`, uploads the agent (and a Linux `rg`) to
-  `~/.punctum/agent/<version>/` only when missing, in one session, starts it, and both sides compare
+  `~/.stilion/agent/<version>/` only when missing, in one session, starts it, and both sides compare
   versions; a wrong version is uploaded again
 - [ ] in a WSL folder, the explorer, opening and saving (keeping permissions and symlinks), file
   watching, search, Quick Open and language servers all work, the servers running inside WSL with their
@@ -43,21 +45,24 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
   says "Not connected, your changes are kept."; reconnecting tries after 1, 2, 5, 10 and then every 30
   seconds, and File, Reconnect tries at once; afterward open files are checked against disk; an agent
   crash is a lost connection
-- [ ] `punc <path>` inside WSL opens the folder or file in the window connected to that distribution;
-  with no agent running it says Punctum isn't connected to this machine and exits 1; the bootstrap's
+- [ ] `stilion <path>` inside WSL opens the folder or file in the window connected to that distribution;
+  with no agent running it says Stilion isn't connected to this machine and exits 1; the bootstrap's
   links never overwrite a file they didn't make
-- [ ] on the Linux runner, the real agent is tested over stdin and stdout, and `punc` end to end
+- [ ] on the Linux runner, the real agent is tested over stdin and stdout, and the `stilion` command end to end
 - [ ] all validation commands pass
 
 ## Validation commands
 
-- build: `dotnet build Punctum.slnx`
-- test: `dotnet test --project tests/Punctum.Tests`
-- Engine and agent tests: `dotnet test --project tests/Punctum.Engine.Tests`
-- format check: `dotnet format Punctum.slnx --verify-no-changes`
+- build: `dotnet build Stilion.slnx`
+- test: `./scripts/Test-App.ps1`
+- Engine and agent tests: `dotnet test --project tests/Stilion.Engine.Tests`
+- format check: `dotnet format Stilion.slnx --verify-no-changes`
+- ➕ catalogs: `./scripts/Check-Catalogs.ps1`
 - publish and smoke run: `./scripts/Test-Publish.ps1`
 - agent publish (from Task 1; in WSL with the .NET SDK and clang, or on Linux): `./scripts/Publish-Agent.ps1`
 - ripgrep: `./scripts/Get-Ripgrep.ps1`
+- installer (it really installs on the computer, so only once its user has agreed): ➕
+  `./installer/Build-Installer.ps1 -AllowDirty`, then `./installer/Test-Installer.ps1`
 - measurements (not in CI, with JAWS running): `./scripts/Measure-Performance.ps1`
 
 ## Context
@@ -71,7 +76,7 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
   - `search.md`: before Tasks 5 and 10; `language-servers.md`: before Tasks 2 (framing), 5 and 10.
   - `notifications.md`: before Task 11 (a lost connection); `releasing.md`: before Task 13.
   - `localization.md`: before any task that adds a string the user sees.
-  - `testing.md`: before writing any test in `tests/Punctum.Tests`.
+  - `testing.md`: before writing any test in `tests/Stilion.Tests`.
 - The master plan's "Architecture" and "Error handling", and the Decisions of the Phase 1 to Phase 4
   plans.
 - .NET on Linux: Native AOT needs `clang` and `zlib1g-dev` (or their equivalents) on the build machine;
@@ -84,11 +89,11 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 
 ### Decisions already made (do not revisit)
 
-- **Projects.** `src/Punctum.Agent`: a console program, assembly `punctum-agent`, namespace
-  `Oire.Punctum.Agent`, `net10.0`, referencing only the Engine, published for `linux-x64`,
+- **Projects.** `src/Stilion.Agent`: a console program, assembly `stilion-agent`, namespace
+  `Oire.Stilion.Agent`, `net10.0`, referencing only the Engine, published for `linux-x64`,
   `linux-arm64` and `linux-musl-x64`. Native AOT if it works within the limits Phase 0 set (no patching
   other people's libraries, no hand-written trimming descriptors for them), otherwise self-contained
-  single-file; record which in this plan. Its tests live in `tests/Punctum.Engine.Tests`, which
+  single-file; record which in this plan. Its tests live in `tests/Stilion.Engine.Tests`, which
   references the Agent too.
 - **The wire** (master plan): one stdin and stdout pipe, binary frames of channel number, length,
   payload. Channel 0 is JSON-RPC 2.0 (Phase 4's `JsonRpcEndpoint` with a `ChannelFraming`), its
@@ -103,28 +108,28 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
   per SSH host), shared by every window connected to it; each window's `RemoteWorkspace` is a folder on
   that connection.
 - **The connection stack is portable**: `IAgentTransport`, `AgentBootstrapper`, `AgentBinaries`,
-  `AgentConnection` and `RemoteWorkspace` live in the Engine (`Oire.Punctum.Engine.Remote`), so their
+  `AgentConnection` and `RemoteWorkspace` live in the Engine (`Oire.Stilion.Engine.Remote`), so their
   tests run on Linux too, and Phase 6 tests SSH there against a containerized sshd. Only what is
-  Windows or interface goes in the app (`Oire.Punctum.Remote`): `WslTransport`, `WslDistributions`,
+  Windows or interface goes in the app (`Oire.Stilion.Remote`): `WslTransport`, `WslDistributions`,
   `ConnectionManager`, `Reconnector`, the dialogs.
 - **The bootstrap is one session** on the transport (Phase 6's SSH would ask for a password once per
   session): a short POSIX `sh` script, passed as the transport's command, that prints the machine's
   kind, says which files are missing, reads each missing file's bytes from standard input with a size
-  given first, makes it executable, links `punc`, then `exec`s the agent, which takes over the same
-  standard input and output. Details in Technical details.
-- **Where the agent binaries come from**: `agent\<rid>\punctum-agent` and `agent\<rid>\rg` beside
-  `punctum.exe` (➕ Phase 2's installer, which this phase teaches to ship them, Task 13), else
+  given first, makes it executable, links the `stilion` command, then `exec`s the agent, which takes over
+  the same standard input and output. Details in Technical details.
+- **Where the agent binaries come from**: `agent\<rid>\stilion-agent` and `agent\<rid>\rg` beside
+  `stilion.exe` (➕ Phase 2's installer, which this phase teaches to ship them, Task 13), else
   `artifacts/agent/<rid>/` and
   `artifacts/tools/ripgrep/<rid>/` above the executable during development. The publish output of the
   app stays one executable.
 - **Versions**: the agent's version is the app's (one repository, one version, `X.Y.Z.N` from
-  GitVersion). The agent lives in `~/.punctum/agent/<version>/`; the first channel 0 message is the
+  GitVersion). The agent lives in `~/.stilion/agent/<version>/`; the first channel 0 message is the
   agent's `agent/hello` with its version, and a mismatch makes the app stop it and upload again.
 - **Remote deletes ask first** ("Delete X permanently? It can't be undone." Escape is No), since a
   remote has no Recycle Bin. Permission denied offers Save As, as locally.
-- **The remote `punc`** (master plan, BusyBox style): the agent binary started as `punc` or `punctum`
-  is the command; its socket folder `~/.punctum/run/` has mode 0700; with no live agent it prints
-  "Punctum isn't connected to this machine." and exits 1.
+- **The remote `stilion` command** (master plan, BusyBox style): the agent binary started as `stilion` is
+  the command, the only name it has (no short form); its socket folder `~/.stilion/run/` has mode 0700; with
+  no live agent it prints "Stilion isn't connected to this machine." and exits 1.
 
 ## Development approach
 
@@ -148,13 +153,13 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 ### Task 1: Create the Agent project and publish it for Linux
 
 #### Files
-- Create: `src/Punctum.Agent/Punctum.Agent.csproj`, `src/Punctum.Agent/Program.cs`,
+- Create: `src/Stilion.Agent/Stilion.Agent.csproj`, `src/Stilion.Agent/Program.cs`,
   `scripts/Publish-Agent.ps1`
-- Modify: `Punctum.slnx`, `tests/Punctum.Engine.Tests/Punctum.Engine.Tests.csproj` (references the
+- Modify: `Stilion.slnx`, `tests/Stilion.Engine.Tests/Stilion.Engine.Tests.csproj` (references the
   Agent), `.github/workflows/dotnet.yml`
 
 #### Steps
-- [ ] `Punctum.Agent.csproj`: `OutputType` `Exe`, `net10.0`, `AssemblyName` `punctum-agent`,
+- [ ] `Stilion.Agent.csproj`: `OutputType` `Exe`, `net10.0`, `AssemblyName` `stilion-agent`,
   `PublishAot` true, `InvariantGlobalization` true, `IsAotCompatible` true, the repository's analyzer and
   warning settings, GitVersion for its version; a reference to the Engine. `Program.Main` prints its
   version with `--version` and exits; the rest comes in later tasks.
@@ -169,15 +174,15 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 - [ ] If Native AOT fails for a RID within the limits in the Decisions, publish that RID self-contained
   single-file (`PublishSingleFile`, `SelfContained`, `PublishTrimmed` only if it's clean) and record why.
 - [ ] tests: `--version` prints the app's version (the Engine tests start the built agent as a process,
-  on Windows through `dotnet punctum-agent.dll`, on Linux through the native binary when published)
+  on Windows through `dotnet stilion-agent.dll`, on Linux through the native binary when published)
 - [ ] validation commands pass, including `./scripts/Publish-Agent.ps1` for linux-x64 in WSL
 
 ### Task 2: Frame the wire into channels
 
 #### Files
-- Create: `src/Punctum.Engine/Protocol/FrameReader.cs`, `FrameWriter.cs`, `Frame.cs`,
+- Create: `src/Stilion.Engine/Protocol/FrameReader.cs`, `FrameWriter.cs`, `Frame.cs`,
   `ChannelMultiplexer.cs`, `ChannelStream.cs`, `ChannelFraming.cs`
-- Create: `tests/Punctum.Engine.Tests/Protocol/FrameReaderTests.cs`, `ChannelMultiplexerTests.cs`,
+- Create: `tests/Stilion.Engine.Tests/Protocol/FrameReaderTests.cs`, `ChannelMultiplexerTests.cs`,
   `ChannelFramingTests.cs`
 
 #### Steps
@@ -199,10 +204,10 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 ### Task 3: Define the agent protocol and the version handshake
 
 #### Files
-- Create: `src/Punctum.Engine/Protocol/AgentMethods.cs` (method names as constants),
-  `ProtocolJsonContext.cs`, and one record per message under `src/Punctum.Engine/Protocol/Messages/`
+- Create: `src/Stilion.Engine/Protocol/AgentMethods.cs` (method names as constants),
+  `ProtocolJsonContext.cs`, and one record per message under `src/Stilion.Engine/Protocol/Messages/`
   (see Technical details)
-- Create: `tests/Punctum.Engine.Tests/Protocol/ProtocolJsonContextTests.cs`
+- Create: `tests/Stilion.Engine.Tests/Protocol/ProtocolJsonContextTests.cs`
 
 #### Steps
 - [ ] The messages of Technical details, "Channel 0 methods", as records serialized through
@@ -218,15 +223,15 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 ### Task 4: Serve the workspace from the agent: files and watching
 
 #### Files
-- Create: `src/Punctum.Agent/AgentHost.cs`, `src/Punctum.Agent/FileMethods.cs`,
-  `src/Punctum.Agent/WatchMethods.cs`
-- Modify: `src/Punctum.Agent/Program.cs` (`--stdio` runs the host on standard input and output)
-- Create: `tests/Punctum.Engine.Tests/Agent/AgentHostFileTests.cs`, `AgentHostWatchTests.cs`
+- Create: `src/Stilion.Agent/AgentHost.cs`, `src/Stilion.Agent/FileMethods.cs`,
+  `src/Stilion.Agent/WatchMethods.cs`
+- Modify: `src/Stilion.Agent/Program.cs` (`--stdio` runs the host on standard input and output)
+- Create: `tests/Stilion.Engine.Tests/Agent/AgentHostFileTests.cs`, `AgentHostWatchTests.cs`
 
 #### Steps
 - [ ] `AgentHost.RunAsync(Stream input, Stream output, CancellationToken)`: the multiplexer, a
   `JsonRpcEndpoint` on channel 0, `agent/hello` first, then requests until `agent/shutdown` or the input
-  ends. It logs to `~/.punctum/logs/agent-<pid>.log` (rolling, a few files kept) and never writes
+  ends. It logs to `~/.stilion/logs/agent-<pid>.log` (rolling, a few files kept) and never writes
   anything but frames to standard output.
 - [ ] `FileMethods`: every file operation of `IWorkspace` through the Engine's `LocalWorkspace` on Linux
   (which keeps permissions and writes through symlinks, Phase 1), mapping exceptions to `WorkspaceError`s.
@@ -244,14 +249,14 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 ### Task 5: Serve search, file lists and processes from the agent
 
 #### Files
-- Create: `src/Punctum.Agent/SearchMethods.cs`, `src/Punctum.Agent/ProcessMethods.cs`
-- Create: `tests/Punctum.Engine.Tests/Agent/AgentHostSearchTests.cs`, `AgentHostProcessTests.cs`
+- Create: `src/Stilion.Agent/SearchMethods.cs`, `src/Stilion.Agent/ProcessMethods.cs`
+- Create: `tests/Stilion.Engine.Tests/Agent/AgentHostSearchTests.cs`, `AgentHostProcessTests.cs`
 
 #### Steps
 - [ ] `SearchMethods`: `search/start` with a query and the excludes returns an id; batches go to the app
   as `search/batch` notifications and end with `search/end` (the summary); `search/cancel` stops it.
   `files/list` the same way for Quick Open. `rg` is the one beside the agent
-  (`~/.punctum/agent/<version>/rg`), found by `RipgrepLocator` through `PUNCTUM_RG`, which the host sets.
+  (`~/.stilion/agent/<version>/rg`), found by `RipgrepLocator` through `STILION_RG`, which the host sets.
 - [ ] `ProcessMethods`: `process/start` (command, arguments, folder, environment) starts the process on
   this machine, opens the next free channel for its standard input and output, and answers with the
   channel and the process id; its standard error comes as `process/stderr` notifications; its exit as
@@ -265,17 +270,17 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 ### Task 6: Talk to the agent from the app: `AgentConnection` and `RemoteWorkspace`
 
 #### Files
-- Create: `src/Punctum.Engine/Remote/AgentConnection.cs`, `RemoteWorkspace.cs`,
+- Create: `src/Stilion.Engine/Remote/AgentConnection.cs`, `RemoteWorkspace.cs`,
   `RemoteWorkspaceProcess.cs`, `RemoteWorkspaceWatch.cs`, `ConnectionState.cs`, `MachineIdentity.cs`
-- Create: `tests/Punctum.Engine.Tests/Remote/RemoteWorkspaceTests.cs`, `AgentConnectionTests.cs`,
-  `tests/Punctum.Tests/Remote/RemoteLanguageServerTests.cs`
+- Create: `tests/Stilion.Engine.Tests/Remote/RemoteWorkspaceTests.cs`, `AgentConnectionTests.cs`,
+  `tests/Stilion.Tests/Remote/RemoteLanguageServerTests.cs`
 
 #### Steps
 - [ ] `AgentConnection`: over a transport's two streams, reads `agent/hello`, checks the version
   (a mismatch fails the connection with a "wrong version" result the bootstrap acts on, Task 7), and
   exposes the JSON-RPC endpoint and channels; its `State` (connecting, connected, lost) raises
   `StateChanged` on whatever thread noticed, and the app posts it to the GUI thread. `MachineIdentity`: the kind and name ("wsl:Ubuntu", later
-  "ssh:host") that windows and `punc` routing compare.
+  "ssh:host") that windows and the `stilion` command's routing compare.
 - [ ] `RemoteWorkspace`: every `IWorkspace` member over the connection, with Linux path helpers (➕
   `Combine`, `GetParent`, `GetName`, `GetRelativePath`, `IsUnder`; `/` only, letter case counting)
   and `ToUri` from Linux paths; `Kind` `Wsl` (Phase 6 uses `Ssh`; ➕ `WorkspaceKind` has both since
@@ -295,22 +300,22 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 ### Task 7: Bootstrap the agent in one session
 
 #### Files
-- Create: `src/Punctum.Engine/Remote/AgentBootstrapper.cs`, `Bootstrap.sh` (embedded),
+- Create: `src/Stilion.Engine/Remote/AgentBootstrapper.cs`, `Bootstrap.sh` (embedded),
   `AgentBinaries.cs`, `IAgentTransport.cs`
-- Create: `tests/Punctum.Engine.Tests/Remote/AgentBootstrapperTests.cs`, `BootstrapScriptTests.cs`
+- Create: `tests/Stilion.Engine.Tests/Remote/AgentBootstrapperTests.cs`, `BootstrapScriptTests.cs`
 
 #### Steps
-- [ ] `Bootstrap.sh`, the script of Technical details: prints `PUNCTUM-MACHINE <uname -sm> <libc>`
-  (musl found through `/lib/ld-musl-*`), then `PUNCTUM-MISSING <name>` for each of `punctum-agent` and
-  `rg` absent from `~/.punctum/agent/<version>/`, then `PUNCTUM-READY`; it then reads each missing file as
+- [ ] `Bootstrap.sh`, the script of Technical details: prints `STILION-MACHINE <uname -sm> <libc>`
+  (musl found through `/lib/ld-musl-*`), then `STILION-MISSING <name>` for each of `stilion-agent` and
+  `rg` absent from `~/.stilion/agent/<version>/`, then `STILION-READY`; it then reads each missing file as
   a decimal size line and that many bytes (`head -c`, or `dd` where `head -c` is missing), writes it to a
-  temporary name, `chmod +x`, renames it into place; makes the `punc` links (Task 12); and `exec`s the
+  temporary name, `chmod +x`, renames it into place; makes the `stilion` links (Task 12); and `exec`s the
   agent with `--stdio`. POSIX `sh` only, no bash; every path quoted.
 - [ ] `IAgentTransport`: starts a command on the machine and gives its standard input, output and error
   (WSL in Task 8, SSH in Phase 6). `AgentBootstrapper`: runs the script through it with the version
   substituted, reads the lines, picks the binaries for the machine (`AgentBinaries`: `Linux x86_64` with
   glibc is linux-x64, with musl linux-musl-x64, `Linux aarch64` linux-arm64; anything else fails with
-  "Punctum doesn't support this machine (FreeBSD amd64)."), sends the missing ones, then hands the
+  "Stilion doesn't support this machine (FreeBSD amd64)."), sends the missing ones, then hands the
   streams to `AgentConnection`. A version mismatch after all deletes the agent's folder through the
   connection and bootstraps once more; a second mismatch fails.
 - [ ] Standard error before the handshake is kept and shown, cut short, if the bootstrap fails ("The
@@ -324,8 +329,8 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 ### Task 8: Connect to WSL distributions
 
 #### Files
-- Create: `src/Punctum/Remote/WslTransport.cs`, `src/Punctum/Remote/WslDistributions.cs`
-- Create: `tests/Punctum.Tests/Remote/WslDistributionsTests.cs`, `WslTransportTests.cs`
+- Create: `src/Stilion/Remote/WslTransport.cs`, `src/Stilion/Remote/WslDistributions.cs`
+- Create: `tests/Stilion.Tests/Remote/WslDistributionsTests.cs`, `WslTransportTests.cs`
 
 #### Steps
 - [ ] `WslDistributions`: the installed distributions and the default one, from `wsl.exe --list
@@ -346,12 +351,12 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 ### Task 9: The Connect dialog and remote folders
 
 #### Files
-- Create: `src/Punctum/Ui/Dialogs/ConnectDialog.cs`, `src/Punctum/Ui/Dialogs/RemoteFolderDialog.cs`,
-  `src/Punctum/Remote/ConnectionManager.cs`
-- Modify: `src/Punctum/Ui/MainWindow.cs` (title, status bar connection field), `CommandCatalog.cs`,
+- Create: `src/Stilion/Ui/Dialogs/ConnectDialog.cs`, `src/Stilion/Ui/Dialogs/RemoteFolderDialog.cs`,
+  `src/Stilion/Remote/ConnectionManager.cs`
+- Modify: `src/Stilion/Ui/MainWindow.cs` (title, status bar connection field), `CommandCatalog.cs`,
   the recent folders in settings (remote entries)
-- Create: `tests/Punctum.Tests/Ui/Dialogs/ConnectDialogTests.cs`, `RemoteFolderDialogTests.cs`,
-  `tests/Punctum.Tests/Remote/ConnectionManagerTests.cs`
+- Create: `tests/Stilion.Tests/Ui/Dialogs/ConnectDialogTests.cs`, `RemoteFolderDialogTests.cs`,
+  `tests/Stilion.Tests/Remote/ConnectionManagerTests.cs`
 
 #### Steps
 - [ ] `ConnectionManager`: one `AgentConnection` per `MachineIdentity`, created on first use and shared
@@ -365,8 +370,9 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
   subfolders; Enter in the list opens that subfolder, Backspace goes up, Enter in the field goes to the
   typed path, OK opens the folder shown. The list loads through the connection.
 - [ ] Opening a remote folder opens it in this window if it has no folder and no modified tabs,
-  otherwise in a new window; the title is `<file> - <folder> [WSL: Ubuntu] - Punctum`; the status bar's
+  otherwise in a new window; the title is `<file> - <folder> [WSL: Ubuntu] - Stilion`; the status bar's
   connection field says "WSL: Ubuntu"; recent remote folders are kept in settings with their machine.
+  ➕ The field is there, 10 wide while it was empty: give it its room in `MainWindow.FieldWidths` (100 for the English).
 - [ ] tests: the dialogs' MSAA names and roles; the folder dialog's keys against a fake workspace; a
   recent remote folder reconnects and opens; two windows on one distribution share a connection; the
   announcements
@@ -375,10 +381,10 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 ### Task 10: Make the rest of the window work remotely
 
 #### Files
-- Modify: `src/Punctum/Ui/Panes/ExplorerPane.cs` (permanent delete with a question),
-  `src/Punctum/Documents/DocumentService.cs`, `src/Punctum/Services/SessionService.cs` (remote windows),
-  `src/Punctum/Lsp/LanguageServerManager.cs` (remote command messages), whatever else the tests find
-- Create: `tests/Punctum.Tests/Remote/RemoteWindowTests.cs`
+- Modify: `src/Stilion/Ui/Panes/ExplorerPane.cs` (permanent delete with a question),
+  `src/Stilion/Documents/DocumentService.cs`, `src/Stilion/Services/SessionService.cs` (remote windows),
+  `src/Stilion/Lsp/LanguageServerManager.cs` (remote command messages), whatever else the tests find
+- Create: `tests/Stilion.Tests/Remote/RemoteWindowTests.cs`
 
 #### Steps
 - [ ] The explorer on a remote folder: Delete asks "Delete X permanently? It can't be undone." (Escape is
@@ -386,36 +392,36 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 - [ ] Opening, saving and Save As go through the remote workspace; Save As's dialog is the
   `RemoteFolderDialog` with a file name field; encodings, line endings and `.editorconfig` work as
   locally (the Engine code is the same; `.editorconfig` is read through the workspace).
-- [ ] Language servers on a remote folder are the remote machine's own: the servers Punctum bundles are
+- [ ] Language servers on a remote folder are the remote machine's own: the servers Stilion bundles are
   Windows programs and aren't used there. A missing one says the remote's install command ("The C#
   language server isn't installed in Ubuntu. To install it there, run: ..."), with Linux defaults where
   the commands differ.
 - [ ] ➕ For a server the catalog can download (Phase 4) that has a Linux build, the remote's missing
   server notification offers Download, as locally (asked on 2026-12-20): the app downloads the build for
   the machine's kind (`uname -sm`) and checks it, as `ToolDownloader` does, then uploads it through the
-  connection, as the bootstrap uploads the agent, into `~/.punctum/servers/<language>/<version>/`, where
+  connection, as the bootstrap uploads the agent, into `~/.stilion/servers/<language>/<version>/`, where
   the remote's server search looks after the user's command and before `PATH`. This works on a machine
   with no internet of its own. A server that comes with its language's tools keeps its install command
-  to copy: Punctum never runs a package manager on the remote either, which may want `sudo`.
+  to copy: Stilion never runs a package manager on the remote either, which may want `sudo`.
 - [ ] The session restores remote windows: at start, each reconnects (with the bootstrap) and reopens its
   folder and tabs; a backup of an unsaved remote tab restores even when the connection fails, and the
   window waits for a reconnect (Task 11). ➕ Phase 1's session keeps a window's `Folder` as a local
-  path (`src/Punctum/Services/Session/WindowState.cs`); a remote window adds its machine
+  path (`src/Stilion/Services/Session/WindowState.cs`); a remote window adds its machine
   (`MachineIdentity`) beside it.
 - [ ] tests, against an in-process agent: the explorer's delete question and permanent delete; open and
   save round trips with each encoding; Save As in the remote folder dialog; session restore of a remote
-  window with an unsaved tab; ➕ a downloaded server uploaded into `~/.punctum/servers/` (from a local
+  window with an unsaved tab; ➕ a downloaded server uploaded into `~/.stilion/servers/` (from a local
   test server) and found there
 - [ ] validation commands pass
 
 ### Task 11: Survive a lost connection
 
 #### Files
-- Create: `src/Punctum/Remote/Reconnector.cs`
-- Modify: `src/Punctum.Engine/Remote/AgentConnection.cs`, `src/Punctum/Remote/ConnectionManager.cs`,
-  `src/Punctum/Ui/MainWindow.cs`, `src/Punctum/Documents/DocumentService.cs`, `CommandCatalog.cs`,
-  `src/Punctum/Documents/DiskChangeWatcher.cs`, `src/Punctum/Lsp/LanguageServerManager.cs`
-- Create: `tests/Punctum.Tests/Remote/ReconnectorTests.cs`, `ConnectionLossTests.cs`
+- Create: `src/Stilion/Remote/Reconnector.cs`
+- Modify: `src/Stilion.Engine/Remote/AgentConnection.cs`, `src/Stilion/Remote/ConnectionManager.cs`,
+  `src/Stilion/Ui/MainWindow.cs`, `src/Stilion/Documents/DocumentService.cs`, `CommandCatalog.cs`,
+  `src/Stilion/Documents/DiskChangeWatcher.cs`, `src/Stilion/Lsp/LanguageServerManager.cs`
+- Create: `tests/Stilion.Tests/Remote/ReconnectorTests.cs`, `ConnectionLossTests.cs`
 
 #### Steps
 - [ ] The connection is lost when the transport's process exits, the wire ends, or a `ping` gets no answer
@@ -423,7 +429,8 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 - [ ] On loss: the status bar's connection field says "WSL: Ubuntu, disconnected"; it's announced once
   per window group ("Lost the connection to Ubuntu. Your changes are kept.") ➕ through a notification
   (Phase 2) for each window on that machine, with Retry Now, which tries at once, as File, Reconnect
-  does; while retrying, the same notification (by its key) says when the next try is, silently; open
+  does; while retrying, the same notification (by its key) says when the next try is, silently (➕
+  `NotificationCenter.Post` tells the user of everything it posts, so this needs a silent way beside it); open
   documents stay
   editable; Save says "Not connected, your changes are kept." and keeps the modified flag; the explorer
   keeps what it showed; searches end with the same message.
@@ -440,31 +447,31 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
   and checks documents; a document changed on both sides asks
 - [ ] validation commands pass
 
-### Task 12: The `punc` command inside WSL
+### Task 12: The `stilion` command inside WSL
 
 #### Files
-- Create: `src/Punctum.Agent/PuncCommand.cs`, `src/Punctum.Agent/AgentSocketServer.cs`,
-  `src/Punctum.Agent/ProgramName.cs`
-- Modify: `src/Punctum.Agent/Program.cs`, `src/Punctum.Engine/Remote/Bootstrap.sh` (the links),
-  `src/Punctum/Services/CommandLineRouter.cs` (requests from a machine)
-- Create: `tests/Punctum.Engine.Tests/Agent/PuncCommandTests.cs`, `AgentSocketServerTests.cs`,
-  `tests/Punctum.Tests/Services/RemoteOpenRoutingTests.cs`
+- Create: `src/Stilion.Agent/StilionCommand.cs`, `src/Stilion.Agent/AgentSocketServer.cs`,
+  `src/Stilion.Agent/ProgramName.cs`
+- Modify: `src/Stilion.Agent/Program.cs`, `src/Stilion.Engine/Remote/Bootstrap.sh` (the links),
+  `src/Stilion/Services/CommandLineRouter.cs` (requests from a machine)
+- Create: `tests/Stilion.Engine.Tests/Agent/StilionCommandTests.cs`, `AgentSocketServerTests.cs`,
+  `tests/Stilion.Tests/Services/RemoteOpenRoutingTests.cs`
 
 #### Steps
 - [ ] `ProgramName`: the name the binary was started as, from `argv[0]` (read `/proc/self/cmdline`, since
-  .NET may give the resolved path); `punc` or `punctum` runs `PuncCommand`, anything else the agent.
-- [ ] `AgentSocketServer`: each running agent listens on `~/.punctum/run/<pid>.sock` (a Unix domain
+  .NET may give the resolved path); `stilion` runs `StilionCommand`, anything else (`stilion-agent`) the
+  agent.
+- [ ] `AgentSocketServer`: each running agent listens on `~/.stilion/run/<pid>.sock` (a Unix domain
   socket; the folder created with mode 0700, refused if it exists with other permissions or another
   owner), removes its socket on exit, and passes each request it gets to the app as an `open/request`
   notification on channel 0 (paths, the caller's folder), answering the caller once the app has it.
-- [ ] `PuncCommand`: resolves its arguments against the current folder (`file:line:column` kept as in
-  the Windows command), tries each socket in `~/.punctum/run/` until one answers (removing ones whose
-  agent is gone), and exits 0; with none answering, prints "Punctum isn't connected to this machine."
+- [ ] `StilionCommand`: resolves its arguments against the current folder (`file:line:column` kept as in
+  the Windows command), tries each socket in `~/.stilion/run/` until one answers (removing ones whose
+  agent is gone), and exits 0; with none answering, prints "Stilion isn't connected to this machine."
   to standard error and exits 1. `--help` prints usage.
-- [ ] The bootstrap makes `~/.punctum/bin/punc` and `~/.punctum/bin/punctum` symlinks to the current
-  agent, and links them from `~/.local/bin` when that folder exists and has no file of that name, or a
-  symlink of ours pointing into `~/.punctum/`; it never overwrites anything else and never edits shell
-  startup files.
+- [ ] The bootstrap makes `~/.stilion/bin/stilion` a symlink to the current agent, and links it from
+  `~/.local/bin` when that folder exists and has no file of that name, or a symlink of ours pointing into
+  `~/.stilion/`; it never overwrites anything else and never edits shell startup files.
 - [ ] The app routes `open/request` as the Windows command does, among the windows on that machine; a
   folder opens a new window on the same connection. ➕ Phase 1's `CommandLineRouter` takes the
   Windows command's hand-over (`CreateMessage`: `CommandLine.HandOverFormat`, the current folder,
@@ -478,27 +485,28 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 ### Task 13: Test the real agent on Linux, ➕ and ship it in the installer
 
 #### Files
-- Create: `tests/Punctum.Engine.Tests/Agent/PublishedAgentTests.cs`
-- Modify: `.github/workflows/dotnet.yml`, ➕ `installer/punctum.iss`, `installer/Build-Installer.ps1`,
+- Create: `tests/Stilion.Engine.Tests/Agent/PublishedAgentTests.cs`
+- Modify: `.github/workflows/dotnet.yml`, ➕ `installer/stilion.iss`, `installer/Build-Installer.ps1`,
   `installer/Test-Installer.ps1`
 
 #### Steps
-- [ ] `PublishedAgentTests` (trait `PublishedAgent`, run where `artifacts/agent/<rid>/punctum-agent`
+- [ ] `PublishedAgentTests` (trait `PublishedAgent`, run where `artifacts/agent/<rid>/stilion-agent`
   exists): start the published binary with `--stdio` as a process, connect over its standard streams, and
   run a pass of file operations, a watch, a search with the uploaded `rg`, and a process on a channel.
-- [ ] `punc` end to end: with the published agent running under a temporary `HOME`, `punc <file>` started
-  as a symlink named `punc` reaches the test's side of channel 0 with the resolved path; with no agent,
-  it exits 1 with the message.
+- [ ] The `stilion` command end to end: with the published agent running under a temporary `HOME`,
+  `stilion <file>`, started through a symlink named `stilion`, reaches the test's side of channel 0 with the resolved
+  path; with no agent, it exits 1 with the message.
 - [ ] CI: the `agent-linux` job runs `./scripts/Get-Ripgrep.ps1`, publishes linux-x64, then runs the
   Engine tests with the `PublishedAgent` trait. The arm64 and musl jobs run `--version` and the trait if
   the runner allows (musl in the Alpine container).
 - [ ] ➕ The installer ships the agents: `agent\linux-x64\`, `agent\linux-arm64\` and
-  `agent\linux-musl-x64\`, each with `punctum-agent` and `rg`. `Build-Installer.ps1` takes the agents
+  `agent\linux-musl-x64\`, each with `stilion-agent` and `rg`. `Build-Installer.ps1` takes the agents
   from `artifacts/agent/<rid>/` (built by `Publish-Agent.ps1`, or the Linux jobs' workflow artifacts
   for the release commit, fetched with `gh run download` into `-AgentArtifacts <folder>`) and fails if
   any RID is missing, and the Linux `rg` builds from `Get-Ripgrep.ps1`; `Test-Installer.ps1` checks
-  they're installed. Releases stay by hand (Phase 2): CI builds the agents, never the release, and the
-  release steps in `docs/architecture/releasing.md` gain fetching them.
+  they're installed, and `installer/README.md` says so. Releases stay by hand (Phase 2): CI builds the
+  agents, never the release, and the release steps in `docs/architecture/releasing.md` gain fetching
+  them.
 - [ ] validation commands pass, and CI's Linux jobs pass, ➕ and `./installer/Build-Installer.ps1
   -AllowDirty -AgentArtifacts <folder>` and `./installer/Test-Installer.ps1` pass
 
@@ -506,12 +514,12 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 
 #### Steps
 - [ ] README: connecting to WSL, what the agent is and where it lives on the remote
-  (`~/.punctum/`), the `punc` command inside WSL, `./scripts/Publish-Agent.ps1` and its needs (WSL with
+  (`~/.stilion/`), the `stilion` command inside WSL, `./scripts/Publish-Agent.ps1` and its needs (WSL with
   the .NET SDK and `clang`).
 - [ ] CLAUDE.md, "Layering" and "Tests": the Agent project and its tests.
 - [ ] `docs/architecture/remote.md`, new and listed in CLAUDE.md's "Where the details are": the wire
   (frames, channel 0, raw channels); one connection per machine; remote failures keep text; the
-  bootstrap is one session; `punc`'s socket rules.
+  bootstrap is one session; the `stilion` command's socket rules.
 - [ ] Tick Phase 5 in `docs/plans/000-master-plan.md`, and change Phase 6 if this one changed it.
 - [ ] validation commands pass
 
@@ -530,28 +538,28 @@ subfolders → id), `watch/stop`; `search/start` (query, excludes → id), `sear
 Agent to app (notifications): `agent/hello` (version, system, machine, process id, home), the first
 message; `watch/changes` (id, changes), `watch/error`; `search/batch` (id, batch), `search/end` (id,
 summary); `files/batch`, `files/end`; `process/stderr` (process id, text), `process/exited` (process id,
-code); `open/request` (paths, folder) from `punc`.
+code); `open/request` (paths, folder) from the `stilion` command.
 
 ### The bootstrap script, in outline
 
 ```sh
 set -eu
-dir="$HOME/.punctum/agent/$PUNCTUM_VERSION"
+dir="$HOME/.stilion/agent/$STILION_VERSION"
 libc=glibc; for f in /lib/ld-musl-*; do [ -e "$f" ] && libc=musl; done
-echo "PUNCTUM-MACHINE $(uname -sm) $libc"
+echo "STILION-MACHINE $(uname -sm) $libc"
 missing=""
-for name in punctum-agent rg; do
-  [ -x "$dir/$name" ] || { echo "PUNCTUM-MISSING $name"; missing="$missing $name"; }
+for name in stilion-agent rg; do
+  [ -x "$dir/$name" ] || { echo "STILION-MISSING $name"; missing="$missing $name"; }
 done
-echo "PUNCTUM-READY"
+echo "STILION-READY"
 mkdir -p "$dir"
 for name in $missing; do
   read size
   head -c "$size" > "$dir/$name.tmp"      # dd fallback where head -c is missing
   chmod +x "$dir/$name.tmp" && mv "$dir/$name.tmp" "$dir/$name"
 done
-# the punc links (Task 12), then:
-exec "$dir/punctum-agent" --stdio
+# the stilion links (Task 12), then:
+exec "$dir/stilion-agent" --stdio
 ```
 
 The version is substituted by the app (or passed as an environment variable where the transport
@@ -570,6 +578,6 @@ aarch64-unknown-linux-gnu (add it to `Get-Ripgrep.ps1`). Anything else isn't sup
 - **Manual check with JAWS and NVDA, by the user**: connect to a WSL distribution from the Connect
   dialog, browse to a folder, edit and save, search, use a language server installed in WSL, cut the
   connection (`wsl --terminate <distro>`) and hear the loss once, edit while disconnected, reconnect,
-  and use `punc` from a WSL terminal.
+  and use `stilion` from a WSL terminal.
 - Phase 6's plan (`007-ssh.md`) was written before this phase landed: check its names against what this
   phase built, and update it before it starts.

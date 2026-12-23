@@ -13,17 +13,21 @@ these files.
   (`WindowsRecycleBin`). The app's own files, below, are local and use `File` directly.
 - **Where the app's files live** (`AppFolders`; the user's decision: what the user chose roams,
   what belongs to the machine stays): `settings.json` (`SettingsService`, System.Text.Json source
-  generation), and the imported `themes\` and `grammars\`, in `%APPDATA%\Oire\Punctum`; `logs\` and
-  `session\` (`session.json` and `backups\`) in `%LOCALAPPDATA%\Oire\Punctum`. Help, Open Settings
+  generation), and the imported `themes\` and `grammars\`, in `%APPDATA%\Oire\Stilion`; `logs\` and
+  `session\` (`session.json` and `backups\`), and `updates\` (`docs/architecture/updates.md`), in
+  `%LOCALAPPDATA%\Oire\Stilion`. Help, Open Settings
   Folder and Open Log Folder open them. The settings, the session and imported themes are written
   through a temporary file in the same folder and a rename (`SafeFileWriter`); a settings or session file that doesn't parse
   is set aside with `.bad` and logged, and the app starts with the defaults or nothing to restore. A check run (`--smoke`, `--measure-coloring`) and a copy run apart
   (`--instance <name>`) keep everything under `%TEMP%` (`AppFolders.ForCheckRun`), never in the
   user's folders. Tests use a folder of their run's own (`TestFolders`), never the check runs'.
 - **Hot exit** (`SessionService`): exiting never asks. File, Exit, closing the last window and
-  Windows ending the session (`EndSessionListener`) back up every unsaved tab and write the session,
+  Windows ending the session back up every unsaved tab and write the session,
   which the next start restores, still unsaved; tabs changed since are backed up every 30 seconds in
-  the background. Closing a tab asks to save, and so does closing a window while another stays open,
+  the background. As Windows asks whether the session may end (`Application.SessionEnding`), the
+  session is written and every window stays open (`Handled`; wxWidgets would close them), so when
+  another program refuses, Stilion goes on as it was; as it ends (`SessionEnded`), it's written
+  again, with what was typed since. Closing a tab asks to save, and so does closing a window while another stays open,
   since its session isn't kept. When a backup or `session.json` can't be written, or the session
   couldn't be read at startup, the last window and File, Exit ask instead, as without a session
   (only Windows ending the session goes on regardless). A backup the restore can't read is never
@@ -32,16 +36,29 @@ these files.
   the other tabs come back behind it, never taking the focus.
 - **The command line and the single instance.** `Program.Main` claims WxKit's `SingleInstance`
   before anything else; a copy started later hands over its current folder and paths
-  (`CommandLineRouter.CreateMessage`) and exits at once. `CommandLineRouter` opens `<folder>` or
+  (`CommandLineRouter.CreateMessage`) and exits once the first's GUI thread took them. The instance is
+  disposed as the last window goes, not once `Application.Run` returns: a command line taken in
+  between would be lost, and the copy that sent it would exit with success. `CommandLineRouter` opens `<folder>` or
   `<file>[:line[:column]]` (`StartupOptions.ResolvePath`) in the window that has it, or else as the
   master plan says, only once the session is restored, and brings that window to the front: the
   user asked for it. A check run never claims the instance nor keeps a session. A Debug build is
-  the same instance as the Punctum in use and uses the user's folders; run it with
-  `--instance <name>` while Punctum is open.
+  the same instance as the Stilion in use and uses the user's folders; run it with
+  `--instance <name>` while Stilion is open.
+- **The `stilion` command** (`installer/bin`, which the installer puts on `PATH`): `stilion.cmd` for cmd.exe and
+  PowerShell, `stilion` for Git Bash and MSYS2. They start `..\stilion.exe` with the arguments as typed and
+  don't wait, except for `--version` as the first argument, which they wait for so that its output comes before
+  the prompt. In `stilion.cmd`, nothing goes after `%*` on its line, since a quote left open would swallow it,
+  and `%~dp0` is read in a subroutine, since it's wrong when the command was typed in quotes. An argument that
+  ends in a quote was a folder typed as `"C:\my folder\"`, and `StartupOptions` gives it its backslash back.
+  `StandardStreams` prints `--version` to the caller's file or pipe, or else to its terminal, which a GUI program
+  has to attach to. For everything else, `Program.Main` first closes the output handles Stilion was given
+  (`StandardStreams.Release`), or a caller that reads the command's output would wait until Stilion exits: nothing
+  can be printed after that.
 - **Auto save** (`AutoSaver`, off by default): after a delay or when the focus leaves the editor. It
   never asks and shows no dialog: it skips an untitled document (hot exit keeps it) and anything that
   would need a question, holds off while the user is asked something or an input method composes,
-  and a failure is said once, on the status bar and through the announcer. It reads the file first
+  and a failure is told once, on the status bar and in a notification (`NotificationCenter`), which goes once
+  the file is saved or its tab closes. It reads the file first
   and never writes over one changed or gone since the app read or wrote it (the disk check then
   asks), nor saves a tab restored from its backup before that tab's file is checked.
 - **Changes on disk.** The explorer (`ExplorerPane`) loads a folder on its first expansion

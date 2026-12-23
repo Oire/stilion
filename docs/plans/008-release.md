@@ -2,7 +2,7 @@
 
 ## Overview
 
-Phase 2 made Punctum installable and updatable, with installers built as 1.0.0.N and none distributed.
+Phase 2 made Stilion installable and updatable, with installers built as 1.0.0.N and none distributed.
 This is the first release anyone else gets. Phases 3 to 6 built
 the rest of the editor. This phase ships v1: the user manual, in English and in every interface
 language, a last pass over the translations, the release checklist run with JAWS and NVDA on the
@@ -11,7 +11,7 @@ plan moved to `completed/`.
 
 The release work used to be one phase. It was split on 2026-12-20 (the user's decision): the trademark
 search, the repository's readiness to go public, the catalogs and translations, the `bin` commands, the
-installer, NetSparkle updates and releasing by hand moved to Phase 2 (`003-first-release.md`), so
+installer, NetSparkle updates and releasing by hand moved to Phase 2 (`completed/003-first-release.md`), so
 daily use could start early. This plan keeps what only makes sense at the end.
 
 See `docs/plans/000-master-plan.md` for the binding decisions; its "Done when" is this phase's finish
@@ -38,13 +38,14 @@ catalogs and glossaries (Phase 2); `./scripts/Measure-Performance.ps1`; `docs/la
 
 ## Validation commands
 
-- build: `dotnet build Punctum.slnx`
-- test: `dotnet test --project tests/Punctum.Tests`
-- Engine and agent tests: `dotnet test --project tests/Punctum.Engine.Tests`
-- format check: `dotnet format Punctum.slnx --verify-no-changes`
-- catalogs: the check Phase 2 set up
+- build: `dotnet build Stilion.slnx`
+- test: `./scripts/Test-App.ps1`
+- Engine and agent tests: `dotnet test --project tests/Stilion.Engine.Tests`
+- format check: `dotnet format Stilion.slnx --verify-no-changes`
+- catalogs: `./scripts/Check-Catalogs.ps1`
 - publish and smoke run: `./scripts/Test-Publish.ps1`
-- installer: `./installer/Build-Installer.ps1 -AllowDirty`, then `./installer/Test-Installer.ps1`
+- installer: `./installer/Build-Installer.ps1 -AllowDirty`, then `./installer/Test-Installer.ps1`, ➕ which really
+  installs on the computer, so only once its user has agreed
 - measurements (not in CI, with JAWS running): `./scripts/Measure-Performance.ps1`
 
 ## Context
@@ -55,7 +56,7 @@ catalogs and glossaries (Phase 2); `./scripts/Measure-Performance.ps1`; `docs/la
   `docs/architecture/`:
   - `localization.md`: before Tasks 1 to 3; `releasing.md`: before Tasks 1 (the installer), 4 and 5.
   - Every other file there: before Task 1, which describes to users what they say the app does.
-  - `testing.md`: before writing any test in `tests/Punctum.Tests`.
+  - `testing.md`: before writing any test in `tests/Stilion.Tests`.
 - `docs/plans/completed/003-first-release.md` (the installer, updates and the release steps this
   phase uses).
 - The `write-manual` skill, which writes the manual and translates it.
@@ -64,7 +65,7 @@ catalogs and glossaries (Phase 2); `./scripts/Measure-Performance.ps1`; `docs/la
 
 - **The manual** is accessible HTML, written in English with the `write-manual` skill and translated into
   every interface language (the user's decision, 2026-12-20). It opens in the user's browser, never in
-  Punctum's process (CLAUDE.md: no WebView2), in the interface language, falling back to English.
+  Stilion's process (CLAUDE.md: no WebView2), in the interface language, falling back to English.
 - **v1 is 1.0.0.N**, whatever the release commit builds as, and that commit gets its four-part tag, the
   repository's first. There is no `v1.0.0` tag: `next-version: 1.0.0` stands in for it, and the tag
   would start N again from 0, so installed copies would take v1 for an older version (Phase 2's
@@ -87,7 +88,7 @@ catalogs and glossaries (Phase 2); `./scripts/Measure-Performance.ps1`; `docs/la
 
 #### Files
 - Create: `docs/manual/` (the manual's source and built HTML, a folder per language)
-- Modify: `CommandCatalog.cs` (Help, User Manual), `installer/punctum.iss` and `Build-Installer.ps1`
+- Modify: `CommandCatalog.cs` (Help, User Manual), `installer/stilion.iss` and `Build-Installer.ps1`
   (ship it)
 
 #### Steps
@@ -101,9 +102,11 @@ catalogs and glossaries (Phase 2); `./scripts/Measure-Performance.ps1`; `docs/la
   (`docs/glossaries/<code>.json`) so the manual names menus and commands exactly as the translated
   interface does; Hebrew right to left (`dir="rtl"`).
 - [ ] Help, User Manual (F1) opens the shipped manual in the interface language (`manual\<code>\index.html`
-  beside `punctum.exe`, English when there's none) in the default browser, or the online copy when it's
-  not there. Never in-process: no WebView2 in Punctum's process (CLAUDE.md). Phase 1's `CommandCatalog`
+  beside `stilion.exe`, English when there's none) in the default browser, or the online copy when it's
+  not there. Never in-process: no WebView2 in Stilion's process (CLAUDE.md). Phase 1's `CommandCatalog`
   refuses F1 for every command (`HelpKey`), so this task lets Help, User Manual alone take it.
+- [ ] ➕ The installer ships the manual: its files go into `[Files]` in `stilion.iss`, the list of installed files in
+  `Test-Installer.ps1`, and `installer/README.md`.
 - [ ] tests: F1 opens the right language's manual and falls back to English (a fake browser starter);
   F1 is refused for every other command
 - [ ] validation commands pass
@@ -114,7 +117,8 @@ catalogs and glossaries (Phase 2); `./scripts/Measure-Performance.ps1`; `docs/la
 - Create: the shortcut table's generator and its test
 
 #### Steps
-- [ ] Generate the shortcut table from `CommandCatalog`, in every language (labels from the catalogs), and
+- [ ] Generate the shortcut table from `CommandCatalog`, in every language (labels from the catalogs, ➕ keys through
+  `KeyNames.Show`, so Strg+N in German), and
   a test that fails when a manual's table and the catalog disagree, so no manual can fall behind the
   menus.
 - [ ] validation commands pass
@@ -142,10 +146,10 @@ catalogs and glossaries (Phase 2); `./scripts/Measure-Performance.ps1`; `docs/la
   tools and servers current or held back for a recorded reason, budgets measured), the manual check with
   JAWS and with NVDA on the installed build (gathered from every phase's post-completion check: the
   editor and coloring, tabs, explorer, Find and Replace, notifications, search, Quick Open, the palette,
-  IntelliSense, problems, method navigation, a server downloaded on request, WSL, SSH, `punc`, hot exit,
-  updates, each translation's menus and Hebrew's layout, the manual in each language), Narrator for the
-  editor and the dialogs, and tagging and publishing as
-  `docs/architecture/releasing.md` says.
+  IntelliSense, problems, method navigation, a server downloaded on request, WSL, SSH, the `stilion`
+  command, hot exit, updates, each translation's menus and Hebrew's layout, the manual in each language),
+  Narrator for the editor and the dialogs, and tagging and publishing as `docs/architecture/releasing.md`
+  says.
 - [ ] `CHANGELOG.md`: v1's notes, in plain sentences, for users, from its `[Unreleased]` section; and the
   release notes the updater shows, `changelogs/1.0.0.md` and its translations.
 - [ ] validation commands pass
@@ -163,6 +167,9 @@ catalogs and glossaries (Phase 2); `./scripts/Measure-Performance.ps1`; `docs/la
 - [ ] The user runs the checklist with JAWS and NVDA on the installed build; a sighted person runs the
   master plan's scenario (open a local, a WSL and an SSH project, edit with coloring and completions,
   search, save, without help). Record both, with what each found and what was fixed.
+- [ ] ➕ Before the release commit: README, "Installing" and "Updates" say that there is something to download, and
+  where; `CHANGELOG.md`'s first lines and `installer/README.md` no longer say that nothing is released. Stilion and
+  its installer have no icon of their own yet (Phase 2, Task 9): ask the user whether v1 waits for one.
 - [ ] Release v1 by hand, the first `-Deploy`, tag and GitHub release, as
   `docs/architecture/releasing.md` says (Phase 2), the key from `keys/` on the
   maintainer's machine.

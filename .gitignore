@@ -1,9 +1,20 @@
 # Build output
 bin/
 obj/
+# The commands the installer puts on PATH, no build output
+!/installer/bin/
 artifacts/
 TestResults/
+
+# Compiled gettext catalogs, which the build makes from src/Stilion/po
+*.mo
 
 # Visual Studio
 .vs/
 *.user
+
+# The installers built, and what they're signed and uploaded with, which never leaves the maintainer's machine
+installer/Output/
+installer/signing.json
+installer/deploy.json
+keys/

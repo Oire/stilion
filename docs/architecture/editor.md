@@ -14,15 +14,28 @@ How its text is colored is in `docs/architecture/coloring.md`.
   display lines too, and right after an edit `EM_LINEINDEX` returns -1 once for a line RichEdit
   hasn't laid out yet (wxWidgets/wxWidgets#27500): `Viewport` falls back to `EM_CHARFROMPOS` then,
   and tests find line starts from the text.
-- **Every paste is plain text.** RichEdit pastes the richest format on the clipboard, rich text with
-  its colors, background, font and bold, which coloring doesn't set back. Every paste (Ctrl+V,
-  Shift+Insert, the context menu) reaches wxWidgets' `wxEVT_TEXT_PASTE` first; `EditorPage`
-  handles it by writing the clipboard's text with `WriteText`, so pasted text takes the format
-  around it, with its line breaks and VT as `\n`.
-  Text dragged in and dropped comes in plain too: `RichEditOleCallback`, our own
-  `IRichEditOleCallback` set with `EM_SETOLECALLBACK` in place of wxWidgets', takes only Unicode or
-  ANSI text in `QueryAcceptData` and refuses rich text alone, files and pictures. It picks the
-  format but can't change the text, so a dropped VT stays a VT.
+- **Every paste and drop is plain text.** RichEdit takes the richest format it's offered, rich text
+  with its colors, background, font and bold, which coloring doesn't set back; the editor's
+  `AcceptsOnlyPlainText` has it take the plain text alone, in the format around it, and refuse data
+  with no text, such as files and pictures. It leaves the text as it is, so every paste (Ctrl+V,
+  Shift+Insert, the context menu) goes through `EditorPage.OnPaste` first (`Pasting`), which writes
+  the clipboard's text (`SystemClipboard.TryGetText`) with `WriteText`, its line breaks and VT as `\n`. A dropped VT stays a VT.
+- **One handler decides whether the control gets a key.** WxKit calls every handler of a control's event in the order
+  they were added, and one `Skip()` among them gives the event to the control, even when another handler took it.
+  `EditorPage` decides for the editor's keys: a second handler leaves that as it is (`TabSwitcher.Watch`), or Enter
+  and Tab are typed twice, once by the page and once by RichEdit.
+- **The clipboard belongs to one program at a time.** Windows' text controls do nothing, and say nothing, when another
+  program has it open. So Stilion uses it through `SystemClipboard` alone, which tries for about 200 ms, and
+  `ClipboardHandler` runs the control's own Cut and Copy and watches whether they worked. A failure is said once
+  (`FailureMessages.ClipboardInUse`), in a message box, and a cut keeps the text. Every text field of a dialog
+  calls `ClipboardHandler.AttachToField`; the explorer's rename field announces it, since a message box would end
+  the rename. Open the clipboard for a window, never for none: when the other program did that too, Windows lets
+  both in, and closing it takes it from that program. The numeric keypad's Insert and Delete raise no
+  clipboard event in wxWidgets, so `EditorPage` runs them.
+- **An edit is found by reading only around the selection** (`TextCtrl.GetRange`, which costs the same
+  in a text of any length), and only otherwise by comparing the whole text.
+- **Word wrap** is the control's `DontWrap` style, changed as it's turned on and off
+  (`EditorPage.IsWordWrapped`), which puts the first text line back at the top.
 - **No soft line breaks.** RichEdit ends a line at a VT (U+000B) too, which the text's lines, the
   tokenizer's and the tracker's, don't: `EditorPage` types `\n` for Shift+Enter, as for Enter, and
   pasted VT and `\r` become `\n`. A file's text has only `\r\n` and `\r` turned into `\n`
@@ -32,5 +45,5 @@ How its text is colored is in `docs/architecture/coloring.md`.
 - **The editor's window is subclassed** (`SetWindowSubclass`) by `UiaProviderBlocker`,
   `AccessibleNamer` and `SidewaysScroller` (which scrolls sideways by a third of the width, as the
   plain Edit control does, rather than a character at a time), until WxKit offers a hook
-  (trypsynth/wxkit#52). A subclass procedure is a static `UnmanagedCallersOnly` method, for Native
+  (trypsynth/wxkit#52, agreed on, not made yet). A subclass procedure is a static `UnmanagedCallersOnly` method, for Native
   AOT, and removes itself on `WM_NCDESTROY`.

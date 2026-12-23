@@ -874,6 +874,6 @@ language; verdict TextMate or tree-sitter; verdict RichEdit or Scintilla; JAWS a
   them.
 - The repository is local only. Creating it on GitHub (`Oire/punctum`, private until the first
   release) is the user's call; CI only runs once it exists.
-- Before the repository goes public, replace or qualify the references to Ondine in `docs/plans`
-  (Ondine is private, and CLAUDE.md keeps private repositories out of committed files), or record
-  in CLAUDE.md that `docs/plans` is exempt.
+- The references to Ondine in `docs/plans` stay: it's a public repository,
+  [github.com/Oire/ondine](https://github.com/Oire/ondine). (It was private when this plan was written;
+  checked on 2026-12-23.)

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Phase 1 made Punctum a local editor. This phase lets the user find things in a project without
+Phase 1 made Stilion a local editor. This phase lets the user find things in a project without
 leaving the keyboard: the search pane (Ctrl+Shift+F) searches every file with ripgrep and streams its
 results into a tree; Quick Open (Ctrl+P) finds a file by typing part of its name; the command palette
 (Ctrl+Shift+P) runs any command by name. Go to Symbol needs a language server and comes in Phase 4,
@@ -18,11 +18,24 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 `IWorkspace`, `LocalWorkspace`, `CommandCatalog`, `MainWindow`, `EditorTabs`, `PaneNavigator`,
 `DocumentService`, `IAnnouncer`, `CapturingAnnouncer`, `SettingsService`, `IgnoreRules`, `LineMap`,
 `LanguageDialog`. Before Task 1, check each against the code, and update this plan where Phase 1
-named or built something differently (mark the changes with "➕"). ➕ Phase 2 (`003-first-release.md`,
+named or built something differently (mark the changes with "➕"). ➕ Phase 2 (`completed/003-first-release.md`,
 added on 2026-12-20, when the phases were renumbered) came in before this one: it builds the bottom
 pane (`BottomPane`), notifications (`NotificationCenter`, the Notifications page) and the installer
-(`installer/punctum.iss`, `Build-Installer.ps1`, `Test-Installer.ps1`), so this plan no longer builds
+(`installer/stilion.iss`, `Build-Installer.ps1`, `Test-Installer.ps1`), so this plan no longer builds
 the bottom pane, and ships `rg.exe` in that installer.
+
+➕ **What Phase 2 left for this one**, checked on 2026-12-23 as it ended:
+
+- A page of the bottom pane is a `BottomPanePage` its owner gives `BottomPane.Add`, its controls made as it first
+  shows; showing it is `BottomPane.Select`, then `PanelSplitter.ShowPane` (`docs/architecture/notifications.md`).
+- A string goes through `Utils/Translation`, never WxKit's `Gettext`, and into all five catalogs. A shortcut named in
+  a sentence goes in through `KeyNames.Show`. A new word goes into `docs/glossaries/` first.
+- Every new menu, dialog and page joins the tests' `WindowCatalog`, or `MnemonicTests` fails. A page's letters share Alt
+  with the menu bar.
+- In Hebrew, fields that hold a query, a pattern or a path are made through `TextDirection.MakeLeftToRight`, and
+  controls that list files or lines of code through `TextDirection.ReadLeftToRight`.
+- Tests run where no window is visible. A class that fails for that alone goes in `Test-App.ps1`'s `visible` part, never
+  one that uses the clipboard (`docs/architecture/testing.md`).
 
 ## Done when
 
@@ -46,12 +59,15 @@ the bottom pane, and ships `rg.exe` in that installer.
 
 ## Validation commands
 
-- build: `dotnet build Punctum.slnx`
-- test: `dotnet test --project tests/Punctum.Tests`
-- Engine tests: `dotnet test --project tests/Punctum.Engine.Tests`
-- format check: `dotnet format Punctum.slnx --verify-no-changes`
+- build: `dotnet build Stilion.slnx`
+- test: `./scripts/Test-App.ps1`
+- Engine tests: `dotnet test --project tests/Stilion.Engine.Tests`
+- format check: `dotnet format Stilion.slnx --verify-no-changes`
+- ➕ catalogs: `./scripts/Check-Catalogs.ps1`
 - ripgrep for tests (from Task 1, once per machine): `./scripts/Get-Ripgrep.ps1`
 - publish and smoke run: `./scripts/Test-Publish.ps1`
+- installer (it really installs on the computer, so only once its user has agreed): ➕
+  `./installer/Build-Installer.ps1 -AllowDirty`, then `./installer/Test-Installer.ps1`
 - measurements (not in CI, with JAWS running): `./scripts/Measure-Performance.ps1`
 
 ## Context
@@ -65,7 +81,7 @@ the bottom pane, and ships `rg.exe` in that installer.
   - `editor.md`: before Tasks 2 and 7 (columns, and where a match is in the text).
   - `notifications.md`: before Task 5 (the missing ripgrep); `releasing.md`: before Task 5 (the installer).
   - `localization.md`: before any task that adds a string the user sees.
-  - `testing.md`: before writing any test in `tests/Punctum.Tests`.
+  - `testing.md`: before writing any test in `tests/Stilion.Tests`.
 - The Phase 1 plan's Decisions (the workspace, the command catalog, the announcer).
 - ripgrep's JSON output: `rg --json` writes one JSON object per line, of type `begin`, `match`,
   `context`, `end` and `summary`; paths and lines come as `{"text": ...}` when they're valid UTF-8 and
@@ -74,40 +90,40 @@ the bottom pane, and ships `rg.exe` in that installer.
 
 ### The code this phase builds on
 
-- `src/Punctum.Engine/Workspaces/`: `IWorkspace` and `LocalWorkspace` get `SearchAsync` and
+- `src/Stilion.Engine/Workspaces/`: `IWorkspace` and `LocalWorkspace` get `SearchAsync` and
   `ListFilesAsync`.
-- `src/Punctum/Ui/MainWindow.cs`, `PaneNavigator.cs` (F6 order), `Ui/Commands/CommandCatalog.cs`.
-- `src/Punctum/Ui/Dialogs/LanguageDialog.cs` (Phase 1's filter-and-list dialog for Change Language),
+- `src/Stilion/Ui/MainWindow.cs`, `PaneNavigator.cs` (F6 order), `Ui/Commands/CommandCatalog.cs`.
+- `src/Stilion/Ui/Dialogs/LanguageDialog.cs` (Phase 1's filter-and-list dialog for Change Language),
   which moves onto this phase's `FilterListDialog`.
-- `src/Punctum/Measuring/` and `scripts/Measure-Performance.ps1`.
+- `src/Stilion/Measuring/` and `scripts/Measure-Performance.ps1`.
 
 ### Decisions already made (do not revisit)
 
 - **Search is ripgrep with `--json`** (master plan). `rg.exe` ships in the installer beside
-  `punctum.exe` (➕ Phase 2's installer; Task 5 adds it); the publish output stays one executable, so `./scripts/Test-Publish.ps1`'s
+  `stilion.exe` (➕ Phase 2's installer; Task 5 adds it); the publish output stays one executable, so `./scripts/Test-Publish.ps1`'s
   check is unchanged. In development and tests, `./scripts/Get-Ripgrep.ps1` downloads a pinned
   release, checked against its SHA-256, into `artifacts/tools/ripgrep/<rid>/`. The Linux build it
   also fetches (`x86_64-unknown-linux-musl`, static) is what Phase 5 uploads with the agent.
-  ➕ `rg.exe` is never inside `punctum.exe`: Windows runs an executable only from a file of its own, so
+  ➕ `rg.exe` is never inside `stilion.exe`: Windows runs an executable only from a file of its own, so
   an embedded one would have to be written out to disk at run time, which antivirus programs distrust,
   and would add about 6 MB to an executable that starts in under 300 ms. Beside it, the installer
-  replaces it with each Punctum update.
-- **Where `rg` is found**: the `PUNCTUM_RG` environment variable, then `rg.exe` beside `punctum.exe`,
-  then ➕ the copy downloaded on request (`%LOCALAPPDATA%\Oire\Punctum\tools\ripgrep\<version>\rg.exe`,
+  replaces it with each Stilion update.
+- **Where `rg` is found**: the `STILION_RG` environment variable, then `rg.exe` beside `stilion.exe`,
+  then ➕ the copy downloaded on request (`%LOCALAPPDATA%\Oire\Stilion\tools\ripgrep\<version>\rg.exe`,
   the pinned version only), then `artifacts/tools/ripgrep/win-x64/rg.exe` above the executable
   (development), then `PATH`. When none is found, search says "Search needs ripgrep, which wasn't
   found." once, and logs where it looked. ➕ It says it through a notification (Phase 2) with a
   Download Ripgrep action, which downloads the pinned release, checks its SHA-256, and puts `rg.exe`
   in the tools folder; nothing is downloaded without the user's action.
 - ➕ **Pinned tools are listed in one manifest and kept current** (the user's decision, 2026-12-20: no
-  four-year-old ripgrep at the end): `src/Punctum/Tools/tools.json` names each tool Punctum downloads
+  four-year-old ripgrep at the end): `src/Stilion/Tools/tools.json` names each tool Stilion downloads
   (its version, and the URL and SHA-256 of each archive per platform). `Get-Ripgrep.ps1` reads it, and
-  so do Phase 2's gettext step and Phase 4's language servers; `punctum.exe` embeds it, for the download
+  so do Phase 2's gettext step and Phase 4's language servers; `stilion.exe` embeds it, for the download
   on request. `./scripts/Update-Tools.ps1` finds each tool's latest release, downloads its archives,
   and writes the new version and checksums; a weekly workflow runs it and opens a pull request for each
   tool that moved, so CI tests the new version before anyone merges it. A tool held back gets its
   reason in the manifest.
-- ➕ **Ctrl+P is Quick Open.** Punctum doesn't print, in v1 or later as far as anyone plans (the master
+- ➕ **Ctrl+P is Quick Open.** Stilion doesn't print, in v1 or later as far as anyone plans (the master
   plan's "Not in v1"), so nothing else wants Ctrl+P.
 - **What search searches**: the files ripgrep would, respecting `.gitignore` (ripgrep's own rules, not
   Phase 1's `IgnoreRules`), plus hidden files, minus `.git` and the exclude settings
@@ -151,16 +167,16 @@ the bottom pane, and ships `rg.exe` in that installer.
 ### Task 1: Get ripgrep for development, tests and CI, and keep it current
 
 #### Files
-- Create: `src/Punctum/Tools/tools.json`, `scripts/Get-Ripgrep.ps1`, `scripts/Update-Tools.ps1`,
-  `.github/workflows/tool-updates.yml`, `src/Punctum.Engine/Search/RipgrepLocator.cs`
+- Create: `src/Stilion/Tools/tools.json`, `scripts/Get-Ripgrep.ps1`, `scripts/Update-Tools.ps1`,
+  `.github/workflows/tool-updates.yml`, `src/Stilion.Engine/Search/RipgrepLocator.cs`
 - Modify: `.github/workflows/dotnet.yml` (ripgrep, and Phase 2's gettext step reading the manifest),
   `.gitignore` (if `artifacts/` isn't ignored already)
-- Create: `tests/Punctum.Engine.Tests/Search/RipgrepLocatorTests.cs`
+- Create: `tests/Stilion.Engine.Tests/Search/RipgrepLocatorTests.cs`
 
 #### Steps
 - [ ] ➕ `tools.json`: the manifest the Decisions describe, with ripgrep (the latest stable release when
   this task starts) for `x86_64-pc-windows-msvc` and `x86_64-unknown-linux-musl`, and Phase 2's gettext
-  moved into it from the workflow.
+  moved into it from the workflow, whose "Install gettext" step has its address and SHA-256.
 - [ ] `Get-Ripgrep.ps1`: downloads the ripgrep release the manifest pins from
   `github.com/BurntSushi/ripgrep/releases`, checks each archive's SHA-256 before extracting, and puts
   `rg.exe` and `rg` under `artifacts/tools/ripgrep/<rid>/`. It does nothing when the right version is
@@ -183,11 +199,11 @@ the bottom pane, and ships `rg.exe` in that installer.
 ### Task 2: Parse ripgrep's JSON into search results
 
 #### Files
-- Create: `src/Punctum.Engine/Search/SearchQuery.cs`, `SearchMatch.cs`, `SearchFileResult.cs`,
+- Create: `src/Stilion.Engine/Search/SearchQuery.cs`, `SearchMatch.cs`, `SearchFileResult.cs`,
   `SearchBatch.cs`, `SearchSummary.cs`, `RipgrepJsonParser.cs`, `RipgrepJsonContext.cs`, and the
   message records ripgrep's JSON needs, one per file under `Search/Ripgrep/`
-- Create: `tests/Punctum.Engine.Tests/Search/RipgrepJsonParserTests.cs`, sample outputs under
-  `tests/Punctum.Engine.Tests/Search/Samples/`
+- Create: `tests/Stilion.Engine.Tests/Search/RipgrepJsonParserTests.cs`, sample outputs under
+  `tests/Stilion.Engine.Tests/Search/Samples/`
 
 #### Steps
 - [ ] `SearchQuery`: text, match case, whole word, regular expression, include and exclude patterns.
@@ -209,8 +225,8 @@ the bottom pane, and ships `rg.exe` in that installer.
 ### Task 3: Run ripgrep, stream, cancel and stop at the limit
 
 #### Files
-- Create: `src/Punctum.Engine/Search/RipgrepSearcher.cs`, `RipgrepArguments.cs`
-- Create: `tests/Punctum.Engine.Tests/Search/RipgrepSearcherTests.cs`, `RipgrepArgumentsTests.cs`
+- Create: `src/Stilion.Engine/Search/RipgrepSearcher.cs`, `RipgrepArguments.cs`
+- Create: `tests/Stilion.Engine.Tests/Search/RipgrepSearcherTests.cs`, `RipgrepArgumentsTests.cs`
 
 #### Steps
 - [ ] `RipgrepArguments`: builds the argument list from a query and the excludes: `--json`,
@@ -235,8 +251,8 @@ the bottom pane, and ships `rg.exe` in that installer.
 ### Task 4: Search and list files through the workspace
 
 #### Files
-- Modify: `src/Punctum.Engine/Workspaces/IWorkspace.cs`, `LocalWorkspace.cs`, `WorkspaceError.cs`
-- Create: `tests/Punctum.Engine.Tests/Workspaces/LocalWorkspaceSearchTests.cs`
+- Modify: `src/Stilion.Engine/Workspaces/IWorkspace.cs`, `LocalWorkspace.cs`, `WorkspaceError.cs`
+- Create: `tests/Stilion.Engine.Tests/Workspaces/LocalWorkspaceSearchTests.cs`
 
 #### Steps
 - [ ] `IWorkspace.SearchAsync(SearchQuery, IReadOnlyList<string> excludes, CancellationToken)` returning
@@ -249,7 +265,7 @@ the bottom pane, and ships `rg.exe` in that installer.
   gives `WorkspaceException` with a new `WorkspaceError.ToolMissing` and the message from the
   Decisions.
 - [ ] tests: search and list in a temporary folder; excludes apply to both; a missing `rg`
-  (`PUNCTUM_RG` pointing nowhere and an empty `PATH` for the test) gives `ToolMissing`
+  (`STILION_RG` pointing nowhere and an empty `PATH` for the test) gives `ToolMissing`
 - [ ] validation commands pass
 
 ### ➕ Task 5: Download ripgrep on request, and ship it in the installer
@@ -257,26 +273,31 @@ the bottom pane, and ships `rg.exe` in that installer.
 The bottom pane this task used to add came with Phase 2.
 
 #### Files
-- Create: `src/Punctum/Tools/ToolManifest.cs` (and its records, one per file), `ToolDownloader.cs`,
+- Create: `src/Stilion/Tools/ToolManifest.cs` (and its records, one per file), `ToolDownloader.cs`,
   `ToolsJsonContext.cs`
-- Modify: `src/Punctum/Punctum.csproj` (`tools.json` embedded), `src/Punctum/Utils/AppFolders.cs` (the
-  `tools` folder), `installer/punctum.iss`, `installer/Build-Installer.ps1`, `installer/Test-Installer.ps1`
-- Create: `tests/Punctum.Tests/Tools/ToolDownloaderTests.cs`
+- Modify: `src/Stilion/Stilion.csproj` (`tools.json` embedded), `src/Stilion/Utils/AppFolders.cs` (the
+  `tools` folder), `installer/stilion.iss`, `installer/Build-Installer.ps1`, `installer/Test-Installer.ps1`
+- Create: `tests/Stilion.Tests/Tools/ToolDownloaderTests.cs`
 
 #### Steps
 - [ ] `ToolDownloader`: downloads a tool's archive for this platform from the embedded manifest to a
   temporary file, checks its SHA-256 (a mismatch deletes it and says so), extracts it (zip, or tar.gz
-  through `System.Formats.Tar`, both AOT-safe) into `%LOCALAPPDATA%\Oire\Punctum\tools\<tool>\<version>\`
+  through `System.Formats.Tar`, both AOT-safe) into `%LOCALAPPDATA%\Oire\Stilion\tools\<tool>\<version>\`
   through a temporary folder and a rename, so a half-written tool is never found, and removes the
   tool's older versions there. It reports progress, can be canceled, and logs what it did.
+  ➕ Phase 2's `UpdateDownloader` already downloads a file of a known size, over HTTPS alone, with progress, a limit on
+  the server's silence and nothing said of the user: use it, and put each archive's size in the manifest.
 - [ ] The missing-ripgrep notification's Download Ripgrep action runs it, with the progress on the status
   bar; when it's done, "Ripgrep is ready. Search again." is announced and the notification goes; a
   failure replaces the notification with one saying what went wrong in a sentence, with Try Again.
-- [ ] The installer ships `rg.exe` beside `punctum.exe`: `Build-Installer.ps1` runs `Get-Ripgrep.ps1`
+- [ ] The installer ships `rg.exe` beside `stilion.exe`: `Build-Installer.ps1` runs `Get-Ripgrep.ps1`
   and takes `rg.exe` from `artifacts/tools/ripgrep/win-x64/`; `Test-Installer.ps1` checks it's
   installed and that the installed app finds it. The uninstaller's
-  "Also remove my settings" removes the downloaded tools with the rest of `%LOCALAPPDATA%\Oire\Punctum`.
-- [ ] tests: a download from a local test server (an `HttpListener` on a loopback port) checked and
+  question about the settings, answered Yes, removes the downloaded tools with the rest of
+  `%LOCALAPPDATA%\Oire\Stilion`, as it is now.
+  ➕ The file goes into `[Files]` in `stilion.iss`, the list of installed files in `Test-Installer.ps1`, and
+  `installer/README.md`; `THIRD-PARTY-NOTICES.md` credits ripgrep.
+- [ ] tests: a download from a local test server (➕ the tests' `UpdateServer`, on the loopback address) checked and
   extracted into a temporary tools folder; a checksum mismatch leaves nothing behind; canceling leaves
   nothing behind; older versions removed; the notification's action and its announcement; the locator
   finds the downloaded copy
@@ -286,16 +307,16 @@ The bottom pane this task used to add came with Phase 2.
 ### Task 6: Build the search pane
 
 #### Files
-- Create: `src/Punctum/Ui/Panes/SearchPane.cs`, `src/Punctum/Ui/Panes/SearchResultNode.cs`,
-  `src/Punctum/Search/SearchController.cs`
-- Modify: `src/Punctum/Ui/MainWindow.cs`, `CommandCatalog.cs`
-- Create: `tests/Punctum.Tests/Ui/Panes/SearchPaneTests.cs`, `tests/Punctum.Tests/Search/SearchControllerTests.cs`
+- Create: `src/Stilion/Ui/Panes/SearchPane.cs`, `src/Stilion/Ui/Panes/SearchResultNode.cs`,
+  `src/Stilion/Search/SearchController.cs`
+- Modify: `src/Stilion/Ui/MainWindow.cs`, `CommandCatalog.cs`
+- Create: `tests/Stilion.Tests/Ui/Panes/SearchPaneTests.cs`, `tests/Stilion.Tests/Search/SearchControllerTests.cs`
 
 #### Steps
 - [ ] `SearchPane`, a page of the bottom pane: labeled fields created in reading order, each label
   immediately before its control: "Search for" (text), Match case, Whole word, Regular expression
   (check boxes with mnemonics), "Files to include" and "Files to exclude" (comma-separated globs), a
-  Search button, and the results `TreeCtrl` labeled "Results" (`SetAccessibleName` too). Enter in any
+  Search button, and the results `TreeCtrl` labeled "Results" (`AccessibleName` too). Enter in any
   field searches.
 - [ ] Ctrl+Shift+F shows the bottom pane on the search page and focuses "Search for", filled with the
   selection when it's on one line, all of it selected. The fields' values are kept in the session.
@@ -307,8 +328,9 @@ The bottom pane this task used to add came with Phase 2.
   batch).
 - [ ] When the search ends, announce once: "N results in M files.", "No results.", or "Stopped at
   20,000 results in M files."; a bad regular expression announces ripgrep's message and shows it beside
-  the field; a missing `rg` says the Decisions' message (➕ the notification from Task 5). While it
-  runs, a line in the pane says "Searching..." (shown, not announced).
+  the field (➕ after a sentence of Stilion's own in the interface language, since ripgrep writes in
+  English); a missing `rg` says the Decisions' message (➕ the notification from Task 5). While it runs,
+  a line in the pane says "Searching..." (shown, not announced).
 - [ ] tests: the fields' MSAA names and roles in order; batches fill the tree without the selection or
   the focus moving (the focus in "Search for" stays there); a second search cancels the first; each
   end announcement through `CapturingAnnouncer`; the session keeps the fields
@@ -317,9 +339,9 @@ The bottom pane this task used to add came with Phase 2.
 ### Task 7: Open search results
 
 #### Files
-- Modify: `src/Punctum/Ui/Panes/SearchPane.cs`, `src/Punctum/Search/SearchController.cs`,
-  `CommandCatalog.cs`, `src/Punctum/Ui/Commands/CommandMenu.cs`, `src/Punctum/Ui/MainWindow.cs` (Go to Line's menu)
-- Modify: `tests/Punctum.Tests/Ui/Panes/SearchPaneTests.cs`
+- Modify: `src/Stilion/Ui/Panes/SearchPane.cs`, `src/Stilion/Search/SearchController.cs`,
+  `CommandCatalog.cs`, `src/Stilion/Ui/Commands/CommandMenu.cs`, `src/Stilion/Ui/MainWindow.cs` (Go to Line's menu)
+- Modify: `tests/Stilion.Tests/Ui/Panes/SearchPaneTests.cs`
 
 #### Steps
 - [ ] Enter on a match opens its file (or switches to its tab) and selects the match, the line scrolled
@@ -341,10 +363,10 @@ The bottom pane this task used to add came with Phase 2.
 ### Task 8: Build the filter-and-list dialog and fuzzy matching
 
 #### Files
-- Create: `src/Punctum.Engine/Text/FuzzyMatcher.cs`, `FuzzyMatch.cs`
-- Create: `src/Punctum/Ui/Dialogs/FilterListDialog.cs`, `src/Punctum/Ui/Dialogs/FilterListItem.cs`
-- Modify: `src/Punctum/Ui/Dialogs/LanguageDialog.cs` (built on the new dialog)
-- Create: `tests/Punctum.Engine.Tests/Text/FuzzyMatcherTests.cs`, `tests/Punctum.Tests/Ui/Dialogs/FilterListDialogTests.cs`
+- Create: `src/Stilion.Engine/Text/FuzzyMatcher.cs`, `FuzzyMatch.cs`
+- Create: `src/Stilion/Ui/Dialogs/FilterListDialog.cs`, `src/Stilion/Ui/Dialogs/FilterListItem.cs`
+- Modify: `src/Stilion/Ui/Dialogs/LanguageDialog.cs` (built on the new dialog)
+- Create: `tests/Stilion.Engine.Tests/Text/FuzzyMatcherTests.cs`, `tests/Stilion.Tests/Ui/Dialogs/FilterListDialogTests.cs`
 
 #### Steps
 - [ ] `FuzzyMatcher.Match(pattern, candidate)`: the pattern's characters in order, case-insensitive,
@@ -356,7 +378,7 @@ The bottom pane this task used to add came with Phase 2.
   filter re-ranks as the user types, keeping the first item selected; after typing settles for 300 ms
   it announces the count once ("12 matches."), low priority, never per keystroke. Sized with
   `FromDip`, centered on its parent.
-- [ ] `LanguageDialog` becomes a `FilterListDialog`.
+- [ ] `LanguageDialog` becomes a `FilterListDialog`. ➕ It keeps its list reading left to right in Hebrew ("C#").
 - [ ] tests: fuzzy ranking cases (file name beats folder, word starts beat the middle, exact beats
   fuzzy, no match); the dialog's MSAA names; Down moves into the list; typing in the list returns to
   the box with the character; Enter and Escape; the count announced once after a burst of typing
@@ -365,9 +387,9 @@ The bottom pane this task used to add came with Phase 2.
 ### Task 9: Quick Open
 
 #### Files
-- Create: `src/Punctum/Ui/Dialogs/QuickOpenDialog.cs`, `src/Punctum/Search/ProjectFileList.cs`
-- Modify: `CommandCatalog.cs`, `src/Punctum/Ui/MainWindow.cs`
-- Create: `tests/Punctum.Tests/Search/ProjectFileListTests.cs`, `tests/Punctum.Tests/Ui/Dialogs/QuickOpenDialogTests.cs`
+- Create: `src/Stilion/Ui/Dialogs/QuickOpenDialog.cs`, `src/Stilion/Search/ProjectFileList.cs`
+- Modify: `CommandCatalog.cs`, `src/Stilion/Ui/MainWindow.cs`
+- Create: `tests/Stilion.Tests/Search/ProjectFileListTests.cs`, `tests/Stilion.Tests/Ui/Dialogs/QuickOpenDialogTests.cs`
 
 #### Steps
 - [ ] `ProjectFileList`: the window's files from `IWorkspace.ListFilesAsync`, loaded on the first Quick
@@ -386,9 +408,9 @@ The bottom pane this task used to add came with Phase 2.
 ### Task 10: The command palette
 
 #### Files
-- Create: `src/Punctum/Ui/Dialogs/CommandPaletteDialog.cs`
-- Modify: `src/Punctum/Ui/Commands/CommandCatalog.cs` (recently used commands)
-- Create: `tests/Punctum.Tests/Ui/Dialogs/CommandPaletteDialogTests.cs`
+- Create: `src/Stilion/Ui/Dialogs/CommandPaletteDialog.cs`
+- Modify: `src/Stilion/Ui/Commands/CommandCatalog.cs` (recently used commands)
+- Create: `tests/Stilion.Tests/Ui/Dialogs/CommandPaletteDialogTests.cs`
 
 #### Steps
 - [ ] View, Command Palette (Ctrl+Shift+P only; F1 stays free for Help, User Manual, in Phase 7): a
@@ -404,10 +426,10 @@ The bottom pane this task used to add came with Phase 2.
 ### Task 11: Measure search against its budget
 
 #### Files
-- Create: `src/Punctum/Measuring/SearchMeasurer.cs`, `SearchMeasurements.cs`, `src/Punctum/Measuring/SampleProject.cs`
-- Modify: `src/Punctum/StartupOptions.cs`, `src/Punctum/Program.cs`, `MeasurementsJsonContext.cs`,
-  `scripts/Measure-Performance.ps1`, `src/Punctum/Utils/Constants/CommandLine.cs`
-- Create: `tests/Punctum.Tests/Measuring/SearchMeasurerTests.cs`
+- Create: `src/Stilion/Measuring/SearchMeasurer.cs`, `SearchMeasurements.cs`, `src/Stilion/Measuring/SampleProject.cs`
+- Modify: `src/Stilion/StartupOptions.cs`, `src/Stilion/Program.cs`, `MeasurementsJsonContext.cs`,
+  `scripts/Measure-Performance.ps1`, `src/Stilion/Utils/Constants/CommandLine.cs`
+- Create: `tests/Stilion.Tests/Measuring/SearchMeasurerTests.cs`
 
 #### Steps
 - [ ] `SampleProject.Create(folder, fileCount)`: a deterministic project of `fileCount` source files in
@@ -417,7 +439,7 @@ The bottom pane this task used to add came with Phase 2.
   a regular expression and a case-sensitive whole word, 10 times each, the first cold; and the time to
   list the files for Quick Open.
 - [ ] `Measure-Performance.ps1` runs it after the coloring measurements, with the downloaded `rg`
-  (`PUNCTUM_RG`), and prints the first result against the 200 ms budget.
+  (`STILION_RG`), and prints the first result against the 200 ms budget.
 - [ ] Run it with JAWS running and record the numbers beside Phase 1's (in `docs/spikes/coloring.md`, or
   in a new `docs/measurements.md` that takes Phase 1's numbers along, if that reads better).
 - [ ] tests: a short run on a small sample project writes every field
@@ -428,11 +450,12 @@ The bottom pane this task used to add came with Phase 2.
 #### Steps
 - [ ] README: the search pane, Quick Open and the command palette with their shortcuts;
   `./scripts/Get-Ripgrep.ps1` under building and testing; ➕ the "Regular expressions" section's
-  note on Find in files ("which comes later") now in the present, linking ripgrep's syntax.
+  note on Find in files ("which comes later") now in the present, linking ripgrep's syntax; ➕ "What is still to
+  come", and the panel's section, which says it has one page. `CHANGELOG.md`, `[Unreleased]`.
 - [ ] `docs/architecture/search.md`, new and listed in CLAUDE.md's "Where the details are": ripgrep
   (where it's found, `Get-Ripgrep.ps1` for tests, tests never skip without it); ➕ `tools.json`,
   `Update-Tools.ps1` and the weekly pull requests; `ToolDownloader` (downloads only on the user's
-  action, checked, never beside `punctum.exe`); `FilterListDialog` for every filter-and-list dialog;
+  action, checked, never beside `stilion.exe`); `FilterListDialog` for every filter-and-list dialog;
   the bottom pane's pages; search results never move the focus.
   `docs/architecture/files-and-session.md`, "Where the app's files live": the `tools` folder.
 - [ ] Tick Phase 3 in `docs/plans/000-master-plan.md`, and change later phases if this one changed

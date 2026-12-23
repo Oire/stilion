@@ -1,0 +1,594 @@
+{
+  "language": "he",
+  "languageName": "Hebrew",
+  "nativeName": "עברית",
+  "direction": "rtl",
+  "keys": {},
+  "rules": [
+    {
+      "term": "spelling",
+      "rule": "style",
+      "details": "No vowel points, full spelling as the Academy of the Hebrew Language's rules: הכול, תיקייה, שנייה, ייבוא. Ondine writes הכל"
+    },
+    {
+      "term": "commands, menus, buttons, titles of dialogs",
+      "rule": "style",
+      "details": "The owner's choice: verbal nouns: פתיחה, שמירה, סגירה. They assume no gender; Ondine's menus have the masculine imperative (פתח, הסר). Three dots typed as three characters"
+    },
+    {
+      "term": "a button that answers no",
+      "rule": "style",
+      "details": "לא and the infinitive: לא לשמור, לא לפתוח"
+    },
+    {
+      "term": "form of address",
+      "rule": "style",
+      "details": "No gender: יש להקליד, אפשר לנסות שוב, אין לך הרשאה, השינויים שלך. Never a masculine imperative such as בחר or נסה"
+    },
+    {
+      "term": "questions",
+      "rule": "style",
+      "details": "The infinitive: לשמור בכל זאת?"
+    },
+    {
+      "term": "labels of fields, check boxes and choices",
+      "rule": "style",
+      "details": "A noun phrase. A field's label ends with a colon; a check box's or a choice's doesn't"
+    },
+    {
+      "term": "messages",
+      "rule": "style",
+      "details": "Short whole sentences, each with a period: Stilion לא הצליח לשמור את {0}"
+    },
+    {
+      "term": "gender of names",
+      "rule": "style",
+      "details": "Stilion is masculine; Windows is feminine, as in Ondine: Windows לא הצליחה"
+    },
+    {
+      "term": "a name in a placeholder",
+      "rule": "style",
+      "details": "After a noun the sentence agrees with: הקובץ {0}, התיקייה {0}, הפריט {0} for either, ההרחבה {0}. A prefix joins Latin text with a hyphen: ב-{0}"
+    },
+    {
+      "term": "plurals",
+      "rule": "style",
+      "details": "One is the noun and then the number, הודעה 1, which a screen reader reads as «הודעה אחת»; more is the number and then the noun, 3 הודעות. Lines alone have the word, שורה אחת, since שורה 1 is the line of that number"
+    },
+    {
+      "term": "a command in a sentence",
+      "rule": "style",
+      "details": "Its name without the three dots, and its menu, in straight quotation marks: הפקודה \"פתיחת תיקייה\" בתפריט \"קובץ\""
+    },
+    {
+      "term": "units",
+      "rule": "style",
+      "details": "In words: מגה-בייט, אלפיות שנייה. Abbreviations in Latin letters swap sides with their number in right-to-left text"
+    },
+    {
+      "term": "direction marks",
+      "rule": "style",
+      "details": "None, except U+200E before a name or a pattern that begins with punctuation and would lose it to the other side: .NET, \\p{L}, **/bin. NVDA says the mark only when moving by character"
+    },
+    {
+      "term": "mnemonics",
+      "rule": "style",
+      "details": "Hebrew letters, not final forms, with & before the letter inside the word: ע&זרה"
+    },
+    {
+      "term": "keys",
+      "rule": "style",
+      "details": "English names, as on a Hebrew keyboard and in Windows' own layout: Ctrl, Shift, Delete, Enter, Right. The owner's choice; VS Code has no Hebrew translation"
+    }
+  ],
+  "terms": [
+    {
+      "term": "editor",
+      "translation": "עורך",
+      "context": "The part of the window where the text of a file is typed; also what Stilion is, a code editor",
+      "notes": "Masculine; עורך קוד for what Stilion is. As in Notepad++, עורך עמודות"
+    },
+    {
+      "term": "tab",
+      "translation": "כרטיסייה",
+      "context": "An open file in the window",
+      "notes": "Feminine; plural כרטיסיות. As in Hebrew browsers. A tab character is טאב, plural טאבים, as in Notepad++. A page of Settings is עמוד, as in Ondine's manual"
+    },
+    {
+      "term": "file",
+      "translation": "קובץ",
+      "context": "What is opened, edited and saved",
+      "notes": "Plural קבצים. A placeholder with a file's name comes after it, הקובץ {0}, so the sentence agrees with it"
+    },
+    {
+      "term": "folder",
+      "translation": "תיקייה",
+      "context": "A folder on the disk; the open folder is the one the explorer shows",
+      "notes": "Plural תיקיות, construct form תיקיית. As in Ondine and Windows"
+    },
+    {
+      "term": "workspace",
+      "translation": "סביבת עבודה",
+      "context": "A folder opened in a window, with its files, in the code and in the developers' documentation",
+      "notes": "The interface and the manual say התיקייה הפתוחה"
+    },
+    {
+      "term": "explorer",
+      "translation": "סייר",
+      "context": "The tree of the open folder's files, in the side bar; lowercase in a sentence",
+      "notes": "With the article הסייר. סייר הקבצים is Windows' File Explorer, never ours"
+    },
+    {
+      "term": "File Explorer",
+      "translation": "סייר הקבצים",
+      "context": "Windows' own program for files",
+      "notes": "As in Ondine and Windows; «בסייר הקבצים»"
+    },
+    {
+      "term": "Recycle Bin",
+      "translation": "סל המיחזור",
+      "context": "Where Windows keeps deleted files",
+      "notes": "As in Windows, with two yods"
+    },
+    {
+      "term": "side bar",
+      "translation": "סרגל צד",
+      "context": "The part of the window on the left that holds the explorer",
+      "notes": "Definite form סרגל הצד. No source uses it: built on סרגל, Microsoft's word for a bar"
+    },
+    {
+      "term": "panel",
+      "translation": "פאנל",
+      "context": "The part of the window under the editor, with the notifications",
+      "notes": "The owner's choice. Masculine. Not לוח, which is the clipboard in Windows and Ondine, and not חלונית, which is a pane"
+    },
+    {
+      "term": "pane",
+      "translation": "חלונית",
+      "context": "Any part of the window F6 goes to: the explorer, the editor, the panel",
+      "notes": "Feminine; plural חלוניות. Office's word for a pane"
+    },
+    {
+      "term": "status bar",
+      "translation": "שורת מצב",
+      "context": "The bar at the bottom of the window",
+      "notes": "Definite form שורת המצב. As in Ondine's manual and NVDA"
+    },
+    {
+      "term": "window",
+      "translation": "חלון",
+      "context": "A window of Stilion, with a folder or without one",
+      "notes": "As in Notepad++"
+    },
+    {
+      "term": "dialog",
+      "translation": "תיבת דו-שיח",
+      "context": "A window that asks for something",
+      "notes": "Office's and Windows' word"
+    },
+    {
+      "term": "notification",
+      "translation": "הודעה",
+      "context": "A sentence Stilion keeps in the list of notifications, in the panel",
+      "notes": "Plural הודעות. As in Ondine and Windows"
+    },
+    {
+      "term": "Windows notification",
+      "translation": "הודעת Windows",
+      "context": "A notification Windows shows in a corner of the screen",
+      "notes": "Plural הודעות Windows, as in Ondine"
+    },
+    {
+      "term": "system tray",
+      "translation": "מגש המערכת",
+      "context": "The icons beside Windows' clock",
+      "notes": "Ondine: the interface and the manual use it"
+    },
+    {
+      "term": "screen reader",
+      "translation": "קורא מסך",
+      "context": "A program that speaks what is on the screen, such as JAWS or NVDA",
+      "notes": "Ondine: masculine; with the article «קורא המסך»"
+    },
+    {
+      "term": "say",
+      "translation": "אומר",
+      "context": "What a screen reader does with a message of Stilion's",
+      "notes": "קורא המסך אומר הודעה, וקורא שורה או פקד"
+    },
+    {
+      "term": "check, uncheck",
+      "translation": "סימון, ביטול סימון",
+      "context": "What is done to a check box",
+      "notes": "The verbs are לסמן, לבטל את הסימון; a check box is תיבת סימון"
+    },
+    {
+      "term": "select",
+      "translation": "בחירה",
+      "context": "Text in the editor, or an item in a list",
+      "notes": "נבחר, הפריט הנבחר; Select All is בחירת הכול"
+    },
+    {
+      "term": "press",
+      "translation": "הקשה",
+      "context": "A key or a button",
+      "notes": "הוקש Ctrl+K; the verb is להקיש, as in Ondine's interface; for a button, ללחוץ"
+    },
+    {
+      "term": "shortcut",
+      "translation": "קיצור",
+      "context": "The keys of a command, such as Ctrl+S",
+      "notes": "In full, קיצור מקשים; Ondine has מקש קיצור for the global hotkey, short form הקיצור"
+    },
+    {
+      "term": "command",
+      "translation": "פקודה",
+      "context": "Something Stilion does, on a menu or by its shortcut",
+      "notes": "Feminine"
+    },
+    {
+      "term": "action",
+      "translation": "פעולה",
+      "context": "What a notification offers to do about it, on a button",
+      "notes": "Feminine; not used for a command"
+    },
+    {
+      "term": "menu, submenu, context menu",
+      "translation": "תפריט, תפריט משנה, תפריט ההקשר",
+      "context": "The menus",
+      "notes": "תפריט ההקשר is Ondine's"
+    },
+    {
+      "term": "focus",
+      "translation": "מיקוד",
+      "context": "Where the keyboard goes",
+      "notes": "As in Ondine's manual"
+    },
+    {
+      "term": "insertion point",
+      "translation": "נקודת הכניסה",
+      "context": "Where typed text goes in",
+      "notes": "Word's; not סמן"
+    },
+    {
+      "term": "line, column",
+      "translation": "שורה, עמודה",
+      "context": "A place in a file, both counted from 1",
+      "notes": "As in Notepad++"
+    },
+    {
+      "term": "open",
+      "translation": "פתיחה",
+      "context": "The verb, for a file or a folder; also the state, as in the open folder",
+      "notes": "The state is פתוח, פתוחה"
+    },
+    {
+      "term": "reload",
+      "translation": "טעינה מחדש",
+      "context": "To read a file again from the disk after another program changed it",
+      "notes": "Not פתיחה מחדש, which is with another encoding"
+    },
+    {
+      "term": "reopen with encoding",
+      "translation": "פתיחה מחדש בקידוד אחר",
+      "context": "To read a file again in another encoding",
+      "notes": "«In another encoding»: בקידוד alone sounds unfinished. Save with Encoding is שמירה בקידוד אחר"
+    },
+    {
+      "term": "save",
+      "translation": "שמירה",
+      "context": "To keep a file's text on the disk",
+      "notes": "Save As is שמירה בשם, Save All שמירת הכול"
+    },
+    {
+      "term": "save automatically",
+      "translation": "שמירה אוטומטית",
+      "context": "The setting; auto save in the developers' documentation",
+      "notes": "Off is כבויה, feminine, because it follows שמירה"
+    },
+    {
+      "term": "unsaved changes",
+      "translation": "שינויים שלא נשמרו",
+      "context": "What was typed since the last save"
+    },
+    {
+      "term": "lose your changes",
+      "translation": "לאבד את השינויים שלך",
+      "context": "What a question warns of"
+    },
+    {
+      "term": "on disk",
+      "translation": "בדיסק",
+      "context": "In the file itself, as opposed to the editor: changed on disk, deleted on disk",
+      "notes": "השתנה בדיסק; נמחק מהדיסק"
+    },
+    {
+      "term": "delete, remove",
+      "translation": "מחיקה, הסרה",
+      "context": "Delete a file, a folder or text; remove something from Stilion, such as an imported language",
+      "notes": "מחיקה is of a file or text, הסרה from Stilion"
+    },
+    {
+      "term": "dismiss, clear all",
+      "translation": "הסרה, ניקוי הכול",
+      "context": "Takes one notification off the list, or all of them",
+      "notes": "The same word as remove: it takes the notification off the list. Microsoft's support pages say לנקות for all of them"
+    },
+    {
+      "term": "exit, close",
+      "translation": "יציאה, סגירה",
+      "context": "Exit Stilion; close a tab, a window or a dialog",
+      "notes": "As in Ondine and Notepad++"
+    },
+    {
+      "term": "backup, session",
+      "translation": "גיבוי, הפעלה",
+      "context": "What brings the windows, tabs and unsaved changes back at the next start",
+      "notes": "The manual says ש-Stilion מחזיר את מה שהיה פתוח"
+    },
+    {
+      "term": "settings",
+      "translation": "הגדרות",
+      "context": "What the user chooses in Settings; its parts are pages: General, Editor, Appearance, Files",
+      "notes": "Its parts are עמודים: כללי, עורך, מראה, קבצים"
+    },
+    {
+      "term": "interface language",
+      "translation": "שפת ממשק",
+      "context": "The human language Stilion is in",
+      "notes": "Ondine's. Always both words, since שפה alone is a programming language"
+    },
+    {
+      "term": "language",
+      "translation": "שפה",
+      "context": "The programming language of a file, alone wherever it's clear",
+      "notes": "Feminine; plural שפות. שפת תכנות only where שפה isn't clear. As in Notepad++"
+    },
+    {
+      "term": "Plain Text",
+      "translation": "טקסט רגיל",
+      "context": "What the status bar and Change Language call a file in no programming language",
+      "notes": "Microsoft's; not Notepad++'s טקסט נורמלי"
+    },
+    {
+      "term": "color",
+      "translation": "צביעה",
+      "context": "What Stilion does with code; the noun is syntax coloring, or coloring",
+      "notes": "The verb is לצבוע; syntax coloring is צביעת תחביר"
+    },
+    {
+      "term": "grammar",
+      "translation": "דקדוק",
+      "context": "The file that says how to color a language",
+      "notes": "Plural דקדוקים"
+    },
+    {
+      "term": "theme",
+      "translation": "ערכת נושא",
+      "context": "A set of colors for the window and the code; color theme where theme alone isn't clear",
+      "notes": "Feminine; plural ערכות נושא, definite ערכת הנושא. As in Windows and Notepad++. בהירה and כהה for light and dark"
+    },
+    {
+      "term": "high contrast",
+      "translation": "ניגודיות גבוהה",
+      "context": "Windows' setting and the themes for it",
+      "notes": "As in Windows; its newer pages also say חדות"
+    },
+    {
+      "term": "extension",
+      "translation": "הרחבה",
+      "context": "A VS Code extension, a .vsix file. The end of a file's name is never called so in the interface",
+      "notes": "Feminine; plural הרחבות; הרחבה של VS Code"
+    },
+    {
+      "term": "import",
+      "translation": "ייבוא",
+      "context": "To add a theme or a language from a file",
+      "notes": "The verb is לייבא"
+    },
+    {
+      "term": "encoding",
+      "translation": "קידוד",
+      "context": "How a file stores its characters",
+      "notes": "As in Notepad++"
+    },
+    {
+      "term": "line ending",
+      "translation": "סוף שורה",
+      "context": "What ends a line in the file: LF, CRLF or CR",
+      "notes": "Plural סופי שורה. As in Notepad++, הצג סוף שורה. A line break is מעבר שורה"
+    },
+    {
+      "term": "word wrap",
+      "translation": "גלישת מילים",
+      "context": "Long lines shown on several lines; the verb is wrap",
+      "notes": "Notepad's in Hebrew Windows, from memory; Notepad++'s עטיפת מילים is a literal translation. The verb is לגלוש"
+    },
+    {
+      "term": "indent, outdent",
+      "translation": "הזחה, הקטנת הזחה",
+      "context": "To move lines one level to the right or to the left",
+      "notes": "הוזחו 3 שורות; ההזחה הוקטנה ב-3 שורות. The programmers' word; Word says כניסה"
+    },
+    {
+      "term": "find",
+      "translation": "חיפוש",
+      "context": "To look for text in the open file; the dialog and its commands",
+      "notes": "Find Next is חיפוש הבא, as in Notepad++; Find Previous חיפוש הקודם"
+    },
+    {
+      "term": "replace",
+      "translation": "החלפה",
+      "context": "To put other text in place of a match",
+      "notes": "Replace All is החלפת הכול, and the field Replace with is החלפה ב, never טקסט חלופי, which is an image's alternative text"
+    },
+    {
+      "term": "match",
+      "translation": "התאמה",
+      "context": "A place where the text was found",
+      "notes": "Feminine; plural התאמות. Match case is התאמת רישיות, from Word's התאם רישיות"
+    },
+    {
+      "term": "wrapped to the top, wrapped to the bottom",
+      "translation": "החיפוש המשיך מתחילת הקובץ, החיפוש המשיך מסוף הקובץ",
+      "context": "A search went past the end or the start of the file and went on from the other side",
+      "notes": "Never גלישה, which is word wrap"
+    },
+    {
+      "term": "regular expression",
+      "translation": "ביטוי רגולרי",
+      "context": "What is typed in Find with the check box checked",
+      "notes": "The usual term in computing; Notepad++'s ביטוי רגיל means «ordinary expression». A pattern is תבנית"
+    },
+    {
+      "term": "log",
+      "translation": "יומן",
+      "context": "The files where Stilion writes what happened; the log has the details",
+      "notes": "Ondine's: יומנים for the files"
+    },
+    {
+      "term": "recently opened",
+      "translation": "אחרונים",
+      "context": "The files and folders of Open Recent",
+      "notes": "פריטים אחרונים in the command; נפתחו לאחרונה in a sentence"
+    },
+    {
+      "term": "permission",
+      "translation": "הרשאה",
+      "context": "You don't have permission to open it",
+      "notes": "אין לך הרשאה: reads for any gender"
+    },
+    {
+      "term": "isn't there",
+      "translation": "לא נמצא",
+      "context": "A file or a folder that isn't where it was; isn't there anymore, when Stilion knew it",
+      "notes": "Isn't there anymore is כבר לא נמצא במקומו"
+    },
+    {
+      "term": "path, relative path",
+      "translation": "נתיב, נתיב יחסי",
+      "context": "Where a file is, in full or from the open folder",
+      "notes": "As in Ondine's manual"
+    },
+    {
+      "term": "command line",
+      "translation": "שורת פקודה",
+      "context": "Where the stilion command is typed",
+      "notes": "As in Ondine's manual; definite form שורת הפקודה"
+    },
+    {
+      "term": "update",
+      "translation": "עדכון",
+      "context": "A newer version, and installing it",
+      "notes": "As in Ondine; plural עדכונים"
+    },
+    {
+      "term": "installer",
+      "translation": "תוכנית ההתקנה",
+      "context": "The program that installs Stilion",
+      "notes": "Ondine's, for Setup: definite form"
+    },
+    {
+      "term": "release notes",
+      "translation": "הערות גרסה",
+      "context": "What changed in a version, shown when it's offered as an update",
+      "notes": "Definite form הערות הגרסה. As in Ondine"
+    },
+    {
+      "term": "skip",
+      "translation": "דילוג",
+      "context": "Not to be told of one version of Stilion again",
+      "notes": "דילוג על גרסה זו"
+    },
+    {
+      "term": "language server",
+      "translation": "שרת שפה",
+      "context": "The program that gives completion, problems and the rest for a language",
+      "notes": "Plural שרתי שפה"
+    },
+    {
+      "term": "completion",
+      "translation": "השלמה",
+      "context": "The list of what could be typed next",
+      "notes": "Notepad++ has השלמה אוטומטית"
+    },
+    {
+      "term": "problem",
+      "translation": "בעיה",
+      "context": "An error or a warning a language server found; the page is Problems",
+      "notes": "Plural בעיות"
+    },
+    {
+      "term": "definition, reference",
+      "translation": "הגדרה, הפניה",
+      "context": "Where a name is defined, and where it's used",
+      "notes": "Plural הפניות. The plural הגדרות is Settings, so say הגדרת הסמל for a definition"
+    },
+    {
+      "term": "remote",
+      "translation": "מרוחק",
+      "context": "A computer or a WSL system where the files are, reached over SSH or in WSL",
+      "notes": "מחשב מרוחק, תיקייה מרוחקת"
+    },
+    {
+      "term": "undo, redo",
+      "translation": "ביטול, ביצוע חוזר",
+      "context": "The commands, and what is said after them",
+      "notes": "Microsoft's: ביטול, ביצוע חוזר או חזרה על פעולה. The Cancel button is ביטול too, as in Windows"
+    },
+    {
+      "term": "cut, copy, paste",
+      "translation": "גזירה, העתקה, הדבקה",
+      "context": "The Edit menu's commands",
+      "notes": "Verbal nouns of Notepad++'s and Windows' גזור, העתק, הדבק"
+    },
+    {
+      "term": "clipboard",
+      "translation": "לוח",
+      "context": "Where cut and copied text goes",
+      "notes": "As in Ondine and Windows; never the panel, which is פאנל"
+    },
+    {
+      "term": "OK, Cancel, Apply",
+      "translation": "אישור, ביטול, החלה",
+      "context": "The buttons of dialogs, which wxWidgets has no Hebrew for",
+      "notes": "אישור and ביטול as in Windows; Windows' own Apply is החל, the imperative"
+    },
+    {
+      "term": "program",
+      "translation": "תוכנה",
+      "context": "Another program that has a file open",
+      "notes": "As in Ondine's interface, תוכנה אחרת"
+    },
+    {
+      "term": "Start menu",
+      "translation": "תפריט התחלה",
+      "context": "Where Setup adds the Oire folder with Stilion's shortcuts",
+      "notes": "Ondine: masculine"
+    },
+    {
+      "term": "taskbar",
+      "translation": "שורת המשימות",
+      "context": "The Windows bar at the bottom of the screen; the system tray is at its end",
+      "notes": "Ondine: definite form"
+    },
+    {
+      "term": "tooltip",
+      "translation": "הטקסט שמופיע כשמצביעים עליו",
+      "context": "The text that shows when the pointer rests on a control",
+      "notes": "Ondine: no single word is used; the manual describes it"
+    },
+    {
+      "term": "release notes",
+      "translation": "הערות הגרסה",
+      "context": "What's new in a version",
+      "notes": "Ondine: definite plural form"
+    },
+    {
+      "term": "Open with Stilion",
+      "translation": "פתיחה באמצעות Stilion",
+      "context": "The command the installer can add to File Explorer's menu for files and folders",
+      "notes": "A verbal noun, as Stilion's other commands, where Windows' own command has the imperative"
+    }
+  ]
+}

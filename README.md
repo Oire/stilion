@@ -1,12 +1,97 @@
-# Punctum
+# Stilion
 
-Punctum is a light, fast, accessible code editor for Windows, designed with screen reader users
-(JAWS, NVDA) in mind and meant to be just as good for everyone else: syntax coloring, a VS Code-like
-layout and VS Code themes, with every part of it working as well from the keyboard and with a screen
-reader. It is in early development: it edits files in local folders today, and language servers, a
-search pane, WSL and SSH come later (see `docs/plans/000-master-plan.md`).
+Stilion is a light, fast code editor for Windows. It is built for everyone who writes code, and it is
+designed from the start to work well with a screen reader such as JAWS or NVDA. Everything can be done
+from the keyboard, and your screen reader tells you what matters. Sighted people get syntax coloring, a
+layout like VS Code's, and VS Code's themes.
 
-## What it does
+Stilion is in early development. **There is nothing to download before version 1**, but you can
+[build it yourself](#building-stilion), its installer included, and try it.
+
+## What works today
+
+- Editing files in tabs, with a folder's files in an explorer tree beside them.
+- Syntax coloring for many languages, among them C#, C++, JavaScript, Python, PHP, Rust, Kotlin and
+  Haskell. You can import more from VS Code extensions.
+- Light and dark themes, and Windows' high contrast. Stilion follows Windows, or keeps the theme you pick,
+  and imports VS Code themes.
+- Find and replace in the open file, with regular expressions if you like.
+- Undo and Redo that say what they changed, through your screen reader.
+- `.editorconfig` files, many text encodings, and Windows, Linux and classic Mac line endings.
+- Tabs and unsaved changes that come back when you start Stilion again.
+- Opening files and folders from the command line, at a line and column if you give them.
+- Notifications you can come back to, in a panel under the editor. While you use another program, they
+  come as Windows notifications.
+- An installer you can build, and a check for new versions once a day, which finds none before version 1.
+- An interface in English, French, German, Russian, Ukrainian and Hebrew, which is laid out right to left. Stilion
+  follows Windows' language, or the one you pick in Settings.
+
+## What is still to come
+
+- Searching in all the files of a folder.
+- Completion, errors and other help from language servers.
+- Working on files inside WSL and over SSH.
+- A user manual, and version 1 itself: the first installer to download.
+
+The [roadmap](docs/plans/000-master-plan.md) has the details and the order.
+
+## Installing
+
+There is no installer to download yet: the first one comes with version 1. Until then, build Stilion from
+its source, as the next section says. You can run that build as it is, or
+[build the installer](#building-the-installer) and install it.
+
+The installer:
+
+- installs Stilion for everyone who uses the computer, which needs administrator rights, or for you alone;
+- lets you type `stilion` in a terminal, unless you uncheck that;
+- adds "Open with Stilion" to File Explorer's menu, if you check that;
+- is in the same languages as Stilion.
+
+You remove Stilion as any other program, in Windows' Settings. The uninstaller asks whether to remove your
+settings too, and keeps them unless you say Yes.
+
+### Updates
+
+Stilion looks for a new version once a day, and tells you in a notification when there is one. Help, Check for
+Updates looks at once. A window then shows what is new, in your language, with the buttons Install, Remind Me
+Later and Skip This Version. If you choose Install, Stilion downloads the installer, closes, and opens again
+with your tabs and unsaved changes once it's done, and tells you whether it was updated. It installs only what is signed with Oire's key.
+
+To turn the daily check off, uncheck "Check for updates every day" in Settings, General. A check downloads a
+small file from `stilion.oire.dev`, and tells that server nothing about you, your computer or your version of
+Stilion. A build you made yourself checks too. Until version 1 there is nothing there to find, so Check for
+Updates says that it couldn't look for them.
+
+## Building Stilion
+
+You need:
+
+- Windows, x64.
+- [Git](https://git-scm.com/), and a full clone: the version number comes from the history.
+- The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), in the version
+  [`global.json`](global.json) names.
+- GNU gettext on your `PATH`, for the translations: `winget install mlocati.GetText`. The build
+  compiles the ones in [`src/Stilion/po`](src/Stilion/po) with its `msgfmt`.
+
+To get the source, build it and start Stilion:
+
+```
+git clone https://github.com/Oire/stilion.git
+cd stilion
+dotnet build Stilion.slnx
+dotnet run --project src/Stilion
+```
+
+To make one `stilion.exe` you can keep and run on its own, see [Publishing](#publishing).
+
+If Stilion is already running, a build you start hands its command line to it and exits. To run a
+build apart from it, with its settings and session in a temporary folder, add `--instance`:
+`dotnet run --project src/Stilion -- --instance dev`.
+
+## Using Stilion
+
+### Features in detail
 
 - Opens a folder in the explorer, a tree on the left, and follows changes on disk without moving
   your place in it. The explorer renames, makes new files and folders, and sends to the Recycle
@@ -20,7 +105,7 @@ search pane, WSL and SSH come later (see `docs/plans/000-master-plan.md`).
   line endings become LF, and you're told. Binary files ask before they open; files over the
   coloring limit (5 MB unless you change it) open without coloring, and files over 100 MB don't
   open.
-- Colors every language TextMateSharp bundles, plus Kotlin, D, Elixir, Erlang, Haskell, Nim, OCaml,
+- Colors every language [TextMateSharp](https://github.com/danipen/TextMateSharp) bundles, plus Kotlin, D, Elixir, Erlang, Haskell, Nim, OCaml,
   Scala, TOML and Zig, with the themes VS Code ships. The theme follows Windows: light, dark, or
   high contrast in the system's colors. A VS Code theme file and a VS Code extension's grammars can
   be imported.
@@ -37,7 +122,10 @@ search pane, WSL and SSH come later (see `docs/plans/000-master-plan.md`).
   stay open asks whether to save its changes, since that window won't come back at the next start;
   Alt+F4 on the last window exits as above. If the backups can't be written, exiting asks too.
 
-## Menus and shortcuts
+### Menus and shortcuts
+
+These are the English names. In another interface language, menus and keys have the names that language uses,
+such as Strg for Ctrl in German; the keys you press are the same.
 
 A shortcut such as Ctrl+K S is a chord: press Ctrl+K, release, then press S. After Ctrl+K the
 status bar, and your screen reader, say the second key is awaited; Escape cancels it.
@@ -77,6 +165,11 @@ View menu:
 - Explorer: Ctrl+Shift+E
 - Wider Side Bar: Ctrl+K Right Arrow
 - Narrower Side Bar: Ctrl+K Left Arrow
+- Panel: Ctrl+J. It shows or hides the panel under the editor.
+- Taller Panel: Ctrl+K Up Arrow
+- Shorter Panel: Ctrl+K Down Arrow
+- Notifications: Ctrl+K N. It shows what Stilion told you, newest first, in the panel. In the list, Enter does
+  the first thing a notification offers, and Delete dismisses it.
 - Next Pane: F6
 - Previous Pane: Shift+F6
 - Word Wrap: Alt+Z
@@ -90,56 +183,57 @@ Window menu:
 - Previous Tab: Ctrl+Shift+Tab
 - The open files: Alt+1 to Alt+9
 
-Help menu: Open Settings Folder, Open Log Folder, and About Punctum. F1 is kept for the user manual,
-which comes later.
+Help menu: Open Settings Folder, Open Log Folder, Check for Updates, and About Stilion, none with a
+shortcut. Escape cancels a check for updates that takes long. F1 is kept for the user manual, which comes
+later.
 
 The explorer's own commands are on its context menu (Shift+F10 or the Applications key): New File,
 New Folder, Reveal in File Explorer, Copy Path, Copy Relative Path, Rename (F2) and Delete (the
 Delete key). The editor's context menu holds Undo, Redo, Cut, Copy, Paste, Delete and Select All.
 
-## The command line
+### The panel and notifications
+
+The panel is the part of the window under the editor. It is hidden at first: Ctrl+J shows and hides it, F6 goes
+to it once it's shown, and Escape goes back to the editor. For now it has one page, Notifications.
+
+A notification is something you may want to act on later, such as a new version, or a file that couldn't be
+saved automatically. Your screen reader says it once, the status bar shows how many there are, and nothing moves
+the focus. Ctrl+K N opens the list with the newest one selected. Under the list are buttons for what you can do
+about it, then Dismiss and Clear All.
+
+While you use another program, a new notification comes as a Windows notification instead, if Stilion was
+installed with its installer. You can turn that off in Settings, General.
+
+### The command line
 
 ```
-punctum <folder>
-punctum <file>[:line[:column]]
+stilion <folder>
+stilion <file>[:line[:column]]
+stilion --version
 ```
 
 A folder brings forward the window that already has it, or opens in an empty window or a new
 one. A file opens in the window that has it open or whose folder holds it, or else in the last
-active window, at the line and column given, counted from 1. Relative paths resolve against the folder you typed the command in.
-If Punctum is already running, the new copy hands its command line to it and exits. Until the
-installer puts `punctum` on your `PATH`, run `artifacts/publish/punctum.exe` after publishing (see
-below), or `dotnet run --project src/Punctum -- <folder>` from a build.
+active window, at the line and column given, counted from 1. Relative paths resolve against the folder
+you typed the command in.
+If Stilion is already running, the new copy hands its command line to it and exits. The command doesn't wait
+for you to close the file.
 
-## Where Punctum keeps its files
+The installer puts `stilion` on your `PATH`, for cmd.exe, PowerShell and Git Bash. Without it, run
+`artifacts/publish/stilion.exe` after publishing (see [Publishing](#publishing)), or
+`dotnet run --project src/Stilion -- <folder>` from a build.
 
-- Settings, and the themes and grammars you import: `%APPDATA%\Oire\Punctum`, which roams with your
+### Where Stilion keeps its files
+
+- Settings, and the themes and grammars you import: `%APPDATA%\Oire\Stilion`, which roams with your
   Windows account. Help, Open Settings Folder opens it.
-- Logs, a file a day, the last 14 kept: `%LOCALAPPDATA%\Oire\Punctum\logs`. Help, Open Log Folder
-  opens it.
-- The session and the backups of unsaved tabs: `%LOCALAPPDATA%\Oire\Punctum\session`, which stays
+- Logs, a file a day, the last 14 kept, and the last update's: `%LOCALAPPDATA%\Oire\Stilion\logs`. Help,
+  Open Log Folder opens it.
+- The session and the backups of unsaved tabs: `%LOCALAPPDATA%\Oire\Stilion\session`, which stays
   on this computer.
+- An update it is about to install, and when it last looked for one: `%LOCALAPPDATA%\Oire\Stilion\updates`.
 
-## What you need
-
-- Windows x64.
-- The .NET SDK named in `global.json`.
-- PowerShell 7 for the scripts in `scripts`.
-- To publish or measure: Visual Studio or the Visual Studio Build Tools with the C++ desktop
-  workload, since Native AOT links the executable with the C++ linker.
-
-## Building and running
-
-```
-dotnet build Punctum.slnx
-dotnet run --project src/Punctum
-```
-
-If Punctum is already running, a build you start hands its command line to it and exits. To run a
-build apart from it, with its settings and session in a temporary folder, add `--instance`:
-`dotnet run --project src/Punctum -- --instance dev`.
-
-## Regular expressions in Find and Replace
+### Regular expressions in Find and Replace
 
 The Find and Replace dialog (Ctrl+F, Ctrl+H) searches the open file's text with .NET's regular
 expressions ([the syntax](https://learn.microsoft.com/dotnet/standard/base-types/regular-expression-language-quick-reference)),
@@ -148,32 +242,84 @@ match's groups and `$$` for a dollar sign. A search that runs longer than a seco
 Find in files, which comes later, will search the files on disk with ripgrep, whose syntax differs
 from .NET's in a few details.
 
-## Testing
+## Working on the code
+
+Besides what [Building Stilion](#building-stilion) lists, you need:
+
+- PowerShell 7, for the scripts in `scripts`.
+- To publish or measure: Visual Studio or the Visual Studio Build Tools with the C++ desktop
+  workload, since Native AOT links the executable with the C++ linker.
+
+### Testing
 
 ```
-dotnet test --project tests/Punctum.Tests
-dotnet test --project tests/Punctum.Engine.Tests
-dotnet format Punctum.slnx --verify-no-changes
+./scripts/Test-App.ps1
+dotnet test --project tests/Stilion.Engine.Tests
+dotnet format Stilion.slnx --verify-no-changes
+./scripts/Check-Catalogs.ps1
 ```
 
-Many of the app's tests open windows on the desktop, briefly. Some use the clipboard, and put back
-what it held afterwards, though not a picture copied as a metafile. The Engine's tests need no window and
-run on Linux too. CI runs the same checks on every push to `master` and every pull request to it,
-and the Engine's tests on Linux as well.
+Many of the app's tests open windows and some use the clipboard, so `Test-App.ps1` runs them on hidden
+desktops with a clipboard of their own, where they don't disturb you. Don't run them with `dotnet test` unless
+you can spare your screen: the windows then open in front of you, and the clipboard is yours. The Engine's
+tests need no window and run on Linux too. CI runs the same checks on every push to
+`master` and every pull request to it, and the Engine's tests on Linux as well.
 
-## Publishing
+### Translations
+
+The interface is translated with gettext, one catalog for each language in `src/Stilion/po`, such as
+`de.po`, made from the template `Stilion.pot`. After you add or change a string, bring the template and every
+catalog up to date with the code:
+
+```
+dotnet build src/Stilion -t:WxKitUpdateCatalogs
+```
+
+Then translate what is new or marked fuzzy, take the `fuzzy` marks off, and run
+`./scripts/Check-Catalogs.ps1`. It fails when the template is out of date, or when a catalog lacks a
+translation. To add a language, make its catalog from `src/Stilion`, for example for Polish:
+`msginit --input=po/Stilion.pot --output-file=po/pl.po --locale=pl --no-translator`. The installer needs the
+language too: see [`docs/architecture/localization.md`](docs/architecture/localization.md). WxKit's
+[translating guide](https://github.com/trypsynth/wxkit/blob/master/docs/translating.md) has the details.
+
+The words to use are in [`docs/glossaries`](docs/glossaries), a file for each language: `en.json` for the English
+itself, with the words it avoids, and `base.json` for what is never translated. To check one catalog as you translate, without building
+Stilion again:
+
+```
+./scripts/Check-Catalogs.ps1 -Language de
+./scripts/Test-App.ps1 -Language de -NoBuild
+```
+
+The first finds missing translations and lost placeholders or mnemonics, the letters after `&`; the second,
+two items of a menu or a window with the same letter.
+
+### Publishing
 
 ```
 ./scripts/Test-Publish.ps1
 ```
 
-This publishes `punctum.exe` as one Native AOT executable to `artifacts/publish`, fails on any trim,
+This publishes `stilion.exe` as one Native AOT executable to `artifacts/publish`, fails on any trim,
 AOT or linker warning or on any file beside the executable but its symbols, and then runs the
 executable with `--smoke` from an empty folder: it tokenizes a sample, opens the main window with
 C# and Kotlin samples in tabs, reads their colors back, checks each editor's accessible name, and
 closes without touching your settings or session.
 
-## Measuring startup and coloring
+### Building the installer
+
+```
+./installer/Build-Installer.ps1
+```
+
+This publishes Stilion as above, then puts the installer in `installer/Output`. It needs
+[Inno Setup 6](https://jrsoftware.org/isinfo.php), 6.5 or later (`winget install --id JRSoftware.InnoSetup --exact`),
+and stops when you have changes that aren't committed, unless you add `-AllowDirty`. The installer you
+build isn't signed, so Windows says that its publisher is unknown. The
+[installer's own README](installer/README.md) says the rest: what it installs, silent installs, and how to
+test it.
+
+### Measuring startup and coloring
 
 ```
 ./scripts/Measure-Performance.ps1
@@ -182,7 +328,7 @@ closes without touching your settings or session.
 This publishes as above, then measures the published build against the budgets. Startup first: the
 executable is started 10 times until its window appears, with an empty session (budget 300 ms, the
 first run cold), with a session of several tabs and a folder to restore, and as a second copy
-handing a file to the one running; each copy runs apart from the Punctum in use, with its settings
+handing a file to the one running; each copy runs apart from the Stilion in use, with its settings
 and session in a temporary folder. Then coloring: the published build runs with
 `--measure-coloring` on a 5,000-line sample in each language, against the lines in view colored
 within 300 ms of opening and a keystroke colored in under 16 ms at the 95th percentile. The numbers
@@ -191,6 +337,21 @@ windows opening, closing and taking the focus. Add `-NoPublish` to measure the b
 `artifacts/publish`, or `-StartupOnly` to skip coloring. The numbers depend on the machine, so CI
 doesn't run it.
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome.
+
+- [Report a bug or suggest a feature](https://github.com/Oire/stilion/issues). Say which screen reader you
+  use, if you use one.
+- Read Oire's [contributing guide](https://github.com/Oire/.github/blob/master/CONTRIBUTING.md) and
+  [code of conduct](https://github.com/Oire/.github/blob/master/CODE_OF_CONDUCT.md). Accessibility is a
+  requirement for every change.
+- Read [this repository's conventions](CLAUDE.md) before changing code. They cover accessibility, code
+  style and tests.
+- Found a security problem? Don't open an issue: follow Oire's
+  [security policy](https://github.com/Oire/.github/blob/master/SECURITY.md).
+
 ## License
 
-Punctum is licensed under the Apache License 2.0; see `LICENSE`.
+Stilion is licensed under the [Apache License 2.0](LICENSE). The licenses of the components it includes
+are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

@@ -1,0 +1,563 @@
+{
+  "language": "ru",
+  "languageName": "Russian",
+  "nativeName": "Русский",
+  "direction": "ltr",
+  "keys": {},
+  "rules": [
+    {
+      "term": "address",
+      "rule": "style",
+      "details": "The user is «вы», in lower case; better a wording with no address at all. Never a past tense that gives the user a gender"
+    },
+    {
+      "term": "commands, menus, buttons",
+      "rule": "style",
+      "details": "Infinitives, as in Windows and VS Code: «Открыть», «Сохранить». Only the first word is capitalized. A dialog has its command's name"
+    },
+    {
+      "term": "messages",
+      "rule": "style",
+      "details": "Short whole sentences, each with a period, in plain words. A failure starts with «Не удалось», without naming Stilion; «Windows не удалось» when it was Windows"
+    },
+    {
+      "term": "names of files and folders",
+      "rule": "style",
+      "details": "They can't be declined: a word before them takes the ending («файл {0}», «папка {0}»), or they follow a colon («Удалено: {0}»)"
+    },
+    {
+      "term": "Stilion",
+      "rule": "style",
+      "details": "Masculine, never inflected and without quotation marks"
+    },
+    {
+      "term": "a command in a sentence",
+      "rule": "style",
+      "details": "In guillemets, with its menu: «используйте команду «Открыть папку» в меню «Файл»»"
+    },
+    {
+      "term": "ё",
+      "rule": "style",
+      "details": "Written wherever it's pronounced: «несохранённые», «тёмная», «учётом»"
+    },
+    {
+      "term": "quotation marks",
+      "rule": "style",
+      "details": "Guillemets, « »"
+    },
+    {
+      "term": "mnemonics",
+      "rule": "style",
+      "details": "Cyrillic letters a key types by itself, so Alt works with the Russian layout; not ъ, ы, ь or ё"
+    },
+    {
+      "term": "punctuation that must be heard",
+      "rule": "style",
+      "details": "Said in words: «открывающая круглая скобка», «обратная косая черта»"
+    },
+    {
+      "term": "keys",
+      "rule": "style",
+      "details": "English names, as on a Russian keyboard and in Windows' own layout: Ctrl, Shift, Delete, Enter, Right. The owner's choice; VS Code says CTRL and SHIFT too, but ВВОД, ПРОБЕЛ and СТРЕЛКА ВВЕРХ"
+    }
+  ],
+  "terms": [
+    {
+      "term": "editor",
+      "translation": "редактор",
+      "context": "The part of the window where the text of a file is typed; also what Stilion is, a code editor",
+      "notes": "VS Code's word. «Редактор кода»"
+    },
+    {
+      "term": "tab",
+      "translation": "вкладка",
+      "context": "An open file in the window",
+      "notes": "Notepad++'s and VS Code's word. The tab character is «символ табуляции»"
+    },
+    {
+      "term": "file",
+      "translation": "файл",
+      "context": "What is opened, edited and saved",
+      "notes": "A message names it «файл {0}», so the name needs no ending; never «документ»"
+    },
+    {
+      "term": "folder",
+      "translation": "папка",
+      "context": "A folder on the disk; the open folder is the one the explorer shows",
+      "notes": "Never «каталог» or «директория». The open folder: «открытая папка»"
+    },
+    {
+      "term": "workspace",
+      "translation": "рабочая область",
+      "context": "A folder opened in a window, in the developers' documentation",
+      "notes": "VS Code's word. The interface and the manual say «открытая папка»"
+    },
+    {
+      "term": "explorer",
+      "translation": "проводник",
+      "context": "The tree of the open folder's files, in the side bar",
+      "notes": "VS Code's word; lowercase in a sentence, so it differs from «Проводник Windows»"
+    },
+    {
+      "term": "File Explorer",
+      "translation": "Проводник Windows",
+      "context": "Windows' own program for files",
+      "notes": "The owner's choice. Windows' name is «Проводник», capitalized, as in Ondine; Stilion adds «Windows» because its own explorer has the same name. «В Проводнике Windows»"
+    },
+    {
+      "term": "Recycle Bin",
+      "translation": "корзина",
+      "context": "Where Windows keeps deleted files",
+      "notes": "Lowercase in a sentence, as Windows and VS Code write it: «переместить в корзину»"
+    },
+    {
+      "term": "side bar",
+      "translation": "боковая панель",
+      "context": "The part of the window on the left that holds the explorer",
+      "notes": "VS Code's word. «Расширить боковую панель», «Сузить боковую панель»"
+    },
+    {
+      "term": "panel",
+      "translation": "панель",
+      "context": "The part of the window under the editor, with the notifications",
+      "notes": "VS Code's word; alone it's always this one. Its size is «высота панели»"
+    },
+    {
+      "term": "pane",
+      "translation": "область окна",
+      "context": "Any part of the window F6 goes to: the explorer, the editor, the panel",
+      "notes": "The owner's choice: «Следующая область окна», always with «окна», since «рабочая область» is VS Code's workspace. Not «панель», which is one of the panes"
+    },
+    {
+      "term": "status bar",
+      "translation": "строка состояния",
+      "context": "The bar at the bottom of the window",
+      "notes": "VS Code's and Windows' word"
+    },
+    {
+      "term": "window",
+      "translation": "окно",
+      "context": "A window of Stilion, with a folder or without one"
+    },
+    {
+      "term": "dialog",
+      "translation": "диалоговое окно",
+      "context": "A window that asks for something",
+      "notes": "As Windows says; never «диалог»"
+    },
+    {
+      "term": "notification",
+      "translation": "уведомление",
+      "context": "A sentence Stilion keeps in the list of notifications, in the panel",
+      "notes": "VS Code's word, and Ondine's"
+    },
+    {
+      "term": "Windows notification",
+      "translation": "уведомление Windows",
+      "context": "A notification Windows shows in a corner of the screen",
+      "notes": "As in Ondine"
+    },
+    {
+      "term": "system tray",
+      "translation": "системная панель",
+      "context": "The icons beside Windows' clock",
+      "notes": "The owner's choice, from Ondine. Not «область уведомлений»; the interface and the manual use it"
+    },
+    {
+      "term": "taskbar",
+      "translation": "панель задач",
+      "context": "The Windows bar at the bottom of the screen; the system tray is at its end",
+      "notes": "From Ondine. Feminine; «в конце панели задач»"
+    },
+    {
+      "term": "Start menu",
+      "translation": "меню «Пуск»",
+      "context": "Where the installer adds Stilion's shortcut",
+      "notes": "From Ondine. «Пуск» in guillemets"
+    },
+    {
+      "term": "screen reader",
+      "translation": "программа экранного доступа",
+      "context": "A program that speaks what is on the screen, such as JAWS or NVDA",
+      "notes": "The owner's choice, from Ondine, not «скринридер» or «экранный диктор». Feminine; «с программой экранного доступа»"
+    },
+    {
+      "term": "say",
+      "translation": "произносить",
+      "context": "What a screen reader does with a message of Stilion's",
+      "notes": "A screen reader reads («читает») a control or a line"
+    },
+    {
+      "term": "check, uncheck",
+      "translation": "установить флажок, снять флажок",
+      "context": "What is done to a check box",
+      "notes": "Windows' words; the noun is «флажок», never «галочка»"
+    },
+    {
+      "term": "select",
+      "translation": "выделить; выбрать",
+      "context": "Text in the editor is «выделить»; an item in a list is «выбрать»",
+      "notes": "«Выделить всё»; «Выбрано: notes.txt»"
+    },
+    {
+      "term": "press",
+      "translation": "нажать",
+      "context": "A key or a button"
+    },
+    {
+      "term": "shortcut",
+      "translation": "сочетание клавиш",
+      "context": "The keys of a command, such as Ctrl+S",
+      "notes": "As in Ondine: neuter, «сочетание» alone when it's clear, never «горячая клавиша»"
+    },
+    {
+      "term": "command",
+      "translation": "команда",
+      "context": "Something Stilion does, on a menu or by its shortcut"
+    },
+    {
+      "term": "action",
+      "translation": "действие",
+      "context": "What a notification offers to do about it, on a button"
+    },
+    {
+      "term": "menu, submenu, context menu",
+      "translation": "меню, подменю, контекстное меню",
+      "context": "The menus",
+      "notes": "Neuter; «контекстное меню» as in Ondine"
+    },
+    {
+      "term": "focus",
+      "translation": "фокус",
+      "context": "Where the keyboard goes",
+      "notes": "VS Code's word"
+    },
+    {
+      "term": "insertion point",
+      "translation": "точка вставки",
+      "context": "Where typed text goes in",
+      "notes": "Windows' word; never «курсор» or «каретка»"
+    },
+    {
+      "term": "line, column",
+      "translation": "строка, столбец",
+      "context": "A place in a file, both counted from 1",
+      "notes": "As VS Code's status bar: «Строка 12, столбец 5»; never «колонка»"
+    },
+    {
+      "term": "open",
+      "translation": "открыть",
+      "context": "The verb, for a file or a folder; also the state"
+    },
+    {
+      "term": "reload",
+      "translation": "перезагрузить",
+      "context": "To read a file again from the disk after another program changed it",
+      "notes": "VS Code's word for a window and Notepad++'s title for this question. Notepad++ also says «обновить», which here is an update of Stilion"
+    },
+    {
+      "term": "reopen with encoding",
+      "translation": "повторно открыть в кодировке",
+      "context": "To read a file again in another encoding",
+      "notes": "VS Code's command"
+    },
+    {
+      "term": "save",
+      "translation": "сохранить",
+      "context": "To keep a file's text on the disk",
+      "notes": "«Сохранить как», «Сохранить все», «Сохранить в кодировке», as in VS Code"
+    },
+    {
+      "term": "save automatically",
+      "translation": "автоматически сохранять",
+      "context": "The setting; its Off is «Никогда»",
+      "notes": "«Автосохранение» only in the developers' documentation"
+    },
+    {
+      "term": "unsaved changes",
+      "translation": "несохранённые изменения",
+      "context": "What was typed since the last save",
+      "notes": "VS Code's words"
+    },
+    {
+      "term": "lose your changes",
+      "translation": "несохранённые изменения будут потеряны",
+      "context": "What a question warns of",
+      "notes": "A sentence of its own after the question"
+    },
+    {
+      "term": "on disk",
+      "translation": "на диске",
+      "context": "In the file itself, as opposed to the editor",
+      "notes": "«Изменился на диске», «удалён с диска»"
+    },
+    {
+      "term": "delete, remove",
+      "translation": "удалить",
+      "context": "Delete a file, a folder or text; remove something from Stilion, such as an imported language",
+      "notes": "One word for both, as in Windows and VS Code; the sentence says what is deleted"
+    },
+    {
+      "term": "dismiss, clear all",
+      "translation": "убрать, очистить все",
+      "context": "Takes one notification off the list, or all of them",
+      "notes": "«Очистить все» is VS Code's; for one, VS Code also says «Очистить», which sounds wrong of a single notification"
+    },
+    {
+      "term": "exit, close",
+      "translation": "выход, закрыть",
+      "context": "Exit Stilion; close a tab, a window or a dialog",
+      "notes": "The command is «Выход», a noun, as in Windows, VS Code and Ondine; the verb is «выйти из Stilion»"
+    },
+    {
+      "term": "backup, session",
+      "translation": "резервная копия, сеанс",
+      "context": "What brings the windows, tabs and unsaved changes back at the next start",
+      "notes": "VS Code's hot exit is «горячий выход»: never used. Say «Stilion восстанавливает то, что было открыто»"
+    },
+    {
+      "term": "settings",
+      "translation": "настройки",
+      "context": "What the user chooses in Settings; its parts are «разделы»: «Общие», «Редактор», «Внешний вид», «Файлы»",
+      "notes": "The owner's choice, and Ondine's word. VS Code says «параметры»; «Параметры» is Windows' own Settings"
+    },
+    {
+      "term": "interface language",
+      "translation": "язык интерфейса",
+      "context": "The human language Stilion is in",
+      "notes": "As in Ondine; its first choice is «Язык системы»"
+    },
+    {
+      "term": "language",
+      "translation": "язык программирования",
+      "context": "The programming language of a file",
+      "notes": "In full in commands and titles, «Изменить язык программирования», since «язык» alone may be the interface's; «язык» where it's clear. VS Code's «языковой режим» isn't used"
+    },
+    {
+      "term": "Plain Text",
+      "translation": "Простой текст",
+      "context": "What the status bar and Change Language call a file in no programming language",
+      "notes": "VS Code's name. Notepad++ says «Обычный текст»"
+    },
+    {
+      "term": "color",
+      "translation": "подсветка синтаксиса",
+      "context": "What Stilion does with code",
+      "notes": "The usual words in Russian editors, Notepad++ and VS Code; the verb is «подсвечивать»"
+    },
+    {
+      "term": "grammar",
+      "translation": "грамматика",
+      "context": "The file that says how to color a language",
+      "notes": "VS Code's word"
+    },
+    {
+      "term": "theme",
+      "translation": "тема",
+      "context": "A set of colors for the window and the code; «цветовая тема» where «тема» alone isn't clear",
+      "notes": "VS Code's words"
+    },
+    {
+      "term": "high contrast",
+      "translation": "высокий контраст",
+      "context": "Windows' setting and the themes for it",
+      "notes": "The themes, as VS Code names them: «Светлая высококонтрастная», «Тёмная высококонтрастная»"
+    },
+    {
+      "term": "extension",
+      "translation": "расширение",
+      "context": "A VS Code extension, a .vsix file",
+      "notes": "VS Code's word. The end of a file's name is never called so in the interface"
+    },
+    {
+      "term": "import",
+      "translation": "импортировать",
+      "context": "To add a theme or a language from a file",
+      "notes": "«Импортировано: Monokai»"
+    },
+    {
+      "term": "encoding",
+      "translation": "кодировка",
+      "context": "How a file stores its characters",
+      "notes": "VS Code's and Windows' word. The names of encodings are Windows' own, in lowercase after a comma: «Windows-1251, кириллица», «западноевропейская»"
+    },
+    {
+      "term": "line ending",
+      "translation": "символ конца строки",
+      "context": "What ends a line in the file: LF, CRLF or CR",
+      "notes": "VS Code's word (files.eol); the submenu is «Символы конца строки»"
+    },
+    {
+      "term": "line break",
+      "translation": "перевод строки",
+      "context": "The character in the editor, in what Undo and Redo say",
+      "notes": "Not «перенос», which is word wrap"
+    },
+    {
+      "term": "word wrap",
+      "translation": "перенос по словам",
+      "context": "Long lines shown on several lines; the verb is «переносить»",
+      "notes": "VS Code's and Windows' command"
+    },
+    {
+      "term": "indent, outdent",
+      "translation": "увеличить отступ, уменьшить отступ",
+      "context": "To move lines one level to the right or to the left",
+      "notes": "VS Code's and Notepad++'s noun, «отступ»; VS Code's command is «Увеличить отступ». Said as «Отступ увеличен: 3 строки»"
+    },
+    {
+      "term": "undo, redo",
+      "translation": "отменить, повторить",
+      "context": "The commands on the Edit menu",
+      "notes": "VS Code's menu. Said as nouns: «Отмена: …», «Повтор: …». VS Code also has «Вернуть» for redo"
+    },
+    {
+      "term": "find",
+      "translation": "найти",
+      "context": "To look for text in the open file; the dialog and its commands",
+      "notes": "«Найти далее», «Найти ранее», as in VS Code and Windows. The noun is «поиск»"
+    },
+    {
+      "term": "replace",
+      "translation": "заменить",
+      "context": "To put other text in place of a match",
+      "notes": "«Заменить все», as in VS Code"
+    },
+    {
+      "term": "match",
+      "translation": "совпадение",
+      "context": "A place where the text was found",
+      "notes": "VS Code's and Notepad++'s word"
+    },
+    {
+      "term": "match case, whole word",
+      "translation": "с учётом регистра, слово целиком",
+      "context": "The check boxes of Find",
+      "notes": "VS Code's words"
+    },
+    {
+      "term": "wrapped to the top, wrapped to the bottom",
+      "translation": "поиск продолжен с начала, поиск продолжен с конца",
+      "context": "A search went past the end or the start of the file and went on from the other side"
+    },
+    {
+      "term": "regular expression",
+      "translation": "регулярное выражение",
+      "context": "What is typed in Find with the check box checked",
+      "notes": "«Шаблон» is what hides files in the explorer"
+    },
+    {
+      "term": "log",
+      "translation": "журнал",
+      "context": "The files where Stilion writes what happened",
+      "notes": "VS Code's word. «Подробности в журнале.»"
+    },
+    {
+      "term": "recently opened",
+      "translation": "недавно открытые",
+      "context": "The files and folders of Open Recent",
+      "notes": "The command is «Открыть недавние». VS Code's menu says «Открыть последние», its lists «недавно открытые»"
+    },
+    {
+      "term": "permission",
+      "translation": "разрешение",
+      "context": "You don't have permission to open it",
+      "notes": "Windows' word: «У вас нет разрешения…»; not «права»"
+    },
+    {
+      "term": "isn't there",
+      "translation": "не найден; больше не существует",
+      "context": "A file or a folder that isn't where it was",
+      "notes": "«Файл не найден»; «{0} больше не существует», when Stilion knew it, as in VS Code"
+    },
+    {
+      "term": "path, relative path",
+      "translation": "путь, относительный путь",
+      "context": "Where a file is, in full or from the open folder",
+      "notes": "VS Code's words"
+    },
+    {
+      "term": "command line",
+      "translation": "командная строка",
+      "context": "Where the stilion command is typed"
+    },
+    {
+      "term": "clipboard",
+      "translation": "буфер обмена",
+      "context": "Where copied text is kept",
+      "notes": "Windows' word"
+    },
+    {
+      "term": "MB",
+      "translation": "МБ",
+      "context": "Sizes, 1024-based, as File Explorer writes them",
+      "notes": "From Ondine: КБ, МБ, ГБ. A field's label says «в мегабайтах»"
+    },
+    {
+      "term": "update",
+      "translation": "обновление",
+      "context": "A newer version, and installing it",
+      "notes": "As in Ondine"
+    },
+    {
+      "term": "release notes",
+      "translation": "примечания к выпуску",
+      "context": "What's new in a version",
+      "notes": "From Ondine. Plural; «на примечаниях к выпуску»"
+    },
+    {
+      "term": "installer",
+      "translation": "программа установки",
+      "context": "The program that installs Stilion",
+      "notes": "From Ondine. Feminine; not «инсталлятор» or «установщик»"
+    },
+    {
+      "term": "release notes",
+      "translation": "примечания к выпуску",
+      "context": "What changed in a version, shown when it's offered as an update",
+      "notes": "As in Ondine"
+    },
+    {
+      "term": "skip",
+      "translation": "пропустить",
+      "context": "Not to be told of one version of Stilion again",
+      "notes": "«Пропустить эту версию»"
+    },
+    {
+      "term": "language server",
+      "translation": "языковой сервер",
+      "context": "The program that gives completion, problems and the rest for a language",
+      "notes": "VS Code's word"
+    },
+    {
+      "term": "completion",
+      "translation": "автозавершение",
+      "context": "The list of what could be typed next",
+      "notes": "VS Code's and Notepad++'s word; not «автодополнение» or «IntelliSense»"
+    },
+    {
+      "term": "problem",
+      "translation": "проблема",
+      "context": "An error or a warning a language server found; the page is «Проблемы»",
+      "notes": "VS Code's word"
+    },
+    {
+      "term": "definition, reference",
+      "translation": "определение, ссылка",
+      "context": "Where a name is defined, and where it's used",
+      "notes": "VS Code's words"
+    },
+    {
+      "term": "remote",
+      "translation": "удалённый",
+      "context": "A computer or a WSL system where the files are, reached over SSH or in WSL",
+      "notes": "VS Code's word. It also means deleted, so always with a noun: «удалённый компьютер», never «удалённый файл»"
+    },
+    {
+      "term": "Open with Stilion",
+      "translation": "Открыть с помощью Stilion",
+      "context": "The command the installer can add to File Explorer's menu for files and folders",
+      "notes": "Windows' own command is «Открыть с помощью»"
+    }
+  ]
+}

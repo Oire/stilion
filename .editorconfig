@@ -9,6 +9,10 @@ trim_trailing_whitespace = true
 charset = utf-8
 max_line_length = 120
 
+# cmd.exe can misread a batch file with LF endings.
+[*.cmd]
+end_of_line = crlf
+
 [*.md]
 trim_trailing_whitespace = false
 

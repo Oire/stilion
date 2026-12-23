@@ -2,11 +2,11 @@
 
 ## Overview
 
-This phase gives Punctum IntelliSense through language servers: completion, signature help, hover,
+This phase gives Stilion IntelliSense through language servers: completion, signature help, hover,
 go to definition, references, rename, diagnostics with a problems pane, semantic-token coloring, Go to
 Symbol, and method navigation (F7, Shift+F7). It's a hand-written LSP client for the subset the master
 plan lists, talking to one server per language: C#, PHP, C and C++, JavaScript and TypeScript, and
-Kotlin. Punctum ships these servers itself, with their runtimes, wherever their licenses allow, so they
+Kotlin. Stilion ships these servers itself, with their runtimes, wherever their licenses allow, so they
 work without installing anything; a server the user prefers can replace any of them in Settings. Code
 actions come after v1.
 
@@ -25,19 +25,21 @@ the Interface section's IntelliSense, method navigation and problems pane above 
 `IAnnouncer`, `CapturingAnnouncer`, `SettingsService`, `SettingsDialog`, `ColoringController`,
 `ShownColorTracker`, `LineTokenizer`, `ThemeColors`, `ThemeCatalog`. Before Task 1, check each against
 the code and update this plan where they differ (mark the changes with "➕"). ➕ Phase 2
-(`003-first-release.md`, added on 2026-12-20) built the bottom pane, notifications
+(`completed/003-first-release.md`, added on 2026-12-20) built the bottom pane, notifications
 (`NotificationCenter`) and the installer; Phase 3 built `tools.json`, `Update-Tools.ps1` and
-`ToolDownloader`, which this plan uses for the servers.
+`ToolDownloader`, which this plan uses for the servers. ➕ What Phase 2 left for later phases (the panel's pages,
+strings and catalogs, letters, right to left, the tests' parts) is listed in Phase 3's plan
+(`004-navigation-and-search.md`, or its copy in `completed/`) and holds here too.
 
 ## Done when
 
-- [ ] Punctum bundles a server for every language it may redistribute one for (with its runtime when it
+- [ ] Stilion bundles a server for every language it may redistribute one for (with its runtime when it
   needs one), recorded in `docs/language-servers.md`; opening a file of such a language starts its server
   once, on the first such file, with nothing to install; a server that can't be found says so once, with
   what to do; a crashed server restarts up to 3 times in 3
   minutes, then the status bar offers Restart
 - [ ] ➕ the server catalog covers more languages than the five (Rust, Go, Python, Ruby, Zig, D, Lua,
-  Julia, Nim and others Task 6 finds): a server Punctum may download is offered for download on the first
+  Julia, Nim and others Task 6 finds): a server Stilion may download is offered for download on the first
   file of its language and in Settings, and so is a bundled one left out at install; a server that comes
   with its language's own tools is found on `PATH`, its install command offered when it's missing
 - [ ] ➕ the installer ships the bundled servers, the large ones as components checked by default
@@ -63,15 +65,18 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 
 ## Validation commands
 
-- build: `dotnet build Punctum.slnx`
-- test: `dotnet test --project tests/Punctum.Tests`
-- Engine tests: `dotnet test --project tests/Punctum.Engine.Tests`
-- format check: `dotnet format Punctum.slnx --verify-no-changes`
+- build: `dotnet build Stilion.slnx`
+- test: `./scripts/Test-App.ps1`
+- Engine tests: `dotnet test --project tests/Stilion.Engine.Tests`
+- format check: `dotnet format Stilion.slnx --verify-no-changes`
+- ➕ catalogs: `./scripts/Check-Catalogs.ps1`
 - publish and smoke run: `./scripts/Test-Publish.ps1`
+- installer (it really installs on the computer, so only once its user has agreed): ➕
+  `./installer/Build-Installer.ps1 -AllowDirty`, then `./installer/Test-Installer.ps1`
 - measurements (not in CI, with JAWS running): `./scripts/Measure-Performance.ps1`
 - bundled servers (from Task 6, once per machine): `./scripts/Get-LanguageServers.ps1`
 - real servers (nightly, or by hand after fetching the servers, from Task 19):
-  `dotnet test --project tests/Punctum.Tests -- --filter-trait "Category=RealLanguageServers"`
+  `dotnet test --project tests/Stilion.Tests -- --filter-trait "Category=RealLanguageServers"`
 
 ## Context
 
@@ -87,7 +92,7 @@ the code and update this plan where they differ (mark the changes with "➕"). �
   - `search.md`: before Task 6 (pinned tools), Task 14 and Task 16 (the filter-and-list dialog).
   - `notifications.md`: before Tasks 6 and 7; `releasing.md`: before Task 6 (the installer).
   - `localization.md`: before any task that adds a string the user sees.
-  - `testing.md`: before writing any test in `tests/Punctum.Tests`.
+  - `testing.md`: before writing any test in `tests/Stilion.Tests`.
 - The Decisions of the Phase 1 and Phase 3 plans.
 - The Language Server Protocol specification, 3.17 (`microsoft.github.io/language-server-protocol`):
   the base protocol (`Content-Length` headers), lifecycle, text synchronization, and the requests this
@@ -106,21 +111,21 @@ the code and update this plan where they differ (mark the changes with "➕"). �
   (`workspace/configuration` with nulls, `client/registerCapability` accepted, `window/workDoneProgress/create`
   accepted, `window/showMessageRequest` answered with no choice, `window/showMessage` and
   `window/logMessage` logged, errors shown once in the status bar).
-- ➕ **The client is Punctum's own, not a library** (asked on 2026-12-20). The .NET LSP libraries
+- ➕ **The client is Stilion's own, not a library** (asked on 2026-12-20). The .NET LSP libraries
   (OmniSharp's, and Microsoft's protocol types with StreamJsonRpc) are built around reflection and
   Newtonsoft.Json, which Native AOT doesn't take, and they cover far more than the subset above. The
-  protocol types and the client (`Oire.Punctum.Lsp`) reference no WxKit, as the tokenizer doesn't, so
+  protocol types and the client (`Oire.Stilion.Lsp`) reference no WxKit, as the tokenizer doesn't, so
   they could become a library of their own later if another project wants them; until then they stay
   in the app (CLAUDE.md, "Layering": no projects for organization's sake).
 - ➕ **Servers hear the interface language**: `initialize` sends `locale`, the interface language's tag
   ("ru", "fr"; "en" for English), so a server that has messages in that language uses them
   (TypeScript's diagnostics, for one). A new interface language applies at the next start, when the
   servers start again anyway.
-- **JSON-RPC lives in the Engine**, under `Oire.Punctum.Engine.JsonRpc`, with framing kept apart from
+- **JSON-RPC lives in the Engine**, under `Oire.Stilion.Engine.JsonRpc`, with framing kept apart from
   the endpoint: this phase's `Content-Length` framing for LSP, and Phase 5's channel framing for the
   agent's channel 0 reuse the same endpoint. Messages are serialized through `JsonTypeInfo<T>` from
   source-generated contexts (Native AOT). The LSP types and the client stay in the app
-  (`Oire.Punctum.Lsp`): the agent passes language-server bytes through without parsing them.
+  (`Oire.Stilion.Lsp`): the agent passes language-server bytes through without parsing them.
 - **Servers start through the workspace**: `IWorkspace.StartProcessAsync` gives a process's standard
   input, output and error as streams. `LocalWorkspace` starts a local process; Phase 5's
   `RemoteWorkspace` starts it on the remote machine and gives a channel's streams.
@@ -129,7 +134,7 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 - **Positions** are converted through the document's `LineMap` (text lines at `\n`, UTF-16 columns);
   the client offers only `utf-16` as the position encoding. URIs come from the workspace
   (`IWorkspace.ToUri` and `FromUri`): `file:///C:/...` locally, the Linux path remotely.
-- **Punctum ships every server it may redistribute** (the user's decision: ship the most we can). For
+- **Stilion ships every server it may redistribute** (the user's decision: ship the most we can). For
   each language, Task 6 picks a maintained server whose license allows bundling, and its runtime when it
   needs one, also redistributable. The candidates: C and C++ `clangd` (LLVM's standalone Windows build);
   JavaScript and TypeScript `typescript-language-server` with `typescript`, on a bundled Node.js; PHP
@@ -141,34 +146,34 @@ the code and update this plan where they differ (mark the changes with "➕"). �
   in `THIRD-PARTY-NOTICES.md` with its license. ➕ Their versions and checksums live in Phase 3's
   `tools.json`, and `Update-Tools.ps1` (with npm's registry added) opens a pull request when one moves.
 - ➕ **More languages through a server catalog** (the user's decision, 2026-12-20). An embedded catalog
-  (`src/Punctum/Lsp/LanguageServerCatalog.json`) lists, per language, its language ids, its server, how
-  Punctum gets it and how it starts (the executable, or the runtime and script, and the arguments,
+  (`src/Stilion/Lsp/LanguageServerCatalog.json`) lists, per language, its language ids, its server, how
+  Stilion gets it and how it starts (the executable, or the runtime and script, and the arguments,
   relative to the server's folder). Three ways to get one:
   - **bundled**: the five above, shipped by the installer;
   - **downloaded on request**: a server published upstream as one archive that runs as it is, or on a
-    runtime Punctum bundles (a GitHub release's binary, or an npm package with no dependencies, on the
+    runtime Stilion bundles (a GitHub release's binary, or an npm package with no dependencies, on the
     bundled Node.js), such as `rust-analyzer` for Rust, `zls` for Zig, `serve-d` for D,
     `lua-language-server` for Lua, Pyright or basedpyright for Python, `taplo` for TOML and `marksman`
     for Markdown. Its version and checksums are in `tools.json`, and `ToolDownloader` fetches it;
   - **the language's own tools**: a server that runs inside its language's toolchain, which a developer
     in that language already has, such as `gopls` for Go, `ruby-lsp` for Ruby, `LanguageServer.jl` for
     Julia, `nimlangserver` for Nim, the Dart SDK's server, `sourcekit-lsp` for Swift, `fsautocomplete`
-    for F#. Punctum finds it on `PATH` and, when it's missing, gives its install command to copy;
-    Punctum never runs a package manager for the user.
+    for F#. Stilion finds it on `PATH` and, when it's missing, gives its install command to copy;
+    Stilion never runs a package manager for the user.
   Task 6 checks each candidate (maintained, runs over standard input and output on Windows, its license)
   and records the result in `docs/language-servers.md`. A language with no TextMate grammar in
   TextMateSharp (Zig, D, Nim, TOML) may name a grammar in the catalog, downloaded with its server and
   imported as Phase 1 imports grammars, when its license allows.
-- **Where bundled servers live**: `servers\<language>\` beside `punctum.exe`, shared runtimes in
+- **Where bundled servers live**: `servers\<language>\` beside `stilion.exe`, shared runtimes in
   `servers\runtimes\` (`node`, `java`); during development `artifacts/servers/`, filled by
   `./scripts/Get-LanguageServers.ps1`. ➕ Phase 2's installer ships them all; any that's large (Task 6
   records the sizes; over about 50 MB with its runtime, such as a Java-based Kotlin server) is an
   installer component, checked by default, so the user can leave it out.
 - ➕ **Servers added afterward** (the user's decision, 2026-12-20: a user who suddenly needs Python or
   Kotlin gets it without reinstalling): a downloadable server, or a bundled one left out at install, is
-  downloaded on request into `%LOCALAPPDATA%\Oire\Punctum\tools\servers\<language>\<version>\`,
+  downloaded on request into `%LOCALAPPDATA%\Oire\Stilion\tools\servers\<language>\<version>\`,
   with the runtime it needs (`tools\runtimes\`) when the installed one isn't there. Never beside
-  `punctum.exe`, which Program Files doesn't allow (Phase 2's Decisions).
+  `stilion.exe`, which Program Files doesn't allow (Phase 2's Decisions).
 - **Which command runs**: a command the user set in Settings; otherwise the bundled server; otherwise ➕
   the downloaded one; otherwise the default command on `PATH` (a server the user installed). Only when
   none is found does the user hear of it, once, ➕ through a notification (Phase 2) with what they can
@@ -193,7 +198,7 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 - Never block the GUI thread on a server: requests are awaited asynchronously, results applied on the
   GUI thread, and a result that arrives after the document changed is dropped (versions), never
   applied to the wrong text.
-- Underlines and semantic colors go through WxKit's `TextCtrl.SetStyles` (Punctum's `TextColorizer`),
+- Underlines and semantic colors go through WxKit's `TextCtrl.SetStyles` (Stilion's `TextColorizer`),
   under the same rules as coloring (`docs/architecture/coloring.md`): no undo entry, no modified flag,
   no selection change, no `TextChanged`, no event a screen reader announces; the silence tests cover
   them.
@@ -207,10 +212,10 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 1: Start processes and make URIs through the workspace
 
 #### Files
-- Create: `src/Punctum.Engine/Workspaces/IWorkspaceProcess.cs`, `WorkspaceProcessStart.cs`,
+- Create: `src/Stilion.Engine/Workspaces/IWorkspaceProcess.cs`, `WorkspaceProcessStart.cs`,
   `LocalWorkspaceProcess.cs`
-- Modify: `src/Punctum.Engine/Workspaces/IWorkspace.cs`, `LocalWorkspace.cs`
-- Create: `tests/Punctum.Engine.Tests/Workspaces/LocalWorkspaceProcessTests.cs`, `WorkspaceUriTests.cs`
+- Modify: `src/Stilion.Engine/Workspaces/IWorkspace.cs`, `LocalWorkspace.cs`
+- Create: `tests/Stilion.Engine.Tests/Workspaces/LocalWorkspaceProcessTests.cs`, `WorkspaceUriTests.cs`
 
 #### Steps
 - [ ] `IWorkspace.StartProcessAsync(WorkspaceProcessStart, CancellationToken)`: a command, its
@@ -231,10 +236,10 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 2: Add a JSON-RPC endpoint with `Content-Length` framing
 
 #### Files
-- Create: `src/Punctum.Engine/JsonRpc/JsonRpcEndpoint.cs`, `IMessageFraming.cs`,
+- Create: `src/Stilion.Engine/JsonRpc/JsonRpcEndpoint.cs`, `IMessageFraming.cs`,
   `ContentLengthFraming.cs`, `JsonRpcError.cs`, `JsonRpcException.cs`, `JsonRpcEnvelope.cs`,
   `JsonRpcJsonContext.cs`, `IJsonRpcTrace.cs`
-- Create: `tests/Punctum.Engine.Tests/JsonRpc/ContentLengthFramingTests.cs`, `JsonRpcEndpointTests.cs`
+- Create: `tests/Stilion.Engine.Tests/JsonRpc/ContentLengthFramingTests.cs`, `JsonRpcEndpointTests.cs`
 
 #### Steps
 - [ ] `IMessageFraming`: reads and writes whole messages (UTF-8 JSON payloads) on a duplex pair of
@@ -256,13 +261,13 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 3: Declare the LSP types and convert positions
 
 #### Files
-- Create: `src/Punctum/Lsp/Protocol/` (one record per file: `Position`, `Range`, `Location`,
+- Create: `src/Stilion/Lsp/Protocol/` (one record per file: `Position`, `Range`, `Location`,
   `TextDocumentIdentifier`, `TextDocumentItem`, `TextDocumentContentChangeEvent`, `InitializeParams`,
   `ClientCapabilities` and its parts, `ServerCapabilities` and its parts, `CompletionItem`,
   `CompletionList`, `Hover`, `SignatureHelp`, `Diagnostic`, `DocumentSymbol`, `SymbolInformation`,
-  `WorkspaceEdit`, `TextEdit`, `SemanticTokens`, and the params of each request), `src/Punctum/Lsp/LspJsonContext.cs`,
-  `src/Punctum/Lsp/LspPositions.cs`
-- Create: `tests/Punctum.Tests/Lsp/LspJsonContextTests.cs`, `LspPositionsTests.cs`
+  `WorkspaceEdit`, `TextEdit`, `SemanticTokens`, and the params of each request), `src/Stilion/Lsp/LspJsonContext.cs`,
+  `src/Stilion/Lsp/LspPositions.cs`
+- Create: `tests/Stilion.Tests/Lsp/LspJsonContextTests.cs`, `LspPositionsTests.cs`
 
 #### Steps
 - [ ] The protocol records for the subset in the Decisions, as the 3.17 specification names them,
@@ -275,7 +280,9 @@ the code and update this plan where they differ (mark the changes with "➕"). �
   text before the change (the tracker's old text).
 - [ ] Markdown from hover and documentation turned into plain text for the read-only boxes (headings,
   lists and code blocks kept readable, links as their text, HTML stripped); a small
-  `MarkdownToText` class in `Lsp`. ➕ It also returns the links it found (each link's text and target),
+  `MarkdownToText` class in `Lsp`. ➕ Phase 2's `Utils/ReleaseNotes` already does most of it, for the update dialog:
+  share what is common rather than write it twice. It takes Markdown alone, and leaves a tag as the text it is, so
+  stripping HTML is this class's own. ➕ It also returns the links it found (each link's text and target),
   for the Documentation dialog's Links list (Task 13). C#'s `<see cref="..."/>` and PHP's `@see` reach
   the client as the server writes them: a link when the server makes one, otherwise text; a cref the
   server leaves as XML shows as its name ("see String.Format"), never as markup.
@@ -287,10 +294,10 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 4: Write a scripted fake language server for the tests
 
 #### Files
-- Create: `tests/Punctum.Tests/Lsp/FakeServer/FakeLanguageServer.cs`, `FakeServerScript.cs`,
+- Create: `tests/Stilion.Tests/Lsp/FakeServer/FakeLanguageServer.cs`, `FakeServerScript.cs`,
   `FakeServerStep.cs`, `FakeServerRecording.cs`
-- Modify: `tests/Punctum.Tests/Program.cs` (a `--fake-language-server <script>` mode)
-- Create: `tests/Punctum.Tests/Lsp/FakeServer/FakeLanguageServerTests.cs`
+- Modify: `tests/Stilion.Tests/Program.cs` (a `--fake-language-server <script>` mode)
+- Create: `tests/Stilion.Tests/Lsp/FakeServer/FakeLanguageServerTests.cs`
 
 #### Steps
 - [ ] `FakeLanguageServer`: speaks the base protocol over a pair of streams, answers `initialize` with
@@ -309,9 +316,9 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 5: Keep a server in step with the documents
 
 #### Files
-- Create: `src/Punctum/Lsp/LanguageClient.cs`, `src/Punctum/Lsp/OpenDocument.cs`,
-  `src/Punctum/Lsp/LanguageIds.cs`
-- Create: `tests/Punctum.Tests/Lsp/LanguageClientTests.cs`
+- Create: `src/Stilion/Lsp/LanguageClient.cs`, `src/Stilion/Lsp/OpenDocument.cs`,
+  `src/Stilion/Lsp/LanguageIds.cs`
+- Create: `tests/Stilion.Tests/Lsp/LanguageClientTests.cs`
 
 #### Steps
 - [ ] `LanguageClient` over a `JsonRpcEndpoint`: `initialize` with the client capabilities this phase
@@ -337,9 +344,9 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 
 #### Files
 - Create: `scripts/Get-LanguageServers.ps1`, `docs/language-servers.md`, ➕
-  `src/Punctum/Lsp/LanguageServerCatalog.json`
+  `src/Stilion/Lsp/LanguageServerCatalog.json`
 - Modify: `THIRD-PARTY-NOTICES.md`, `.github/workflows/dotnet.yml` (if any test needs the servers), ➕
-  `src/Punctum/Tools/tools.json`, `scripts/Update-Tools.ps1` (npm's registry), `installer/punctum.iss`,
+  `src/Stilion/Tools/tools.json`, `scripts/Update-Tools.ps1` (npm's registry), `installer/stilion.iss`,
   `installer/Build-Installer.ps1`, `installer/Test-Installer.ps1`
 
 #### Steps
@@ -368,8 +375,11 @@ the code and update this plan where they differ (mark the changes with "➕"). �
   ones always installed, large ones checked by default, the runtimes as dependent components installed
   when any server needing them is. `Build-Installer.ps1` runs `Get-LanguageServers.ps1`;
   `Test-Installer.ps1` checks every server is there with all components and that a large one is left out
-  when its component is unticked (`/COMPONENTS=`). The components
+  when its component is unchecked (`/COMPONENTS=`). The components
   page is checked with JAWS and NVDA in the manual check.
+  ➕ The components' texts go into `installer/Languages/Custom.<code>.isl` in all six languages. Every file goes into
+  `[Files]` and `Test-Installer.ps1`'s own list, and `installer/README.md` says what is installed. Check that an update
+  (`/UPDATE`, silent) keeps the components the user chose.
 - [ ] `THIRD-PARTY-NOTICES.md` credits each bundled server and runtime with its license text.
 - [ ] validation commands pass, and `./scripts/Get-LanguageServers.ps1` fills `artifacts/servers/`, ➕
   and `./installer/Build-Installer.ps1 -AllowDirty` and `./installer/Test-Installer.ps1` pass
@@ -377,27 +387,27 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 7: Start servers lazily, report missing ones, restart crashed ones
 
 #### Files
-- Create: `src/Punctum/Lsp/LanguageServerManager.cs`, `src/Punctum/Lsp/LanguageServerState.cs`,
-  `src/Punctum/Lsp/LanguageServerDefaults.cs`, `src/Punctum/Lsp/BundledServers.cs`,
-  `src/Punctum/Lsp/LspTraceLogger.cs`
-- Create: `src/Punctum/Services/Configuration/LanguageServerSettings.cs`, `LanguageServerCommand.cs`
-- Create: `src/Punctum/Ui/SettingsPages/LanguageServersSettingsPage.cs`
-- Modify: `src/Punctum/Ui/MainWindow.cs` (the status bar), `CommandCatalog.cs`, `SettingsJsonContext.cs`,
-  ➕ `src/Punctum/Services/Configuration/AppSettings.cs` (the `languageServers` section),
-  `src/Punctum/Ui/Dialogs/SettingsDialog.cs` (the page)
-- Create: `tests/Punctum.Tests/Lsp/LanguageServerManagerTests.cs`
+- Create: `src/Stilion/Lsp/LanguageServerManager.cs`, `src/Stilion/Lsp/LanguageServerState.cs`,
+  `src/Stilion/Lsp/LanguageServerDefaults.cs`, `src/Stilion/Lsp/BundledServers.cs`,
+  `src/Stilion/Lsp/LspTraceLogger.cs`
+- Create: `src/Stilion/Services/Configuration/LanguageServerSettings.cs`, `LanguageServerCommand.cs`
+- Create: `src/Stilion/Ui/SettingsPages/LanguageServersSettingsPage.cs`
+- Modify: `src/Stilion/Ui/MainWindow.cs` (the status bar), `CommandCatalog.cs`, `SettingsJsonContext.cs`,
+  ➕ `src/Stilion/Services/Configuration/AppSettings.cs` (the `languageServers` section),
+  `src/Stilion/Ui/Dialogs/SettingsDialog.cs` (the page)
+- Create: `tests/Stilion.Tests/Lsp/LanguageServerManagerTests.cs`
 
 #### Steps
 - [ ] `LanguageServerManager`, one per window: a document of a language with a command starts that
   language's server once, through `IWorkspace.StartProcessAsync`, and every later document of it joins
   the same client. A large file gets no server.
 - [ ] `BundledServers` finds a language's bundled server through ➕ the catalog under `servers\` beside
-  `punctum.exe`, or `artifacts/servers/` above it in development, ➕ or downloaded under the `tools`
+  `stilion.exe`, or `artifacts/servers/` above it in development, ➕ or downloaded under the `tools`
   folder, and builds its command with the bundled (or downloaded) runtime. The manager runs, in order:
   the command set in Settings, the bundled server, ➕ the downloaded one, the default command on `PATH`
   (the Decisions' order).
 - [ ] When none is found, it says once per language per session, ➕ in a notification (Phase 2) for
-  that window, with its actions: for a server Punctum bundles but the user left out at install, "The
+  that window, with its actions: for a server Stilion bundles but the user left out at install, "The
   Kotlin language server isn't installed." with Download; for one the catalog downloads, "Python files
   can get IntelliSense from Pyright, 12 MB." with Download (the size from `tools.json`); for one that
   comes with its language's tools, "Go files need gopls for IntelliSense." with Copy Install Command;
@@ -408,7 +418,10 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 - [ ] A server that exits unexpectedly restarts, reopening its documents, up to 3 times in 3 minutes;
   after that the status bar says "C# language server stopped." and Go, Restart Language Server (also in
   the command palette) starts it again; ➕ a notification says the same, with Restart. Each stop and
-  restart is logged; the user hears only the final stop, once.
+  restart is logged; the user hears only the final stop, once: ➕ `NotificationCenter.Post` announces it, so nothing
+  else does. The notification has a key for the language and the window it concerns.
+- [ ] ➕ Every server has ended before Stilion's own process does. An update's installer waits for `stilion.exe` alone,
+  and couldn't replace the files of a server that still runs from `servers\`.
 - [ ] Settings: `languageServers.commands` per language (command and arguments), empty by default,
   meaning the bundled server; `languageServers.trace` logs every message to `logs\lsp-<language>.log`
   through `LspTraceLogger`. The settings page lists the languages, each saying which server runs now
@@ -426,11 +439,11 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 8: Store diagnostics, underline them, and count them
 
 #### Files
-- Create: `src/Punctum/Lsp/DiagnosticStore.cs`, `src/Punctum/Coloring/DiagnosticUnderliner.cs`
-- Modify: `src/Punctum/Coloring/TextColorizer.cs` (underlines), `src/Punctum/Ui/MainWindow.cs` (the
+- Create: `src/Stilion/Lsp/DiagnosticStore.cs`, `src/Stilion/Coloring/DiagnosticUnderliner.cs`
+- Modify: `src/Stilion/Coloring/TextColorizer.cs` (underlines), `src/Stilion/Ui/MainWindow.cs` (the
   problems field)
-- Create: `tests/Punctum.Tests/Lsp/DiagnosticStoreTests.cs`, `tests/Punctum.Tests/Coloring/DiagnosticUnderlinerTests.cs`
-- Modify: `tests/Punctum.Tests/Accessibility/ColoringSilenceTests.cs`
+- Create: `tests/Stilion.Tests/Lsp/DiagnosticStoreTests.cs`, `tests/Stilion.Tests/Coloring/DiagnosticUnderlinerTests.cs`
+- Modify: `tests/Stilion.Tests/Accessibility/ColoringSilenceTests.cs`
 
 #### Steps
 - [ ] `DiagnosticStore`: per window, the latest `publishDiagnostics` per URI, with each diagnostic's
@@ -443,7 +456,8 @@ the code and update this plan where they differ (mark the changes with "➕"). �
   they are), so it stays out of the undo history and the modified flag as colors do, and setting
   only what differs from what the text shows, as `ShownColorTracker` does for colors.
 - [ ] The status bar's problems field: "2 errors, 1 warning", "No problems", or empty with no server.
-  It changes silently.
+  It changes silently. ➕ The field is there, 10 wide while it was empty: give it its room in
+  `MainWindow.FieldWidths` (90 for the English), and check the longest translation.
 - [ ] tests: the store replaces, clears and shifts ranges with edits; underlining keeps the text,
   selection, undo history and modified flag (the `ColoringLeavesEditingAloneTests` checks) and raises nothing a
   screen reader announces (a silence test beside the coloring ones, with its control test); the status
@@ -453,13 +467,13 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 9: The Problems pane, F8, and the problem sound
 
 #### Files
-- Create: `src/Punctum/Ui/Panes/ProblemsPane.cs`, `src/Punctum/Lsp/ProblemNavigator.cs`,
-  `src/Punctum/Lsp/ProblemSoundPlayer.cs`, `src/Punctum/Sounds/problem.wav` (embedded)
-- Create: `src/Punctum/Services/Configuration/IntelliSenseSettings.cs` (with its first setting,
+- Create: `src/Stilion/Ui/Panes/ProblemsPane.cs`, `src/Stilion/Lsp/ProblemNavigator.cs`,
+  `src/Stilion/Lsp/ProblemSoundPlayer.cs`, `src/Stilion/Sounds/problem.wav` (embedded)
+- Create: `src/Stilion/Services/Configuration/IntelliSenseSettings.cs` (with its first setting,
   `problemSound`)
-- Modify: `CommandCatalog.cs`, `src/Punctum/Ui/Panes/BottomPane.cs`, ➕
-  `src/Punctum/Services/Configuration/AppSettings.cs` (the `intelliSense` section)
-- Create: `tests/Punctum.Tests/Ui/Panes/ProblemsPaneTests.cs`, `tests/Punctum.Tests/Lsp/ProblemNavigatorTests.cs`
+- Modify: `CommandCatalog.cs`, `src/Stilion/Ui/Panes/BottomPane.cs`, ➕
+  `src/Stilion/Services/Configuration/AppSettings.cs` (the `intelliSense` section)
+- Create: `tests/Stilion.Tests/Ui/Panes/ProblemsPaneTests.cs`, `tests/Stilion.Tests/Lsp/ProblemNavigatorTests.cs`
 
 #### Steps
 - [ ] `ProblemsPane`, a page of the bottom pane (View, Problems, Ctrl+Shift+M): a tree labeled
@@ -474,7 +488,7 @@ the code and update this plan where they differ (mark the changes with "➕"). �
   follows). No problems: "No problems."
 - [ ] `ProblemSoundPlayer`: when the caret moves onto a line with an error or a warning (from another
   line, not while typing on it), plays a short sound (WxKit `Sound.FromStream` from the embedded WAV,
-  one for errors and a softer one for warnings, made for Punctum or under a license that allows it,
+  one for errors and a softer one for warnings, made for Stilion or under a license that allows it,
   credited in `THIRD-PARTY-NOTICES.md`), if the `problemSound` setting is on (default on).
 - [ ] tests: the pane's tree from a store's contents and its updates, without the selection moving;
   Enter opens; F8 and Shift+F8 order across files and wrapping, with their announcements; the sound
@@ -484,9 +498,9 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 10: Complete: request, filter and apply
 
 #### Files
-- Create: `src/Punctum/Lsp/CompletionSession.cs`, `src/Punctum/Lsp/CompletionCandidate.cs`,
-  `src/Punctum/Lsp/SnippetText.cs`
-- Create: `tests/Punctum.Tests/Lsp/CompletionSessionTests.cs`, `SnippetTextTests.cs`
+- Create: `src/Stilion/Lsp/CompletionSession.cs`, `src/Stilion/Lsp/CompletionCandidate.cs`,
+  `src/Stilion/Lsp/SnippetText.cs`
+- Create: `tests/Stilion.Tests/Lsp/CompletionSessionTests.cs`, `SnippetTextTests.cs`
 
 #### Steps
 - [ ] `CompletionSession`: opens at the caret on a trigger (an identifier character typed when the
@@ -510,10 +524,10 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 11: The completion popup and its keyboard
 
 #### Files
-- Create: `src/Punctum/Ui/CompletionPopup.cs`, `src/Punctum/Lsp/CompletionFeedback.cs`,
-  `src/Punctum/Sounds/completion.wav` (embedded), `src/Punctum/Ui/SettingsPages/IntelliSenseSettingsPage.cs`
-- Modify: `IntelliSenseSettings.cs` (completion trigger, Enter accepts, feedback mode), `src/Punctum/Ui/EditorPage.cs`
-- Create: `tests/Punctum.Tests/Ui/CompletionPopupTests.cs`, `tests/Punctum.Tests/Lsp/CompletionFeedbackTests.cs`
+- Create: `src/Stilion/Ui/CompletionPopup.cs`, `src/Stilion/Lsp/CompletionFeedback.cs`,
+  `src/Stilion/Sounds/completion.wav` (embedded), `src/Stilion/Ui/SettingsPages/IntelliSenseSettingsPage.cs`
+- Modify: `IntelliSenseSettings.cs` (completion trigger, Enter accepts, feedback mode), `src/Stilion/Ui/EditorPage.cs`
+- Create: `tests/Stilion.Tests/Ui/CompletionPopupTests.cs`, `tests/Stilion.Tests/Lsp/CompletionFeedbackTests.cs`
 
 #### Steps
 - [ ] `CompletionPopup`: a `PopupWindow` (not transient: it must not take the focus) under the caret
@@ -539,9 +553,9 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 12: Speak signature help
 
 #### Files
-- Create: `src/Punctum/Lsp/SignatureHelpController.cs`, `src/Punctum/Ui/SignaturePopup.cs`
-- Modify: `CommandCatalog.cs`, `src/Punctum/Ui/EditorPage.cs`
-- Create: `tests/Punctum.Tests/Lsp/SignatureHelpControllerTests.cs`
+- Create: `src/Stilion/Lsp/SignatureHelpController.cs`, `src/Stilion/Ui/SignaturePopup.cs`
+- Modify: `CommandCatalog.cs`, `src/Stilion/Ui/EditorPage.cs`
+- Create: `tests/Stilion.Tests/Lsp/SignatureHelpControllerTests.cs`
 
 #### Steps
 - [ ] Typing `(` or `,` (and the server's signature trigger characters) requests signature help; the
@@ -563,9 +577,9 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 13: Show hover documentation
 
 #### Files
-- Create: `src/Punctum/Ui/Dialogs/DocumentationDialog.cs`, `src/Punctum/Lsp/HoverController.cs`
-- Modify: `CommandCatalog.cs`, `src/Punctum/Ui/EditorPage.cs`
-- Create: `tests/Punctum.Tests/Lsp/HoverControllerTests.cs`, `tests/Punctum.Tests/Ui/Dialogs/DocumentationDialogTests.cs`
+- Create: `src/Stilion/Ui/Dialogs/DocumentationDialog.cs`, `src/Stilion/Lsp/HoverController.cs`
+- Modify: `CommandCatalog.cs`, `src/Stilion/Ui/EditorPage.cs`
+- Create: `tests/Stilion.Tests/Lsp/HoverControllerTests.cs`, `tests/Stilion.Tests/Ui/Dialogs/DocumentationDialogTests.cs`
 
 #### Steps
 - [ ] Edit, Show Documentation (Ctrl+K Ctrl+I): requests hover at the caret and opens
@@ -574,7 +588,7 @@ the code and update this plan where they differ (mark the changes with "➕"). �
   returns to the editor. No documentation says "No documentation here." and opens nothing.
 - [ ] ➕ When the documentation has links, a list labeled "Links" follows the text box, each item the
   link's text and where it goes; Enter on one opens a web link in the browser, and a file link (with its
-  line, when it has one) in the editor, closing the dialog. A link Punctum can't open (a server's own
+  line, when it has one) in the editor, closing the dialog. A link Stilion can't open (a server's own
   scheme) keeps its text in the box and stays out of the list. Following a reference to a symbol by its
   name (`workspace/symbol`) comes after v1.
 - [ ] ➕ Ctrl+K Ctrl+I while the completion list is open shows the selected item's documentation
@@ -591,11 +605,11 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 14: Go to definition and find references
 
 #### Files
-- Create: `src/Punctum/Lsp/NavigationController.cs`, `src/Punctum/Ui/Panes/ReferencesPane.cs`,
-  `src/Punctum/Ui/Panes/IResultList.cs`
-- Modify: `src/Punctum/Ui/Panes/SearchPane.cs` (implements `IResultList`), `CommandCatalog.cs`,
-  `src/Punctum/Ui/EditorContextMenu.cs`
-- Create: `tests/Punctum.Tests/Lsp/NavigationControllerTests.cs`, `tests/Punctum.Tests/Ui/Panes/ReferencesPaneTests.cs`
+- Create: `src/Stilion/Lsp/NavigationController.cs`, `src/Stilion/Ui/Panes/ReferencesPane.cs`,
+  `src/Stilion/Ui/Panes/IResultList.cs`
+- Modify: `src/Stilion/Ui/Panes/SearchPane.cs` (implements `IResultList`), `CommandCatalog.cs`,
+  `src/Stilion/Ui/EditorContextMenu.cs`
+- Create: `tests/Stilion.Tests/Lsp/NavigationControllerTests.cs`, `tests/Stilion.Tests/Ui/Panes/ReferencesPaneTests.cs`
 
 #### Steps
 - [ ] Go, Go to Definition (F12): one location opens its file (or tab) with the symbol selected; several
@@ -615,10 +629,10 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 15: Rename a symbol across files
 
 #### Files
-- Create: `src/Punctum/Lsp/RenameController.cs`, `src/Punctum/Lsp/WorkspaceEditApplier.cs`,
-  `src/Punctum/Ui/Dialogs/RenameDialog.cs`
-- Modify: `CommandCatalog.cs`, `src/Punctum/Coloring/Tom/ITextDocument.cs` (if `BeginEditCollection` is used)
-- Create: `tests/Punctum.Tests/Lsp/RenameControllerTests.cs`, `WorkspaceEditApplierTests.cs`
+- Create: `src/Stilion/Lsp/RenameController.cs`, `src/Stilion/Lsp/WorkspaceEditApplier.cs`,
+  `src/Stilion/Ui/Dialogs/RenameDialog.cs`
+- Modify: `CommandCatalog.cs`, `src/Stilion/Coloring/Tom/ITextDocument.cs` (if `BeginEditCollection` is used)
+- Create: `tests/Stilion.Tests/Lsp/RenameControllerTests.cs`, `WorkspaceEditApplierTests.cs`
 
 #### Steps
 - [ ] ➕ F2 depends on where the focus is (the user's decision, 2026-12-19): on a file or folder in the
@@ -649,9 +663,9 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 16: Go to Symbol
 
 #### Files
-- Create: `src/Punctum/Lsp/DocumentSymbols.cs`, `src/Punctum/Ui/Dialogs/GoToSymbolDialog.cs`
+- Create: `src/Stilion/Lsp/DocumentSymbols.cs`, `src/Stilion/Ui/Dialogs/GoToSymbolDialog.cs`
 - Modify: `CommandCatalog.cs`
-- Create: `tests/Punctum.Tests/Lsp/DocumentSymbolsTests.cs`, `tests/Punctum.Tests/Ui/Dialogs/GoToSymbolDialogTests.cs`
+- Create: `tests/Stilion.Tests/Lsp/DocumentSymbolsTests.cs`, `tests/Stilion.Tests/Ui/Dialogs/GoToSymbolDialogTests.cs`
 
 #### Steps
 - [ ] `DocumentSymbols`: requests `textDocument/documentSymbol` for a document, caches it per version,
@@ -669,10 +683,10 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 17: Move between methods (F7, Shift+F7)
 
 #### Files
-- Create: `src/Punctum/Lsp/MethodNavigator.cs`, `src/Punctum/Coloring/DeclarationScopeScanner.cs`
-- Modify: `src/Punctum/Coloring/LineTokenizer.cs` (the state at a line's start, for scanning),
+- Create: `src/Stilion/Lsp/MethodNavigator.cs`, `src/Stilion/Coloring/DeclarationScopeScanner.cs`
+- Modify: `src/Stilion/Coloring/LineTokenizer.cs` (the state at a line's start, for scanning),
   `CommandCatalog.cs`
-- Create: `tests/Punctum.Tests/Lsp/MethodNavigatorTests.cs`, `tests/Punctum.Tests/Coloring/DeclarationScopeScannerTests.cs`
+- Create: `tests/Stilion.Tests/Lsp/MethodNavigatorTests.cs`, `tests/Stilion.Tests/Coloring/DeclarationScopeScannerTests.cs`
 
 #### Steps
 - [ ] `MethodNavigator`: Go, Next Method (F7) and Previous Method (Shift+F7) move the caret to the start
@@ -697,11 +711,11 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 18: Color with semantic tokens
 
 #### Files
-- Create: `src/Punctum/Lsp/SemanticTokensClient.cs`, `src/Punctum/Coloring/SemanticOverlay.cs`,
-  `src/Punctum/Coloring/SemanticTokenScopes.cs`
-- Modify: `src/Punctum/Coloring/ColoringController.cs`, `ThemeColors.cs` (semantic token colors and the
+- Create: `src/Stilion/Lsp/SemanticTokensClient.cs`, `src/Stilion/Coloring/SemanticOverlay.cs`,
+  `src/Stilion/Coloring/SemanticTokenScopes.cs`
+- Modify: `src/Stilion/Coloring/ColoringController.cs`, `ThemeColors.cs` (semantic token colors and the
   theme's `semanticHighlighting` flag)
-- Create: `tests/Punctum.Tests/Lsp/SemanticTokensClientTests.cs`, `tests/Punctum.Tests/Coloring/SemanticOverlayTests.cs`
+- Create: `tests/Stilion.Tests/Lsp/SemanticTokensClientTests.cs`, `tests/Stilion.Tests/Coloring/SemanticOverlayTests.cs`
 
 #### Steps
 - [ ] `SemanticTokensClient`: after the document settles (300 ms without an edit), requests
@@ -727,8 +741,8 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 ### Task 19: Smoke-test the real servers nightly
 
 #### Files
-- Create: `.github/workflows/language-servers.yml`, `tests/Punctum.Tests/Lsp/RealServers/RealLanguageServerTests.cs`,
-  sample projects under `tests/Punctum.Tests/Lsp/RealServers/Samples/` (one small project per language)
+- Create: `.github/workflows/language-servers.yml`, `tests/Stilion.Tests/Lsp/RealServers/RealLanguageServerTests.cs`,
+  sample projects under `tests/Stilion.Tests/Lsp/RealServers/Samples/` (one small project per language)
 
 #### Steps
 - [ ] `RealLanguageServerTests`, in the `RealLanguageServers` trait (skipped from the normal run): for
@@ -751,10 +765,10 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 
 #### Steps
 - [ ] README: IntelliSense and its keys (completion, Ctrl+Space, Ctrl+Shift+Space, Ctrl+K Ctrl+I, F12,
-  Shift+F12, F2, F7, Shift+F7, F8, Shift+F8, Ctrl+Shift+O, Ctrl+Shift+M), which servers Punctum bundles
+  Shift+F12, F2, F7, Shift+F7, F8, Shift+F8, Ctrl+Shift+O, Ctrl+Shift+M), which servers Stilion bundles
   and what they need (the .NET SDK for C#), ➕ which it downloads on request and which come with their
   language's tools, how to use another server through Settings, and
-  `./scripts/Get-LanguageServers.ps1` for development.
+  `./scripts/Get-LanguageServers.ps1` for development. ➕ `CHANGELOG.md`, `[Unreleased]`.
 - [ ] `docs/architecture/language-servers.md`, new and listed in CLAUDE.md's "Where the details are":
   the JSON-RPC endpoint in the Engine and the LSP client in the app, ➕ free of WxKit; the server
   catalog and the three ways to get a server; versions on every request, stale answers dropped;

@@ -204,85 +204,44 @@ Gaps this phase found go upstream at once (the user's decision); Punctum keeps a
 until a pinned release carries each fix, then removes it. When WxKit moves to a release with one of
 these, the task that moves it removes the workaround named here.
 
-- **Default tab stop**, trypsynth/wxkit#40 (merged, in WxKit's next release) (`TextCtrl.SetDefaultTabInterval(millimeters)`): until
-  then Task 17's `TabStopSetter` and `ITextDocument`'s tab stop slots, deleted once it lands.
+➕ Plan 003's Task 1a (2026-12-22) moved Punctum from WxKit 0.2.0-preview.5 to 0.2.0-preview.7. This
+section says what still waits; what landed, and what Punctum keeps all the same, comes after it.
+
 - **Replacing a range without moving the selection** (wxWidgets/wxWidgets#27571, an issue: `Replace` and `Remove` move the insertion point by documented design, so the fix is new API or a choice for the maintainers):
   WxKit's `TextCtrl.Replace` and `Remove`, as wxWidgets' do, select the range and replace the
   selection, which a screen reader may read as a selection change. Until WxKit offers a replace that
   leaves the selection alone, `TomDocument.Replace` goes through TOM (`ITextDocument::Range`,
   `ITextRange::SetText`), for the save's tidying and Tab and Shift+Tab over lines.
-- **Installed font faces**, trypsynth/wxkit#41 (merged, in WxKit's next release) (`FontEnumerator.IsValidFaceName`, `GetFaceNames` with
-  fixed width only, for Task 26's font picker): until then a Windows helper over
-  `EnumFontFamiliesExW` (Task 21's `FontFaces`).
-- **Text typed at the end or into an empty editor**, trypsynth/wxkit#42 (an issue, its recommended
-  fix `SetDefaultStyle` through TOM): until then the end-of-text recoloring with no controller (Task
+- **Text typed at the end or into an empty editor**, trypsynth/wxkit#42 (open; the maintainer asks for
+  `SetDefaultStyle` through TOM): until then the end-of-text recoloring with no controller (Task
   1a, carried into `EditorPage` by Task 8), and `SetDefaultStyle` is never called on a focused editor:
   on Windows it selects the end of the text, which scrolls there and flips a backward selection.
-- **Posting to the GUI thread after exit**, trypsynth/wxkit#43 (merged, in WxKit's next release) (public `Application.TryPost` and
-  `VerifyAccess`): until then `PrismAnnouncer` checks `Application.IsGuiThread` itself and catches
-  `Post`'s `InvalidOperationException`.
+- **A tree's label field during `wxEVT_TREE_BEGIN_LABEL_EDIT`**, wxWidgets/wxWidgets#27580 (open):
+  on Windows the tree has made its field when it asks, but wxWidgets wraps it only after the handler,
+  so `EditControl` gives nothing there. Until then `ExplorerPane` names the field through
+  `TVM_GETEDITCONTROL` and `AccessibleNamer` (Dynamic Annotation).
+- **Seeing a control's window messages first**, trypsynth/wxkit#52 (open; the maintainer agrees to a
+  hook, once its shape is agreed in the issue): until then `UiaProviderBlocker` and `SidewaysScroller`
+  each subclass the editor's window with `SetWindowSubclass`, and so does `AccessibleNamer`, for the
+  windows it names.
+- ➕ **wxWidgets' own dialog when another program has the clipboard open**, trypsynth/wxkit#70 (posted 2026-12-23):
+  it opens at the next idle time, though WxKit's calls say that they failed. `WxErrorCollector` takes what wxWidgets
+  logs, through entry points WxKit keeps for itself: the app writes it to its log, and says itself what failed. Check
+  those entry points when WxKit moves; a public way to receive wxWidgets' errors would replace them.
+- ➕ **RichEdit unloaded too early**, wxWidgets/wxWidgets#27618 (posted 2026-12-23): wxWidgets frees `msftedit.dll`
+  before COM lets go of the text another program holds, which crashes in `combase.dll` as the process ends. Until
+  a release keeps it, `RichEditLibrary.KeepLoaded` does, in the app and in the tests.
+- ➕ **Toasts with a shortcut Inno Setup made**, wxWidgets/wxWidgets#27619 (posted 2026-12-23): `MSWUseToasts` reads the
+  application's ID in a shortcut as a `VT_LPWSTR` alone, Inno Setup writes a `VT_BSTR`, and the installed app got no
+  Windows notification. Until a release reads both, `ToastPresenter.Create` gives wxWidgets a shortcut of its own;
+  `ToastTests.WithTheInstallersShortcutThereIsAPresenter` fails once that isn't needed.
 - **Narrator in prism's best selection**, ethindp/prism#208 (a discussion): nothing to remove; the
   `LiveRegion` fallback (Task 4) reaches Narrator meanwhile.
-- **The editor's accessible name**, wxWidgets/wxWidgets#27563 (closes #27501), carried in WxKit by
-  trypsynth/wxkit#45: until a WxKit release has it, `AccessibleNamer` (Task 8). Its canary test
-  (`SetAccessibleName` still gives role client) fails once the fix is in: then the page calls
-  `SetAccessibleName`, `AccessibleNamer` and `Editing/Oleacc` go, and CLAUDE.md's Labels rule loses
-  its RichEdit exception.
-- **An event before a window is destroyed**, trypsynth/wxkit#46 (`Window.Destroying`, merged, in WxKit's next release): until then
-  `AccessibleNamer` subclasses the editor's window to clear its name on `WM_NCDESTROY`; moot once
-  `AccessibleNamer` itself goes.
-- **A new RichEdit control marked modified**, wxWidgets/wxWidgets#27564, carried in WxKit by
-  trypsynth/wxkit#47 (merged, in WxKit's next release): on MSW a rich `wxTextCtrl` says `IsModified()` before anything was typed, and
-  again after every `SetFont` and `SetForegroundColour` (RichEdit sets the flag on `WM_SETFONT` and
-  `EM_SETCHARFORMAT`); on GTK `SetFont` does too. Until a WxKit release has it, `EditorPage` calls
-  `DiscardEdits` once it has created its editor (Task 9), and nothing calls `SetFont` or
-  `SetForegroundColour` on an editor (Task 21 puts the font and colors on through `SetStyles`, and the
-  background through `BackgroundColor`, which leaves the flag alone).
-- **Taking an item off a menu, or putting one between others**, WxKit (trypsynth/wxkit#48: `Insert`, `Prepend`, `Delete`, `Destroy`; `Remove` waits on the design issue trypsynth/wxkit#49): `Menu`
-  has `Append` but no `Remove`, `Delete`, `Destroy` or `Insert`, which wxWidgets' `wxMenu` has.
-  Until a WxKit release has them, `WindowMenu` (Task 10) builds the whole Window menu again when the
-  number of open documents changes and puts it in place with `MenuBar.Replace`.
-- **Styling a read-only RichEdit control**, trypsynth/wxkit#50 (a regression from #37): `TextCtrl.SetStyles` returns
-  false for a read-only control, since TOM's `ITextRange::SetFont` refuses one, though styling isn't
-  editing. Until a WxKit release styles it, `TextColorizer` makes a read-only editor editable while
-  it styles (Task 11), and the canary `SetStylesStillRefusesAReadOnlyControl` fails once the fix is in.
-- **A multiline RichEdit control's text limit**, wxWidgets/wxWidgets#27565, carried in WxKit by
-  trypsynth/wxkit#51: wxWidgets
-  leaves RichEdit's 32,767 characters and raises the limit only on `EN_MAXTEXT`, so the key typed
-  at the limit is lost. Until a WxKit release raises it up front, `EditorPage` calls
-  `SetMaxLength(0)` (Task 11).
-- **Word wrap on a live RichEdit control**, wxWidgets/wxWidgets#27567, carried in WxKit by
-  trypsynth/wxkit#53:
-  `wxTE_DONTWRAP` can't change once the control exists (RichEdit ignores the style bits wxWidgets
-  would change), and wxWidgets gives a rich multiline control `ES_DISABLENOSCROLL`, so a wrapped
-  control keeps a disabled horizontal scroll bar. Until a WxKit release can turn wrapping on and off,
-  `EditorPage.IsWordWrapped` sends `EM_SETTARGETDEVICE` and `EM_SHOWSCROLLBAR` itself (Task 12).
-- **Reading a range of a RichEdit control**, wxWidgets/wxWidgets#27569, carried in WxKit by
-  trypsynth/wxkit#54: `wxTextCtrl::GetRange`
-  on a rich control allocates a buffer as long as the whole text (`GetWindowTextLength`) for any
-  range, so reading a few characters of a 100 MB text costs 200 MB. Until a WxKit release reads only
-  the range, `EditorPage` sends `EM_GETTEXTRANGE` itself (Task 13a).
-- **A notebook taking the focus as its selection changes**, wxWidgets/wxWidgets#27579:
-  `wxNotebook::UpdateSelection` on Windows gives the notebook the focus whenever it's shown, wherever
-  the focus was, so closing a tab from the explorer would move the focus into the next editor. Until
-  wxWidgets leaves the focus alone when it isn't in the notebook, `EditorTabs.CloseKeepingFocus`
-  hides the notebook while it changes the selection.
-- **A tree's label field during `wxEVT_TREE_BEGIN_LABEL_EDIT`**, wxWidgets/wxWidgets#27580:
-  on Windows the tree has made its field when it asks, but wxWidgets wraps it only after the handler,
-  so `GetEditControl` gives nothing there. Until then `ExplorerPane` names the field (Dynamic
-  Annotation, as the editor's, wxWidgets/wxWidgets#27501) through `TVM_GETEDITCONTROL`.
-- **Seeing a control's window messages first**, trypsynth/wxkit#52 (an issue): until WxKit offers a
-  hook, `UiaProviderBlocker`, `AccessibleNamer` and `SidewaysScroller` each subclass the editor's
-  window with `SetWindowSubclass`.
 - **Tokenizing speed and GregsEx versions**: TextMateSharp 3.0.2 carries both fixes,
   danipen/TextMateSharp#151 (built against GregsEx 0.7.2) and #152 (each regex parsed once per
   grammar), and Punctum uses it (Task 16a), GregsEx coming through it. Only sebastienros/gregsex#56
   stays open, GregsEx 0.7.2's binary break for builds made against older versions, such as
   TextMateSharp 3.0.1; it doesn't affect Punctum.
-- **Plain text from pastes and drops**, wxWidgets/wxWidgets#27570, carried in WxKit by
-  trypsynth/wxkit#55 (`TextCtrl.AcceptOnlyPlainText`): until a WxKit release has it,
-  `RichEditOleCallback` (Task 15) and the `wxEVT_TEXT_PASTE` handler (Task 8) do it; both go then,
-  except the paste handler's turning VT and `\r` into `\n`, which `AcceptOnlyPlainText` doesn't do.
 - **Theme colors from an included theme**, danipen/TextMateSharp#153: until a TextMateSharp release has
   it, `ThemeColors` skips theme rules with no color (Task 20).
 - **Grammars in plist form**, danipen/TextMateSharp#154 (and #156, booleans and numbers in JSON
@@ -291,8 +250,6 @@ these, the task that moves it removes the workaround named here.
   goes then. Until #156, a grammar's booleans and numbers (`applyEndPatternLast`) have no effect.
 - **Languages by file name**, danipen/TextMateSharp#155: until then `GrammarCatalog` keeps VS Code's
   file names itself (Task 20).
-- **Showing and hiding a sizer item**, trypsynth/wxkit#56: until then `FindDialog` hides the Replace
-  row's windows and lays out again (Task 19).
 - **A chord as a menu item's shortcut**, wxWidgets/wxWidgets#27578: `wxAcceleratorEntry::ParseAccel`
   reads "Ctrl+K Ctrl+O" after a menu item's tab as Ctrl+O, taking "K Ctrl" for a modifier it doesn't
   know (a debug message, not a failure), so Open Folder's item would take Open's accelerator. Until
@@ -311,33 +268,58 @@ these, the task that moves it removes the workaround named here.
   wxWidgets 3.3.4's per-control opt-in, `wxWindow::EnableFocusFromKeyboard()` (WxKit's
   `Window.EnableFocusFromKeyboard`), brings it back: the Editor page's font field is a read-only
   single-line field again that calls it (Task 26a), nothing left to remove.
-- **A tree item's children**, trypsynth/wxkit#59 (`TreeCtrl.GetChildren`): until then `ExplorerPane`
-  keeps its own nodes as item data to find an item's children (Task 22).
-- **Session end events**, trypsynth/wxkit#61 (`Application.SessionEnding` and `SessionEnded`):
-  `EventType.QueryEndSession` and `EventType.EndSession` exist, but wxWidgets sends
-  `wxEVT_QUERY_END_SESSION` and `wxEVT_END_SESSION` to the application object, and WxKit's
-  `Application` isn't an `EvtHandler` handlers can bind to. Until a release has them,
-  `EndSessionListener` (Task 27) subclasses each main window for `WM_QUERYENDSESSION` and
-  `WM_ENDSESSION`, which the session hears before wxWidgets closes every window.
-- **A command line taken while the app exits**, trypsynth/wxkit#63 (SingleInstance answers on the GUI
-  thread and refuses after Run ends): `SingleInstance` answers
-  the copy started later as soon as its listener has read the message, before the app has handled it,
-  so a message taken in the moment the last window goes is lost while the copy that sent it exits with
-  success, and can't start on its own instead. Until WxKit answers only once a handler took the message,
-  or lets the app stop taking messages before it exits, Punctum disposes the instance as its last
-  window goes (Task 28), and the router logs what comes after it closed.
 - **A theme's include chain**, danipen/TextMateSharp#157: until a release follows every include,
   `ThemeImporter` folds the includes into one file at import (Task 21).
 - **Injections from the registry options**, danipen/TextMateSharp#159: `RegistryOptions.GetInjections`
   returns null, so until then `GrammarLocator.GetInjections` adds the imported grammars' `injectTo`
   itself (Task 21a).
-- **Idle after posted work**, wxWidgets/wxWidgets#27576, carried by trypsynth/wxkit#58: until a WxKit
-  release has it, the tests' `Gui.WaitUntil` posts an empty message each turn so the loop goes idle.
-- **The scroll position part way into a line**, trypsynth/wxkit#66: `SetStyles` (and `SetStyle`) snap a
-  view that sits part way into a line to the line's top. Until a WxKit release has the fix,
-  `TextColorizer` reads the scroll position before `SetStyles` and puts it back if it changed.
 - **UTF-16 without a byte order mark** in UTF.Unknown, CharsetDetector/UTF-unknown#164 (open; the maintainer supports UTF-16 only with a byte order mark, and #187 proposes an opt-in detector for it): `TextFileDecoder`'s own check (Task 5) until it
   detects it.
+
+### ➕ What landed upstream
+
+Carried by WxKit 0.2.0-preview.6 and preview.7, and used since plan 003's Task 1a, each workaround gone:
+
+- `TextCtrl.SetDefaultTabInterval` (trypsynth/wxkit#40), in place of `TabStopSetter`.
+- `FontEnumerator` (#41), in place of `FontFaces`. The first `IsValidFaceName` lists every installed face,
+  about 3 ms for 300 of them, once per run.
+- `Application.TryPost` and `VerifyAccess` (#43), in place of catching `Post`'s exception, in
+  `PrismAnnouncer`, `AutoSaver`, `DiskChangeWatcher`, `ExplorerPane` and `MainWindow`.
+- A new rich control isn't marked modified (#47), takes more than 32,767 characters (#51), and is styled
+  while it's read-only (#50) and scrolled part way into a line (#66).
+- `Menu.Insert` and `Delete` (#48): the Window menu, and View, Theme, are never built again.
+- `TextCtrlStyle.DontWrap` can change (#53), and `GetRange` reads the range alone (#54).
+- `TextCtrl.AcceptsOnlyPlainText` (#55), in place of `RichEditOleCallback`; the paste handler stays, for
+  VT and `\r`.
+- `Sizer.Show` (#56), for the Find dialog's Replace row.
+- `Application.SessionEnding` and `SessionEnded` (#61), in place of `EndSessionListener`. wxWidgets raises
+  nothing when the session goes on after another program refused (`WM_ENDSESSION` with false), which the
+  listener heard, so `SessionService` writes the session as Windows asks and sets `Handled`: every window
+  stays open, and nothing has to be started again. Before, the windows closed as Windows asked, so a
+  shutdown another program refused still closed Punctum.
+- `Idle` after posted work (#58): the tests' `Gui.WaitUntil` posts no message of its own.
+- `Window.Destroying` (#46), which nothing needs any more.
+
+Carried too, but Punctum keeps its own way, which the change doesn't make moot:
+
+- **The editor's name** (#45): `AccessibleName` keeps RichEdit's MSAA object and role now, and tells screen
+  readers of each name (`EVENT_OBJECT_NAMECHANGE`), as it should. JAWS's default scripts and NVDA say the
+  new name of the control that has the focus, so a file opened in the blank tab, or saved under a new
+  name, would be said once more than before. `EditorPage` goes on naming its editor through
+  `AccessibleNamer`, which says nothing, and which the explorer's rename field needs anyway
+  (`EditorPageTests.RenamingTheEditorTellsScreenReadersNothing`).
+- **A notebook and the focus** (wxWidgets/wxWidgets#27557, carried since preview.6; #27579 proposes the
+  same): a focus outside the notebook stays there now, but one in the page that goes away still moves to
+  the page shown next. Closing every tab from an editor would pass it through each editor in turn, so
+  `EditorTabs.Remove` still hides the notebook while it changes the page
+  (`EditorTabsTests.ClosingTabsWithoutMovingTheFocusGivesItToNoEditorOnTheWay`).
+- **A tree item's children** (#59): `ExplorerNode.Children` stays. Finding a child in a folder of 5,000
+  through `TreeCtrl.GetChildren` took 76 ms in a Debug build, against 0.05 ms in the list, and each change
+  on disk looks for several.
+- **A command line taken while the app exits** (#63): the first copy takes a message only on its GUI
+  thread, but goes on taking them between its last window's end and `Application.Run` returning, when
+  nothing can open a file any more; a small program showed such a message lost. WxKit's documentation asks
+  for the instance to be disposed as that window goes, as Punctum does.
 
 ## Development approach
 
@@ -2113,7 +2095,7 @@ the same: editors such as VS Code retry such a rename briefly.
   `Program` follows every window (`WindowOpened`) and disposes the shared `PrismAnnouncer` with the
   last. Open Recent... (`RecentHistory`: two `FileHistory`s, folders and files, nine each, in the
   new `recent` section through `FileHistory.Files`, which every window follows) pops up
-  `RecentMenu`: the folders, a separator, the files, each "&1 punctum in C:\repos"; with both empty it's
+  `RecentMenu`: the folders, a separator, the files, each "&1 punctum in C:\projects"; with both empty it's
   refused with "No folder or file was opened lately."; one no longer there says so and leaves the
   list. The chord's second key with Ctrl already worked in `ChordHandler`; but wxWidgets reads the
   menu item's "Ctrl+K Ctrl+O" as Ctrl+O, Open's accelerator, so a chord's shortcut text ends in a

@@ -44,20 +44,47 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      # The build compiles the catalogs in src/Stilion/po with msgfmt, and fails without it once there
+      # is one.
+      - name: Install gettext
+        shell: pwsh
+        run: |
+          # Straight from the gettext-iconv-windows release on GitHub, pinned by its SHA-256. To update,
+          # change the address and the hash together.
+          $url = "https://github.com/mlocati/gettext-iconv-windows/releases/download/v1.0-v1.19/gettext1.0-iconv1.19-static-64.zip"
+          $sha256 = "2B999BC37B56FA052FF98578E9CB188152009F634E3A66AA8FF263A016E9C466"
+          $zip = Join-Path $env:RUNNER_TEMP "gettext.zip"
+          $root = Join-Path $env:RUNNER_TEMP "gettext"
+          Invoke-WebRequest -Uri $url -OutFile $zip -MaximumRetryCount 3 -RetryIntervalSec 15
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($actual -ne $sha256) { throw "gettext.zip has SHA-256 $actual, not $sha256." }
+          Expand-Archive $zip $root
+          $bin = Join-Path $root "bin"
+          foreach ($tool in "msgfmt.exe", "msgcmp.exe") {
+              if (-not (Test-Path (Join-Path $bin $tool))) { throw "The gettext release has no $tool in $bin." }
+          }
+          # GITHUB_PATH puts it on PATH for the steps after this one.
+          $bin | Out-File $env:GITHUB_PATH -Append -Encoding utf8
+
       - name: Restore dependencies
-        run: dotnet restore Punctum.slnx
+        run: dotnet restore Stilion.slnx
+
+      # Before the build, which leaves fuzzy and empty entries out without a word.
+      - name: Check translations
+        shell: pwsh
+        run: ./scripts/Check-Catalogs.ps1
 
       - name: Check format
-        run: dotnet format Punctum.slnx --verify-no-changes --no-restore
+        run: dotnet format Stilion.slnx --verify-no-changes --no-restore
 
       - name: Build
-        run: dotnet build Punctum.slnx --no-restore
+        run: dotnet build Stilion.slnx --no-restore
 
       - name: Test
-        run: dotnet test --project tests/Punctum.Tests --no-build
+        run: dotnet test --project tests/Stilion.Tests --no-build
 
       - name: Test the Engine
-        run: dotnet test --project tests/Punctum.Engine.Tests --no-build
+        run: dotnet test --project tests/Stilion.Engine.Tests --no-build
 
   # The Engine is what the Agent will share on Linux (docs/plans/000-master-plan.md), so its tests run
   # there too. Only the Engine's test project: the app and its tests need Windows.
@@ -84,10 +111,10 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
 
       - name: Restore dependencies
-        run: dotnet restore tests/Punctum.Engine.Tests
+        run: dotnet restore tests/Stilion.Engine.Tests
 
       - name: Build
-        run: dotnet build tests/Punctum.Engine.Tests --no-restore
+        run: dotnet build tests/Stilion.Engine.Tests --no-restore
 
       - name: Test
-        run: dotnet test --project tests/Punctum.Engine.Tests --no-build
+        run: dotnet test --project tests/Stilion.Engine.Tests --no-build

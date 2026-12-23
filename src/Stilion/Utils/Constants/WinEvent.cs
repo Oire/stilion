@@ -1,0 +1,41 @@
+namespace Oire.Stilion.Utils.Constants;
+
+/// <summary>
+/// The MSAA WinEvents a screen reader acts on for an edit control or a list, and the values that go with
+/// them, from <c>WinUser.h</c>. Coloring must raise none of them; only the tests use these, to
+/// prove it.
+/// </summary>
+internal static class WinEvent {
+    /// <summary>
+    /// <c>WINEVENT_OUTOFCONTEXT</c> (<c>WinUser.h</c>): <c>SetWinEventHook</c> calls back
+    /// asynchronously, through the message loop of the thread that set the hook.
+    /// </summary>
+    public const uint OutOfContext = 0x0000;
+
+    /// <summary><c>EVENT_OBJECT_FOCUS</c> (<c>WinUser.h</c>): an object, such as a list's item, took the focus.</summary>
+    public const uint ObjectFocus = 0x8005;
+
+    /// <summary><c>EVENT_OBJECT_SELECTION</c> (<c>WinUser.h</c>): the selected item changed.</summary>
+    public const uint ObjectSelection = 0x8006;
+
+    /// <summary>
+    /// <c>EVENT_OBJECT_LOCATIONCHANGE</c> (<c>WinUser.h</c>): an object moved; with
+    /// <see cref="ObjectId.Caret"/>, the caret moved.
+    /// </summary>
+    public const uint ObjectLocationChange = 0x800B;
+
+    /// <summary><c>EVENT_OBJECT_NAMECHANGE</c> (<c>WinUser.h</c>): an object's name changed.</summary>
+    public const uint ObjectNameChange = 0x800C;
+
+    /// <summary>
+    /// <c>EVENT_OBJECT_VALUECHANGE</c> (<c>WinUser.h</c>): an object's value, an edit control's
+    /// text, changed.
+    /// </summary>
+    public const uint ObjectValueChange = 0x800E;
+
+    /// <summary><c>EVENT_OBJECT_TEXTSELECTIONCHANGED</c> (<c>WinUser.h</c>): the text selection changed.</summary>
+    public const uint ObjectTextSelectionChanged = 0x8014;
+
+    /// <summary><c>EVENT_OBJECT_CONTENTSCROLLED</c> (<c>WinUser.h</c>): a window's content scrolled.</summary>
+    public const uint ObjectContentScrolled = 0x8015;
+}

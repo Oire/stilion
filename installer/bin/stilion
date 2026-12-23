@@ -1,0 +1,35 @@
+#!/bin/sh
+# Starts Stilion from Git Bash or MSYS2 with the arguments as typed, and doesn't wait for it.
+# "stilion --version" alone is waited for, so what it prints comes before the prompt does.
+exe="$(dirname -- "$(realpath -- "$0")")/../stilion.exe"
+if [ ! -f "$exe" ]; then
+    echo "stilion: \"$exe\" is missing. Reinstall Stilion." >&2
+    exit 1
+fi
+
+# /c/repo/x.cs becomes C:\repo\x.cs. MSYS does that by itself for a Windows program, but not when a line
+# follows (/c/repo/x.cs:12), and leaves alone what is a Windows path already, so nothing is converted twice.
+# cygpath gets the path without the line: it would turn the colon into another character. //server/share
+# stays as it is, since Windows reads it.
+if [ -n "$(command -v cygpath)" ]; then
+    for argument do
+        shift
+        case $argument in
+            //*) ;;
+            /*)
+                path=${argument%%:*}
+                if converted=$(cygpath -w -- "$path"); then
+                    argument=$converted${argument#"$path"}
+                fi
+                ;;
+        esac
+        set -- "$@" "$argument"
+    done
+fi
+
+if [ "$1" = --version ]; then
+    exec "$exe" "$@"
+fi
+
+# Its input and output are closed, or $(stilion file.cs) would wait until Stilion exits.
+"$exe" "$@" <&- >&- 2>&- &

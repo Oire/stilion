@@ -1,11 +1,11 @@
-# Publishes punctum.exe with ./scripts/Test-Publish.ps1 (which also runs its smoke check), then
+# Publishes stilion.exe with ./scripts/Test-Publish.ps1 (which also runs its smoke check), then
 # measures the published build against the budgets of the master plan (docs/plans/000-master-plan.md):
 #
 # - Startup: the window appears in under 300 ms. The executable is started until its process has a
 #   main window, a visible one, 10 times each: with an empty session (the budget's measure, the first
 #   run cold, just after publishing), with a session of several tabs and a folder to restore, and as a
 #   second copy handing a file to the one running (no budget of its own). Each copy runs apart from
-#   the Punctum in use (--instance), with its temporary folder, and so its settings, session and logs,
+#   the Stilion in use (--instance), with its temporary folder, and so its settings, session and logs,
 #   in a folder of the script's own, deleted after.
 # - Coloring: the published executable runs with --measure-coloring against the coloring budgets: the
 #   lines in view colored within 300 ms of opening, and a keystroke colored in under 16 ms at the 95th
@@ -26,7 +26,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
-$name = "punctum"
+$name = "stilion"
 $executable = Join-Path $root "artifacts/publish/$name.exe"
 $output = Join-Path $root "artifacts/measurements.json"
 $startupOutput = Join-Path $root "artifacts/startup.json"
@@ -38,11 +38,11 @@ $waitSeconds = 30
 # The files the session of several tabs restores, copied from the repository into a folder that the
 # session opens in the explorer too: code, Markdown and PowerShell, the plan the longest.
 $sessionFiles = @(
-    "src/Punctum/Ui/MainWindow.cs",
-    "src/Punctum/Smoke.cs",
-    "src/Punctum/Measuring/ColoringMeasurer.cs",
-    "src/Punctum/Coloring/ColoringController.cs",
-    "src/Punctum/Coloring/LineTokenizer.cs",
+    "src/Stilion/Ui/MainWindow.cs",
+    "src/Stilion/Smoke.cs",
+    "src/Stilion/Measuring/ColoringMeasurer.cs",
+    "src/Stilion/Coloring/ColoringController.cs",
+    "src/Stilion/Coloring/LineTokenizer.cs",
     "README.md",
     "scripts/Test-Publish.ps1",
     "docs/spikes/coloring.md"
@@ -69,7 +69,7 @@ function Get-Percentile([double[]]$values, [double]$percentile) {
 
 # A new empty folder under the temporary folder, which a copy takes for its own temporary folder.
 function New-RunFolder {
-    $folder = Join-Path ([IO.Path]::GetTempPath()) "punctum-measure-$([guid]::NewGuid().ToString('N'))"
+    $folder = Join-Path ([IO.Path]::GetTempPath()) "$name-measure-$([guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory $folder | Out-Null
     $folder
 }
@@ -77,7 +77,7 @@ function New-RunFolder {
 # Starts the published executable with $arguments, its temporary folder (where --instance keeps the
 # settings, the session and the logs) being $folder. The handle is opened at once, so the exit code
 # stays readable after the process has gone.
-function Start-Punctum([string]$folder, [string[]]$arguments) {
+function Start-Stilion([string]$folder, [string[]]$arguments) {
     $info = [Diagnostics.ProcessStartInfo]::new($executable)
     foreach ($argument in $arguments) { $info.ArgumentList.Add($argument) }
     $info.UseShellExecute = $false
@@ -108,7 +108,7 @@ function Wait-Until([Diagnostics.Process]$process, [scriptblock]$condition, [str
 }
 
 # Closes the copy's window, as Alt+F4 does, and waits for it to exit cleanly: the session is written then.
-function Stop-Punctum([Diagnostics.Process]$process) {
+function Stop-Stilion([Diagnostics.Process]$process) {
     $null = $process.CloseMainWindow()
     if (-not $process.WaitForExit($waitSeconds * 1000)) {
         Stop-Process -Id $process.Id
@@ -121,7 +121,7 @@ function Stop-Punctum([Diagnostics.Process]$process) {
 # shown, leaving it running.
 function Measure-Window([string]$folder, [string[]]$arguments, [ref]$started) {
     $stopwatch = [Diagnostics.Stopwatch]::StartNew()
-    $process = Start-Punctum $folder $arguments
+    $process = Start-Stilion $folder $arguments
     Wait-Until $process { param($p) $p.MainWindowHandle -ne [IntPtr]::Zero } "showing its window"
     $elapsed = $stopwatch.Elapsed.TotalMilliseconds
     $started.Value = $process
@@ -139,7 +139,7 @@ function Measure-Startup([scriptblock]$prepare, [scriptblock]$finish, [string[]]
             $timings += Measure-Window $folder $arguments ([ref]$process)
             # Let the window settle, as a user would look at it, before closing it.
             Start-Sleep -Milliseconds 500
-            Stop-Punctum $process
+            Stop-Stilion $process
         } finally {
             if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id }
             & $finish $folder
@@ -159,7 +159,7 @@ function Write-Startup([string]$title, [double[]]$timings, [double]$budget) {
 }
 
 $missed = 0
-$instance = "Oire.Punctum.Measuring-$([guid]::NewGuid().ToString('N'))"
+$instance = "Oire.Stilion.Measuring-$([guid]::NewGuid().ToString('N'))"
 $screenReaders = @(Get-Process jfw, nvda -ErrorAction SilentlyContinue | ForEach-Object {
     @{ jfw = "JAWS"; nvda = "NVDA" }[$_.ProcessName]
 } | Select-Object -Unique)
@@ -196,7 +196,7 @@ try {
     Wait-Until $process { param($p) $p.MainWindowTitle.StartsWith($last) } "opening $last"
     # Long enough for the tabs to color and the explorer to fill, before the session is kept.
     Start-Sleep -Seconds 2
-    Stop-Punctum $process
+    Stop-Stilion $process
     $withSession = Measure-Startup { $sessionFolder } { param($folder) } @("--instance", $instance)
 
     # A second copy handing a file to the running one: timed until it exits, and until the running
@@ -209,7 +209,7 @@ try {
             $file = $paths[$run % 2]
             $fileName = Split-Path $file -Leaf
             $stopwatch = [Diagnostics.Stopwatch]::StartNew()
-            $second = Start-Punctum $sessionFolder @("--instance", $instance, $file)
+            $second = Start-Stilion $sessionFolder @("--instance", $instance, $file)
             if (-not $second.WaitForExit($waitSeconds * 1000)) {
                 Stop-Process -Id $second.Id
                 throw "The second copy didn't hand over $fileName within $waitSeconds seconds."
@@ -220,7 +220,7 @@ try {
             $handOverShown += $stopwatch.Elapsed.TotalMilliseconds
             Start-Sleep -Milliseconds 500
         }
-        Stop-Punctum $process
+        Stop-Stilion $process
     } finally {
         if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id }
     }
@@ -252,7 +252,7 @@ Write-Startup "  Until the running window shows the file" $handOverShown 0
 
 if (-not $StartupOnly) {
     Remove-Item $output -ErrorAction SilentlyContinue
-    $failureFile = Join-Path ([IO.Path]::GetTempPath()) "punctum-measure-coloring.txt"
+    $failureFile = Join-Path ([IO.Path]::GetTempPath()) "$name-measure-coloring.txt"
     Remove-Item $failureFile -ErrorAction SilentlyContinue
     Write-Host ""
     Write-Host "Measuring coloring. This takes about ten minutes, with a window opening and closing."
