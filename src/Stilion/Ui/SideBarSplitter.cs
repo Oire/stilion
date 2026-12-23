@@ -3,22 +3,17 @@ using WxKit;
 namespace Oire.Stilion.Ui;
 
 /// <summary>
-/// The main window's splitter: the side bar, the explorer, on the left, and the editor tabs filling
-/// the rest. The side bar is hidden by unsplitting, never destroyed, and shown again as wide as it
-/// was. Its sash moves with the mouse, and with the keyboard through <see cref="Widen"/> and
-/// <see cref="Narrow"/>, by a tenth of the window each, as View, Wider Side Bar and Narrower Side Bar do.
+/// The main window's splitter: the side bar, the explorer, on the left, and the editor tabs, with the
+/// bottom pane under them (<see cref="BottomPaneSplitter"/>), filling the rest. The side bar is hidden
+/// by unsplitting, never destroyed, and shown again as wide as it was. Its sash moves with the mouse,
+/// and with the keyboard through <see cref="Widen"/> and <see cref="Narrow"/>, by a tenth of the window
+/// each, as View, Wider Side Bar and Narrower Side Bar do.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Phase 2's bottom pane goes under the tabs in a second splitter, split horizontally, which takes the
-/// tabs' place on the right (<see cref="SplitterWindow.ReplaceWindow"/>); this one stays as it is.
-/// </para>
-/// <para>
 /// The side bar keeps its width as the window is resized (a sash gravity of 0), and neither pane gets
 /// narrower than <see cref="MinimumPaneWidth"/>, so dragging the sash or double-clicking it never
 /// hides the side bar behind the user's back: View, Explorer does. Every member must be called on
 /// the GUI thread.
-/// </para>
 /// </remarks>
 internal sealed class SideBarSplitter: SplitterWindow {
     /// <summary>The narrowest either pane gets, in device-independent pixels.</summary>

@@ -156,7 +156,7 @@ internal enum CommandId {
     /// <summary>The explorer's Delete: the selected item, to the Recycle Bin, asking first unless the user turned that off.</summary>
     DeleteItem,
 
-    /// <summary>View, Next Pane (F6): the focus to the next pane shown, the explorer or the editor.</summary>
+    /// <summary>View, Next Pane (F6): the focus to the next pane shown: the explorer, the editor or the bottom pane.</summary>
     NextPane,
 
     /// <summary>View, Previous Pane (Shift+F6): the focus to the previous pane shown.</summary>
@@ -176,4 +176,16 @@ internal enum CommandId {
     /// with hot exit, and one of several asks to save its modified tabs.
     /// </summary>
     CloseWindow,
+
+    /// <summary>
+    /// View, Panel (Ctrl+J): shows the bottom pane and gives it the focus, or hides it, the editor
+    /// taking the focus if it was there.
+    /// </summary>
+    Panel,
+
+    /// <summary>View, Taller Panel (Ctrl+K Up): the bottom pane taller by a tenth of the window.</summary>
+    TallerPanel,
+
+    /// <summary>View, Shorter Panel (Ctrl+K Down): the bottom pane shorter by a tenth of the window.</summary>
+    ShorterPanel,
 }

@@ -133,6 +133,9 @@ View menu:
 - Explorer: Ctrl+Shift+E
 - Wider Side Bar: Ctrl+K Right Arrow
 - Narrower Side Bar: Ctrl+K Left Arrow
+- Panel: Ctrl+J. It shows or hides the panel under the editor.
+- Taller Panel: Ctrl+K Up Arrow
+- Shorter Panel: Ctrl+K Down Arrow
 - Next Pane: F6
 - Previous Pane: Shift+F6
 - Word Wrap: Alt+Z

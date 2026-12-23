@@ -364,20 +364,29 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   `NavigatedPane` list `MainWindow` gives `PaneNavigator`; the bottom pane comes after the editor.
 
 #### Steps
-- [ ] `BottomPane`: a `Notebook` in a splitter under the editor tabs, hidden by default, its pages added
+- [x] `BottomPane`: a `Notebook` in a splitter under the editor tabs, hidden by default, its pages added
   by their owners (Notifications in Task 5; Search in Phase 3; Problems and References in Phase 4). Its
   visibility, height and current page are kept in the session.
-- [ ] `PaneNavigator`: F6 and Shift+F6 include the bottom pane while it's shown, landing on the current
+  ➕ The splitter is `src/Stilion/Ui/BottomPaneSplitter.cs` (`MainWindow.PanelSplitter`), inside the side
+  bar's. An owner gives `BottomPane.Add` a `BottomPanePage`: the name the session keeps, the tab's label,
+  the page's window and what gives its first control the focus, before the session is restored. With no
+  page (so only until Task 5), View, Panel says "The panel is empty." and leaves the pane hidden and the
+  focus where it is, whatever the session says.
+- [x] `PaneNavigator`: F6 and Shift+F6 include the bottom pane while it's shown, landing on the current
   page's first control; Escape in it returns to the editor. View, Panel (Ctrl+J, as VS Code) toggles
   it; the sash has keyboard equivalents beside Phase 1's Wider and Narrower Side Bar (Ctrl+K Right
   and Ctrl+K Left): View, Taller Panel (Ctrl+K Up) and Shorter Panel (Ctrl+K Down), the user's choice,
   2026-12-20. The arrow says where the sash goes, as for the side bar: the panel's sash is at its top,
   so Up makes it taller. They're chords through `ChordHandler`, as Ctrl+K Left is (Ctrl+Alt with an
   arrow is refused).
-- [ ] tests: hidden at first; F6 order with it shown; Escape; toggling it while it has the focus moves
+  ➕ Ctrl+J hides the shown panel wherever the focus is, as VS Code's does, where Ctrl+Shift+E first goes
+  to a shown explorer. It says "The panel is hidden." and moves the focus only if it was in the panel.
+- [x] tests: hidden at first; F6 order with it shown; Escape; toggling it while it has the focus moves
   the focus to the editor; Ctrl+K Up and Ctrl+K Down change the height, each in its direction; the
   session keeps it
-- [ ] validation commands pass
+- [x] validation commands pass
+  ➕ The hidden panel's two windows add about 3 ms to an empty session's start (medians of 191 and 199 ms
+  over 45 starts of each build in turn, JAWS running). A page's controls add more: Task 5 measures again.
 
 ### Task 5: Add notifications
 
@@ -414,7 +423,8 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   list runs the first action, Delete dismisses, and the list's context menu (Shift+F10, the Applications
   key, a right click) holds the same commands. View, Notifications (Ctrl+K N, the user's choice,
   2026-12-20; a chord through `ChordHandler`, like Save All's Ctrl+K S) shows the bottom pane on this
-  page with the newest notification selected.
+  page with the newest notification selected. ➕ That is `BottomPane.Select`, `PanelSplitter.ShowPane` and
+  `BottomPane.FocusCurrent`. On the View menu, "N&otifications": N, I, T and S are taken.
 - [ ] Auto save's failure (Phase 1: said once, on the status bar and through the announcer) also posts a
   notification, so it can be read again later; it's announced once, not twice.
 - [ ] Windows notifications: while no Stilion window is active, `Post` shows a toast with the same

@@ -5,14 +5,15 @@ namespace Oire.Stilion.Ui;
 
 /// <summary>
 /// Moves the focus between the main window's panes: F6 to the next pane shown, Shift+F6 to the
-/// previous one, round in the order they're given (the explorer, the editor, and Phase 2's bottom
+/// previous one, round in the order they're given (the explorer, the editor and the bottom
 /// pane), hidden panes skipped; Escape in a pane other than the editor goes back to the editor.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Each pane takes the focus in the control a screen reader names it by (<see cref="NavigatedPane.Focus"/>):
 /// the explorer's tree, named "Explorer", and the editor, named after its document, or the empty
-/// area, named after what it says, with no document open. So the screen reader says which pane
+/// area, named after what it says, with no document open, and the bottom pane's current page in its
+/// first control. So the screen reader says which pane
 /// the focus went to, and the move needs no announcement of its own. With one pane shown, F6 has
 /// nowhere to go, which is said.
 /// </para>

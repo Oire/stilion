@@ -168,21 +168,24 @@ public sealed class MainWindowTests: IDisposable {
         var view = window.MenuBar!.Menus[2];
 
         var items = view.Items.Where(item => !item.IsSeparator).ToList();
-        items.Take(8).Select(item => item.Id).Should().Equal(
+        items.Take(11).Select(item => item.Id).Should().Equal(
             (int)CommandId.NextPane,
             (int)CommandId.PreviousPane,
             (int)CommandId.Explorer,
             (int)CommandId.WiderSideBar,
             (int)CommandId.NarrowerSideBar,
+            (int)CommandId.Panel,
+            (int)CommandId.TallerPanel,
+            (int)CommandId.ShorterPanel,
             (int)CommandId.WordWrap,
             (int)CommandId.ChangeLanguage,
             (int)CommandId.ImportLanguage
         );
-        items.Should().HaveCount(9);
-        items[8].SubMenu.Should().BeSameAs(window.ThemeMenu.Submenu, "View, Theme comes last");
-        view.Items.Select(item => item.IsSeparator).Take(7).Should().Equal(
-            [false, false, true, false, false, false, true],
-            "moving between the panes, then the explorer and its width, each a group of its own"
+        items.Should().HaveCount(12);
+        items[11].SubMenu.Should().BeSameAs(window.ThemeMenu.Submenu, "View, Theme comes last");
+        view.Items.Select(item => item.IsSeparator).Take(10).Should().Equal(
+            [false, false, true, false, false, false, false, false, false, true],
+            "moving between the panes, then the explorer, the panel and their sizes, each a group of its own"
         );
         window.MenuBar!.Menus[1].Items.Select(item => item.Id).Should().NotContain((int)CommandId.WordWrap);
     });
@@ -285,6 +288,9 @@ public sealed class MainWindowTests: IDisposable {
             [CommandId.PreviousPane] = "Shift+F6",
             [CommandId.WiderSideBar] = "Ctrl+K Right",
             [CommandId.NarrowerSideBar] = "Ctrl+K Left",
+            [CommandId.Panel] = "Ctrl+J",
+            [CommandId.TallerPanel] = "Ctrl+K Up",
+            [CommandId.ShorterPanel] = "Ctrl+K Down",
             [CommandId.WordWrap] = "Alt+Z",
             [CommandId.ChangeLanguage] = "Ctrl+K M",
             [CommandId.GoToLine] = "Ctrl+G",

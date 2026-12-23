@@ -21,6 +21,21 @@ internal sealed record WindowState {
     /// </summary>
     public int? ExplorerWidth { get; set; }
 
+    /// <summary>Whether its bottom pane, the panel, was shown.</summary>
+    public bool BottomPaneVisible { get; set; }
+
+    /// <summary>
+    /// The bottom pane's height, shown or hidden, in device-independent pixels; null while it was never
+    /// shown or given one.
+    /// </summary>
+    public int? BottomPaneHeight { get; set; }
+
+    /// <summary>
+    /// The name of the bottom pane's current page (<see cref="Ui.Panes.BottomPanePage.Name"/>); null
+    /// while it had none.
+    /// </summary>
+    public string? BottomPanePage { get; set; }
+
     /// <summary>Its tabs, in their order.</summary>
     public IReadOnlyList<TabState> Tabs { get; set; } = [];
 

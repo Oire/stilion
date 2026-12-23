@@ -23,8 +23,10 @@ namespace Oire.Stilion.Ui;
 /// <summary>
 /// Stilion's main window: the menus built from its <see cref="CommandCatalog"/>, the
 /// <see cref="ExplorerPane"/> on the left once a folder is open, the open documents in
-/// <see cref="EditorTabs"/> filling the rest, the two in a <see cref="SideBarSplitter"/>, F6 and
-/// Shift+F6 moving between them (<see cref="PaneNavigator"/>), and the native status bar with the fields of
+/// <see cref="EditorTabs"/> filling the rest, the two in a <see cref="SideBarSplitter"/>, the
+/// <see cref="Panes.BottomPane"/> under the documents once the user shows it, in a
+/// <see cref="BottomPaneSplitter"/>, F6 and Shift+F6 moving between them
+/// (<see cref="PaneNavigator"/>), and the native status bar with the fields of
 /// <see cref="StatusBarField"/>, for the current document. Its title is <c>&lt;file&gt; - Stilion</c>,
 /// with <c>*</c> before a modified file's name, as Notepad shows it, the folder's name between them
 /// once one is open, and Stilion alone with no document open.
@@ -180,21 +182,34 @@ internal sealed class MainWindow: Frame {
         themes = new ThemeCatalog(catalog, ThemesFolder(folders));
         // It shows nothing, so it stays out of the sizer.
         Announcer = createAnnouncer(new LiveRegion(this));
-        // The explorer on the left, the tabs on the right; the sash between them moves with the
-        // mouse, and with View, Wider Side Bar and Narrower Side Bar.
+        // The explorer on the left, the tabs on the right, over the bottom pane; the sashes between
+        // them move with the mouse, and with View, Wider Side Bar and Narrower Side Bar, Taller Panel
+        // and Shorter Panel.
         Splitter = new SideBarSplitter(this);
         // Before the tabs, so Tab goes from it to them, as it's on their left. Hidden until a folder opens.
         Explorer = new ExplorerPane(Splitter, Announcer, settings) {
             OpenFile = async (workspace, path) => await OpenFileAsync(workspace, path),
         };
         Recent = new RecentHistory(settings);
-        Tabs = new EditorTabs(Splitter, catalog, themes.Choose(settings.Current.Appearance, ReadSystemTheme())) {
+        PanelSplitter = new BottomPaneSplitter(Splitter);
+        Tabs = new EditorTabs(PanelSplitter, catalog, themes.Choose(settings.Current.Appearance, ReadSystemTheme())) {
             TextFont = EditorFont.From(settings.Current.Editor),
         };
-        Splitter.SetPanes(Explorer, Tabs);
+        // After the tabs, so Tab goes from them to it. Hidden until the user or the session shows it.
+        BottomPane = new BottomPane(PanelSplitter);
+        PanelSplitter.SetPanes(Tabs, BottomPane);
+        Splitter.SetPanes(Explorer, PanelSplitter);
         NavigatedPane editorPane = new(Tabs, Tabs.FocusCurrent);
-        // F6 goes from the explorer to the editor, and Phase 2's bottom pane comes after the editor.
-        Navigator = new PaneNavigator([new NavigatedPane(Explorer, Explorer.Tree.SetFocus), editorPane], editorPane, Announcer);
+        // F6 goes from the explorer to the editor, then to the bottom pane.
+        Navigator = new PaneNavigator(
+            [
+                new NavigatedPane(Explorer, Explorer.Tree.SetFocus),
+                editorPane,
+                new NavigatedPane(BottomPane, BottomPane.FocusCurrent),
+            ],
+            editorPane,
+            Announcer
+        );
         // The setting is the default for each new tab, the first one included.
         Tabs.PageAdded += (_, page) => {
             page.IsWordWrapped = this.settings.Current.Editor.WordWrap;
@@ -238,6 +253,7 @@ internal sealed class MainWindow: Frame {
         Switcher.Watch(Explorer.Tree);
         Switcher.Watch(Tabs.Book);
         Switcher.Watch(Tabs.EmptyArea);
+        Switcher.Watch(BottomPane);
         FindReplace = new FindReplaceController(this, Tabs, Announcer) { ShowMessage = ShowMessage };
 
         AddCommands();
@@ -249,7 +265,7 @@ internal sealed class MainWindow: Frame {
         // Every key, before the focused control has it: a chord's keys go no further.
         CharHook += (_, e) => {
             // Escape while Ctrl+Tab chooses stays where it was, wherever the focus is; Escape in the
-            // explorer goes back to the editor.
+            // explorer or the bottom pane goes back to the editor.
             if (!Switcher.HandleKey(e.KeyCode) && !Chords.HandleKey(e.KeyCode, e.Modifiers) && !Navigator.HandleKey(e.KeyCode, e.Modifiers)) {
                 e.Skip();
             }
@@ -344,7 +360,16 @@ internal sealed class MainWindow: Frame {
     /// </summary>
     internal SideBarSplitter Splitter { get; }
 
-    /// <summary>F6 and Shift+F6 between the explorer and the editor, and Escape back to the editor.</summary>
+    /// <summary>
+    /// The splitter of the tabs and the bottom pane under them: whether the pane is shown, and its
+    /// height, which the session keeps.
+    /// </summary>
+    internal BottomPaneSplitter PanelSplitter { get; }
+
+    /// <summary>The bottom pane, the panel, whose pages their owners add; hidden until the user shows it.</summary>
+    internal BottomPane BottomPane { get; }
+
+    /// <summary>F6 and Shift+F6 between the explorer, the editor and the bottom pane, and Escape back to the editor.</summary>
     internal PaneNavigator Navigator { get; }
 
     /// <summary>The open folder; null while none is.</summary>
@@ -626,9 +651,9 @@ internal sealed class MainWindow: Frame {
     }
 
     /// <summary>
-    /// What the session keeps of the window (<see cref="WindowState"/>): its folder, place and side
-    /// bar, and its tabs in order, each with the backup <paramref name="backupOf"/> gives it, null for
-    /// none, the current one, and the order they were used in.
+    /// What the session keeps of the window (<see cref="WindowState"/>): its folder, place, side bar
+    /// and bottom pane, and its tabs in order, each with the backup <paramref name="backupOf"/> gives
+    /// it, null for none, the current one, and the order they were used in.
     /// </summary>
     /// <param name="progress">
     /// How far the window's restore has come, while it's restored: the tabs not back yet stay as the
@@ -660,6 +685,9 @@ internal sealed class MainWindow: Frame {
             Geometry = SaveGeometry()?.ToString(),
             ExplorerVisible = Splitter.IsSideBarShown,
             ExplorerWidth = Splitter.SideBarWidth,
+            BottomPaneVisible = PanelSplitter.IsPaneShown,
+            BottomPaneHeight = PanelSplitter.PaneHeight,
+            BottomPanePage = BottomPane.Current?.Name,
             Tabs = tabs,
             ActiveTab = Tabs.Current is { } current ? kept.IndexOf(current) : -1,
             RecentlyUsed = [.. Tabs.RecentlyUsed.Select(page => kept.IndexOf(page)).Where(index => index >= 0)],
@@ -749,8 +777,8 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>
     /// Opens again what the session kept of the window (<paramref name="state"/>): its place, which
-    /// takes effect best before the window is shown, its folder and side bar, and its tabs in order,
-    /// each with its text, from its backup when it had unsaved changes, still unsaved, its format, its
+    /// takes effect best before the window is shown, its bottom pane, its folder and side bar, and its
+    /// tabs in order, each with its text, from its backup when it had unsaved changes, still unsaved, its format, its
     /// language when chosen by hand, its selection and view; then the current tab, and the order
     /// Ctrl+Tab follows. The untitled tab the window opened with makes way. Asks nothing and shows no
     /// dialog: a folder or file no longer there is said once in the status bar, and a backup whose
@@ -775,6 +803,7 @@ internal sealed class MainWindow: Frame {
             Splitter.SideBarWidth = width;
         }
 
+        RestoreBottomPane(state);
         List<string> missing = [];
         List<string> unread = [];
         if (state.Folder is { } folderPath) {
@@ -1435,6 +1464,40 @@ internal sealed class MainWindow: Frame {
             IsEnabled = () => Splitter.IsSideBarShown,
             Refused = RefuseHiddenSideBar,
         });
+        Commands.Add(new AppCommand {
+            Id = CommandId.Panel,
+            Menu = CommandMenu.View,
+            Group = -1,
+            Label = _("P&anel"),
+            // VS Code's.
+            Shortcut = "Ctrl+J",
+            // Checked while it's shown.
+            Kind = MenuItemKind.Check,
+            // Never disabled: with no page in the pane, it says so.
+            Run = TogglePanel,
+            IsChecked = () => PanelSplitter.IsPaneShown,
+        });
+        // The arrow says where the sash goes, as the side bar's do: the panel's is at its top.
+        Commands.Add(new AppCommand {
+            Id = CommandId.TallerPanel,
+            Menu = CommandMenu.View,
+            Group = -1,
+            Label = _("Talle&r Panel"),
+            Shortcut = "Ctrl+K Up",
+            Run = () => ResizePanel(PanelSplitter.Heighten(), _("The panel can't get any taller.")),
+            IsEnabled = () => PanelSplitter.IsPaneShown,
+            Refused = RefuseHiddenPanel,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.ShorterPanel,
+            Menu = CommandMenu.View,
+            Group = -1,
+            Label = _("&Shorter Panel"),
+            Shortcut = "Ctrl+K Down",
+            Run = () => ResizePanel(PanelSplitter.Shorten(), _("The panel can't get any shorter.")),
+            IsEnabled = () => PanelSplitter.IsPaneShown,
+            Refused = RefuseHiddenPanel,
+        });
         // Moving between the panes comes first, as VS Code's F6 and Shift+F6.
         Commands.Add(new AppCommand {
             Id = CommandId.NextPane,
@@ -2091,6 +2154,64 @@ internal sealed class MainWindow: Frame {
     /// <summary>Wider Side Bar or Narrower Side Bar with the side bar hidden.</summary>
     private void RefuseHiddenSideBar() =>
         Announcer.Announce(_("The side bar is hidden."), AnnouncementPriority.Medium);
+
+    /// <summary>
+    /// View, Panel: shows the bottom pane and gives the focus to its current page's first control,
+    /// whose name the screen reader says; or, wherever the focus is, hides it, as VS Code's Ctrl+J
+    /// does, the editor taking the focus if it was in the pane, and says so. A pane with no page says
+    /// it's empty and stays hidden, the focus where it is: nothing in it could take the focus.
+    /// </summary>
+    private void TogglePanel() {
+        if (!BottomPane.HasPages) {
+            Announcer.Announce(_("The panel is empty."), AnnouncementPriority.Medium);
+            return;
+        }
+
+        if (PanelSplitter.IsPaneShown) {
+            if (ReferenceEquals(Navigator.Current?.Window, BottomPane)) {
+                // The focus leaves first, so it never stays in a hidden window or falls to the frame.
+                Navigator.FocusEditor();
+            }
+
+            PanelSplitter.HidePane();
+            Announcer.Announce(_("The panel is hidden."), AnnouncementPriority.Medium);
+            return;
+        }
+
+        PanelSplitter.ShowPane();
+        BottomPane.FocusCurrent();
+    }
+
+    /// <summary>
+    /// After Taller Panel or Shorter Panel: says the bottom pane's new share of the window when the
+    /// sash <paramref name="moved"/>, or else <paramref name="limit"/>, why it didn't.
+    /// </summary>
+    private void ResizePanel(bool moved, string limit) {
+        var message = moved ? _("The panel takes {0}% of the window.", PanelSplitter.PanePercentage) : limit;
+        Announcer.Announce(message, AnnouncementPriority.Medium);
+    }
+
+    /// <summary>Taller Panel or Shorter Panel with the bottom pane hidden.</summary>
+    private void RefuseHiddenPanel() =>
+        Announcer.Announce(_("The panel is hidden."), AnnouncementPriority.Medium);
+
+    /// <summary>
+    /// Puts the bottom pane back as the session kept it, silently, the focus staying where it is. A
+    /// page no longer there leaves the first one current, and a pane with no page stays hidden.
+    /// </summary>
+    private void RestoreBottomPane(WindowState state) {
+        if (state.BottomPaneHeight is { } height) {
+            PanelSplitter.PaneHeight = height;
+        }
+
+        if (state.BottomPanePage is { } name && !BottomPane.Select(name)) {
+            logger.Warning("Not restoring the bottom pane's page {Name}: there is no such page", name);
+        }
+
+        if (state.BottomPaneVisible && BottomPane.HasPages) {
+            PanelSplitter.ShowPane();
+        }
+    }
 
     /// <summary>File, Open: asks for a file and opens it; canceled, the focus goes back where it was.</summary>
     private async Task ChooseAndOpenAsync() {

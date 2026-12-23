@@ -52,6 +52,12 @@ internal sealed class SessionService: IDisposable {
     /// <summary>A backup's extension: it's plain UTF-8 text.</summary>
     public const string BackupExtension = ".txt";
 
+    /// <summary>
+    /// The tallest a bottom pane can have been, in device-independent pixels: the last coordinate a
+    /// window's messages carry. A height past it in the session file is no height.
+    /// </summary>
+    private const int MaximumPaneHeight = Int16.MaxValue;
+
     /// <summary>How often the changed tabs are backed up, with the session.</summary>
     public static readonly TimeSpan BackupInterval = TimeSpan.FromSeconds(30);
 
@@ -507,6 +513,9 @@ internal sealed class SessionService: IDisposable {
                 Folder = String.IsNullOrWhiteSpace(window.Folder) ? null : window.Folder,
                 Geometry = String.IsNullOrWhiteSpace(window.Geometry) ? null : window.Geometry,
                 ExplorerWidth = window.ExplorerWidth is > 0 ? window.ExplorerWidth : null,
+                // A page no longer there is the window's to put right, which knows its pages.
+                BottomPaneHeight = window.BottomPaneHeight is > 0 and <= MaximumPaneHeight ? window.BottomPaneHeight : null,
+                BottomPanePage = String.IsNullOrWhiteSpace(window.BottomPanePage) ? null : window.BottomPanePage,
                 Tabs = tabs,
                 ActiveTab = window.ActiveTab >= 0 && window.ActiveTab < tabs.Count ? window.ActiveTab : tabs.Count - 1,
                 RecentlyUsed = [

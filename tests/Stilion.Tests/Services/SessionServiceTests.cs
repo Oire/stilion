@@ -193,6 +193,9 @@ public sealed class SessionServiceTests: IDisposable {
                     Geometry = "x=10&y=20&w=800&h=600&Maximized=0",
                     ExplorerVisible = true,
                     ExplorerWidth = 240,
+                    BottomPaneVisible = true,
+                    BottomPaneHeight = 220,
+                    BottomPanePage = "notifications",
                     ActiveTab = 1,
                     RecentlyUsed = [1, 0],
                     Tabs = [
@@ -230,6 +233,8 @@ public sealed class SessionServiceTests: IDisposable {
                 new WindowState {
                     Folder = " ",
                     ExplorerWidth = -5,
+                    BottomPaneHeight = -5,
+                    BottomPanePage = " ",
                     ActiveTab = 7,
                     RecentlyUsed = [3, -1, 0, 0],
                     Tabs = [
@@ -254,6 +259,8 @@ public sealed class SessionServiceTests: IDisposable {
         var window = normalized.Windows.Should().ContainSingle().Subject;
         window.Folder.Should().BeNull();
         window.ExplorerWidth.Should().BeNull();
+        window.BottomPaneHeight.Should().BeNull();
+        window.BottomPanePage.Should().BeNull();
         window.Tabs.Should().HaveCount(2);
         window.ActiveTab.Should().Be(1, "the last tab, when the current one isn't there");
         window.RecentlyUsed.Should().Equal(0);
@@ -264,6 +271,51 @@ public sealed class SessionServiceTests: IDisposable {
         tab.Backup.Should().BeNull("a backup is a plain file name in the backups folder");
         window.Tabs[1].Backup.Should().Be("ok.txt");
     }
+
+    [Theory]
+    [InlineData(Int32.MinValue, null)]
+    [InlineData(0, null)]
+    [InlineData(1, 1)]
+    [InlineData(220, 220)]
+    [InlineData(40_000, null)]
+    [InlineData(Int32.MaxValue, null)]
+    public void NormalizingKeepsOnlyABottomPanesHeightAWindowCanHave(int height, int? expected) {
+        SessionState state = new() { Windows = [new WindowState { BottomPaneHeight = height }] };
+
+        SessionService.Normalize(state).Windows[0].BottomPaneHeight.Should().Be(expected);
+    }
+
+    [Fact]
+    public Task ASessionWrittenBeforeTheBottomPaneHasItHidden() => Gui.Run(() => {
+        var folderPath = Path.Combine(folder, "files");
+        Directory.CreateDirectory(folders.Session);
+        // As the version before wrote it: nothing of the bottom pane.
+        File.WriteAllText(SessionFile, $$"""
+            {
+              "windows": [
+                {
+                  "folder": {{JsonSerializer.Serialize(folderPath)}},
+                  "explorerVisible": true,
+                  "explorerWidth": 240,
+                  "tabs": [{ "untitledName": "Untitled 1" }],
+                  "activeTab": 0,
+                  "recentlyUsed": [0]
+                }
+              ]
+            }
+            """);
+        using var session = CreateSession();
+
+        var window = session.Load()!.Windows.Should().ContainSingle().Subject;
+
+        window.Folder.Should().Be(folderPath);
+        window.ExplorerWidth.Should().Be(240);
+        window.Tabs.Should().ContainSingle();
+        window.BottomPaneVisible.Should().BeFalse();
+        window.BottomPaneHeight.Should().BeNull();
+        window.BottomPanePage.Should().BeNull();
+        sink.Events.Should().OnlyContain(logged => logged.Level < LogEventLevel.Warning);
+    });
 
     [Fact]
     public Task BacksUpOnlyTheTabsChangedSinceAndDeletesTheBackupOfATabSaved() => WithSession(async (session, window) => {

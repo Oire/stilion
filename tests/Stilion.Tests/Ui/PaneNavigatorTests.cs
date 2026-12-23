@@ -208,7 +208,8 @@ public sealed class PaneNavigatorTests: IDisposable {
         await Gui.WaitUntil(() => window.Splitter.SideBarPercentage == 25);
 
         window.Splitter.Window1.Should().BeSameAs(window.Explorer);
-        window.Splitter.Window2.Should().BeSameAs(window.Tabs);
+        window.Splitter.Window2.Should().BeSameAs(window.PanelSplitter, "the editor's part holds the tabs and the bottom pane");
+        window.PanelSplitter.Window1.Should().BeSameAs(window.Tabs);
         window.Splitter.SplitMode.Should().Be(SplitMode.Vertical);
     });
 
@@ -353,7 +354,7 @@ public sealed class PaneNavigatorTests: IDisposable {
         return Task.CompletedTask;
     }, openFolder: false);
 
-    // Phase 2's bottom pane comes after the editor: the navigator takes any number of panes, each
+    // The bottom pane comes after the editor: the navigator takes any number of panes, each
     // skipped while it's hidden. A bare frame stands in for the window, a button for each pane's control.
     [Theory]
     [InlineData(true, true, new[] { 2, 0, 1 }, new[] { 0, 2, 1 })]
