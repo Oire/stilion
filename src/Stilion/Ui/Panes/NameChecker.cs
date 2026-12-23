@@ -8,7 +8,7 @@ namespace Oire.Stilion.Ui.Panes;
 /// slash and the NUL character alone elsewhere (Phase 5's Linux workspaces).
 /// </summary>
 internal static class NameChecker {
-    /// <summary>The characters no name may hold on Windows, as Windows Explorer lists them.</summary>
+    /// <summary>The characters no name may hold on Windows, as File Explorer lists them.</summary>
     private const string WindowsReservedCharacters = "\\/:*?\"<>|";
 
     /// <summary>The names Windows keeps for devices, with or without an extension.</summary>
@@ -36,13 +36,13 @@ internal static class NameChecker {
         if (!isWindows) {
             return name.Contains('/', StringComparison.Ordinal) || name.Contains('\0', StringComparison.Ordinal)
                 || name is "." or ".."
-                ? _("A name can't hold a slash, or be a dot or two dots.")
+                ? _("A name can't contain a slash, or be a dot or two dots.")
                 : null;
         }
 
         if (name.Any(character => character < ' ' || WindowsReservedCharacters.Contains(character))) {
-            // TRANSLATORS: The characters are listed as Windows Explorer lists them.
-            return _("A name can't hold any of these characters: \\ / : * ? \" < > |");
+            // TRANSLATORS: The characters are listed as File Explorer lists them.
+            return _("A name can't contain any of these characters: \\ / : * ? \" < > |");
         }
 
         if (name.EndsWith('.') || name.EndsWith(' ')) {
@@ -51,7 +51,8 @@ internal static class NameChecker {
 
         var stem = name.Split('.')[0].TrimEnd(' ');
         if (WindowsDeviceNames.Contains(stem)) {
-            return _("Windows keeps the name {0} for itself.", stem.ToUpperInvariant());
+            // TRANSLATORS: {0} is a name such as CON or NUL, which no file may have.
+            return _("Windows reserves the name {0}. Choose another.", stem.ToUpperInvariant());
         }
 
         return null;

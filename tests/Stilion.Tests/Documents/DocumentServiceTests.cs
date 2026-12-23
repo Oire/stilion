@@ -267,7 +267,7 @@ public sealed class DocumentServiceTests: IDisposable {
             window.Page.Document.IsLargeFile.Should().BeTrue();
             window.Page.IsColored.Should().BeFalse();
             window.Page.HasGrammar.Should().BeFalse();
-            window.GetStatusText(StatusBarField.Language).Should().Be("Plain text, large file");
+            window.GetStatusText(StatusBarField.Language).Should().Be("Plain Text, large file");
             window.Editor.LastPosition.Should().Be(text.Length);
 
             // Saved under another name, it stays uncolored.
@@ -275,7 +275,7 @@ public sealed class DocumentServiceTests: IDisposable {
             window.ChooseSavePath = (_, _) => copy;
             (await window.Documents.SaveAsAsync(window.Page)).Should().BeTrue();
             window.Page.IsColored.Should().BeFalse();
-            window.GetStatusText(StatusBarField.Language).Should().Be("Plain text, large file");
+            window.GetStatusText(StatusBarField.Language).Should().Be("Plain Text, large file");
         }, settings: settings);
     }
 
@@ -321,8 +321,8 @@ public sealed class DocumentServiceTests: IDisposable {
 
             await window.OpenAsync(WriteFile("russian.txt", bytes));
 
-            var message = $"russian.txt isn't UTF-8. Opened as {guessed}. "
-                + "Reopen with Encoding, on the File menu, chooses another.";
+            var message = $"russian.txt isn't UTF-8, so Stilion opened it as {guessed}. "
+                + "To choose another encoding, use Reopen with Encoding on the File menu.";
             announcer.Messages.Should().Equal(message);
             window.GetStatusText(StatusBarField.Message).Should().Be(message);
             window.GetStatusText(StatusBarField.Encoding).Should().Be(guessed);
@@ -502,7 +502,7 @@ public sealed class DocumentServiceTests: IDisposable {
             other.IsDisposed.Should().BeTrue();
             window.Tabs.Find(WorkspaceKind.Local, taken).Should().BeSameAs(page, "one tab holds a file");
             File.ReadAllBytes(taken).Should().Equal("mine\n"u8.ToArray());
-            announcer.Messages.Should().Contain("The other tab of taken.txt closed: this one holds it now.");
+            announcer.Messages.Should().Contain("taken.txt is in this tab now. Its other tab was closed.");
         }, announcer);
     }
 
@@ -544,7 +544,7 @@ public sealed class DocumentServiceTests: IDisposable {
 
         (await window.Documents.SaveAsync(window.Page)).Should().BeTrue();
 
-        asked.Should().Equal("Stilion couldn't save locked.txt: you may not write there. Save it somewhere else?");
+        asked.Should().Equal("Stilion couldn't save locked.txt: you don't have permission to write there. Save it somewhere else?");
         chooser.Should().Equal((folder, "locked.txt"));
         File.ReadAllBytes(path).Should().Equal("on disk\n"u8.ToArray());
         File.ReadAllBytes(elsewhere).Should().Equal("changed on disk\n"u8.ToArray());
@@ -601,7 +601,7 @@ public sealed class DocumentServiceTests: IDisposable {
 
             titles.Should().Equal("Reopen with Encoding");
             window.Page.Document.IsLossy.Should().BeTrue();
-            announcer.Messages.Should().Equal("Some bytes of lossy.txt aren't UTF-8 characters. Saving will change them.");
+            announcer.Messages.Should().Equal("lossy.txt has bytes that aren't valid in UTF-8. Saving will change them.");
             var asked = AnswerQuestions(window, false);
 
             (await window.Documents.SaveAsync(window.Page)).Should().BeFalse();
@@ -626,7 +626,7 @@ public sealed class DocumentServiceTests: IDisposable {
 
         (await window.Documents.SaveAsync(window.Page)).Should().BeFalse();
 
-        asked.Should().Equal("latin.txt has characters Windows-1252 can't hold. Saving will change them. Save anyway?");
+        asked.Should().Equal("latin.txt has characters that Windows-1252 can't store. Saving will change them. Save anyway?");
         File.ReadAllBytes(path).Should().Equal("x\n"u8.ToArray());
 
         AnswerQuestions(window, true);
@@ -660,7 +660,7 @@ public sealed class DocumentServiceTests: IDisposable {
 
         (await window.Documents.ReopenWithEncodingAsync(window.Page)).Should().BeFalse();
 
-        asked.Should().Equal("Reopening notes.txt discards your changes. Reopen it anyway?");
+        asked.Should().Equal("Reopen notes.txt and lose your changes?");
         window.Editor.Value.Should().Be("changed notes\n");
         window.GetStatusText(StatusBarField.Encoding).Should().Be("UTF-8");
     });
@@ -1028,7 +1028,7 @@ public sealed class DocumentServiceTests: IDisposable {
         workspace.ReleaseReads();
 
         (await reopening.WaitAsync(Gui.Timeout)).Should().BeFalse("the user said no");
-        asked.Should().Equal("Reopening reopen.txt discards your changes. Reopen it anyway?");
+        asked.Should().Equal("Reopen reopen.txt and lose your changes?");
         page.Text.Should().Be("mine first\n");
         page.Document.IsModified.Should().BeTrue();
         page.Editor.CanUndo.Should().BeTrue();
@@ -1053,7 +1053,7 @@ public sealed class DocumentServiceTests: IDisposable {
         workspace.ReleaseReads();
 
         (await reopening.WaitAsync(Gui.Timeout)).Should().BeFalse("the user kept the changes");
-        asked.Should().Equal("Reopening reopen.txt discards your changes. Reopen it anyway?");
+        asked.Should().Equal("Reopen reopen.txt and lose your changes?");
         (await saving.WaitAsync(Gui.Timeout)).Should().BeTrue();
         page.Text.Should().Be("mine first\n");
         page.Document.IsModified.Should().BeFalse();
@@ -1081,7 +1081,7 @@ public sealed class DocumentServiceTests: IDisposable {
 
         (await saving.WaitAsync(Gui.Timeout)).Should().BeTrue();
         (await reopening.WaitAsync(Gui.Timeout)).Should().BeTrue();
-        asked.Should().Equal("Reopening reopen.txt discards your changes. Reopen it anyway?");
+        asked.Should().Equal("Reopen reopen.txt and lose your changes?");
         File.ReadAllText(path).Should().Be("mine first\n");
         page.Text.Should().Be("mine first\n", "the file is read once the save wrote it");
         page.Document.IsModified.Should().BeFalse();
@@ -1146,7 +1146,7 @@ public sealed class DocumentServiceTests: IDisposable {
             workspace.ReleaseReads();
 
             (await reopening.WaitAsync(Gui.Timeout)).Should().BeFalse();
-            asked.Should().Equal("Reopening reopen.txt discards your changes. Reopen it anyway?");
+            asked.Should().Equal("Reopen reopen.txt and lose your changes?");
             announcer.Messages.Should().Equal("reopen.txt changed while it was read, so it wasn't reopened. Try again.");
             page.Text.Should().Be("mine first\n", "what was read is older than the save");
             page.Editor.CanUndo.Should().BeTrue();

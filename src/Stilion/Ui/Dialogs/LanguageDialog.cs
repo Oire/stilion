@@ -50,6 +50,7 @@ internal sealed class LanguageDialog: Dialog {
         CodeLanguage? current,
         IAnnouncer announcer,
         Func<CodeLanguage, IReadOnlyList<CodeLanguage>>? remove = null
+    // TRANSLATORS: The dialog's title. In this dialog a language is a programming language, such as C#.
     ) : base(parent, _("Change Language")) {
         ArgumentNullException.ThrowIfNull(languages);
         ArgumentNullException.ThrowIfNull(announcer);
@@ -61,10 +62,13 @@ internal sealed class LanguageDialog: Dialog {
         ShowError = message => MessageBox.Show(message, App.Name, MessageDialogStyle.Ok | MessageDialogStyle.IconError, this);
 
         // Each label first: a control takes its accessible name from the StaticText just before it.
+        // TRANSLATORS: The field over the list: only the languages with this text in their names are listed.
         FilterLabel = new StaticText(this, _("&Filter:"));
         Filter = new TextCtrl(this);
+        // TRANSLATORS: A programming language, such as C#.
         ListLabel = new StaticText(this, _("&Language:"));
         List = new ListBox(this, [], style: ListBoxStyle.Single);
+        // TRANSLATORS: A programming language, such as C#.
         List.AccessibleName = _("Language");
         List.MinSize = FromDip(ListSize);
         List.ItemDoubleClicked += (_, _) => EndModal(StandardId.Ok);
@@ -214,6 +218,8 @@ internal sealed class LanguageDialog: Dialog {
         }
 
         var message = Chosen is { } chosen
+            // TRANSLATORS: {0} is how many programming languages the filter leaves in the list, {1} the name of the
+            // selected one.
             ? _n("{0} language. {1} selected.", "{0} languages. {1} selected.", shown.Count, shown.Count, NameOf(chosen.Language))
             : _("No language matches the filter.");
         announcer.Announce(message, AnnouncementPriority.Medium);
@@ -252,7 +258,9 @@ internal sealed class LanguageDialog: Dialog {
     /// imported language's, or Plain Text for null.
     /// </summary>
     internal static string NameOf(CodeLanguage? language) => language switch {
+        // TRANSLATORS: What the status bar and the list of languages say of a file in no programming language.
         null => _("Plain Text"),
+        // TRANSLATORS: {0} is a programming language that the user imported.
         { IsImported: true } => _("{0} (imported)", language.Name),
         _ => language.Name,
     };
@@ -278,8 +286,10 @@ internal sealed class LanguageDialog: Dialog {
 
         var names = String.Join(", ", languages.Where(other => other.ImportFolder == language.ImportFolder).Select(other => other.Name));
         Question question = new(
-            _("Remove {0}? Stilion deletes what was imported with it.", names),
+            // TRANSLATORS: {0} is a programming language, or several with commas between them.
+            _("Remove {0}? Stilion will delete the imported files.", names),
             _("&Remove"),
+            // TRANSLATORS: Button: the answer no to Remove.
             _("&Keep"),
             IsNoDefault: true
         );
@@ -291,6 +301,7 @@ internal sealed class LanguageDialog: Dialog {
         try {
             left = remove(language);
         } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            // TRANSLATORS: {0} is a programming language, or several; {1} is a sentence that says why.
             ShowError(_("Stilion couldn't remove {0}. {1}", names, FailureMessages.Reason(error)));
             return;
         }
@@ -303,6 +314,7 @@ internal sealed class LanguageDialog: Dialog {
             List.SetFocus();
         }
 
+        // TRANSLATORS: {0} is a programming language, or several with commas between them.
         announcer.Announce(_("Removed {0}.", names), AnnouncementPriority.Medium);
     }
 

@@ -214,7 +214,7 @@ public sealed class SettingsDialogTests: IDisposable {
         page.LanguageNote.Label.Should().Be("A new language applies the next time Stilion starts.");
         page.OrderLabel.Label.Should().Be("Ctrl+Tab &order:");
         MsaaChecker.ShouldBe(page.Order, MsaaReader.RoleComboBox, "Ctrl+Tab order:");
-        page.Order.Items.Should().Equal("The tab used last first", "The order the tabs stand in");
+        page.Order.Items.Should().Equal("The most recently used tab first", "The order the tabs are shown in");
         page.Order.SelectedIndex.Should().Be(0, "the tab used last comes first by default");
         MsaaChecker.ShouldBe(page.Toasts, MsaaReader.RoleCheckButton, "Show Windows notifications when Stilion isn't active");
         page.Toasts.IsChecked.Should().BeTrue();
@@ -279,7 +279,7 @@ public sealed class SettingsDialogTests: IDisposable {
         var page = dialog.Appearance;
         dialog.Pages.SelectedIndex = 2;
 
-        MsaaChecker.ShouldBe(page.FollowWindows, MsaaReader.RoleRadioButton, "Follow Windows: the light or the dark theme, as Windows is");
+        MsaaChecker.ShouldBe(page.FollowWindows, MsaaReader.RoleRadioButton, "Follow Windows: the light or the dark theme, whichever Windows uses");
         MsaaChecker.ShouldBe(page.OneTheme, MsaaReader.RoleRadioButton, "Always use one theme");
         page.FollowWindows.IsChecked.Should().BeTrue();
         MsaaChecker.ShouldBe(page.LightTheme, MsaaReader.RoleComboBox, "Light theme:");

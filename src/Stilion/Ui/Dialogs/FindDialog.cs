@@ -42,6 +42,7 @@ internal sealed class FindDialog: Dialog {
     private readonly BoxSizer replaceButtons;
 
     /// <summary>Creates the dialog over <paramref name="parent"/>, hidden, in Find mode.</summary>
+    // TRANSLATORS: The dialog's title.
     public FindDialog(Window parent) : base(parent, _("Find")) {
         // Each label first: a field takes its accessible name from the StaticText just before it.
         FindLabel = new StaticText(this, _("Fi&nd what:"));
@@ -54,6 +55,7 @@ internal sealed class FindDialog: Dialog {
         ReplaceField = TextDirection.MakeLeftToRight(this, () => new TextCtrl(this));
         ReplaceField.MinSize = new Size(FromDip(FieldWidth), -1);
         MatchCaseBox = new CheckBox(this, _("Match &case"));
+        // TRANSLATORS: Check box: finds the text only where it isn't a part of a longer word.
         WholeWordBox = new CheckBox(this, _("Whole &word"));
         RegularExpressionBox = new CheckBox(this, _("Regular e&xpression"));
         FindNextButton = new Button(this, _("&Find Next"));
@@ -201,6 +203,7 @@ internal sealed class FindDialog: Dialog {
     /// </summary>
     internal void SetMode(bool isReplace) {
         IsReplaceMode = isReplace;
+        // TRANSLATORS: The dialog's title.
         Title = isReplace ? _("Replace") : _("Find");
         Sizer!.Show(replaceRow, isReplace);
         actions.Show(replaceButtons, isReplace);

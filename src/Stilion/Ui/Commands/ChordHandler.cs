@@ -56,6 +56,7 @@ internal sealed class ChordHandler {
             }
 
             Pending = keystroke;
+            // TRANSLATORS: {0} is the first shortcut of two, such as Ctrl+K in Ctrl+K S.
             var waiting = _("{0} was pressed. Waiting for the second key.", keystroke);
             showMessage(waiting);
             // Queued, not interrupting: the second key's own message cuts it short.
@@ -75,6 +76,7 @@ internal sealed class ChordHandler {
             return true;
         }
 
+        // TRANSLATORS: {0} is two shortcuts pressed one after the other, such as Ctrl+K X.
         var message = _("{0} isn't a command.", chord);
         showMessage(message);
         announcer.Announce(message, AnnouncementPriority.High);

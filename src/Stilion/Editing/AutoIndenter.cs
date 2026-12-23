@@ -67,7 +67,10 @@ internal sealed class AutoIndenter(EditorPage page) {
             line => line.Length == 0 ? 0 : level.Length,
             (line, _) => line.Length == 0 ? line : level + line
         );
-        Announce?.Invoke(count > 0 ? _n("Indented {0} line.", "Indented {0} lines.", count, count) : _("Nothing to indent."));
+        Announce?.Invoke(count > 0
+            // TRANSLATORS: Said after Tab moved lines one level to the right; {0} is how many lines.
+            ? _n("Indented {0} line.", "Indented {0} lines.", count, count)
+            : _("Nothing to indent."));
     }
 
     /// <summary>
@@ -84,12 +87,18 @@ internal sealed class AutoIndenter(EditorPage page) {
                 page.ReplaceRange(start - removed, start, String.Empty);
             }
 
-            Announce?.Invoke(removed > 0 ? _("Outdented.") : _("Nothing to outdent."));
+            Announce?.Invoke(removed > 0
+                // TRANSLATORS: Said after Shift+Tab took away one level of indentation before the insertion point.
+                ? _("Outdented.")
+                : _("Nothing to outdent."));
             return;
         }
 
         var count = ChangeLines(start, end, line => -LevelLength(line), (line, length) => line[length..]);
-        Announce?.Invoke(count > 0 ? _n("Outdented {0} line.", "Outdented {0} lines.", count, count) : _("Nothing to outdent."));
+        Announce?.Invoke(count > 0
+            // TRANSLATORS: Said after Shift+Tab moved lines one level to the left; {0} is how many lines.
+            ? _n("Outdented {0} line.", "Outdented {0} lines.", count, count)
+            : _("Nothing to outdent."));
     }
 
     /// <summary>The selection, start before end.</summary>

@@ -14,12 +14,18 @@ namespace Oire.Stilion.Tests.Localization;
 /// </summary>
 public sealed partial class MnemonicTests {
     /// <summary>English, then every language with a catalog.</summary>
-    public static TheoryData<string> Languages() => new([InterfaceLanguages.English, .. PoCatalog.Languages]);
+    /// <remarks>Each has a trait, so <c>Test-App.ps1 -Language</c> checks one catalog alone.</remarks>
+    public static IEnumerable<TheoryDataRow<string>> Languages() =>
+        PoCatalog.Languages.Prepend(InterfaceLanguages.English)
+            .Select(static language => new TheoryDataRow<string>(language).WithTrait("Language", language));
 
     [Theory]
     [MemberData(nameof(Languages))]
     public Task EveryMenuAndWindowGivesEachLabelALetterOfItsOwn(string language) => Gui.Run(() => {
-        using InterfaceLanguageScope scope = new(language);
+        // From the file rather than stilion.exe, so a translator checks a catalog without building.
+        using var scope = language == InterfaceLanguages.English
+            ? new InterfaceLanguageScope(language)
+            : new InterfaceLanguageScope(language, PoCatalog.For(language));
 
         // Joined, so a failure lists them all.
         String.Join('\n', WindowCatalog.ReadLevels().SelectMany(static level => level.FindProblems())).Should().BeEmpty();

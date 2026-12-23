@@ -113,6 +113,7 @@ internal sealed class EditorPage: Panel {
         SidewaysScroller = SidewaysScroller.Attach(Editor);
         // A paste goes through OnPaste, a drop through this alone.
         Editor.AcceptsOnlyPlainText = true;
+        // TRANSLATORS: The name of a new file until it's saved.
         Document = new Document(Editor, _("Untitled"));
         NameEditor();
         Indenter = new AutoIndenter(this);
@@ -457,7 +458,10 @@ internal sealed class EditorPage: Panel {
         if (Document.IsLargeFile || Document.IsBinary) {
             Language = null;
             grammar = null;
-            Document.LanguageName = Document.IsLargeFile ? _("Plain text, large file") : _("Plain Text");
+            Document.LanguageName = Document.IsLargeFile
+                // TRANSLATORS: What the status bar says of a file that is too large to be colored.
+                ? _("Plain Text, large file")
+                : _("Plain Text");
             return;
         }
 

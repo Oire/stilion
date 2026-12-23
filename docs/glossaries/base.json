@@ -1,0 +1,164 @@
+{
+  "rules": [
+    {
+      "term": "Stilion",
+      "rule": "never-translate",
+      "details": "The app's name, always in Latin script and never inflected"
+    },
+    {
+      "term": "Oire",
+      "rule": "never-translate",
+      "details": "Company name, always in Latin script; also Oire Software"
+    },
+    {
+      "term": "stilion",
+      "rule": "never-translate",
+      "details": "The command, in lower case, and its options, such as --instance"
+    },
+    {
+      "term": "JAWS",
+      "rule": "never-translate",
+      "details": "Screen reader name, uppercase"
+    },
+    {
+      "term": "NVDA",
+      "rule": "never-translate",
+      "details": "Screen reader name, uppercase"
+    },
+    {
+      "term": "Windows",
+      "rule": "never-translate",
+      "details": "Operating system name; the programs it comes with, such as File Explorer, have the names Windows gives them in each language"
+    },
+    {
+      "term": "Linux",
+      "rule": "never-translate",
+      "details": "Operating system name"
+    },
+    {
+      "term": "macOS",
+      "rule": "never-translate",
+      "details": "Operating system name, exact casing"
+    },
+    {
+      "term": "Mac OS",
+      "rule": "never-translate",
+      "details": "The old system's name, in classic Mac OS and Mac OS encodings; classic is translated"
+    },
+    {
+      "term": "DOS",
+      "rule": "never-translate",
+      "details": "Operating system name, uppercase"
+    },
+    {
+      "term": "WSL",
+      "rule": "never-translate",
+      "details": "Windows Subsystem for Linux, uppercase"
+    },
+    {
+      "term": "VS Code",
+      "rule": "never-translate",
+      "details": "Editor name; Visual Studio Code in full only in the manual"
+    },
+    {
+      "term": "Visual Studio",
+      "rule": "never-translate",
+      "details": "Program name, in the themes' names"
+    },
+    {
+      "term": "TextMate",
+      "rule": "never-translate",
+      "details": "Program name, in TextMate grammar"
+    },
+    {
+      "term": "GitHub",
+      "rule": "never-translate",
+      "details": "Service name"
+    },
+    {
+      "term": "Git",
+      "rule": "never-translate",
+      "details": "Program name"
+    },
+    {
+      "term": ".NET",
+      "rule": "never-translate",
+      "details": "Runtime name"
+    },
+    {
+      "term": "Native AOT",
+      "rule": "never-translate",
+      "details": "Name of a way to build .NET programs"
+    },
+    {
+      "term": "ripgrep",
+      "rule": "never-translate",
+      "details": "Program name, lowercase"
+    },
+    {
+      "term": "Apache License, Version 2.0",
+      "rule": "never-translate",
+      "details": "The license's name, in English in every language"
+    },
+    {
+      "term": "SSH",
+      "rule": "never-translate",
+      "details": "Protocol name, uppercase"
+    },
+    {
+      "term": "PATH",
+      "rule": "never-translate",
+      "details": "Environment variable, uppercase"
+    },
+    {
+      "term": ".editorconfig, .gitignore",
+      "rule": "never-translate",
+      "details": "File names; EditorConfig is the format's name"
+    },
+    {
+      "term": "JSON, YAML, TOML, XML",
+      "rule": "never-translate",
+      "details": "File formats, uppercase"
+    },
+    {
+      "term": "UTF-8, UTF-16 LE, UTF-16 BE, Windows-1251, ISO-8859-2, KOI8-R",
+      "rule": "never-translate",
+      "details": "Names of encodings, exact casing"
+    },
+    {
+      "term": "BOM",
+      "rule": "never-translate",
+      "details": "The byte order mark, in the encoding's name UTF-8 with BOM"
+    },
+    {
+      "term": "Unicode",
+      "rule": "never-translate",
+      "details": "Standard's name"
+    },
+    {
+      "term": "LF, CRLF, CR",
+      "rule": "never-translate",
+      "details": "Kinds of line endings, uppercase"
+    },
+    {
+      "term": "C#, C++, JavaScript, Python and the others",
+      "rule": "never-translate",
+      "details": "Names of programming languages"
+    },
+    {
+      "term": "Dark+, Light+, Monokai, Solarized and the others",
+      "rule": "never-translate",
+      "details": "The names VS Code's themes have; only those in the template are translated"
+    },
+    {
+      "term": "Ctrl, Shift, Alt, Tab, Enter, Escape, Delete, F1",
+      "rule": "never-translate",
+      "details": "The names of keys in shortcuts, such as Ctrl+Shift+S: a menu shows them in English in every language"
+    },
+    {
+      "term": "*.vsix, *.json, **/bin, 12:5, {0}, %s",
+      "rule": "never-translate",
+      "details": "File patterns, examples to type and placeholders: copied as they are"
+    }
+  ]
+}

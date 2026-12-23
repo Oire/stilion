@@ -206,6 +206,7 @@ internal sealed class DiskChangeWatcher: IDisposable {
         if (notice!.IsDeleted) {
             // Unless it was saved, or came back, since.
             if (document.IsDeletedFromDisk) {
+                // TRANSLATORS: {0} is a file's name, here and wherever a sentence says what happened to a file.
                 documents.Tell(_("{0} was deleted on disk. Its text stays open, unsaved.", document.Name));
             }
 
@@ -228,7 +229,9 @@ internal sealed class DiskChangeWatcher: IDisposable {
         askingAbout = page;
         try {
             isYes = documents.Ask(new Question(
+                // TRANSLATORS: {0} is a file's name. The buttons are Reload and Keep My Changes.
                 _("{0} changed on disk. Reload it and lose your changes?", document.Name),
+                // TRANSLATORS: Button: reads the file from the disk again.
                 _("&Reload"),
                 _("&Keep My Changes"),
                 IsNoDefault: true

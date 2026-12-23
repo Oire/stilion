@@ -118,7 +118,7 @@ public sealed class DiskChangeWatcherTests: IDisposable {
         await Gui.WaitUntil(() => page.Document.IsLargeFile);
 
         page.HasGrammar.Should().BeFalse("a file over the limit goes uncolored");
-        window.GetStatusText(StatusBarField.Language).Should().Be("Plain text, large file");
+        window.GetStatusText(StatusBarField.Language).Should().Be("Plain Text, large file");
 
         File.WriteAllText(path, small);
         await Gui.WaitUntil(() => !page.Document.IsLargeFile && page.Text == small);

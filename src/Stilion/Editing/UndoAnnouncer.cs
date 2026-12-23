@@ -76,18 +76,23 @@ internal sealed class UndoAnnouncer {
         }
 
         if (removed.Length == 0) {
-            // TRANSLATORS: {0} is the text an undo put back, or the start of it.
+            // TRANSLATORS: Said after an undo or a redo that put text back. {0} is the text, or the start of it, or
+            // what it is, such as "3 spaces" or "2 line breaks".
             return isUndo ? _("Undo: {0}.", Shorten(inserted)) : _("Redo: {0}.", Shorten(inserted));
         }
 
         if (inserted.Length == 0) {
-            // TRANSLATORS: {0} is the text an undo took away, or the start of it.
+            // TRANSLATORS: Said after an undo or a redo that took text away. {0} is the text, or the start of it, or
+            // what it is, such as "3 spaces" or "2 line breaks".
             return isUndo ? _("Undo removed: {0}.", Shorten(removed)) : _("Redo removed: {0}.", Shorten(removed));
         }
 
-        // TRANSLATORS: {0} is the text an undo took away, {1} the text it put in its place.
         return isUndo
+            // TRANSLATORS: {0} is the text an undo took away, {1} the text it put in its place. Either may be a
+            // phrase such as "3 spaces", so put them where such a phrase needs no other ending.
             ? _("Undo: {0} replaced by {1}.", Shorten(removed), Shorten(inserted))
+            // TRANSLATORS: {0} is the text a redo took away, {1} the text it put in its place. Either may be a
+            // phrase such as "3 spaces", so put them where such a phrase needs no other ending.
             : _("Redo: {0} replaced by {1}.", Shorten(removed), Shorten(inserted));
     }
 
@@ -125,17 +130,23 @@ internal sealed class UndoAnnouncer {
     private static string DescribeWhiteSpace(string text) {
         var lineBreaks = text.Count(character => character == ControlText.LineBreak);
         if (lineBreaks > 0) {
+            // TRANSLATORS: Text an undo or a redo changed, when it is nothing but line breaks, as in "Undo: 2 line
+            // breaks."
             return _n("{0} line break", "{0} line breaks", lineBreaks, lineBreaks);
         }
 
         if (text.All(character => character == ' ')) {
+            // TRANSLATORS: Text an undo or a redo changed, when it is nothing but spaces, as in "Undo: 3 spaces."
             return _n("{0} space", "{0} spaces", text.Length, text.Length);
         }
 
         if (text.All(character => character == '\t')) {
+            // TRANSLATORS: Tab characters, not the tabs of open files, as in "Undo: 2 tabs."
             return _n("{0} tab", "{0} tabs", text.Length, text.Length);
         }
 
+        // TRANSLATORS: Text an undo or a redo changed, when it mixes spaces, tabs and line breaks, as in "Undo: blank
+        // text."
         return _("blank text");
     }
 }

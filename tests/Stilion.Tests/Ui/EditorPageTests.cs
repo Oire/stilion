@@ -496,7 +496,7 @@ public sealed class EditorPageTests {
 
         page.Language.Should().BeNull();
         page.IsColored.Should().BeFalse();
-        page.LanguageName.Should().Be("Plain text, large file");
+        page.LanguageName.Should().Be("Plain Text, large file");
     });
 
     [Fact]
@@ -733,7 +733,7 @@ public sealed class EditorPageTests {
 
         page.IsColored.Should().BeFalse();
         page.HasGrammar.Should().BeFalse();
-        page.LanguageName.Should().Be("Plain text, large file");
+        page.LanguageName.Should().Be("Plain Text, large file");
         ShownColors(page, RunsOf(LightPlus)).Should().OnlyContain(color => color == LightPlus.DefaultForeground);
     });
 

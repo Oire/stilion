@@ -136,6 +136,7 @@ internal sealed class ThemeImporter {
         try {
             package = VsixPackage.Open(path);
         } catch (InvalidDataException error) {
+            // TRANSLATORS: {0} is a file's name, such as "python.vsix".
             throw new InvalidDataException(_("{0} isn't a VS Code extension.", shownName), error);
         }
 
@@ -143,6 +144,7 @@ internal sealed class ThemeImporter {
             List<(string Name, FoldedTheme Theme, string ShownName)> themes = [];
             foreach (var (label, themePath) in ContributedThemes(package.Manifest)) {
                 var location = VsixPackage.Normalize(themePath)
+                    // TRANSLATORS: {0} is a file's name.
                     ?? throw new InvalidDataException(_("{0} isn't a VS Code color theme.", themePath));
                 var themeShownName = Path.GetFileName(location);
                 var theme = Fold(
@@ -157,10 +159,12 @@ internal sealed class ThemeImporter {
             }
 
             if (themes.Count == 0) {
+                // TRANSLATORS: {0} is the file name of a VS Code extension.
                 throw new InvalidDataException(_("{0} has no color themes.", shownName));
             }
 
             if (themes.GroupBy(theme => theme.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(named => named.Count() > 1) is { } twice) {
+                // TRANSLATORS: {0} is the file name of a VS Code extension, {1} a theme's name.
                 throw new InvalidDataException(_("{0} has two themes named {1}.", shownName, twice.Key));
             }
 
@@ -252,10 +256,12 @@ internal sealed class ThemeImporter {
         if (StringOf(root, IncludeKey) is { Length: > 0 } include) {
             var included = resolve(location, include);
             if (including.Count >= MaxIncludeDepth || !including.Add(included)) {
+                // TRANSLATORS: {0} is a theme's file name: a theme can include another theme's file.
                 throw new InvalidDataException(_("{0} includes itself.", shownName));
             }
 
             var includedRoot = ReadJson(included, read)
+                // TRANSLATORS: {0} is a theme's file name, {1} the file it includes.
                 ?? throw new InvalidDataException(_("{0} includes {1}, which isn't there.", shownName, include));
             if (!IsTheme(includedRoot)) {
                 throw NotATheme(Path.GetFileName(included));
@@ -343,6 +349,7 @@ internal sealed class ThemeImporter {
 
     /// <summary>The message for a file that isn't a theme.</summary>
     private static InvalidDataException NotATheme(string shownName) =>
+        // TRANSLATORS: {0} is a file's name.
         new(_("{0} isn't a VS Code color theme.", shownName));
 
     /// <summary>Proves <paramref name="theme"/> and writes it to the folder as <paramref name="name"/>.</summary>
@@ -356,7 +363,8 @@ internal sealed class ThemeImporter {
     /// <exception cref="InvalidDataException">The name is a bundled theme's, or TextMateSharp can't read the theme.</exception>
     private byte[] ToJson(string name, FoldedTheme theme, string shownName) {
         if (isNameTaken(name)) {
-            throw new InvalidDataException(_("Stilion has a theme named {0} already.", name));
+            // TRANSLATORS: {0} is a theme's name.
+            throw new InvalidDataException(_("There's already a theme named {0}.", name));
         }
 
         using MemoryStream stream = new();

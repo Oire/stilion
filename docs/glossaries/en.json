@@ -1,0 +1,595 @@
+{
+  "language": "en",
+  "languageName": "English",
+  "nativeName": "English",
+  "direction": "ltr",
+  "keys": {},
+  "rules": [
+    {
+      "term": "spelling",
+      "rule": "style",
+      "details": "American: color, center, license"
+    },
+    {
+      "term": "commands, menus, buttons, titles of dialogs",
+      "rule": "style",
+      "details": "Title case: Save As, Go to Line. Three dots after a command that asks for something more"
+    },
+    {
+      "term": "labels of fields, check boxes and choices",
+      "rule": "style",
+      "details": "Sentence case. A field's label ends with a colon; a check box's or a choice's doesn't"
+    },
+    {
+      "term": "messages",
+      "rule": "style",
+      "details": "Short whole sentences, each with a period, in plain words and with contractions: isn't, can't, couldn't"
+    },
+    {
+      "term": "punctuation that must be heard",
+      "rule": "style",
+      "details": "Say it in words, such as opening parenthesis: screen readers leave most of it out"
+    },
+    {
+      "term": "a command in a sentence",
+      "rule": "style",
+      "details": "Its name without the three dots, then its menu: use Open Folder on the File menu. In the manual: File, Open Folder"
+    },
+    {
+      "term": "a failure",
+      "rule": "style",
+      "details": "Stilion couldn't save notes.txt, then why. Windows couldn't, when it was Windows"
+    }
+  ],
+  "terms": [
+    {
+      "term": "editor",
+      "avoid": [
+        "text area",
+        "code window"
+      ],
+      "context": "The part of the window where the text of a file is typed; also what Stilion is, a code editor"
+    },
+    {
+      "term": "tab",
+      "avoid": [
+        "page",
+        "document"
+      ],
+      "context": "An open file in the window",
+      "notes": "A page is one of Settings'. The character is a tab character, and only Undo and Redo call it a tab"
+    },
+    {
+      "term": "file",
+      "avoid": [
+        "document"
+      ],
+      "context": "What is opened, edited and saved"
+    },
+    {
+      "term": "folder",
+      "avoid": [
+        "directory"
+      ],
+      "context": "A folder on the disk; the open folder is the one the explorer shows"
+    },
+    {
+      "term": "workspace",
+      "context": "A folder opened in a window, with its files, in the code and in the developers' documentation",
+      "notes": "The interface and the manual say the open folder"
+    },
+    {
+      "term": "explorer",
+      "avoid": [
+        "file tree",
+        "project tree"
+      ],
+      "context": "The tree of the open folder's files, in the side bar; lowercase in a sentence",
+      "notes": "Not File Explorer, which is Windows'"
+    },
+    {
+      "term": "File Explorer",
+      "avoid": [
+        "Windows Explorer"
+      ],
+      "context": "Windows' own program for files",
+      "notes": "In each language, the name Windows gives it"
+    },
+    {
+      "term": "Recycle Bin",
+      "avoid": [
+        "trash"
+      ],
+      "context": "Where Windows keeps deleted files",
+      "notes": "In each language, the name Windows gives it"
+    },
+    {
+      "term": "side bar",
+      "avoid": [
+        "sidebar"
+      ],
+      "context": "The part of the window on the left that holds the explorer",
+      "notes": "Two words, as in VS Code"
+    },
+    {
+      "term": "panel",
+      "avoid": [
+        "bottom pane",
+        "bottom panel"
+      ],
+      "context": "The part of the window under the editor, with the notifications",
+      "notes": "The code and the plans call it the bottom pane"
+    },
+    {
+      "term": "pane",
+      "avoid": [
+        "region",
+        "section"
+      ],
+      "context": "Any part of the window F6 goes to: the explorer, the editor, the panel"
+    },
+    {
+      "term": "status bar",
+      "avoid": [
+        "status line"
+      ],
+      "context": "The bar at the bottom of the window"
+    },
+    {
+      "term": "window",
+      "context": "A window of Stilion, with a folder or without one"
+    },
+    {
+      "term": "dialog",
+      "avoid": [
+        "dialogue",
+        "dialog box",
+        "popup"
+      ],
+      "context": "A window that asks for something"
+    },
+    {
+      "term": "notification",
+      "avoid": [
+        "alert",
+        "toast"
+      ],
+      "context": "A sentence Stilion keeps in the list of notifications, in the panel",
+      "notes": "The list's page is Notifications"
+    },
+    {
+      "term": "Windows notification",
+      "avoid": [
+        "toast",
+        "popup"
+      ],
+      "context": "A notification Windows shows in a corner of the screen"
+    },
+    {
+      "term": "system tray",
+      "avoid": [
+        "notification area",
+        "systray"
+      ],
+      "context": "The icons beside Windows' clock"
+    },
+    {
+      "term": "screen reader",
+      "avoid": [
+        "screenreader",
+        "screen-reading software"
+      ],
+      "context": "A program that speaks what is on the screen, such as JAWS or NVDA"
+    },
+    {
+      "term": "say",
+      "avoid": [
+        "speak",
+        "read out"
+      ],
+      "context": "What a screen reader does with a message of Stilion's",
+      "notes": "A screen reader reads a control or a line, and says a message"
+    },
+    {
+      "term": "check, uncheck",
+      "avoid": [
+        "tick",
+        "untick",
+        "select"
+      ],
+      "context": "What is done to a check box",
+      "notes": "The noun is check box, two words"
+    },
+    {
+      "term": "select",
+      "avoid": [
+        "highlight",
+        "choose"
+      ],
+      "context": "Text in the editor, or an item in a list",
+      "notes": "Choose is for a command or for one of several values; pick isn't used"
+    },
+    {
+      "term": "press",
+      "avoid": [
+        "hit",
+        "strike"
+      ],
+      "context": "A key or a button"
+    },
+    {
+      "term": "shortcut",
+      "avoid": [
+        "hotkey",
+        "keybinding",
+        "accelerator"
+      ],
+      "context": "The keys of a command, such as Ctrl+S",
+      "notes": "Two shortcuts pressed one after the other, such as Ctrl+K S, are a chord in the documentation"
+    },
+    {
+      "term": "command",
+      "avoid": [
+        "action",
+        "function"
+      ],
+      "context": "Something Stilion does, on a menu or by its shortcut"
+    },
+    {
+      "term": "action",
+      "context": "What a notification offers to do about it, on a button"
+    },
+    {
+      "term": "menu, submenu, context menu",
+      "avoid": [
+        "popup menu",
+        "right-click menu"
+      ],
+      "context": "The menus"
+    },
+    {
+      "term": "focus",
+      "context": "Where the keyboard goes"
+    },
+    {
+      "term": "insertion point",
+      "avoid": [
+        "caret",
+        "cursor"
+      ],
+      "context": "Where typed text goes in",
+      "notes": "The code may say caret"
+    },
+    {
+      "term": "line, column",
+      "avoid": [
+        "row"
+      ],
+      "context": "A place in a file, both counted from 1"
+    },
+    {
+      "term": "open",
+      "avoid": [
+        "load"
+      ],
+      "context": "The verb, for a file or a folder; also the state, as in the open folder"
+    },
+    {
+      "term": "reload",
+      "avoid": [
+        "refresh"
+      ],
+      "context": "To read a file again from the disk after another program changed it"
+    },
+    {
+      "term": "reopen with encoding",
+      "context": "To read a file again in another encoding"
+    },
+    {
+      "term": "save",
+      "avoid": [
+        "write"
+      ],
+      "context": "To keep a file's text on the disk"
+    },
+    {
+      "term": "save automatically",
+      "avoid": [
+        "autosave",
+        "auto-save"
+      ],
+      "context": "The setting; auto save in the developers' documentation"
+    },
+    {
+      "term": "unsaved changes",
+      "avoid": [
+        "dirty",
+        "modified text"
+      ],
+      "context": "What was typed since the last save"
+    },
+    {
+      "term": "lose your changes",
+      "avoid": [
+        "discard your changes"
+      ],
+      "context": "What a question warns of"
+    },
+    {
+      "term": "on disk",
+      "context": "In the file itself, as opposed to the editor: changed on disk, deleted on disk"
+    },
+    {
+      "term": "delete, remove",
+      "avoid": [
+        "erase"
+      ],
+      "context": "Delete a file, a folder or text; remove something from Stilion, such as an imported language"
+    },
+    {
+      "term": "dismiss, clear all",
+      "avoid": [
+        "close"
+      ],
+      "context": "Takes one notification off the list, or all of them"
+    },
+    {
+      "term": "exit, close",
+      "avoid": [
+        "quit"
+      ],
+      "context": "Exit Stilion; close a tab, a window or a dialog"
+    },
+    {
+      "term": "backup, session",
+      "avoid": [
+        "hot exit"
+      ],
+      "context": "What brings the windows, tabs and unsaved changes back at the next start",
+      "notes": "Hot exit is a developers' word: the manual says that Stilion brings back what was open"
+    },
+    {
+      "term": "settings",
+      "avoid": [
+        "preferences",
+        "options"
+      ],
+      "context": "What the user chooses in Settings; its parts are pages: General, Editor, Appearance, Files"
+    },
+    {
+      "term": "interface language",
+      "avoid": [
+        "UI language",
+        "display language"
+      ],
+      "context": "The human language Stilion is in"
+    },
+    {
+      "term": "language",
+      "avoid": [
+        "syntax",
+        "file type"
+      ],
+      "context": "The programming language of a file, alone wherever it's clear",
+      "notes": "Languages that have two words use the one for a programming language"
+    },
+    {
+      "term": "Plain Text",
+      "avoid": [
+        "none",
+        "normal text"
+      ],
+      "context": "What the status bar and Change Language call a file in no programming language"
+    },
+    {
+      "term": "color",
+      "avoid": [
+        "highlight",
+        "colorize"
+      ],
+      "context": "What Stilion does with code; the noun is syntax coloring, or coloring",
+      "notes": "Not syntax highlighting"
+    },
+    {
+      "term": "grammar",
+      "avoid": [
+        "syntax definition"
+      ],
+      "context": "The file that says how to color a language"
+    },
+    {
+      "term": "theme",
+      "avoid": [
+        "color scheme",
+        "skin"
+      ],
+      "context": "A set of colors for the window and the code; color theme where theme alone isn't clear"
+    },
+    {
+      "term": "high contrast",
+      "context": "Windows' setting and the themes for it"
+    },
+    {
+      "term": "extension",
+      "avoid": [
+        "plugin",
+        "add-on"
+      ],
+      "context": "A VS Code extension, a .vsix file. The end of a file's name is never called so in the interface"
+    },
+    {
+      "term": "import",
+      "avoid": [
+        "install"
+      ],
+      "context": "To add a theme or a language from a file"
+    },
+    {
+      "term": "encoding",
+      "avoid": [
+        "charset",
+        "character set"
+      ],
+      "context": "How a file stores its characters"
+    },
+    {
+      "term": "line ending",
+      "avoid": [
+        "EOL",
+        "newline"
+      ],
+      "context": "What ends a line in the file: LF, CRLF or CR",
+      "notes": "A line break is the character in the editor"
+    },
+    {
+      "term": "word wrap",
+      "avoid": [
+        "line wrap",
+        "soft wrap"
+      ],
+      "context": "Long lines shown on several lines; the verb is wrap"
+    },
+    {
+      "term": "indent, outdent",
+      "avoid": [
+        "unindent",
+        "dedent"
+      ],
+      "context": "To move lines one level to the right or to the left"
+    },
+    {
+      "term": "find",
+      "avoid": [
+        "search for"
+      ],
+      "context": "To look for text in the open file; the dialog and its commands",
+      "notes": "Search is the noun, and what is done in all the files of a folder"
+    },
+    {
+      "term": "replace",
+      "avoid": [
+        "substitute"
+      ],
+      "context": "To put other text in place of a match"
+    },
+    {
+      "term": "match",
+      "avoid": [
+        "hit",
+        "occurrence",
+        "result"
+      ],
+      "context": "A place where the text was found"
+    },
+    {
+      "term": "wrapped to the top, wrapped to the bottom",
+      "context": "A search went past the end or the start of the file and went on from the other side"
+    },
+    {
+      "term": "regular expression",
+      "avoid": [
+        "regex",
+        "pattern"
+      ],
+      "context": "What is typed in Find with the check box checked",
+      "notes": "A pattern is what hides files in the explorer"
+    },
+    {
+      "term": "log",
+      "avoid": [
+        "journal"
+      ],
+      "context": "The files where Stilion writes what happened; the log has the details"
+    },
+    {
+      "term": "recently opened",
+      "avoid": [
+        "lately"
+      ],
+      "context": "The files and folders of Open Recent"
+    },
+    {
+      "term": "permission",
+      "avoid": [
+        "access rights",
+        "privileges"
+      ],
+      "context": "You don't have permission to open it"
+    },
+    {
+      "term": "isn't there",
+      "avoid": [
+        "doesn't exist",
+        "not found",
+        "is missing"
+      ],
+      "context": "A file or a folder that isn't where it was; isn't there anymore, when Stilion knew it"
+    },
+    {
+      "term": "path, relative path",
+      "avoid": [
+        "location"
+      ],
+      "context": "Where a file is, in full or from the open folder"
+    },
+    {
+      "term": "command line",
+      "avoid": [
+        "terminal"
+      ],
+      "context": "Where the stilion command is typed"
+    },
+    {
+      "term": "update",
+      "avoid": [
+        "upgrade"
+      ],
+      "context": "A newer version, and installing it"
+    },
+    {
+      "term": "installer",
+      "avoid": [
+        "setup"
+      ],
+      "context": "The program that installs Stilion"
+    },
+    {
+      "term": "language server",
+      "avoid": [
+        "LSP server"
+      ],
+      "context": "The program that gives completion, problems and the rest for a language"
+    },
+    {
+      "term": "completion",
+      "avoid": [
+        "autocomplete",
+        "IntelliSense",
+        "suggestions"
+      ],
+      "context": "The list of what could be typed next"
+    },
+    {
+      "term": "problem",
+      "avoid": [
+        "diagnostic",
+        "issue"
+      ],
+      "context": "An error or a warning a language server found; the page is Problems"
+    },
+    {
+      "term": "definition, reference",
+      "avoid": [
+        "declaration"
+      ],
+      "context": "Where a name is defined, and where it's used"
+    },
+    {
+      "term": "remote",
+      "avoid": [
+        "server"
+      ],
+      "context": "A computer or a WSL system where the files are, reached over SSH or in WSL"
+    }
+  ]
+}

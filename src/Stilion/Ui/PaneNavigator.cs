@@ -89,6 +89,7 @@ internal sealed class PaneNavigator {
         }
 
         if (shown.Count == 1) {
+            // TRANSLATORS: Said for Next Pane or Previous Pane, when only the editor is there.
             announcer.Announce(_("No other pane is shown."), AnnouncementPriority.Medium);
             return;
         }

@@ -40,10 +40,11 @@ internal sealed class AppearanceSettingsPage: SettingsPanel {
         this.announcer = announcer;
         FollowWindows = new RadioButton(
             this,
-            _("&Follow Windows: the light or the dark theme, as Windows is"),
+            _("&Follow Windows: the light or the dark theme, whichever Windows uses"),
             style: RadioButtonStyle.Group
         );
         AddLabeled(FollowWindows);
+        // TRANSLATORS: The other choice is Follow Windows.
         OneTheme = new RadioButton(this, _("Always &use one theme"));
         AddLabeled(OneTheme);
         FollowWindows.IsChecked = settings.ThemeMode == ThemeMode.FollowWindows;
@@ -78,7 +79,9 @@ internal sealed class AppearanceSettingsPage: SettingsPanel {
     }
 
     /// <inheritdoc/>
-    public override string Title => _("Appearance");
+    public override string Title =>
+        // TRANSLATORS: A page of Settings.
+        _("Appearance");
 
     /// <summary>The theme follows Windows: light, dark, or the system's colors in high contrast.</summary>
     internal RadioButton FollowWindows { get; }
@@ -152,12 +155,14 @@ internal sealed class AppearanceSettingsPage: SettingsPanel {
                 field.List(themes.Themes);
             }
 
+            // TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between them.
             announcer.Announce(_("Imported {0}.", String.Join(", ", names)), AnnouncementPriority.Medium);
         } catch (InvalidDataException error) {
             logger.Warning(error, "Unable to import the theme {Path}", path);
             ShowError(error.Message);
         } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
             logger.Warning(error, "Unable to import the theme {Path}", path);
+            // TRANSLATORS: {0} is a sentence that says why.
             ShowError(_("Stilion couldn't import the theme. {0}", FailureMessages.Reason(error)));
         }
     }

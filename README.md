@@ -231,6 +231,18 @@ translation. To add a language, make its catalog from `src/Stilion`, for example
 `msginit --input=po/Stilion.pot --output-file=po/pl.po --locale=pl --no-translator`. WxKit's
 [translating guide](https://github.com/trypsynth/wxkit/blob/master/docs/translating.md) has the details.
 
+The words to use are in [`docs/glossaries`](docs/glossaries): `en.json` for the English itself, with the words it
+avoids, and `base.json` for what is never translated. To check one catalog as you translate, without building
+Stilion again:
+
+```
+./scripts/Check-Catalogs.ps1 -Language de
+./scripts/Test-App.ps1 -Language de -NoBuild
+```
+
+The first finds missing translations and lost placeholders or mnemonics, the letters after `&`; the second,
+two items of a menu or a window with the same letter.
+
 ### Publishing
 
 ```

@@ -184,7 +184,7 @@ public sealed class ThemeImporterTests: IDisposable {
     public void RefusesAThemeNamedAsABundledOneIs() {
         var path = Write("copy.json", """{ "name": "dark+", "colors": { "editor.background": "#000000" } }""");
 
-        ImportFailure(path).Should().Be("Stilion has a theme named dark+ already.");
+        ImportFailure(path).Should().Be("There's already a theme named dark+.");
     }
 
     [Fact]

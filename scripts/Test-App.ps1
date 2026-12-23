@@ -6,8 +6,11 @@
 #   ./scripts/Test-App.ps1 -Class Ui.MainWindowTests           only these classes, in one part
 #   ./scripts/Test-App.ps1 -Class Accessibility.ColoringSilenceTests -OnDesktop
 #                                                              on the current desktop, with the screen reader
+#   ./scripts/Test-App.ps1 -Language fr -NoBuild               one catalog's mnemonics, read from its .po file;
+#                                                              several languages can run at the same time
 param(
     [string[]]$Class,
+    [string]$Language,
     [switch]$OnDesktop,
     [switch]$NoBuild,
     [int]$TimeoutSeconds = 540
@@ -42,7 +45,10 @@ $missing = @($named | Where-Object { "$namespace.$_" -notin $known.Trim() })
 if ($missing.Count -gt 0) { throw "No test class has this name under ${namespace}: $($missing -join ', ')" }
 
 $runs = [ordered]@{}
-if ($Class) {
+if ($Language) {
+    # Without the option, a theory is one test, and its languages' traits aren't seen.
+    $runs["language-$Language"] = "-preEnumerateTheories -trait Language=$Language"
+} elseif ($Class) {
     $runs["chosen"] = ($Class | ForEach-Object { "-class $namespace.$_" }) -join " "
 } elseif ($OnDesktop) {
     $runs["all"] = ""

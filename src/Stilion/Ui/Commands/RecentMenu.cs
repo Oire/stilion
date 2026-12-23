@@ -53,6 +53,7 @@ internal static class RecentMenu {
         var trimmed = Path.TrimEndingDirectorySeparator(path);
         var name = Path.GetFileName(trimmed);
         var folder = Path.GetDirectoryName(trimmed);
+        // TRANSLATORS: A recent file or folder: {0} is its name, {1} the path of the folder it's in.
         var described = name.Length == 0 || folder is null ? trimmed : _("{0} in {1}", name, folder);
         return MenuText.Numbered(index, described);
     }

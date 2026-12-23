@@ -9,13 +9,33 @@
 #
 #   ./scripts/Check-Catalogs.ps1
 #   ./scripts/Check-Catalogs.ps1 -Folder <folder>      other catalogs, against the same template
-param([string]$Folder)
+#   ./scripts/Check-Catalogs.ps1 -Language fr          one catalog, against the committed template: it builds
+#                                                      nothing, so several can be checked at the same time
+param([string]$Folder, [string]$Language)
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $root "src/Stilion"
 $template = Join-Path $project "po/Stilion.pot"
 if (-not $Folder) { $Folder = Split-Path $template }
 $problems = [Collections.Generic.List[string]]::new()
+
+if ($Language) {
+    $catalog = Join-Path $Folder "$Language.po"
+    if (-not (Test-Path $catalog)) { throw "There is no catalog $catalog." }
+    # What the build checks of a catalog, and refuses: placeholders and mnemonics lost or added.
+    $compiled = Join-Path ([IO.Path]::GetTempPath()) "stilion-$Language-$PID.mo"
+    $output = msgfmt --check --check-accelerators --output-file=$compiled $catalog 2>&1
+    if ($LASTEXITCODE -ne 0) { $problems.Add(($output -join "`n")) }
+    if (Test-Path $compiled) { Remove-Item $compiled }
+    $output = msgcmp $catalog $template 2>&1
+    if ($LASTEXITCODE -ne 0) { $problems.Add(($output -join "`n")) }
+    if ($problems.Count -gt 0) {
+        $problems | Write-Host
+        throw "The catalog has problems."
+    }
+    Write-Host "$Language.po is complete. Check its mnemonics: ./scripts/Test-App.ps1 -Language $Language -NoBuild"
+    return
+}
 
 # Extracted to another file, so a check never changes the repository. A string that moved to another line of
 # the code changes only its "#:" reference, which no translation depends on.

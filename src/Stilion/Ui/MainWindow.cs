@@ -648,6 +648,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         var (workspace, isThere) = await FindFolderAsync(folder);
         if (!isThere) {
             Recent.Remove(workspace.Root);
+            // TRANSLATORS: {0} is the folder's path.
             ShowError(_("The folder {0} isn't there anymore.", workspace.Root));
             return false;
         }
@@ -991,6 +992,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         ShowTitle();
         ShowStatus();
         if (missing.Count > 0) {
+            // TRANSLATORS: {0} is a file's name, or several with commas between them; the plural counts them.
             Documents.Tell(_n(
                 "Stilion couldn't reopen {0}: it isn't there anymore.",
                 "Stilion couldn't reopen {0}: they aren't there anymore.",
@@ -1000,6 +1002,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         }
 
         if (unread.Count > 0) {
+            // TRANSLATORS: {0} is a file's name, or several with commas between them. "It" is Stilion.
             Documents.Tell(_(
                 "Stilion couldn't read the unsaved changes to {0}. It will try again next time it starts.",
                 String.Join(", ", unread)
@@ -1158,7 +1161,10 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
         var shownName = isModified ? "*" + documentName : documentName;
         return folderName is null
+            // TRANSLATORS: The window's title: {0} is a file's name, or the folder's when no file is open, {1}
+            // Stilion.
             ? _("{0} - {1}", shownName, App.Name)
+            // TRANSLATORS: The window's title: {0} is a file's name, {1} the open folder's, {2} Stilion.
             : _("{0} - {1} - {2}", shownName, folderName, App.Name);
     }
 
@@ -1170,7 +1176,9 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         return new AboutDialogInfo {
             Name = App.Name,
             Version = VersionOf(assembly),
+            // TRANSLATORS: In the About box.
             Description = _("A light, fast, accessible code editor.") + "\n"
+                // TRANSLATORS: In the About box. The license's name stays in English.
                 + _("Licensed under the Apache License, Version 2.0."),
             Copyright = assembly.GetCustomAttribute<AssemblyCopyrightAttribute>()?.Copyright,
         };
@@ -1200,6 +1208,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Id = CommandId.New,
             Menu = CommandMenu.File,
             Group = 0,
+            // TRANSLATORS: Makes a new file, in a new tab.
             Label = _("&New"),
             Shortcut = "Ctrl+N",
             Run = () => Tabs.AddUntitled(),
@@ -1225,12 +1234,13 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Id = CommandId.OpenRecent,
             Menu = CommandMenu.File,
             Group = 0,
+            // TRANSLATORS: Opens a menu of the files and folders opened most recently.
             Label = _("Open Recen&t..."),
             // The user's choice over VS Code's Ctrl+R.
             Shortcut = "Ctrl+Shift+R",
             Run = ShowRecentMenu,
             IsEnabled = () => !Recent.IsEmpty,
-            Refused = () => Announcer.Announce(_("No folder or file was opened lately."), AnnouncementPriority.Medium),
+            Refused = () => Announcer.Announce(_("No folder or file was opened recently."), AnnouncementPriority.Medium),
         });
         Commands.Add(new AppCommand {
             Id = CommandId.NewWindow,
@@ -1280,6 +1290,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Id = CommandId.ReopenWithEncoding,
             Menu = CommandMenu.File,
             Group = 2,
+            // TRANSLATORS: Reads the file again from the disk, in another encoding.
             Label = _("&Reopen with Encoding..."),
             Run = async () => {
                 if (Tabs.Current is { } page) {
@@ -1300,8 +1311,11 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             },
             IsEnabled = () => Tabs.Current?.Document.CanSave == true,
         });
+        // TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
         AddLineEndingCommand(CommandId.LineEndingLf, _("&LF (Linux and macOS)"), LineEnding.Lf);
+        // TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
         AddLineEndingCommand(CommandId.LineEndingCrLf, _("&CRLF (Windows)"), LineEnding.CrLf);
+        // TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
         AddLineEndingCommand(CommandId.LineEndingCr, _("C&R (classic Mac OS)"), LineEnding.Cr);
         Commands.Add(new AppCommand {
             Id = CommandId.CloseTab,
@@ -1476,6 +1490,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Menu = CommandMenu.View,
             // The panes first, as VS Code's View menu has them.
             Group = -1,
+            // TRANSLATORS: Shows or hides the explorer, the tree of the open folder's files. Not Windows' File
+            // Explorer.
             Label = _("&Explorer"),
             Shortcut = "Ctrl+Shift+E",
             // Checked while it's shown.
@@ -1484,7 +1500,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             IsEnabled = () => Workspace is not null,
             IsChecked = () => Splitter.IsSideBarShown,
             Refused = () => Announcer.Announce(
-                _("No folder is open. Open Folder, on the File menu, opens one."),
+                // TRANSLATORS: Name the menu and the command, "Open &Folder...", as you translated them.
+                _("No folder is open. To open one, use Open Folder on the File menu."),
                 AnnouncementPriority.Medium
             ),
         });
@@ -1495,6 +1512,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Id = CommandId.WiderSideBar,
             Menu = CommandMenu.View,
             Group = -1,
+            // TRANSLATORS: The side bar is the part of the window on the left that holds the explorer.
             Label = _("Wi&der Side Bar"),
             Shortcut = "Ctrl+K Right",
             Run = () => ResizeSideBar(Splitter.Widen(), _("The side bar can't get any wider.")),
@@ -1515,6 +1533,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Id = CommandId.Panel,
             Menu = CommandMenu.View,
             Group = -1,
+            // TRANSLATORS: Shows or hides the panel, the part of the window under the editor.
             Label = _("P&anel"),
             // VS Code's.
             Shortcut = "Ctrl+J",
@@ -1548,6 +1567,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Id = CommandId.Notifications,
             Menu = CommandMenu.View,
             Group = -1,
+            // TRANSLATORS: Shows the list of notifications, in the panel.
             Label = _("N&otifications"),
             // The user's choice.
             Shortcut = "Ctrl+K N",
@@ -1558,6 +1578,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Id = CommandId.NextPane,
             Menu = CommandMenu.View,
             Group = -2,
+            // TRANSLATORS: Moves the focus to the next part of the window: the explorer, the editor or the panel.
             Label = _("Ne&xt Pane"),
             Shortcut = "F6",
             Run = Navigator.Next,
@@ -1566,6 +1587,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Id = CommandId.PreviousPane,
             Menu = CommandMenu.View,
             Group = -2,
+            // TRANSLATORS: Moves the focus to the part of the window before this one.
             Label = _("&Previous Pane"),
             Shortcut = "Shift+F6",
             Run = Navigator.Previous,
@@ -1587,6 +1609,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Id = CommandId.ChangeLanguage,
             Menu = CommandMenu.View,
             Group = 1,
+            // TRANSLATORS: The programming language the open file is colored as.
             Label = _("Change &Language..."),
             // VS Code's chord.
             Shortcut = "Ctrl+K M",
@@ -1598,6 +1621,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Id = CommandId.ImportLanguage,
             Menu = CommandMenu.View,
             Group = 1,
+            // TRANSLATORS: Adds a programming language from a VS Code extension.
             Label = _("&Import Language..."),
             Run = ImportLanguage,
             IsEnabled = () => catalog.CanImport,
@@ -1607,6 +1631,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Id = CommandId.FollowWindowsTheme,
             Menu = CommandMenu.View,
             Group = 2,
+            // TRANSLATORS: On the Theme menu: a light or a dark theme, whichever Windows uses.
             Label = _("&Follow Windows"),
             Kind = MenuItemKind.Radio,
             // On View, Theme, among the themes (ThemeMenu).
@@ -1618,6 +1643,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Id = CommandId.ImportTheme,
             Menu = CommandMenu.View,
             Group = 2,
+            // TRANSLATORS: Adds a color theme from a file.
             Label = _("&Import Theme..."),
             HasMenuItem = false,
             Run = ImportTheme,
@@ -1661,7 +1687,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Id = CommandId.About,
             Menu = CommandMenu.Help,
             Group = 2,
-            Label = _("&About {0}", App.Name),
+            Label = _("&About Stilion"),
             Run = () => ShowAboutBox(CreateAboutInfo()),
         });
     }
@@ -1699,6 +1725,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Id = CommandId.RevealInFileExplorer,
             Menu = CommandMenu.Explorer,
             Group = 1,
+            // TRANSLATORS: Shows the file or folder in Windows' File Explorer: use the name Windows gives it.
             Label = _("&Reveal in File Explorer"),
             Run = () => {
                 if (Explorer.SelectedNode is { } node) {
@@ -1724,6 +1751,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Id = CommandId.CopyRelativePath,
             Menu = CommandMenu.Explorer,
             Group = 2,
+            // TRANSLATORS: The path from the open folder, rather than the whole path.
             Label = _("Copy Relati&ve Path"),
             Run = () => {
                 if (Explorer.SelectedNode is { } node) {
@@ -1772,6 +1800,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Id = id,
             Menu = CommandMenu.File,
             Group = 2,
+            // TRANSLATORS: The submenu of the kinds of line endings: LF, CRLF and CR.
             Submenu = _("Line &Endings"),
             Label = label,
             Kind = MenuItemKind.Radio,
@@ -1881,12 +1910,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             try {
                 var names = themes.Import(path);
                 ThemeMenu.Relist();
+                // TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between
+                // them.
                 Announcer.Announce(_("Imported {0}.", String.Join(", ", names)), AnnouncementPriority.Medium);
             } catch (InvalidDataException error) {
                 logger.Warning(error, "Unable to import the theme {Path}", path);
                 ShowError(error.Message);
             } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
                 logger.Warning(error, "Unable to import the theme {Path}", path);
+                // TRANSLATORS: {0} is a sentence that says why.
                 ShowError(_("Stilion couldn't import the theme. {0}", FailureMessages.Reason(error)));
             }
         }
@@ -1921,8 +1953,10 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     private string? AskForThemeFile() {
         using FileDialog dialog = new(
             this,
+            // TRANSLATORS: The title of Windows' dialog for choosing a file.
             _("Import Theme"),
-            wildcard: _("VS Code themes (*.json, *.vsix)|*.json;*.vsix|All files (*.*)|*.*"),
+            // TRANSLATORS: A kind of file, in the dialog that chooses one.
+            wildcard: FileFilter.Join(FileFilter.For(_("VS Code themes"), "*.json", "*.vsix"), FileFilter.AllFiles),
             style: FileDialogStyle.Open | FileDialogStyle.FileMustExist
         );
         return dialog.ShowModal() == StandardId.Ok ? dialog.Path : null;
@@ -1940,12 +1974,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         if (path is not null) {
             try {
                 var names = catalog.Import(path);
+                // TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between
+                // them.
                 Announcer.Announce(_("Imported {0}.", String.Join(", ", names)), AnnouncementPriority.Medium);
             } catch (InvalidDataException error) {
                 logger.Warning(error, "Unable to import the languages of {Path}", path);
                 ShowError(error.Message);
             } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
                 logger.Warning(error, "Unable to import the languages of {Path}", path);
+                // TRANSLATORS: A programming language; {0} is a sentence that says why.
                 ShowError(_("Stilion couldn't import the language. {0}", FailureMessages.Reason(error)));
             }
         }
@@ -2024,8 +2061,10 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     private string? AskForLanguageFile() {
         using FileDialog dialog = new(
             this,
+            // TRANSLATORS: The title of Windows' dialog for choosing a file. A programming language.
             _("Import Language"),
-            wildcard: _("VS Code extensions (*.vsix)|*.vsix|All files (*.*)|*.*"),
+            // TRANSLATORS: A kind of file, in the dialog that chooses one.
+            wildcard: FileFilter.Join(FileFilter.For(_("VS Code extensions"), "*.vsix"), FileFilter.AllFiles),
             style: FileDialogStyle.Open | FileDialogStyle.FileMustExist
         );
         return dialog.ShowModal() == StandardId.Ok ? dialog.Path : null;
@@ -2091,6 +2130,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     private string? AskForFolder() {
         using DirDialog dialog = new(
             this,
+            // TRANSLATORS: The title of Windows' dialog for choosing a folder.
             _("Open Folder"),
             Workspace?.Root ?? String.Empty,
             DirDialogStyle.Default | DirDialogStyle.DirectoryMustExist
@@ -2157,6 +2197,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
         if (info is null || IgnoreRules.IsFolder(info.Kind)) {
             Recent.Remove(path);
+            // TRANSLATORS: {0} is the file's path.
             ShowError(_("The file {0} isn't there anymore.", path));
             return;
         }
@@ -2202,6 +2243,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// sash <paramref name="moved"/>, or else <paramref name="limit"/>, why it didn't.
     /// </summary>
     private void ResizeSideBar(bool moved, string limit) {
+        // TRANSLATORS: {0} is a number, the side bar's share of the window's width.
         var message = moved ? _("The side bar takes {0}% of the window.", Splitter.SideBarPercentage) : limit;
         Announcer.Announce(message, AnnouncementPriority.Medium);
     }
@@ -2279,6 +2321,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         var count = Notifications.For(this).Count;
         SetField(
             StatusBarField.Notifications,
+            // TRANSLATORS: On the status bar; {0} is how many notifications there are.
             count == 0 ? String.Empty : _n("{0} notification", "{0} notifications", count, count)
         );
     }
@@ -2305,6 +2348,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// sash <paramref name="moved"/>, or else <paramref name="limit"/>, why it didn't.
     /// </summary>
     private void ResizePanel(bool moved, string limit) {
+        // TRANSLATORS: {0} is a number, the panel's share of the window's height.
         var message = moved ? _("The panel takes {0}% of the window.", PanelSplitter.PanePercentage) : limit;
         Announcer.Announce(message, AnnouncementPriority.Medium);
     }
@@ -2337,8 +2381,9 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         string path;
         using (FileDialog dialog = new(
             this,
+            // TRANSLATORS: The title of Windows' dialog for opening a file.
             _("Open"),
-            wildcard: _("All files (*.*)|*.*"),
+            wildcard: FileFilter.AllFiles,
             style: FileDialogStyle.Open | FileDialogStyle.FileMustExist
         )) {
             if (dialog.ShowModal() != StandardId.Ok) {
@@ -2362,12 +2407,14 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             folder = getFolder();
         } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
             logger.Warning(error, "Unable to create a folder to open");
+            // TRANSLATORS: {0} is a sentence that says why.
             ShowError(_("Stilion couldn't create the folder. {0}", FailureMessages.Reason(error)));
             return;
         }
 
         if (!OpenFolder(folder)) {
             logger.Warning("Windows couldn't open the folder {Folder}", folder);
+            // TRANSLATORS: {0} is the folder's path.
             ShowError(_("Windows couldn't open the folder {0}.", folder));
         }
     }
@@ -2428,6 +2475,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
     /// <summary>"Line 12, column 5", for a line and column counted from 1.</summary>
     private static string PositionText((int Line, int Column) position) =>
+        // TRANSLATORS: On the status bar: where the insertion point is.
         _("Line {0}, column {1}", position.Line, position.Column);
 
     /// <summary>

@@ -41,6 +41,21 @@ internal static class SampleCatalogs {
     /// <summary>A string of the template that isn't there.</summary>
     public static PoCatalog Missing { get; } = GoodWith("&File", "&Fail");
 
+    /// <summary>The text wxWidgets writes itself, translated in Stilion's catalog; wxWidgets has none for Hebrew.</summary>
+    public static PoCatalog Stock { get; } = PoCatalog.Parse(Header + """
+        msgid "OK"
+        msgstr "אישור"
+
+        msgid "Cancel"
+        msgstr "ביטול"
+
+        msgid "&Apply"
+        msgstr "ה&חלה"
+
+        msgid "About %s"
+        msgstr "אודות %s"
+        """);
+
     /// <summary>Letters taken twice on the menu bar, on the File menu and in a question, and a button with none.</summary>
     public static PoCatalog Clashing { get; } = PoCatalog.Parse(Header + """
         msgid "&File"

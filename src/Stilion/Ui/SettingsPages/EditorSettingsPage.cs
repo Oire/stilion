@@ -58,7 +58,9 @@ internal sealed class EditorSettingsPage: SettingsPanel {
     }
 
     /// <inheritdoc/>
-    public override string Title => _("Editor");
+    public override string Title =>
+        // TRANSLATORS: A page of Settings.
+        _("Editor");
 
     /// <summary>The font the page shows: the editor's when it opened, then the one chosen.</summary>
     internal EditorFont ShownFont { get; private set; }

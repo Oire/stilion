@@ -15,13 +15,17 @@ internal static class FailureMessages {
     /// the same sentence for a save, a rename, a delete and a reload.
     /// </summary>
     public static string InUse(string name) =>
+        // TRANSLATORS: {0} is the name of a file or a folder.
         _("{0} is open in another program. Close it there and try again.", name);
 
     /// <summary>What the user is told when <paramref name="name"/> couldn't be renamed, for <paramref name="error"/>.</summary>
     public static string Rename(string name, WorkspaceError error) => error switch {
+        // TRANSLATORS: {0} is the name of a file or a folder.
         WorkspaceError.NotFound => _("{0} isn't there anymore.", name),
+        // TRANSLATORS: {0} is the name of a file or a folder.
         WorkspaceError.AccessDenied => _("You don't have permission to rename {0}.", name),
         WorkspaceError.InUse => InUse(name),
+        // TRANSLATORS: {0} is the name of a file or a folder.
         _ => _("Stilion couldn't rename {0}. The log has the details.", name),
     };
 
@@ -30,9 +34,12 @@ internal static class FailureMessages {
     /// <paramref name="error"/>.
     /// </summary>
     public static string Delete(string name, WorkspaceError error) => error switch {
+        // TRANSLATORS: {0} is the name of a file or a folder.
         WorkspaceError.NotFound => _("{0} isn't there anymore.", name),
+        // TRANSLATORS: {0} is the name of a file or a folder.
         WorkspaceError.AccessDenied => _("You don't have permission to delete {0}.", name),
         WorkspaceError.InUse => InUse(name),
+        // TRANSLATORS: {0} is the name of a file or a folder.
         _ => _("Stilion couldn't move {0} to the Recycle Bin. The log has the details.", name),
     };
 
@@ -43,12 +50,15 @@ internal static class FailureMessages {
     public static string Create(string name, string folder, WorkspaceError error) => error switch {
         WorkspaceError.AlreadyExists => Taken(name, folder),
         WorkspaceError.NotFound => _("{0} isn't there anymore.", folder),
+        // TRANSLATORS: {0} is the name of the new file or folder, {1} of the folder it was to be in.
         WorkspaceError.AccessDenied => _("You don't have permission to create {0} in {1}.", name, folder),
+        // TRANSLATORS: {0} is the name of the new file or folder.
         _ => _("Stilion couldn't create {0}. The log has the details.", name),
     };
 
     /// <summary>The folder named <paramref name="folder"/> has something named <paramref name="name"/> already.</summary>
     public static string Taken(string name, string folder) =>
+        // TRANSLATORS: {0} is the name of a file or a folder, {1} of the folder it's in.
         _("There's already an item named {0} in {1}. Choose another name.", name, folder);
 
     /// <summary>
@@ -57,10 +67,14 @@ internal static class FailureMessages {
     /// .NET writes in English whatever the interface language; the caller logs it.
     /// </summary>
     public static string Reason(Exception error) => error switch {
+        // TRANSLATORS: Said after a sentence that says what Stilion couldn't do.
         UnauthorizedAccessException => _("You don't have permission."),
+        // TRANSLATORS: Said after a sentence that says what Stilion couldn't do.
         FileNotFoundException or DirectoryNotFoundException => _("The file or folder isn't there anymore."),
         IOException { HResult: HResult.SharingViolation or HResult.LockViolation } =>
+            // TRANSLATORS: Said after a sentence that says what Stilion couldn't do.
             _("Another program has the file open. Close it there and try again."),
+        // TRANSLATORS: Said after a sentence that says what Stilion couldn't do.
         _ => _("The log has the details."),
     };
 }

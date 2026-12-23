@@ -234,7 +234,7 @@ public sealed class FindDialogTests {
 
     [Fact]
     public Task ShowsAMessageAfterTheFindFieldWithoutRenamingIt() => WithDialog((dialog, _) => {
-        const string message = "The regular expression has a problem at character 2: a ( has no ) to close it.";
+        const string message = "The regular expression has a problem at character 2. An opening parenthesis is never closed.";
 
         dialog.ShowMessage(message);
 

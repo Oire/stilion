@@ -40,6 +40,7 @@ internal sealed class NameDialog: Dialog {
         this.check = check;
 
         // The label first: a control takes its accessible name from the StaticText just before it.
+        // TRANSLATORS: The name of the new file or folder.
         FieldLabel = new StaticText(this, _("&Name:"));
         // The name of a file or a folder.
         Field = TextDirection.MakeLeftToRight(this, () => new TextCtrl(this));

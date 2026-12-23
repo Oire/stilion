@@ -113,6 +113,12 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
 - A change to a string runs `dotnet build src/Stilion -t:WxKitUpdateCatalogs`, which updates the template and
   every catalog; `./scripts/Check-Catalogs.ps1`, in CI too, refuses a template out of date with the code, and
   a catalog with a missing, fuzzy or empty entry, which the build would leave in English without a word.
+- Translators see only the template and the code: a `// TRANSLATORS:` comment just above the call says what each
+  placeholder is and what isn't plain from the English. Whole sentences, never pieces joined, and `_p` where one
+  word has two senses. The words come from `docs/glossaries/en.json`; `base.json` lists what is never translated.
+- What wxWidgets writes itself (OK, Apply, the About box's title) is marked in `StockLabels` too, since it has no
+  Hebrew catalog and takes Stilion's translation first in every language. File dialogs' kinds of file go
+  through `FileFilter`, so catalogs hold no patterns.
 - In Hebrew the windows are laid out right to left. A field that holds code, a file's name, patterns or a
   position is made through `TextDirection.MakeLeftToRight`, as the editor is: an edit control keeps the
   direction it's made in, whatever wxWidgets says after.

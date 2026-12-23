@@ -183,7 +183,7 @@ public sealed class FindReplaceControllerTests {
 
         var message = announcer.Messages.Should().ContainSingle().Subject;
         message.Should().StartWith("The regular expression has a problem at character ");
-        message.Should().EndWith(": a ( has no ) to close it.");
+        message.Should().EndWith(". An opening parenthesis is never closed.");
         window.FindReplace.Dialog.Message.Label.ReplaceLineEndings(" ").Should().Be(message);
 
         announcer.Clear();
@@ -200,11 +200,11 @@ public sealed class FindReplaceControllerTests {
         ).Should().Be("The search took too long and was stopped.");
         var error = new TextSearcher("[z-a]", new TextSearchOptions { IsRegularExpression = true }).Error!;
         FindReplaceController.Describe(error).Should().Be(
-            $"The regular expression has a problem at character {error.Position + 1}: a range in [ ] goes backwards, such as z-a."
+            $"The regular expression has a problem at character {error.Position + 1}. A range in square brackets goes backwards, such as z-a."
         );
         FindReplaceController.Describe(
             new TextSearchError(TextSearchErrorKind.BadPattern, System.Text.RegularExpressions.RegexParseError.Unknown, -1, "x")
-        ).Should().Be("The regular expression has a problem: it isn't one .NET can read.");
+        ).Should().Be("The regular expression has a problem. It can't be read.");
     });
 
     [Fact]

@@ -94,7 +94,8 @@ internal sealed class NotificationsPane: Panel {
 
         var time = notification.Time.LocalDateTime;
         // TRANSLATORS: A notification in the list: {0} is its sentence, {1} the time it came, or the date and time.
-        return _(
+        return _p(
+            "notification",
             "{0} {1}",
             notification.Message,
             time.ToString(DateOnly.FromDateTime(time) == today ? "t" : "g", CultureInfo.CurrentCulture)
@@ -122,6 +123,7 @@ internal sealed class NotificationsPane: Panel {
         StaticText label = new(this, PageTitle);
         // A sentence wider than the list scrolls sideways, rather than being cut off.
         list = new ListBox(this, style: ListBoxStyle.Single | ListBoxStyle.HorizontalScrollBar) { AccessibleName = PageTitle };
+        // TRANSLATORS: Takes the selected notification off the list.
         dismiss = new Button(this, _("&Dismiss"));
         clearAll = new Button(this, _("&Clear All"));
         list.SelectionChanged += (_, _) => ShowActions();
@@ -320,7 +322,8 @@ internal sealed class NotificationsPane: Panel {
         }
 
         if (index >= notification.Actions.Count) {
-            announcer.Announce(_("There is nothing to do about this notification."), AnnouncementPriority.Medium);
+            // TRANSLATORS: Said when Enter is pressed on a notification that has no button of its own.
+            announcer.Announce(_("This notification has no action."), AnnouncementPriority.Medium);
             return;
         }
 

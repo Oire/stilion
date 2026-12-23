@@ -49,6 +49,7 @@ internal sealed class SettingsDialog: Dialog {
 
         // The label first, though the list is the book's own child: the book is named after it
         // through the label, and its list through AccessibleName.
+        // TRANSLATORS: The list of the settings' pages: General, Editor, Appearance, Files.
         PagesLabel = new StaticText(this, _("&Pages:"));
         Pages = new Listbook(this);
         PageList = Pages.ListView ?? throw new InvalidOperationException("The list book has no list.");
@@ -174,6 +175,7 @@ internal sealed class SettingsDialog: Dialog {
         // Onto the settings in force now, so what changed meanwhile, such as the recent files, stays.
         var after = pages.Aggregate(before, (edited, page) => page.WriteTo(edited));
         if (!settings.Update(after)) {
+            // TRANSLATORS: "It" is Stilion.
             ShowError(_("Stilion couldn't save the settings, so they last only until it closes."));
         }
 

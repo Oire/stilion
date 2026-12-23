@@ -176,7 +176,7 @@ public sealed class GrammarImporterTests: IDisposable {
             ("extension/syntaxes/punk.tmLanguage.json", """{ "scopeName": "source.punk", "patterns": [ { "match": "(riff", "name": "keyword.punk" } ] }""")
         );
 
-        ImportFailure(PackagePath("broken.vsix")).Should().Be("The grammar punk.tmLanguage.json in broken.vsix doesn't load.");
+        ImportFailure(PackagePath("broken.vsix")).Should().Be("Stilion couldn't load the grammar punk.tmLanguage.json in broken.vsix.");
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public sealed class GrammarImporterTests: IDisposable {
     public void AGrammarThePackageDoesNotHoldSaysSo() {
         TestPackage.Write(PackagePath("empty.vsix"), ("extension/package.json", TestPackage.PunkManifest));
 
-        ImportFailure(PackagePath("empty.vsix")).Should().Be("empty.vsix names a grammar it doesn't hold, ./syntaxes/punk.tmLanguage.json.");
+        ImportFailure(PackagePath("empty.vsix")).Should().Be("empty.vsix lists a grammar that isn't in it: ./syntaxes/punk.tmLanguage.json.");
     }
 
     [Theory]
@@ -221,7 +221,7 @@ public sealed class GrammarImporterTests: IDisposable {
             ("outside.json", TestPackage.PunkGrammar)
         );
 
-        ImportFailure(PackagePath("escape.vsix")).Should().StartWith("escape.vsix names a grammar it doesn't hold");
+        ImportFailure(PackagePath("escape.vsix")).Should().StartWith("escape.vsix lists a grammar that isn't in it");
     }
 
     [Fact]

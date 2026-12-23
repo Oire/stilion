@@ -16,7 +16,9 @@ namespace Oire.Stilion.Ui.Dialogs;
 /// </remarks>
 internal static class SaveChangesDialog {
     /// <summary>The question, for the document <paramref name="name"/>.</summary>
-    internal static string Question(string name) => _("Save changes to {0}?", name);
+    internal static string Question(string name) =>
+        // TRANSLATORS: {0} is a file's name. The buttons are Save, Don't Save and Cancel.
+        _("Save changes to {0}?", name);
 
     /// <summary>
     /// Asks whether to save the changes to the document <paramref name="name"/>, over
@@ -42,6 +44,8 @@ internal static class SaveChangesDialog {
     internal static string WindowQuestion(IReadOnlyList<string> names) {
         ArgumentNullException.ThrowIfNull(names);
 
+        // TRANSLATORS: {0} is a file's name, or several with commas between them. The buttons are Save All, Don't
+        // Save and Cancel.
         return _("Save changes to {0} before closing the window?", String.Join(", ", names));
     }
 

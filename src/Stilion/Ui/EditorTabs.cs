@@ -357,6 +357,7 @@ internal sealed class EditorTabs: Panel {
             .Select(page => page.UntitledName)
             .ToHashSet(StringComparer.Ordinal);
         for (var number = 1; ; number++) {
+            // TRANSLATORS: The name of a new file until it's saved; {0} is a number.
             var name = _("Untitled {0}", number);
             if (!taken.Contains(name)) {
                 return name;

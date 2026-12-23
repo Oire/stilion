@@ -158,6 +158,7 @@ internal sealed class GoToLineDialog: Dialog {
 
         var parts = text.Split(':');
         if (parts.Length > 2 || !parts.All(part => IsNumber(part.Trim()))) {
+            // TRANSLATORS: 12:5 is typed so in every language.
             return _("Type a line number, such as 12, or a line and a column, such as 12:5.");
         }
 

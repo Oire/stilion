@@ -238,7 +238,7 @@ public sealed class NotificationsPaneTests {
         announcer.Messages.Should().BeEmpty();
 
         Press(window, KeyCode.NumpadEnter);
-        announcer.Messages.Should().Equal("There is nothing to do about this notification.");
+        announcer.Messages.Should().Equal("This notification has no action.");
     });
 
     [Fact]

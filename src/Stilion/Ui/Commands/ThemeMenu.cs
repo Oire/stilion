@@ -81,6 +81,7 @@ internal sealed class ThemeMenu {
     }
 
     /// <summary>The submenu's title, with its mnemonic.</summary>
+    // TRANSLATORS: The submenu of color themes, on the View menu.
     internal static string Title => _("&Theme");
 
     /// <summary>The Theme submenu, or null when the frame has no View menu.</summary>

@@ -23,7 +23,7 @@ namespace Oire.Stilion.Tests.Ui;
 /// </remarks>
 internal static class DialogCloser {
     /// <summary>The class of a native dialog's window (<c>WC_DIALOG</c>).</summary>
-    private const string DialogClass = "#32770";
+    public const string DialogClass = "#32770";
 
     /// <summary><c>WM_CLOSE</c> (<c>WinUser.h</c>): a window is asked to close, as its Close button does.</summary>
     private const int WmClose = 0x0010;
@@ -39,10 +39,16 @@ internal static class DialogCloser {
     /// Waits, off the GUI thread, for a new visible window of this process titled
     /// <paramref name="title"/>, of the class <paramref name="className"/> (any class when null),
     /// such as one of wxWidgets' own dialogs, posts it <paramref name="key"/>'s key down and key up,
-    /// and waits for it to close.
+    /// and waits for it to close. <paramref name="inspect"/>, when given, gets the window first, off the GUI thread.
     /// </summary>
     /// <returns>Whether a window came within <paramref name="timeout"/>, got the key, and closed.</returns>
-    public static Task<bool> PressWhenShown(int key, TimeSpan timeout, string title, string? className) {
+    public static Task<bool> PressWhenShown(
+        int key,
+        TimeSpan timeout,
+        string title,
+        string? className,
+        Action<nint>? inspect = null
+    ) {
         var deadline = DateTime.UtcNow + timeout;
         var guiThread = NativeMethods.GetCurrentThreadId();
         // Read now, on the GUI thread, before the dialog can exist.
@@ -54,6 +60,7 @@ internal static class DialogCloser {
                 return false;
             }
 
+            inspect?.Invoke(dialog);
             // A repeat count of 1; the key up also has the previous state and the transition set.
             NativeMethods.PostMessage(dialog, KeyPresser.KeyDown, key, 1);
             NativeMethods.PostMessage(dialog, KeyPresser.KeyUp, key, unchecked((nint)0xC0000001));

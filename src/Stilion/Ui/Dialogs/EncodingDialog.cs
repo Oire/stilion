@@ -20,32 +20,32 @@ internal sealed class EncodingDialog: Dialog {
     /// languages it's for, Windows' own first, then ISO, DOS, East Asian and Mac ones.
     /// </summary>
     private static readonly (int CodePage, Func<string> Description)[] LegacyCodePages = [
-        (1250, () => _("Central European")),
-        (1251, () => _("Cyrillic")),
-        (1252, () => _("Western European")),
-        (1253, () => _("Greek")),
-        (1254, () => _("Turkish")),
-        (1255, () => _("Hebrew")),
-        (1256, () => _("Arabic")),
-        (1257, () => _("Baltic")),
-        (1258, () => _("Vietnamese")),
-        (874, () => _("Thai")),
-        (28592, () => _("Central European")),
-        (28595, () => _("Cyrillic")),
-        (28597, () => _("Greek")),
-        (28605, () => _("Western European")),
-        (20866, () => _("Russian")),
-        (21866, () => _("Ukrainian")),
-        (866, () => _("Cyrillic, DOS")),
-        (437, () => _("English, DOS")),
-        (850, () => _("Western European, DOS")),
-        (932, () => _("Japanese")),
-        (51932, () => _("Japanese")),
-        (936, () => _("Simplified Chinese")),
-        (54936, () => _("Simplified Chinese")),
-        (950, () => _("Traditional Chinese")),
-        (949, () => _("Korean")),
-        (10000, () => _("Western European, Mac")),
+        (1250, () => _p("encoding", "Central European")),
+        (1251, () => _p("encoding", "Cyrillic")),
+        (1252, () => _p("encoding", "Western European")),
+        (1253, () => _p("encoding", "Greek")),
+        (1254, () => _p("encoding", "Turkish")),
+        (1255, () => _p("encoding", "Hebrew")),
+        (1256, () => _p("encoding", "Arabic")),
+        (1257, () => _p("encoding", "Baltic")),
+        (1258, () => _p("encoding", "Vietnamese")),
+        (874, () => _p("encoding", "Thai")),
+        (28592, () => _p("encoding", "Central European")),
+        (28595, () => _p("encoding", "Cyrillic")),
+        (28597, () => _p("encoding", "Greek")),
+        (28605, () => _p("encoding", "Western European")),
+        (20866, () => _p("encoding", "Russian")),
+        (21866, () => _p("encoding", "Ukrainian")),
+        (866, () => _p("encoding", "Cyrillic, DOS")),
+        (437, () => _p("encoding", "English, DOS")),
+        (850, () => _p("encoding", "Western European, DOS")),
+        (932, () => _p("encoding", "Japanese")),
+        (51932, () => _p("encoding", "Japanese")),
+        (936, () => _p("encoding", "Simplified Chinese")),
+        (54936, () => _p("encoding", "Simplified Chinese")),
+        (950, () => _p("encoding", "Traditional Chinese")),
+        (949, () => _p("encoding", "Korean")),
+        (10000, () => _p("encoding", "Western European, Mac")),
     ];
 
     /// <summary>
@@ -125,6 +125,7 @@ internal sealed class EncodingDialog: Dialog {
     internal static IReadOnlyList<EncodingChoice> ChoicesFor(bool withByteOrderMarks) {
         List<EncodingChoice> choices = [new("UTF-8", CodePage.Utf8, false)];
         if (withByteOrderMarks) {
+            // TRANSLATORS: An encoding's name: BOM, the byte order mark, stays as it is.
             choices.Add(new EncodingChoice(_("UTF-8 with BOM"), CodePage.Utf8, true));
         }
 
@@ -132,6 +133,7 @@ internal sealed class EncodingDialog: Dialog {
         choices.Add(new EncodingChoice("UTF-16 BE", CodePage.Utf16BigEndian, true));
         foreach (var (codePage, description) in LegacyCodePages) {
             var name = FormatNames.OfEncoding(new TextFileFormat(codePage, false, LineEnding.Lf));
+            // TRANSLATORS: {0} is an encoding, such as Windows-1251, {1} what it's for, such as Cyrillic.
             choices.Add(new EncodingChoice(_("{0}, {1}", name, description()), codePage, false));
         }
 

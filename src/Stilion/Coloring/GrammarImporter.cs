@@ -112,21 +112,26 @@ internal sealed class GrammarImporter {
         try {
             package = VsixPackage.Open(path);
         } catch (InvalidDataException error) {
+            // TRANSLATORS: {0} is a file's name, such as "python.vsix".
             throw new InvalidDataException(_("{0} isn't a VS Code extension.", shownName), error);
         }
 
         using (package) {
             var manifest = GrammarManifest.Read(package.Manifest);
             if (manifest.Grammars.Count == 0) {
+                // TRANSLATORS: {0} is the file name of a VS Code extension. A grammar is the file that says how to
+                // color a programming language.
                 throw new InvalidDataException(_("{0} has no grammars.", shownName));
             }
 
             if (manifest.Grammars.Count > MaxGrammarCount) {
+                // TRANSLATORS: {0} is the file name of a VS Code extension.
                 throw new InvalidDataException(_("{0} has more grammars than Stilion imports.", shownName));
             }
 
             var languages = manifest.ColoredLanguages;
             if (languages.Count == 0) {
+                // TRANSLATORS: {0} is the file name of a VS Code extension; the language is a programming language.
                 throw new InvalidDataException(_("{0} has no language with a grammar.", shownName));
             }
 
@@ -137,9 +142,12 @@ internal sealed class GrammarImporter {
                 var grammarName = Path.GetFileName(grammar.Path.Replace('\\', '/').TrimEnd('/'));
                 var location = VsixPackage.Normalize(grammar.Path);
                 var text = (location is null ? null : package.ReadText(location, MaxGrammarLength))
-                    ?? throw new InvalidDataException(_("{0} names a grammar it doesn't hold, {1}.", shownName, grammar.Path));
+                    // TRANSLATORS: {0} is the file name of a VS Code extension, {1} the path of the grammar inside
+                    // it.
+                    ?? throw new InvalidDataException(_("{0} lists a grammar that isn't in it: {1}.", shownName, grammar.Path));
                 total += text.Length;
                 if (total > MaxTotalLength) {
+                    // TRANSLATORS: {0} is the file name of a VS Code extension.
                     throw new InvalidDataException(_("The grammars of {0} are too large to import.", shownName));
                 }
 
@@ -248,6 +256,7 @@ internal sealed class GrammarImporter {
             }
         } else {
             // YAML, which some extensions' sources use, is turned into JSON or a property list before they're packaged.
+            // TRANSLATORS: {0} is the grammar's file name. "Property list" is Apple's XML format, plist.
             throw new InvalidDataException(_("Stilion reads grammars in JSON or as property lists, and {0} is neither.", grammarName));
         }
 
@@ -279,6 +288,7 @@ internal sealed class GrammarImporter {
 
     /// <summary>The message for a file that isn't a grammar.</summary>
     private static InvalidDataException NotAGrammar(string grammarName, Exception? error) =>
+        // TRANSLATORS: {0} is a file's name. TextMate is a program's name.
         new(_("{0} isn't a TextMate grammar.", grammarName), error);
 
     /// <summary>
@@ -306,7 +316,8 @@ internal sealed class GrammarImporter {
                     ?? throw new InvalidOperationException($"TextMateSharp loaded no grammar of {scope}.");
                 grammar.TokenizeLine(ProbeLine, null, ProbeTimeLimit);
             } catch (Exception error) when (error is not OutOfMemoryException) {
-                throw new InvalidDataException(_("The grammar {0} in {1} doesn't load.", shownNames[scope], shownName), error);
+                // TRANSLATORS: {0} is the grammar's file name, {1} the file name of the extension it comes in.
+                throw new InvalidDataException(_("Stilion couldn't load the grammar {0} in {1}.", shownNames[scope], shownName), error);
             }
         }
     }

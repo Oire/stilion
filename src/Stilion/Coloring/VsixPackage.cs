@@ -193,5 +193,6 @@ internal sealed class VsixPackage: IDisposable {
 
     /// <summary>The message for a file larger than it may be.</summary>
     private static InvalidDataException TooLarge(string fileName) =>
+        // TRANSLATORS: {0} is a file's name.
         new(_("{0} is too large to import.", fileName));
 }

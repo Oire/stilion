@@ -16,6 +16,7 @@ internal static class FormatNames {
         ArgumentNullException.ThrowIfNull(format);
 
         return format.CodePage switch {
+            // TRANSLATORS: An encoding's name: BOM, the byte order mark, stays as it is.
             CodePage.Utf8 => format.HasByteOrderMark ? _("UTF-8 with BOM") : "UTF-8",
             CodePage.Utf16LittleEndian => "UTF-16 LE",
             CodePage.Utf16BigEndian => "UTF-16 BE",
@@ -40,6 +41,7 @@ internal static class FormatNames {
         try {
             name = CodePageEncodings.Get(codePage).WebName;
         } catch (Exception error) when (error is NotSupportedException or ArgumentException) {
+            // TRANSLATORS: {0} is a number. A code page is an old encoding of Windows'.
             return _("Code page {0}", codePage);
         }
 

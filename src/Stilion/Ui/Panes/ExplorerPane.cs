@@ -86,7 +86,12 @@ internal sealed class ExplorerPane: Panel {
         );
         ConfirmDelete = name => QuestionDialog.AskWithCheckBox(
             this,
-            new Question(_("Move {0} to the Recycle Bin?", name), _("&Yes"), _("&No")),
+            new Question(
+                // TRANSLATORS: {0} is the name of a file or a folder.
+                _("Move {0} to the Recycle Bin?", name),
+                _("&Yes"),
+                _("&No")
+            ),
             _("&Don't ask again")
         );
         AskName = (title, initialName, check) => NameDialog.Ask(this, title, initialName, this.announcer, check);
@@ -104,7 +109,9 @@ internal sealed class ExplorerPane: Panel {
     }
 
     /// <summary>What the label says, and the tree's accessible name.</summary>
-    internal static string Title => _("Explorer");
+    internal static string Title =>
+        // TRANSLATORS: The tree of the open folder's files. Not Windows' File Explorer.
+        _("Explorer");
 
     /// <summary>The label before the tree, which says "Explorer".</summary>
     internal StaticText Heading { get; }
@@ -296,6 +303,7 @@ internal sealed class ExplorerPane: Panel {
 
         if (folder.Children.Count == 0) {
             // Nothing expands, so the tree says nothing.
+            // TRANSLATORS: {0} is a folder's name.
             announcer.Announce(_("{0} is empty.", folder.Name), AnnouncementPriority.Medium);
             return;
         }
@@ -421,6 +429,7 @@ internal sealed class ExplorerPane: Panel {
             }
 
             ItemRenamed?.Invoke(workspace, oldPath, newPath);
+            // TRANSLATORS: {0} is the old name of a file or a folder, {1} the new one.
             announcer.Announce(_("Renamed {0} to {1}.", oldName, name), AnnouncementPriority.Medium);
         });
         return taken;
@@ -485,6 +494,7 @@ internal sealed class ExplorerPane: Panel {
             }
 
             ItemDeleted?.Invoke(workspace, path);
+            // TRANSLATORS: {0} is the name of a file or a folder.
             announcer.Announce(_("Moved {0} to the Recycle Bin.", name), AnnouncementPriority.Medium);
         });
         return isDeleted;
@@ -529,7 +539,9 @@ internal sealed class ExplorerPane: Panel {
 
         var isWindows = UsesWindowsNames(workspace);
         var name = AskName(
+            // TRANSLATORS: The title of the dialog that asks for the name.
             isFolder ? _("New Folder") : _("New File"),
+            // TRANSLATORS: The name suggested for a new file or folder: one Windows accepts. The .txt stays.
             UniqueName(isFolder ? _("New folder") : _("New file.txt"), taken),
             typed => NameChecker.Check(typed, isWindows)
                 ?? (taken.Contains(typed) ? FailureMessages.Taken(typed, folder.Name) : null)
@@ -597,6 +609,7 @@ internal sealed class ExplorerPane: Panel {
         }
 
         announcer.Announce(
+            // TRANSLATORS: {0} is the name of a file or a folder.
             isRelative ? _("Copied the relative path of {0}.", node.Name) : _("Copied the path of {0}.", node.Name),
             AnnouncementPriority.Medium
         );
@@ -613,6 +626,7 @@ internal sealed class ExplorerPane: Panel {
         }
 
         logger.Warning("Windows couldn't show {Path} in File Explorer", node.Path);
+        // TRANSLATORS: {0} is the name of a file or a folder. Use the name Windows gives File Explorer.
         ShowError(_("Windows couldn't show {0} in File Explorer.", node.Name));
         return false;
     }
@@ -629,9 +643,12 @@ internal sealed class ExplorerPane: Panel {
 
     /// <summary>What the user hears when the folder named <paramref name="name"/> couldn't be listed.</summary>
     internal static string ListFailureMessage(string name, WorkspaceError error) => error switch {
+        // TRANSLATORS: {0} is the name of a file or a folder.
         WorkspaceError.NotFound => _("{0} isn't there anymore.", name),
+        // TRANSLATORS: {0} is a folder's name.
         WorkspaceError.AccessDenied => _("You don't have permission to open {0}.", name),
         WorkspaceError.InUse => FailureMessages.InUse(name),
+        // TRANSLATORS: {0} is a folder's name.
         _ => _("Stilion couldn't open {0}.", name),
     };
 
@@ -714,6 +731,7 @@ internal sealed class ExplorerPane: Panel {
         TextDirection.ReadLeftToRight(field);
         try {
             // It goes with the field, whose destruction clears the name.
+            // TRANSLATORS: What a screen reader calls the field where a new name is typed; {0} is the name now.
             AccessibleNamer.SetName(field, _("Rename {0}", node.Name));
         } catch (InvalidOperationException error) {
             logger.Warning(error, "Unable to name the rename field of {Path}", node.Path);
@@ -855,6 +873,7 @@ internal sealed class ExplorerPane: Panel {
                         break;
                     case WorkspaceChangeKind.Deleted:
                         if (FindNode(change.Path) is { Parent: not null } deleted) {
+                            // TRANSLATORS: {0} is the name of a file or a folder.
                             RemoveNode(deleted, _("{0} was deleted.", deleted.Name));
                         }
 
@@ -954,6 +973,7 @@ internal sealed class ExplorerPane: Panel {
 
             if (visible.Count > 0) {
                 if (FindChild(folder, newName) is { } replaced && !ReferenceEquals(replaced, node)) {
+                    // TRANSLATORS: {0} is the name of a file or a folder.
                     RemoveNode(replaced, _("{0} was replaced.", replaced.Name));
                 }
 
@@ -961,6 +981,7 @@ internal sealed class ExplorerPane: Panel {
                 var isSelected = ReferenceEquals(SelectedNode, node);
                 RenameInPlace(node, newPath, newName);
                 if (isSelected && IsTreeFocused) {
+                    // TRANSLATORS: {0} is the old name of a file or a folder, {1} the new one.
                     announcer.Announce(_("{0} was renamed to {1}.", oldName, newName), AnnouncementPriority.Medium);
                 }
 
@@ -968,6 +989,7 @@ internal sealed class ExplorerPane: Panel {
             }
         }
 
+        // TRANSLATORS: {0} is the name of a file or a folder.
         RemoveNode(node, _("{0} was moved or renamed.", node.Name));
         await AddPathAsync(newPath, token);
     }
@@ -1036,7 +1058,13 @@ internal sealed class ExplorerPane: Panel {
 
         foreach (var child in folder.Children.ToList()) {
             if (!byName.TryGetValue(child.Name, out var entry) || IgnoreRules.IsFolder(entry.Kind) != child.IsFolder) {
-                RemoveNode(child, isHiding ? _("{0} is hidden now.", child.Name) : _("{0} was deleted.", child.Name));
+                RemoveNode(
+                    child,
+                    isHiding
+                        // TRANSLATORS: {0} is the name of a file or a folder that the settings or .gitignore hide now.
+                        ? _("{0} is hidden now.", child.Name)
+                        : _("{0} was deleted.", child.Name)
+                );
             } else if (!String.Equals(entry.Name, child.Name, StringComparison.Ordinal)) {
                 // Its letter case changed.
                 RenameInPlace(child, entry.Path, entry.Name);
@@ -1126,7 +1154,8 @@ internal sealed class ExplorerPane: Panel {
 
         if (selected is not null && sayWhy is not null && IsTreeFocused) {
             announcer.Announce(
-                // TRANSLATORS: {0} says what happened to the item, such as "notes.txt was deleted."
+                // TRANSLATORS: {0} is a sentence that says what happened to an item, such as "notes.txt was deleted.",
+                // {1} the name of the item selected now.
                 _("{0} {1} is selected.", sayWhy, selected.Name),
                 AnnouncementPriority.Medium
             );

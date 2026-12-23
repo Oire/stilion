@@ -184,13 +184,16 @@ internal sealed class FindReplaceController {
         ArgumentNullException.ThrowIfNull(error);
 
         return error.Kind switch {
+            // TRANSLATORS: Said, and shown in the dialog, when the Find field is empty.
             TextSearchErrorKind.EmptyQuery => _("Type what to find."),
             TextSearchErrorKind.TimedOut => _("The search took too long and was stopped."),
             _ when error.Position >= 0 =>
-                // TRANSLATORS: {0} is where in the regular expression the problem is, counted from 1;
-                // {1} what the problem is.
-                _("The regular expression has a problem at character {0}: {1}", error.Position + 1, DescribeParseError(error.ParseError)),
-            _ => _("The regular expression has a problem: {0}", DescribeParseError(error.ParseError)),
+                // TRANSLATORS: {0} is where in the regular expression the problem is, counted from 1; {1} is a sentence
+                // that says what the problem is, such as "An opening parenthesis is never closed."
+                _("The regular expression has a problem at character {0}. {1}", error.Position + 1, DescribeParseError(error.ParseError)),
+            // TRANSLATORS: {0} is a sentence that says what the problem is, such as "It refers to a group that isn't
+            // there."
+            _ => _("The regular expression has a problem. {0}", DescribeParseError(error.ParseError)),
         };
     }
 
@@ -216,23 +219,31 @@ internal sealed class FindReplaceController {
         return _("Line {0}: {1}", line + 1, shown);
     }
 
-    /// <summary>What a pattern's problem is, in a few words.</summary>
+    /// <summary>
+    /// What a pattern's problem is, in a sentence, the characters named in words: screen readers leave most
+    /// punctuation out.
+    /// </summary>
     private static string DescribeParseError(RegexParseError error) => error switch {
-        RegexParseError.InsufficientClosingParentheses => _("a ( has no ) to close it."),
-        RegexParseError.InsufficientOpeningParentheses => _("a ) has no ( to open it."),
-        RegexParseError.UnterminatedBracket => _("a [ has no ] to close it."),
-        RegexParseError.QuantifierAfterNothing => _("*, + or ? has nothing before it to repeat."),
-        RegexParseError.NestedQuantifiersNotParenthesized => _("two repeats follow each other; put the first in parentheses."),
-        RegexParseError.UnescapedEndingBackslash => _("it ends with a \\ that escapes nothing."),
+        RegexParseError.InsufficientClosingParentheses => _("An opening parenthesis is never closed."),
+        RegexParseError.InsufficientOpeningParentheses => _("A closing parenthesis was never opened."),
+        RegexParseError.UnterminatedBracket => _("An opening square bracket is never closed."),
+        // TRANSLATORS: In a regular expression, a repeat sign says how many times what is before it may come.
+        RegexParseError.QuantifierAfterNothing => _("A repeat sign, such as * or +, has nothing before it to repeat."),
+        RegexParseError.NestedQuantifiersNotParenthesized => _("Two repeat signs follow each other. Put the part with the first one in parentheses."),
+        // TRANSLATORS: Said after "The regular expression has a problem."; "it" is the regular expression.
+        RegexParseError.UnescapedEndingBackslash => _("It ends with a backslash that has nothing after it to escape."),
         RegexParseError.UndefinedNumberedReference or RegexParseError.UndefinedNamedReference
-            or RegexParseError.AlternationHasUndefinedReference => _("it refers to a group that isn't there."),
-        RegexParseError.ReversedCharacterRange => _("a range in [ ] goes backwards, such as z-a."),
-        RegexParseError.ReversedQuantifierRange => _("a repeat count in { } goes backwards, such as {3,1}."),
-        RegexParseError.UnrecognizedEscape => _("a \\ comes before a character it doesn't escape."),
-        RegexParseError.InvalidGroupingConstruct => _("a group starting with (? isn't one .NET knows."),
+            // TRANSLATORS: Said after "The regular expression has a problem."; "it" is the regular expression.
+            or RegexParseError.AlternationHasUndefinedReference => _("It refers to a group that isn't there."),
+        RegexParseError.ReversedCharacterRange => _("A range in square brackets goes backwards, such as z-a."),
+        RegexParseError.ReversedQuantifierRange => _("A repeat count in braces goes backwards, such as {3,1}."),
+        RegexParseError.UnrecognizedEscape => _("A backslash comes before a character it can't escape."),
+        // TRANSLATORS: The question mark after the opening parenthesis of a group in a regular expression.
+        RegexParseError.InvalidGroupingConstruct => _("A group that starts with a question mark isn't of a kind .NET knows."),
         RegexParseError.UnrecognizedUnicodeProperty or RegexParseError.InvalidUnicodePropertyEscape
-            or RegexParseError.MalformedUnicodePropertyEscape => _("a \\p{ } names no Unicode category .NET knows."),
-        _ => _("it isn't one .NET can read."),
+            or RegexParseError.MalformedUnicodePropertyEscape => _("A Unicode category, such as the L in \\p{L}, isn't one .NET knows."),
+        // TRANSLATORS: Said after "The regular expression has a problem."; "it" is the regular expression.
+        _ => _("It can't be read."),
     };
 
     /// <summary>"Can't find" and the query.</summary>
@@ -332,7 +343,12 @@ internal sealed class FindReplaceController {
         }
 
         page.Select(match.Start, match.End);
-        var wrapped = !result.IsWrapped ? null : forward ? _("Wrapped to the top.") : _("Wrapped to the bottom.");
+        var wrapped = !result.IsWrapped ? null
+            : forward
+                // TRANSLATORS: The search passed the end of the file and went on from its start.
+                ? _("Wrapped to the top.")
+                // TRANSLATORS: A search backwards passed the start of the file and went on from its end.
+                : _("Wrapped to the bottom.");
         var shown = Join(prefix, wrapped);
         ShowMessage(shown ?? String.Empty);
         Dialog?.ShowMessage(shown ?? String.Empty);
@@ -408,6 +424,6 @@ internal sealed class FindReplaceController {
     private static string? Join(string? first, string? second) =>
         first is null ? second
             : second is null ? first
-            // TRANSLATORS: Two sentences said one after the other.
-            : _("{0} {1}", first, second);
+            // TRANSLATORS: Two sentences said one after the other, such as "Replaced." and "Line 12: x = 1".
+            : _p("two sentences", "{0} {1}", first, second);
 }

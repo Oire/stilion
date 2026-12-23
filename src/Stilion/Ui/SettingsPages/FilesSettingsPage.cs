@@ -22,6 +22,7 @@ internal sealed class FilesSettingsPage: SettingsPanel {
     public FilesSettingsPage(Window parent, FilesSettings settings) : base(parent) {
         ArgumentNullException.ThrowIfNull(settings);
 
+        // TRANSLATORS: The files and folders to hide. **/bin is an example, typed so in every language.
         ExcludesLabel = AddLabel(_("&Hide in the explorer, one pattern per line, such as **/bin:"));
         Excludes = TextDirection.MakeLeftToRight(this, () => new TextCtrl(
             this,
@@ -36,7 +37,15 @@ internal sealed class FilesSettingsPage: SettingsPanel {
         AddLabeled(ConfirmDelete);
 
         AutoSaveLabel = AddLabel(_("&Save files automatically:"));
-        AutoSave = new Choice(this, [_("Off"), _("After a delay"), _("When the focus leaves the editor")]);
+        AutoSave = new Choice(this, [
+            // TRANSLATORS: Files are never saved automatically.
+            _("Off"),
+            // TRANSLATORS: Files are saved automatically some time after the last change.
+            _("After a delay"),
+            // TRANSLATORS: Files are saved automatically when the user moves to another part of the window or
+            // to another window.
+            _("When the focus leaves the editor"),
+        ]);
         AddField(AutoSave);
         AutoSave.SelectedIndex = Math.Max(0, Array.IndexOf(Modes, settings.AutoSave));
         AutoSave.SelectionChanged += (_, _) => ShowEnabled();
@@ -54,7 +63,9 @@ internal sealed class FilesSettingsPage: SettingsPanel {
     }
 
     /// <inheritdoc/>
-    public override string Title => _("Files");
+    public override string Title =>
+        // TRANSLATORS: A page of Settings.
+        _("Files");
 
     /// <summary>The label of <see cref="Excludes"/>.</summary>
     internal StaticText ExcludesLabel { get; }

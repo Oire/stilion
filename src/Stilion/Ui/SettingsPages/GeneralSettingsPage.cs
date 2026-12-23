@@ -31,6 +31,7 @@ internal sealed class GeneralSettingsPage: SettingsPanel {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(notifications);
 
+        // TRANSLATORS: The language of Stilion's own text, such as English.
         LanguageLabel = AddLabel(_("Interface &language:"));
         // TRANSLATORS: The first interface language in Settings: whichever language Windows is in.
         Language = new Choice(this, [_("System"), .. InterfaceLanguages.Codes.Select(InterfaceLanguages.NativeName)]);
@@ -44,13 +45,15 @@ internal sealed class GeneralSettingsPage: SettingsPanel {
         Language.SelectedIndex = shownLanguageIndex;
         LanguageNote = AddNote(RestartNote);
 
+        // TRANSLATORS: In what order Ctrl+Tab goes through the open tabs.
         OrderLabel = AddLabel(_("Ctrl+Tab &order:"));
-        Order = new Choice(this, [_("The tab used last first"), _("The order the tabs stand in")]);
+        // TRANSLATORS: The two choices for the Ctrl+Tab order.
+        Order = new Choice(this, [_("The most recently used tab first"), _("The order the tabs are shown in")]);
         AddField(Order);
         Order.SelectedIndex = Math.Max(0, Array.IndexOf(Orders, settings.CtrlTabOrder));
 
-        // TRANSLATORS: {0} is the app's name.
-        Toasts = new CheckBox(this, _("Show &Windows notifications when {0} isn't active", App.Name)) {
+        // TRANSLATORS: The notifications Windows shows in a corner of the screen; active is the window in use.
+        Toasts = new CheckBox(this, _("Show &Windows notifications when Stilion isn't active")) {
             IsChecked = notifications.Toasts,
         };
         AddLabeled(Toasts);
@@ -61,7 +64,9 @@ internal sealed class GeneralSettingsPage: SettingsPanel {
     internal static string RestartNote => _("A new language applies the next time Stilion starts.");
 
     /// <inheritdoc/>
-    public override string Title => _("General");
+    public override string Title =>
+        // TRANSLATORS: A page of Settings.
+        _("General");
 
     /// <summary>The label of <see cref="Language"/>.</summary>
     internal StaticText LanguageLabel { get; }

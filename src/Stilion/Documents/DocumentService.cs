@@ -207,6 +207,7 @@ internal sealed class DocumentService {
 
         var isBinary = file.Has(TextFileProblem.Binary);
         if (isBinary && !Ask(new Question(
+            // TRANSLATORS: {0} is a file's name. The buttons are Open and Don't Open.
             _("{0} looks like a binary file. Open it anyway?", name),
             _("&Open"),
             _("Do&n't Open"),
@@ -253,14 +254,17 @@ internal sealed class DocumentService {
 
         List<string> notes = [];
         if (file.Has(TextFileProblem.InvalidUtf8)) {
+            // TRANSLATORS: {0} is a file's name, {1} an encoding's, such as Windows-1251. Name the menu and the
+            // command, "Reopen with Encoding...", as you translated them.
             notes.Add(_(
-                "{0} isn't UTF-8. Opened as {1}. Reopen with Encoding, on the File menu, chooses another.",
+                "{0} isn't UTF-8, so Stilion opened it as {1}. To choose another encoding, use Reopen with Encoding on the File menu.",
                 name,
                 FormatNames.OfEncoding(file.Format)
             ));
         }
 
         if (file.Has(TextFileProblem.MixedLineEndings)) {
+            // TRANSLATORS: {0} is a file's name. LF is a kind of line ending, and stays as it is.
             notes.Add(_("{0} had mixed line endings. They're all LF now.", name));
         }
 
@@ -563,6 +567,7 @@ internal sealed class DocumentService {
         var path = Path.GetFullPath(chosen);
         if (tabs.Find(WorkspaceKind.Local, path) is { } other && !ReferenceEquals(other, page)) {
             if (other.Document.IsModified) {
+                // TRANSLATORS: {0} is the name of the file the user wants to save this tab's text as.
                 ShowError(_("{0} is open in another tab, with unsaved changes. Save or close it first.", other.DocumentName));
                 return false;
             }
@@ -570,7 +575,9 @@ internal sealed class DocumentService {
             // Its tab would hold the same file as this one, and their saves would write over each other's.
             var name = other.DocumentName;
             tabs.CloseKeepingFocus(other);
-            Tell(_("The other tab of {0} closed: this one holds it now.", name));
+            // TRANSLATORS: Said once the text of this tab is saved as a file that was open in another tab, too; {0}
+            // is the file's name.
+            Tell(_("{0} is in this tab now. Its other tab was closed.", name));
         }
 
         // A local workspace holds nothing to dispose; Task 22 gives files under the open folder its workspace.
@@ -630,12 +637,15 @@ internal sealed class DocumentService {
         }
 
         var name = document.Name;
+        // TRANSLATORS: The title of the dialog the command of the same name opens.
         if (ChooseEncoding(_("Reopen with Encoding"), false, document.Format) is not { } choice) {
             return false;
         }
 
         bool IsDiscardingAllowed() => Ask(new Question(
-            _("Reopening {0} discards your changes. Reopen it anyway?", name),
+            // TRANSLATORS: {0} is a file's name. Reopening reads the file again in another encoding. The buttons are
+            // Reopen and Don't Reopen.
+            _("Reopen {0} and lose your changes?", name),
             _("&Reopen"),
             _("Do&n't Reopen"),
             IsNoDefault: true
@@ -687,6 +697,7 @@ internal sealed class DocumentService {
             // question below waited, as a save under way may end then: what was read may not be what
             // the document's file holds now.
             if (!document.IsFile(workspace.Kind, path) || document.DiskContent != knownBefore) {
+                // TRANSLATORS: {0} is a file's name.
                 Tell(_("{0} changed while it was read, so it wasn't reopened. Try again.", name));
                 return false;
             }
@@ -721,8 +732,9 @@ internal sealed class DocumentService {
         if (!isKept && !file.Has(TextFileProblem.Lossy)) {
             Tell(ChangedByTheEditorNote(name));
         } else if (document.IsLossy) {
+            // TRANSLATORS: {0} is a file's name, {1} an encoding's, such as UTF-8.
             Tell(_(
-                "Some bytes of {0} aren't {1} characters. Saving will change them.",
+                "{0} has bytes that aren't valid in {1}. Saving will change them.",
                 name,
                 FormatNames.OfEncoding(file.Format)
             ));
@@ -746,6 +758,7 @@ internal sealed class DocumentService {
 
         Hold(page);
         try {
+            // TRANSLATORS: The title of the dialog the command of the same name opens.
             if (ChooseEncoding(_("Save with Encoding"), true, document.Format) is not { } choice
                 || !await WaitForAutomaticWriteAsync(page)) {
                 return false;
@@ -960,6 +973,7 @@ internal sealed class DocumentService {
         }
 
         if (file.Has(TextFileProblem.MixedLineEndings)) {
+            // TRANSLATORS: {0} is a file's name. LF is a kind of line ending, and stays as it is.
             Tell(_("{0} had mixed line endings. They're all LF now.", document.Name));
         }
 
@@ -1020,17 +1034,23 @@ internal sealed class DocumentService {
     /// asks instead (<see cref="WriteAsync"/>).
     /// </summary>
     internal static string SaveFailureMessage(string name, WorkspaceError error) => error switch {
+        // TRANSLATORS: {0} is a file's name.
         WorkspaceError.NotFound => _("Stilion couldn't save {0}: its folder isn't there.", name),
-        WorkspaceError.AccessDenied => _("Stilion couldn't save {0}: you may not write there.", name),
+        // TRANSLATORS: {0} is a file's name.
+        WorkspaceError.AccessDenied => _("Stilion couldn't save {0}: you don't have permission to write there.", name),
         WorkspaceError.InUse => FailureMessages.InUse(name),
+        // TRANSLATORS: {0} is a file's name.
         _ => _("Stilion couldn't save {0}. The log has the details.", name),
     };
 
     /// <summary>What the user is told when a file doesn't open, for <paramref name="error"/>.</summary>
     internal static string OpenFailureMessage(string name, WorkspaceError error) => error switch {
+        // TRANSLATORS: {0} is a file's name.
         WorkspaceError.NotFound => _("Stilion couldn't open {0}: the file isn't there.", name),
-        WorkspaceError.AccessDenied => _("Stilion couldn't open {0}: you may not read it.", name),
+        // TRANSLATORS: {0} is a file's name.
+        WorkspaceError.AccessDenied => _("Stilion couldn't open {0}: you don't have permission to read it.", name),
         WorkspaceError.InUse => FailureMessages.InUse(name),
+        // TRANSLATORS: {0} is a file's name.
         _ => _("Stilion couldn't open {0}. The log has the details.", name),
     };
 
@@ -1082,12 +1102,14 @@ internal sealed class DocumentService {
         try {
             if (await Task.WhenAny(reading, Task.Delay(OpeningNoticeDelay, CancellationToken.None)) != reading
                 && !parent.IsDisposed) {
+                // TRANSLATORS: {0} is a file's name. Said when a file takes a while to open.
                 Tell(_("Opening {0}.", name));
             }
 
             var (decoded, size, content) = await reading;
             if (decoded is null || content is null) {
                 logger.Warning("Not opening {Path}: {Size} bytes is over {Maximum}", path, size, maximum);
+                // TRANSLATORS: {0} is a file's name, {1} its size, {2} the largest size, both in megabytes.
                 ShowError(_(
                     "{0} is {1} MB. Stilion opens files up to {2} MB.",
                     name,
@@ -1236,6 +1258,7 @@ internal sealed class DocumentService {
         var token = parent.DisposedToken;
 
         if (document.IsLossy && (isAutomatic || !Ask(new Question(
+            // TRANSLATORS: {0} is a file's name, {1} an encoding's, such as UTF-8.
             _("Saving {0} as {1} will change characters that couldn't be read. Save anyway?", name, encodingName),
             _("&Save"),
             _("Do&n't Save"),
@@ -1268,7 +1291,8 @@ internal sealed class DocumentService {
 
             if (bytes is null) {
                 if (!document.IsLossy && !Ask(new Question(
-                    _("{0} has characters {1} can't hold. Saving will change them. Save anyway?", name, encodingName),
+                    // TRANSLATORS: {0} is a file's name, {1} an encoding's, such as Windows-1251.
+                    _("{0} has characters that {1} can't store. Saving will change them. Save anyway?", name, encodingName),
                     _("&Save"),
                     _("Do&n't Save"),
                     IsNoDefault: true
@@ -1306,7 +1330,8 @@ internal sealed class DocumentService {
             // Save As's own write would wait for this one.
             EndWrite(page, done);
             if (page.IsDisposed || !Ask(new Question(
-                _("Stilion couldn't save {0}: you may not write there. Save it somewhere else?", name),
+                // TRANSLATORS: {0} is a file's name. The buttons are Save As and Cancel.
+                _("Stilion couldn't save {0}: you don't have permission to write there. Save it somewhere else?", name),
                 _("Save &As..."),
                 _("Cancel")
             ))) {
@@ -1338,6 +1363,7 @@ internal sealed class DocumentService {
         if (!isOtherFile && !document.IsFile(workspace.Kind, path)) {
             logger.Information("{Path} moved while it was saved; the document stays modified", path);
             if (!isAutomatic) {
+                // TRANSLATORS: {0} is a file's name.
                 Tell(_("{0} was moved or renamed while it was saved. Save it again.", name));
             }
 
@@ -1402,6 +1428,7 @@ internal sealed class DocumentService {
 
     /// <summary>What is said of a file whose characters the editor changed as it took them (<see cref="KeepsShownText"/>).</summary>
     private static string ChangedByTheEditorNote(string name) =>
+        // TRANSLATORS: {0} is a file's name.
         _("{0} has characters the editor can't keep as they are, such as line separators. Saving will change them.", name);
 
     /// <summary>
@@ -1440,6 +1467,7 @@ internal sealed class DocumentService {
         }
 
         return Ask(new Question(
+            // TRANSLATORS: {0} is a file's name. The buttons are Save and Don't Save.
             _("{0} changed on disk since Stilion read it. Save over it?", name),
             _("&Save"),
             _("Do&n't Save"),
@@ -1514,10 +1542,11 @@ internal sealed class DocumentService {
     private string? ChooseSavePathInDialog(string? folder, string name) {
         using FileDialog dialog = new(
             parent,
+            // TRANSLATORS: The title of Windows' dialog for saving a file.
             _("Save As"),
             defaultDirectory: folder ?? String.Empty,
             defaultFileName: name,
-            wildcard: _("All files (*.*)|*.*"),
+            wildcard: FileFilter.AllFiles,
             style: FileDialogStyle.Save | FileDialogStyle.OverwritePrompt
         );
         return dialog.ShowModal() == StandardId.Ok ? dialog.Path : null;

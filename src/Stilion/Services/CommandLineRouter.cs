@@ -219,6 +219,7 @@ internal sealed class CommandLineRouter {
             var wasActive = IsActive(holder);
             BringForward(holder);
             if (wasActive) {
+                // TRANSLATORS: {0} is a folder's name, in answer to a command line that asked to open it.
                 holder.Announcer.Announce(_("{0} is open.", holder.Workspace!.DisplayName), AnnouncementPriority.Medium);
             }
 
@@ -265,6 +266,7 @@ internal sealed class CommandLineRouter {
             // Otherwise the editor that takes the focus, or the window as it comes forward, reads its line.
             if (!isSaidAlready) {
                 target.Announcer.Announce(
+                    // TRANSLATORS: Where the insertion point went, said by the screen reader.
                     _("Line {0}, column {1}.", lines.GetLine(position) + 1, lines.GetColumn(position)),
                     AnnouncementPriority.Medium
                 );
@@ -281,6 +283,7 @@ internal sealed class CommandLineRouter {
         logger.Warning("Not opening {Path} from the command line: neither it nor its folder is there", path);
         var target = LastActive ?? OpenWindow();
         BringForward(target);
+        // TRANSLATORS: {0} is the path of a file or a folder given on the command line.
         target.ShowError(_("Stilion couldn't find {0}.", path));
     }
 

@@ -91,6 +91,7 @@ internal sealed class Document {
     /// The name its tab and the window's title show: <see cref="Name"/>, and "(deleted)" after it
     /// while <see cref="IsDeletedFromDisk"/>.
     /// </summary>
+    // TRANSLATORS: {0} is a file's name, on its tab and in the window's title: the file is gone from the disk.
     public string ShownName => IsDeletedFromDisk ? _("{0} (deleted)", Name) : Name;
 
     /// <summary>How its file stores the text, which saving writes it back as.</summary>

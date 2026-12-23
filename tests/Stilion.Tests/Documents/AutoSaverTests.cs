@@ -449,7 +449,7 @@ public sealed class AutoSaverTests: IDisposable {
         Type(page, "d");
         await FireAsync(context);
         context.Announcer.Messages.Should().Equal(
-            [failure, "Stilion couldn't save notes.txt: you may not write there."],
+            [failure, "Stilion couldn't save notes.txt: you don't have permission to write there."],
             "a save that worked lets the next failure be said, without asking about Save As"
         );
     });

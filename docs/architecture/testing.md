@@ -68,7 +68,9 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   puts English back after the last. `SampleCatalogs` hold small catalogs of the tests' own, one of them in
   Hebrew, for what must work whatever the real catalogs say. `WindowCatalog` makes every menu and window for
   `MnemonicTests` and `TextDirectionTests`: a new dialog, page, menu or question joins it, and
-  `MnemonicTests` fails until each dialog and each label with a mnemonic is there.
+  `MnemonicTests` fails until each dialog and each label with a mnemonic is there. It reads each catalog from its
+  `.po` file, not from `stilion.exe`, so `Test-App.ps1 -Language <code> -NoBuild` checks one after an edit with no
+  build. `StockLabelTests` prove that wxWidgets' own buttons take their text from Stilion's catalog.
 - **One colorer at a time.** An `EditorPage` with a language runs its own `ColoringController`. A test that colors through a `TextColorizer` of its
   own, or listens to typing, turns the page's coloring off first (`IsColoringOn = false`) or uses a
   bare `Frame` with a `TextCtrl`. Text goes into a page through `ShowText` or `SetText`: text put in

@@ -317,7 +317,7 @@ public sealed class ExplorerPaneTests: IDisposable {
     [Fact]
     public Task ControlShiftEFocusesTheExplorerOnceAFolderIsOpen() => WithWindow(async (window, announcer) => {
         window.Commands.Run(CommandId.Explorer).Should().BeFalse();
-        announcer.Messages.Should().Equal("No folder is open. Open Folder, on the File menu, opens one.");
+        announcer.Messages.Should().Equal("No folder is open. To open one, use Open Folder on the File menu.");
         window.Explorer.IsShown.Should().BeFalse("the explorer shows once a folder is open");
 
         await window.OpenFolderAsync(project);
@@ -452,7 +452,7 @@ public sealed class ExplorerPaneTests: IDisposable {
     [Fact]
     public Task OpenRecentListsTheFoldersThenTheFilesAndOpensTheOneChosen() => WithWindow(async (window, announcer) => {
         window.Commands.Run(CommandId.OpenRecent).Should().BeFalse("nothing was opened yet");
-        announcer.Messages.Should().Equal("No folder or file was opened lately.");
+        announcer.Messages.Should().Equal("No folder or file was opened recently.");
         var file = Path.Combine(project, "a.txt");
         window.Recent.AddFile(file);
         window.Recent.AddFolder(project);
@@ -605,7 +605,7 @@ public sealed class ExplorerPaneTests: IDisposable {
         pane.Tree.EditControl!.ChangeValue("b:c.txt");
         pane.Tree.EndEditLabel(b.Item.Value, false);
         await Gui.WaitUntil(() => announcer.Messages.Count == 2 && pane.Tree.EditControl is not null);
-        announcer.Messages[1].Should().Be("A name can't hold any of these characters: \\ / : * ? \" < > |");
+        announcer.Messages[1].Should().Be("A name can't contain any of these characters: \\ / : * ? \" < > |");
 
         pane.Tree.EndEditLabel(b.Item.Value, true);
         await Gui.WaitUntil(() => pane.Tree.EditControl is null);

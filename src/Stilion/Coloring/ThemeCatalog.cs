@@ -176,9 +176,13 @@ internal sealed class ThemeCatalog {
 
     /// <summary>The name the theme menu shows for a bundled theme, translated where it says what the theme is.</summary>
     private static string DisplayNameOf(ThemeName theme, string name) => theme switch {
+        // TRANSLATORS: A color theme's name; Visual Studio is a program's name.
         ThemeName.Light => _("Light (Visual Studio)"),
+        // TRANSLATORS: A color theme's name; Visual Studio is a program's name.
         ThemeName.Dark => _("Dark (Visual Studio)"),
+        // TRANSLATORS: A color theme's name, as in VS Code.
         ThemeName.HighContrastLight => _("Light High Contrast"),
+        // TRANSLATORS: A color theme's name, as in VS Code.
         ThemeName.HighContrastDark => _("Dark High Contrast"),
         _ => name,
     };

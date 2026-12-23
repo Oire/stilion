@@ -438,7 +438,7 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   `NotificationsPane.ShowNotification`. On the View menu, "N&otifications": N, I, T and S are taken.
   ➕ The page's controls are made as it first shows (`BottomPanePage.Build`), which keeps the start fast. An
   item gives the date too once its notification isn't today's. An empty list says "There are no
-  notifications.", and Enter on one with no action "There is nothing to do about this notification." After the
+  notifications.", and Enter on one with no action "This notification has no action." After the
   Dismiss button, the list has the focus. "The panel is empty." is gone: this page is always there.
 - [x] Auto save's failure (Phase 1: said once, on the status bar and through the announcer) also posts a
   notification, so it can be read again later; it's announced once, not twice.
@@ -544,11 +544,16 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
 - Create: `installer/Languages/` files come with Task 9
 
 #### Steps
-- [ ] Write the English glossary first (`docs/glossaries/en.json`): the one word Stilion uses for each
+- [x] Write the English glossary first (`docs/glossaries/en.json`): the one word Stilion uses for each
   thing, and the words it avoids, for the interface, the documentation and later the manual. "Check"
   and "uncheck" for check boxes, never "tick" and "untick"; "screen reader"; "system tray";
   "notification" for Stilion's own and "Windows notification" for a toast; and so on. Then bring the
   interface's English strings in line with it, before anything is translated from them.
+  ➕ Every placeholder has a comment for translators in the template. wxWidgets has no Hebrew catalog, but looks its
+  own text up in Stilion's first: `StockLabels` marks what Stilion shows of it (OK, Cancel, Apply, the About box's
+  title). What Windows writes, such as the file dialogs' buttons, stays in Windows' language. One catalog is checked
+  without a build: `./scripts/Check-Catalogs.ps1 -Language <code>`, then
+  `./scripts/Test-App.ps1 -Language <code> -NoBuild`.
 - [ ] Before translating, write each language's glossary (`docs/glossaries/<code>.json`): the fixed terms
   (editor, tab, pane, explorer, workspace, folder, search, match, notification, language server,
   completion, hot exit's wording, and the like), taken from VS Code's own translations
