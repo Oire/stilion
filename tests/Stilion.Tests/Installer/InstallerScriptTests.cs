@@ -39,7 +39,7 @@ public sealed class InstallerScriptTests {
             .And.Contain($"#define InstallerMutex \"{App.InstallerMutex}\"\n");
     }
 
-    // The layout of docs/plans/003-first-release.md, which later phases add to.
+    // The layout of docs/plans/completed/003-first-release.md, which later phases add to.
     [Fact]
     public void InstallsEveryFileOfTheLayout() => SectionLines("Files")
         .Select(line => (Source: Parameter(line, "Source"), Folder: Parameter(line, "DestDir")))

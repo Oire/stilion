@@ -21,7 +21,7 @@ copies in `completed/`) create: `IWorkspace` and its operations (files, `Watch`,
 `ExplorerPane`, `DocumentService`, `DiskChangeWatcher`, `LanguageServerManager`, `CommandLineRouter`,
 `SessionService`, `IAnnouncer`, the second test project `tests/Stilion.Engine.Tests` and the
 `engine-linux` CI job. Before Task 1, check each against the code and update this plan where they
-differ (mark the changes with "➕"). ➕ Phase 2 (`003-first-release.md`, added on 2026-12-20) built the
+differ (mark the changes with "➕"). ➕ Phase 2 (`completed/003-first-release.md`, added on 2026-12-20) built the
 bottom pane, notifications (`NotificationCenter`), the installer and the release script; Phase 3
 built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 (`LanguageServerCatalog.json`). ➕ What Phase 2 left for later phases (strings and catalogs, letters, right to left,

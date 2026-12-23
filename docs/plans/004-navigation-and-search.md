@@ -18,7 +18,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 `IWorkspace`, `LocalWorkspace`, `CommandCatalog`, `MainWindow`, `EditorTabs`, `PaneNavigator`,
 `DocumentService`, `IAnnouncer`, `CapturingAnnouncer`, `SettingsService`, `IgnoreRules`, `LineMap`,
 `LanguageDialog`. Before Task 1, check each against the code, and update this plan where Phase 1
-named or built something differently (mark the changes with "➕"). ➕ Phase 2 (`003-first-release.md`,
+named or built something differently (mark the changes with "➕"). ➕ Phase 2 (`completed/003-first-release.md`,
 added on 2026-12-20, when the phases were renumbered) came in before this one: it builds the bottom
 pane (`BottomPane`), notifications (`NotificationCenter`, the Notifications page) and the installer
 (`installer/stilion.iss`, `Build-Installer.ps1`, `Test-Installer.ps1`), so this plan no longer builds

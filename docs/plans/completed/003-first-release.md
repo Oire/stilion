@@ -46,17 +46,33 @@ says so, marked "➕".
 - [x] the interface is translated into French, German, Russian, Ukrainian and Hebrew, chosen in Settings,
   with no fuzzy or empty entries and unique mnemonics; in Hebrew the window is laid out right to left
   while the editor stays left to right
-- [ ] the installer installs Stilion for all users into Program Files by default (or for the current user
+- [x] the installer installs Stilion for all users into Program Files by default (or for the current user
   alone, if they choose), puts a `bin` folder on `PATH` with `stilion.cmd` and an extensionless
   `stilion` shell script for Git Bash, and uninstalls cleanly
-- [ ] Help, Check for Updates and a daily check (a setting) find, verify and install a new version
+- [x] Help, Check for Updates and a daily check (a setting) find, verify and install a new version
   through NetSparkle, saving the session first (hot exit); a background check that finds one posts a
   notification
-- [ ] `./installer/Build-Installer.ps1 -Appcast` builds a signed installer and an appcast signed with
+- [x] `./installer/Build-Installer.ps1 -Appcast` builds a signed installer and an appcast signed with
   Stilion's own Ed25519 key, whose private half stays in the gitignored `keys/` on the maintainer's
   machine; an installed build updates itself to a newer one from a locally served appcast, with the
-  release notes in the interface language
-- [ ] all validation commands pass
+  release notes in the interface language. ➕ The Ed25519 signatures are proved; signing the programs for Windows
+  (Authenticode) is written, but untried, since there is no `installer/signing.json` yet
+- [x] all validation commands pass
+
+➕ **Checked on the maintainer's computer on 2026-12-23**, with the user's agreement and JAWS running:
+
+- `Test-Installer.ps1` with 1.0.0.46: all 95 checks, for one user and for every user, and `PATH` and the settings as before.
+- A real update, for one user, from a build served on that computer: one that couldn't be installed, told when Stilion
+  opened again, then one that worked. The unsaved tab came back both times.
+- A Windows notification from an installed copy, once, and not announced as well. The first try failed, because
+  wxWidgets doesn't read the identity Inno Setup writes into a shortcut (wxWidgets/wxWidgets#27619);
+  `ToastPresenter` works around it.
+- The silence tests with `-OnDesktop`: all 6.
+- `Measure-Performance.ps1`: an empty start in 233 ms (331 ms the first time after publishing, over the 300 ms budget, as
+  before this phase); every coloring and typing budget met.
+
+Not checked: activating a Windows notification, an update for every user, Windows' administrator question (it never
+shows on that computer), and what is under Post-completion.
 
 ## Validation commands
 
@@ -681,22 +697,22 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   ➕ `Utils/StandardStreams`, and `Utils/AppVersion.Current` in place of `MainWindow.VersionOf`. Otherwise Stilion
   closes, as it starts, every output handle it was given, so that no caller waits for its exit. `AppCommandTests`
   check both with the app itself, in a terminal without a window (`PseudoConsole`) as well as redirected.
-- [ ] `Test-Installer.ps1`: installs the built installer silently into a temporary folder, for all users
+- [x] `Test-Installer.ps1`: installs the built installer silently into a temporary folder, for all users
   (it asks for administrator rights) and with `/CURRENTUSER`, checks the files and the `PATH` entry,
   runs the installed `stilion.exe --smoke`, runs `bin\stilion.cmd --version`, uninstalls, and checks that
   everything is gone but the user's settings.
-  ➕ Written, and unticked until the user has agreed to a run: it really installs on the computer. It works in four
+  ➕ It really installs on the computer, so it runs only when its user agrees. It works in four
   parts (`-Part`): the `PATH` code on registry keys made for the test, an install for this user, one for every user,
   and "Remove your settings too?" with a second installer built for folders of the test's own (`SettingsFolder` in
   `stilion.iss`), so the user's can't be reached. It saves both `PATH`s and the settings first and puts back what
   differs; `-Restore` does that after a run cut short. ➕ The one for every user goes into
   `Program Files\Stilion.InstallerTest`, which only administrators can change, since its uninstaller runs as one.
-- [ ] ➕ With Stilion installed, check Windows notifications, which no test shows (the list is under Task 5's
+- [x] ➕ With Stilion installed, check Windows notifications, which no test shows (the list is under Task 5's
   `ToastPresenter` step). `App.ToastShortcutPath` is where the shortcut must be, `Oire\Stilion.lnk` in the Start
   menu's Programs folder.
 - [x] `installer/README.md`: how to build and test the installer, what it needs (Inno Setup, the signing
   configuration, `keys/`), and how an installer is built (Task 11).
-- [ ] validation commands pass, including `./installer/Build-Installer.ps1 -AllowDirty` and
+- [x] validation commands pass, including `./installer/Build-Installer.ps1 -AllowDirty` and
   `./installer/Test-Installer.ps1`
 
 ### Task 10: Update through NetSparkle
@@ -809,7 +825,7 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
 - [x] `docs/architecture/releasing.md`, after Ondine's "Releasing": by hand, CI never builds a release;
   the key's backup; nothing distributed before v1; no `v1.0.0` tag, and why; the steps in Release, step
   by step, below.
-- [ ] Build an installer with `-Appcast` and trial notes, without `-Deploy`, install an older build with
+- [x] Build an installer with `-Appcast` and trial notes, without `-Deploy`, install an older build with
   `Test-Installer.ps1`, and check that a locally served appcast offers the newer one, with the notes in
   the interface language, and updates to it.
   ➕ Stilion takes HTTPS addresses alone and has no option for another appcast, so the older build is made with
@@ -843,8 +859,7 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
 - [x] ➕ Change later phases where this one changed them: what they need to know of it is listed once, in Phase 3's plan,
   and each step that no longer fitted says so. Among them: a notification that changes silently needs its own way
   (Phase 5), and the program ssh asks for a password must answer before Stilion lets go of its output (Phase 6).
-- [ ] Tick Phase 2 in `docs/plans/000-master-plan.md`. ➕ Not yet: it waits for the installer's test and Windows
-  notifications with an installed copy (Task 9) and for the real update (Task 11). The master plan says so.
+- [x] Tick Phase 2 in `docs/plans/000-master-plan.md`.
 - [x] ➕ The app's tests can no longer cost the user what they had copied, which one stopped run had. `Test-App.ps1` runs
   them in a window station apart, which has its own clipboard; the two classes that need visible windows, and use no
   clipboard, stay beside the user's (`docs/architecture/testing.md`). That run had hung in a dialog wxWidgets shows by

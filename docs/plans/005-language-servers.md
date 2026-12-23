@@ -25,7 +25,7 @@ the Interface section's IntelliSense, method navigation and problems pane above 
 `IAnnouncer`, `CapturingAnnouncer`, `SettingsService`, `SettingsDialog`, `ColoringController`,
 `ShownColorTracker`, `LineTokenizer`, `ThemeColors`, `ThemeCatalog`. Before Task 1, check each against
 the code and update this plan where they differ (mark the changes with "➕"). ➕ Phase 2
-(`003-first-release.md`, added on 2026-12-20) built the bottom pane, notifications
+(`completed/003-first-release.md`, added on 2026-12-20) built the bottom pane, notifications
 (`NotificationCenter`) and the installer; Phase 3 built `tools.json`, `Update-Tools.ps1` and
 `ToolDownloader`, which this plan uses for the servers. ➕ What Phase 2 left for later phases (the panel's pages,
 strings and catalogs, letters, right to left, the tests' parts) is listed in Phase 3's plan

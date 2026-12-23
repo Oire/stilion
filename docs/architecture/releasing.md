@@ -10,7 +10,8 @@ this file, what installed copies do with a release.
 ## Before version 1
 
 Nothing is distributed: no tag, no GitHub release, no upload. An installer for daily use is
-`./installer/Build-Installer.ps1`, from a clean working tree, and its version is 1.0.0.N, N counting the commits.
+`./installer/Build-Installer.ps1`, **from `master` only** (the user's decision, 2026-12-23), from a clean working tree,
+and its version is 1.0.0.N, N counting the commits.
 
 **There is never a `v1.0.0` tag.** `next-version` in `GitVersion.yml` stands in for the tag that would open the first
 cycle. The tag would start N again from 0, and the copies installed before it would take every later build for an

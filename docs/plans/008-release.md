@@ -11,7 +11,7 @@ plan moved to `completed/`.
 
 The release work used to be one phase. It was split on 2026-12-20 (the user's decision): the trademark
 search, the repository's readiness to go public, the catalogs and translations, the `bin` commands, the
-installer, NetSparkle updates and releasing by hand moved to Phase 2 (`003-first-release.md`), so
+installer, NetSparkle updates and releasing by hand moved to Phase 2 (`completed/003-first-release.md`), so
 daily use could start early. This plan keeps what only makes sense at the end.
 
 See `docs/plans/000-master-plan.md` for the binding decisions; its "Done when" is this phase's finish
