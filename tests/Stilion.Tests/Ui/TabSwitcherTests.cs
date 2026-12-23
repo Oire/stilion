@@ -150,6 +150,20 @@ public sealed class TabSwitcherTests: IDisposable {
             window.Tabs.RecentlyUsed[0].DocumentName.Should().Be("d");
         });
 
+    // The switcher listens to the editor's keys beside its page, which takes these from RichEdit.
+    [Theory]
+    [InlineData(KeyPresser.Return, '\r', "  ab\n  c")]
+    [InlineData(KeyPresser.Tab, '\t', "  ab    c")]
+    public Task AKeyThePageHandlesIsTypedOnce(int key, char character, string expected) =>
+        WithWindow(CtrlTabOrder.MostRecentlyUsed, (window, _) => {
+            window.Page.SetText("  abc");
+            window.Editor.Select(4..4);
+
+            KeyPresser.PressKey(window.Editor.NativeHandle, key, character);
+
+            window.Editor.Value.Should().Be(expected);
+        });
+
     [Fact]
     public Task EscapeWithoutChoosingReachesTheEditor() =>
         WithWindow(CtrlTabOrder.MostRecentlyUsed, (window, announcer) => {

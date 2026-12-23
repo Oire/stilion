@@ -20,6 +20,10 @@ How its text is colored is in `docs/architecture/coloring.md`.
   with no text, such as files and pictures. It leaves the text as it is, so every paste (Ctrl+V,
   Shift+Insert, the context menu) goes through `EditorPage.OnPaste` first (`Pasting`), which writes
   the clipboard's text with `WriteText`, its line breaks and VT as `\n`. A dropped VT stays a VT.
+- **One handler decides whether the control gets a key.** WxKit calls every handler of a control's event in the order
+  they were added, and one `Skip()` among them gives the event to the control, even when another handler took it.
+  `EditorPage` decides for the editor's keys: a second handler leaves that as it is (`TabSwitcher.Watch`), or Enter
+  and Tab are typed twice, once by the page and once by RichEdit.
 - **An edit is found by reading only around the selection** (`TextCtrl.GetRange`, which costs the same
   in a text of any length), and only otherwise by comparing the whole text.
 - **Word wrap** is the control's `DontWrap` style, changed as it's turned on and off

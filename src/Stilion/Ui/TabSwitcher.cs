@@ -47,10 +47,10 @@ internal sealed class TabSwitcher {
         this.getOrder = getOrder;
 
         foreach (var page in tabs.Pages) {
-            Watch(page.Editor);
+            Watch(page.Editor, hasOwnHandler: true);
         }
 
-        tabs.PageAdded += (_, page) => Watch(page.Editor);
+        tabs.PageAdded += (_, page) => Watch(page.Editor, hasOwnHandler: true);
         // A page closed while Ctrl is held: the order is no longer the one announced.
         tabs.PagesChanged += (_, _) => {
             if (choices is not null && choices.Any(page => !tabs.Pages.Contains(page))) {
@@ -139,7 +139,13 @@ internal sealed class TabSwitcher {
     /// Listens to <paramref name="window"/>, a control of the window that can have the focus, for
     /// Ctrl released and Escape while choosing.
     /// </summary>
-    internal void Watch(Window window) {
+    /// <param name="window">The control.</param>
+    /// <param name="hasOwnHandler">
+    /// Whether the control's owner handles its keys already and decides which go on to the control, as
+    /// <see cref="EditorPage"/> does: this then leaves that as it is. The handlers of one event share it, so
+    /// skipping it here would give the control a key its owner took, and Enter would break the line twice.
+    /// </param>
+    internal void Watch(Window window, bool hasOwnHandler = false) {
         ArgumentNullException.ThrowIfNull(window);
 
         window.KeyUp += (_, e) => {
@@ -148,14 +154,13 @@ internal sealed class TabSwitcher {
                 Release();
             }
         };
-        // Before the control's own handlers bound earlier: the one bound last runs first.
         window.KeyDown += (_, e) => {
             if (choices is not null && e.KeyCode == KeyCode.Escape) {
                 Cancel();
-                return;
+                e.Skip(false);
+            } else if (!hasOwnHandler) {
+                e.Skip();
             }
-
-            e.Skip();
         };
     }
 
