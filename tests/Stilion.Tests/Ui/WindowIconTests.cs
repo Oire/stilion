@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Windows.Media.Imaging;
+using System.Xml.Linq;
 using AwesomeAssertions;
 using Oire.Stilion.Ui;
 using InteropMethods = Oire.Stilion.Interop.NativeMethods;
@@ -55,6 +56,32 @@ public sealed class WindowIconTests {
         }
     }
 
+    [Theory]
+    [InlineData("stilion-logo")]
+    [InlineData("stilion-logo-on-dark")]
+    public void TheLogoHasTheIconOverTheName(string name) {
+        var icon = Shapes("stilion");
+        var logo = Shapes(name);
+
+        logo.Take(icon.Count).Should().Equal(icon, "a change to the icon goes into the logos too");
+        logo.Should().HaveCount(icon.Count + "Stilion".Length, "each letter is one more shape");
+    }
+
+    [Theory]
+    [InlineData("stilion-icon")]
+    [InlineData("stilion-logo")]
+    [InlineData("stilion-logo-on-dark")]
+    public void TheLargePicturesAreTransparentAround(string name) {
+        using var file = File.OpenRead(RepositoryFolder.Combine("src", "Stilion", "Icon", $"{name}.png"));
+
+        var picture = new PngBitmapDecoder(file, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
+
+        picture.PixelWidth.Should().Be(2048);
+        picture.PixelHeight.Should().Be(2048);
+        Opacity(picture, 0, 0).Should().Be(0);
+        Opacity(picture, 1024, 1024).Should().Be(Byte.MaxValue);
+    }
+
     [Fact]
     public Task AWindowHasTheProgramsIcon() => Gui.Run(() => {
         var window = MainWindowBuilder.Build();
@@ -66,6 +93,13 @@ public sealed class WindowIconTests {
             window.Destroy();
         }
     });
+
+    /// <summary>The shapes a drawing has, in order, as they're written.</summary>
+    private static List<string> Shapes(string name) => [
+        .. XDocument.Load(RepositoryFolder.Combine("src", "Stilion", "Icon", $"{name}.svg")).Descendants()
+            .Where(element => element.Name.LocalName is "rect" or "path" or "circle")
+            .Select(element => element.ToString()),
+    ];
 
     private static byte Opacity(BitmapFrame frame, int x, int y) {
         frame.Format.BitsPerPixel.Should().Be(32);

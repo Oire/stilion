@@ -1,13 +1,14 @@
-# Builds Stilion's icon, src/Stilion/Icon/stilion.ico, and stilion.res, which names it, from the drawings beside them.
-# docs/architecture/icon.md describes them.
+# Builds Stilion's icon and logo in src/Stilion/Icon from the drawings beside them, which docs/architecture/icon.md
+# describes: stilion.ico, stilion.res, which names it, and the large pictures stilion-icon.png, stilion-logo.png and
+# stilion-logo-on-dark.png.
 #
 #   ./scripts/Build-Icon.ps1                      after a change to a drawing
-#   ./scripts/Build-Icon.ps1 -PngFolder <folder>  also each size as a PNG file, to look at
+#   ./scripts/Build-Icon.ps1 -PngFolder <folder>  also each size of the icon as a PNG file, to look at
 #
-# stilion-<size>.svg is the drawing for that size, on whole pixels, and stilion.svg the one for every other size.
+# stilion-<size>.svg is the drawing for that size, and stilion.svg the one for every other size.
 # WPF, which PowerShell has on Windows, draws them, so there is nothing to install. The script knows only what the
-# drawings use: rect, circle, path and g, with fill, stroke, stroke-width and transform="rotate(angle x y)". It stops
-# at anything else rather than leave it out.
+# drawings use: rect, circle, path and g, with fill and a transform of "translate(x y)", "scale(factor)" and
+# "rotate(angle x y)", in any order. It stops at anything else rather than leave it out.
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [string]$PngFolder,
@@ -24,9 +25,9 @@ Add-Type -AssemblyName PresentationCore, WindowsBase
 $known = @{
     svg = "viewBox"
     g = "transform"
-    rect = "x", "y", "width", "height", "rx", "fill", "stroke", "stroke-width"
-    circle = "cx", "cy", "r", "fill", "stroke", "stroke-width"
-    path = "d", "fill", "stroke", "stroke-width"
+    rect = "x", "y", "width", "height", "rx", "fill"
+    circle = "cx", "cy", "r", "fill"
+    path = "d", "fill"
 }
 
 function Get-Number([Xml.XmlElement]$Element, [string]$Name) {
@@ -34,10 +35,21 @@ function Get-Number([Xml.XmlElement]$Element, [string]$Name) {
     if ($value) { [double]::Parse($value, [cultureinfo]::InvariantCulture) } else { 0.0 }
 }
 
-function Get-Brush([string]$Color) {
-    if ($Color -and $Color -ne "none") {
-        [Windows.Media.SolidColorBrush]::new([Windows.Media.ColorConverter]::ConvertFromString($Color))
+function Get-Transform([string]$Text) {
+    $transform = [Windows.Media.TransformGroup]::new()
+    foreach ($part in $Text -split '(?<=\)) ') {
+        if ($part -notmatch '^(\w+)\(([-.\d ]+)\)$') { throw "The script can't do $part." }
+        $name = $Matches[1]
+        $numbers = @($Matches[2] -split " " | ForEach-Object { [double]::Parse($_, [cultureinfo]::InvariantCulture) })
+        # WPF does the first of a group first, SVG the last.
+        $transform.Children.Insert(0, $(switch ("$name $($numbers.Count)") {
+            "translate 2" { [Windows.Media.TranslateTransform]::new($numbers[0], $numbers[1]) }
+            "scale 1" { [Windows.Media.ScaleTransform]::new($numbers[0], $numbers[0]) }
+            "rotate 3" { [Windows.Media.RotateTransform]::new($numbers[0], $numbers[1], $numbers[2]) }
+            default { throw "The script can't do $part." }
+        }))
     }
+    $transform
 }
 
 function Add-Shape([Windows.Media.DrawingContext]$Context, [Xml.XmlElement]$Element) {
@@ -50,9 +62,7 @@ function Add-Shape([Windows.Media.DrawingContext]$Context, [Xml.XmlElement]$Elem
     if ($name -in "svg", "g") {
         $transform = $Element.GetAttribute("transform")
         if ($transform) {
-            if ($transform -notmatch '^rotate\((\S+) (\S+) (\S+)\)$') { throw "The script can't do $transform." }
-            $angle, $x, $y = $Matches[1..3] | ForEach-Object { [double]::Parse($_, [cultureinfo]::InvariantCulture) }
-            $Context.PushTransform([Windows.Media.RotateTransform]::new($angle, $x, $y))
+            $Context.PushTransform((Get-Transform $transform))
         }
         foreach ($child in $Element.SelectNodes("*")) { Add-Shape $Context $child }
         if ($transform) { $Context.Pop() }
@@ -61,34 +71,38 @@ function Add-Shape([Windows.Media.DrawingContext]$Context, [Xml.XmlElement]$Elem
 
     # As in SVG, a shape with no fill of its own is black: here that is a mistake.
     if (-not $Element.GetAttribute("fill")) { throw "A <$name> has no fill." }
-    $fill = Get-Brush $Element.GetAttribute("fill")
-    $stroke = Get-Brush $Element.GetAttribute("stroke")
-    $pen = if ($stroke) { [Windows.Media.Pen]::new($stroke, (Get-Number $Element "stroke-width")) }
+    $fill = [Windows.Media.SolidColorBrush]::new(
+        [Windows.Media.ColorConverter]::ConvertFromString($Element.GetAttribute("fill")))
     switch ($name) {
         "rect" {
             $rectangle = [Windows.Rect]::new((Get-Number $Element "x"), (Get-Number $Element "y"),
                 (Get-Number $Element "width"), (Get-Number $Element "height"))
             $radius = Get-Number $Element "rx"
-            $Context.DrawRoundedRectangle($fill, $pen, $rectangle, $radius, $radius)
+            $Context.DrawRoundedRectangle($fill, $null, $rectangle, $radius, $radius)
         }
         "circle" {
             $center = [Windows.Point]::new((Get-Number $Element "cx"), (Get-Number $Element "cy"))
             $radius = Get-Number $Element "r"
-            $Context.DrawEllipse($fill, $pen, $center, $radius, $radius)
+            $Context.DrawEllipse($fill, $null, $center, $radius, $radius)
         }
-        "path" { $Context.DrawGeometry($fill, $pen, [Windows.Media.Geometry]::Parse($Element.GetAttribute("d"))) }
+        "path" {
+            # Where parts of a letter overlap, SVG fills them, and WPF would leave a hole.
+            $geometry = [Windows.Media.Geometry]::Parse($Element.GetAttribute("d")).Clone()
+            $geometry.FillRule = "Nonzero"
+            $Context.DrawGeometry($fill, $null, $geometry)
+        }
     }
 }
 
-function New-Picture([int]$Size) {
-    $file = Join-Path $Folder "stilion-$Size.svg"
-    if (-not (Test-Path $file)) { $file = Join-Path $Folder "stilion.svg" }
-    $drawing = ([xml](Get-Content $file -Raw)).DocumentElement
-    if ($drawing.GetAttribute("viewBox") -notmatch '^0 0 (\d+) \1$') { throw "$file isn't a square from 0 0." }
-    $scale = $Size / [double]$Matches[1]
+# A drawing as a square picture of so many pixels, with a transparent margin of so many on each side.
+function New-Picture([string]$File, [int]$Size, [int]$Margin = 0) {
+    $drawing = ([xml](Get-Content $File -Raw)).DocumentElement
+    if ($drawing.GetAttribute("viewBox") -notmatch '^0 0 (\d+) \1$') { throw "$File isn't a square from 0 0." }
+    $scale = ($Size - 2 * $Margin) / [double]$Matches[1]
 
     $visual = [Windows.Media.DrawingVisual]::new()
     $context = $visual.RenderOpen()
+    $context.PushTransform([Windows.Media.TranslateTransform]::new($Margin, $Margin))
     $context.PushTransform([Windows.Media.ScaleTransform]::new($scale, $scale))
     Add-Shape $context $drawing
     $context.Close()
@@ -135,7 +149,9 @@ function ConvertTo-IconBitmap([Windows.Media.Imaging.BitmapSource]$Picture) {
 
 if ($PngFolder) { New-Item -ItemType Directory -Force $PngFolder | Out-Null }
 $images = foreach ($size in $sizes) {
-    $picture = New-Picture $size
+    $file = Join-Path $Folder "stilion-$size.svg"
+    if (-not (Test-Path $file)) { $file = Join-Path $Folder "stilion.svg" }
+    $picture = New-Picture $file $size
     $png = ConvertTo-Png $picture
     if ($PngFolder) { [IO.File]::WriteAllBytes((Join-Path (Resolve-Path $PngFolder) "stilion-$size.png"), $png) }
     [pscustomobject]@{ Size = $size; Bytes = if ($size -ge $firstPngSize) { $png } else { ConvertTo-IconBitmap $picture } }
@@ -199,4 +215,16 @@ $writer.Write([int]0)
 $writer.Write($group.ToArray())
 while ($resources.Length % 4 -ne 0) { $writer.Write([byte]0) }
 [IO.File]::WriteAllBytes((Join-Path $Folder "stilion.res"), $resources.ToArray())
+# The large pictures, for pages and stores. The icon has the margin Oire's other icons have.
+$largeSize = 2048
+$large = [ordered]@{ "stilion-icon" = "stilion.svg"; "stilion-logo" = "stilion-logo.svg"
+    "stilion-logo-on-dark" = "stilion-logo-on-dark.svg" }
+foreach ($name in $large.Keys) {
+    $file = Join-Path $Folder $large[$name]
+    # A trial's folder may have the icon alone.
+    if ($PSBoundParameters.ContainsKey("Folder") -and -not (Test-Path $file)) { continue }
+    $picture = New-Picture $file $largeSize ($name -eq "stilion-icon" ? 128 : 0)
+    [IO.File]::WriteAllBytes((Join-Path $Folder "$name.png"), (ConvertTo-Png $picture))
+}
+
 Write-Host "$icon has $($images.Count) sizes ($($sizes -join ', ')), $([math]::Round($stream.Length / 1KB)) KB."

@@ -1,49 +1,68 @@
-# The icon
+# The icon and the logo
 
 Part of the repository's conventions: `CLAUDE.md` holds the rules that apply everywhere and the index of
 these files.
 
-## What it shows
+## What the icon shows
 
-A dark blue square with rounded corners and a thin light blue edge. Across it lies one almost white stylus, leaning
-to the right at 45 degrees: its point is at the lower left, its other end at the upper right. Where the point
-touches, in the lower left corner, is one round dot, warm yellow. There is nothing else: no letter, no shadow, no
-gradient.
+A bright, medium blue square with generously rounded corners. Across it lies one white stylus, bold and simple,
+leaning to the right at 45 degrees: its point is at the lower left, its other end at the upper right. Where the point
+touches, in the lower left corner, is one round dot, warm yellow. There is nothing else: no letter, no edge, no
+shadow, no gradient.
 
-The stylus has three parts. The point is a long, narrow triangle. The shaft is straight and slim. The upper end widens
-like a fan and is cut off straight, so it's about two and a half times as wide as the shaft: that is the flat end, and
-what tells the stylus from a pencil or a pen.
+The stylus has three parts. The point is a sharp triangle. The shaft is straight and thick. The upper end widens
+quickly into a short, wide head, cut off straight and with rounded corners, more than twice as wide as the shaft: that
+is the flat end, and what tells the stylus from a pencil or a pen.
 
 Stilion is named after *stilus*, the Roman writing tool. Its point wrote in wax, and its flat end smoothed the wax to
 write again. A stylus also makes braille by hand, dot by dot: the yellow dot is one.
 
+## What the logo shows
+
+The icon, and centered under it the name, Stilion, a good third wider than the icon. The letters are heavy, with round
+ends: Nunito ExtraBold. There are two logos, alike but for the color of the name:
+
+- `stilion-logo` has it in dark navy, for light pages.
+- `stilion-logo-on-dark` has it almost white, for dark pages, where navy can't be read.
+
+Around both, everything is transparent.
+
+## The family
+
+Oire's applications each have an icon and a logo, and Stilion's follow them, Ondine's above all: the same blue, yellow,
+white and navy, the same corners, the same letters, and in the logo the same sizes and places. Ondine's icon has a
+faint gradient and more shapes; Stilion's is plainer.
+
 ## Colors
 
-- The square: dark blue, `#12294F`.
-- The edge: light blue, `#7FB2EC`.
-- The stylus: almost white, `#F7F9FC`.
-- The dot: warm yellow, `#FFC933`.
+- The square: blue, `#2563EB`.
+- The stylus: white, `#FFFFFF`.
+- The dot: warm yellow, `#FFC83D`.
+- The name: dark navy, `#0E1F45`, or almost white, `#F5F8FF`, on dark pages.
 
 ## Contrast
 
 By WCAG's formula, where 3 to 1 is the least a shape needs:
 
-- On the square: the stylus 13.7 to 1, the dot 9.4, the edge 6.5.
-- On a white taskbar, the square 14.4 to 1. The edge has only 2.2 there, and isn't needed.
-- On a black taskbar, the edge 9.5 to 1. The square has only 1.5 there: it's what the edge is for. On Windows' dark
-  taskbar, `#202020`, the edge has 7.4.
+- On the square: the stylus 5.2 to 1, the dot 3.3.
+- The square: 5.2 to 1 on a white taskbar, 4.1 on a black one, and 3.15 on Windows' dark one, `#202020`. So the icon
+  needs no edge, and a darker blue would need one.
 - The stylus and the dot are close to each other in brightness, 1.5 to 1. Without color, their shapes tell them apart.
+- The name: navy on white 16 to 1; almost white on `#202020` 15.
 
-Windows doesn't change an icon's colors in its contrast themes. Their backgrounds are nearly black or nearly white, so
-the square or its edge stands out on each.
+Windows doesn't change an icon's colors in its contrast themes. On a dark gray background, such as `#2D3236`, the
+square itself has only 2.5 to 1, but the stylus on it is as clear as anywhere.
 
 ## Measures of the large drawing
 
-It is 256 units wide and high, and fills the whole picture.
+It is 256 units wide and high, and the square fills it.
 
-- The edge is 8 units wide. The corners are rounded by 56 units.
-- The dot is 60 units across, 30 from the left side and 30 from the bottom.
-- The stylus is 178 units long. Its flat end is 72 wide and its shaft 28. The point takes the last 54.
+- The corners are rounded by 60 units.
+- The dot is 60 units across, 28 from the left side and 28 from the bottom.
+- The stylus is 169 units long. Its flat end is 92 wide and its shaft 40. The point takes the last 55.
+
+`stilion-icon.png` is 2048 pixels wide and high, with a margin of 128 around the square. In the logos, of the same
+size, the square is 1008 wide and starts 301 from the top. The name is 1390 wide, and stands 93 under it.
 
 ## The sizes
 
@@ -51,17 +70,21 @@ It is 256 units wide and high, and fills the whole picture.
 
 - From 32 pixels on, each is the large drawing, `stilion.svg`, made smaller.
 - 16, 20 and 24 pixels have drawings of their own: `stilion-16.svg`, `stilion-20.svg` and `stilion-24.svg`. The picture
-  is the same, but the edge is one whole pixel, the shaft is thicker for its length, about two to three pixels, and the
-  dot is 4, 5 and 6 pixels across. The point is only a blunt end there.
+  is the same, but the shaft is about two to three pixels thick, and the dot is on whole pixels, 4, 5 and 6 across. The
+  point is only a blunt end there.
 
-## Changing it
+## Changing them
 
-The drawings are in `src/Stilion/Icon/`, written by hand. After a change, run `./scripts/Build-Icon.ps1`, which makes
-`stilion.ico` and `stilion.res` from them, and commit them all. `-PngFolder` also gives each size as a picture. Look at every size, large and
-at its real size, on white, black and gray, before committing, and correct this file: it is how people who don't see
-the icon know it.
+The drawings are in `src/Stilion/Icon/`, written by hand; only the letters of the name are Nunito's own, turned into
+outlines, so nothing needs the font. Its license, the SIL Open Font License 1.1, asks nothing of a picture made with
+it, and the font isn't in the repository nor in `stilion.exe`.
 
-## Where it shows
+After a change, run `./scripts/Build-Icon.ps1`, which makes `stilion.ico`, `stilion.res` and the large PNG files from
+the drawings, and commit them all. A change to `stilion.svg` goes into the two logos too. `-PngFolder` also gives each
+size as a picture. Look at every size, large and at its real size, on white, black and gray, before committing, and
+correct this file: it is how people who don't see the icon know it.
+
+## Where the icon shows
 
 - **`stilion.exe`** carries it (`ApplicationIcon` in `Stilion.csproj`). From there Windows takes it for File Explorer,
   the Start menu's shortcut, its list of installed apps (`UninstallDisplayIcon`), and "Open with Stilion" (the `Icon`

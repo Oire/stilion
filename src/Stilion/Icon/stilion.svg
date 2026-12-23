@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <title>Stilion</title>
   <!-- The icon at 32 pixels and more. docs/architecture/icon.md describes it; after a change, run
-       scripts/Build-Icon.ps1. -->
-  <rect x="4" y="4" width="248" height="248" rx="52" fill="#12294F" stroke="#7FB2EC" stroke-width="8"/>
+       scripts/Build-Icon.ps1, and make the same change in the two logos. -->
+  <rect x="0" y="0" width="256" height="256" rx="60" fill="#2563EB"/>
   <!-- The stylus, upright here, then leaned to the right: its flat end, the shaft, the point. -->
   <g transform="rotate(45 128 128)">
-    <path fill="#F7F9FC" d="M92 14 H164 L142 68 V138 L128 192 L114 138 V68 Z"/>
+    <path fill="#FFFFFF" d="M93 29 H163 Q174 29 174 40 Q174 48 168 53.5 L155.5 65 Q148 72 148 82 V135 Q148 143 145.3 150.5 L129 196 Q128 199 127 196 L110.7 150.5 Q108 143 108 135 V82 Q108 72 100.5 65 L88 53.5 Q82 48 82 40 Q82 29 93 29 Z"/>
   </g>
   <!-- The dot it makes. -->
-  <circle cx="60" cy="196" r="30" fill="#FFC933"/>
+  <circle cx="58" cy="198" r="30" fill="#FFC83D"/>
 </svg>
