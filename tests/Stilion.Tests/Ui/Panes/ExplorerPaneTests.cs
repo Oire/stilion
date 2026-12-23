@@ -3,6 +3,7 @@ using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Services;
 using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Tests.Accessibility;
+using Oire.Stilion.Tests.Localization;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Dialogs;
@@ -504,6 +505,31 @@ public sealed class ExplorerPaneTests: IDisposable {
         await Gui.WaitUntil(() => pane.Tree.EditControl is not null);
         return pane.Tree.EditControl!;
     }
+
+    // The tree is laid out right to left in Hebrew; a file's name still reads left to right as it's typed.
+    [Fact]
+    public Task TheRenameFieldReadsLeftToRightInHebrew() => Gui.Run(async () => {
+        using InterfaceLanguageScope scope = new("he", SampleCatalogs.Good);
+        var window = MainWindowBuilder.Build();
+        try {
+            window.Size = window.FromDip(WindowSize);
+            MainWindowBuilder.ShowInBackground(window);
+            await window.OpenFolderAsync(project);
+            var pane = window.Explorer;
+            pane.Tree.LayoutDirection.Should().Be(LayoutDirection.RightToLeft);
+            var gitIgnore = Child(pane.RootNode!, ".gitignore");
+            await SelectAndFocus(pane, gitIgnore);
+
+            pane.BeginRename(gitIgnore);
+            var field = await WaitForRenameField(pane);
+
+            var style = NativeMethods.GetWindowLongPtr(field.NativeHandle, EditStyle.GwlExStyle);
+            (style & EditStyle.WsExRtlReading).Should().Be(0);
+            AccessibilityInfo.Of(field).Name.Should().Be("Rename .gitignore");
+        } finally {
+            window.Destroy();
+        }
+    });
 
     [Fact]
     public Task F2RenamesInPlaceAndTheOpenDocumentFollows() => WithWindow(async (window, announcer) => {

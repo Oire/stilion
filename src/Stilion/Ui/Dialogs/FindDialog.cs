@@ -45,12 +45,13 @@ internal sealed class FindDialog: Dialog {
     public FindDialog(Window parent) : base(parent, _("Find")) {
         // Each label first: a field takes its accessible name from the StaticText just before it.
         FindLabel = new StaticText(this, _("Fi&nd what:"));
-        FindField = new TextCtrl(this);
+        // Code, or a pattern.
+        FindField = TextDirection.MakeLeftToRight(this, () => new TextCtrl(this));
         FindField.MinSize = new Size(FromDip(FieldWidth), -1);
         // After the field, so it names nothing; empty until a search has something to say.
         Message = new StaticText(this, String.Empty);
         ReplaceLabel = new StaticText(this, _("Re&place with:"));
-        ReplaceField = new TextCtrl(this);
+        ReplaceField = TextDirection.MakeLeftToRight(this, () => new TextCtrl(this));
         ReplaceField.MinSize = new Size(FromDip(FieldWidth), -1);
         MatchCaseBox = new CheckBox(this, _("Match &case"));
         WholeWordBox = new CheckBox(this, _("Whole &word"));

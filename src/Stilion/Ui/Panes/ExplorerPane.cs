@@ -710,6 +710,8 @@ internal sealed class ExplorerPane: Panel {
             return;
         }
 
+        // A file's name, in a tree laid out right to left too.
+        TextDirection.ReadLeftToRight(field);
         try {
             // It goes with the field, whose destruction clears the name.
             AccessibleNamer.SetName(field, _("Rename {0}", node.Name));

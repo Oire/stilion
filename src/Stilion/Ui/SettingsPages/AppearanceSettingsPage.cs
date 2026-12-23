@@ -158,7 +158,7 @@ internal sealed class AppearanceSettingsPage: SettingsPanel {
             ShowError(error.Message);
         } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
             logger.Warning(error, "Unable to import the theme {Path}", path);
-            ShowError(_("Stilion couldn't import the theme. {0}", error.Message));
+            ShowError(_("Stilion couldn't import the theme. {0}", FailureMessages.Reason(error)));
         }
     }
 

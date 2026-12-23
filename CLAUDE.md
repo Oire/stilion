@@ -103,11 +103,19 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   `Product`, the same name, because WxKit's default is the assembly name, `stilion`.
 - Code that doesn't reference WxKit (the tokenizer, the Engine) gets its own `_` when it first has
   a user-visible string.
-- Translations are gettext catalogs in `po/` (`po/<language>.po`; none yet); WxKit's build compiles
-  them with msgfmt and embeds each as `locale/<language>/Stilion.mo` in `stilion.exe`. A catalog
-  problem or a missing msgfmt is a build error, so the first catalog adds msgfmt to README's "What you
-  need". Settings, General, Interface language lists English and every embedded catalog
+- Never show an exception's own message: .NET writes it in English. `FailureMessages` says why in Stilion's
+  words, and the log gets the exception.
+- Translations are gettext catalogs in `src/Stilion/po` (WxKit's own layout: `<language>.po`, none yet, and
+  the template, `Stilion.pot`); WxKit's build compiles them with msgfmt and embeds each as
+  `locale/<language>/Stilion.mo` in `stilion.exe`. A catalog problem (WXKIT1001 to WXKIT1005) or a missing
+  msgfmt is a build error. Settings, General, Interface language lists English and every embedded catalog
   (`InterfaceLanguages`), and a new language applies at the next start.
+- A change to a string runs `dotnet build src/Stilion -t:WxKitUpdateCatalogs`, which updates the template and
+  every catalog; `./scripts/Check-Catalogs.ps1`, in CI too, refuses a template out of date with the code, and
+  a catalog with a missing, fuzzy or empty entry, which the build would leave in English without a word.
+- In Hebrew the windows are laid out right to left. A field that holds code, a file's name, patterns or a
+  position is made through `TextDirection.MakeLeftToRight`, as the editor is: an edit control keeps the
+  direction it's made in, whatever wxWidgets says after.
 
 ## Threading
 
@@ -274,6 +282,7 @@ Before a change is done, these pass:
 - `./scripts/Test-App.ps1`, the app's tests
 - `dotnet test --project tests/Stilion.Engine.Tests`
 - `dotnet format Stilion.slnx --verify-no-changes`
+- `./scripts/Check-Catalogs.ps1`, after a change to a string
 - `./scripts/Test-Publish.ps1` (publish and smoke run), after a change to packages, interop or
   coloring
 

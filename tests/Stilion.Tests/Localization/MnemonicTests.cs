@@ -1,0 +1,72 @@
+using System.Text.RegularExpressions;
+using AwesomeAssertions;
+using Oire.Stilion.Ui;
+using Oire.Stilion.Ui.Commands;
+using Oire.Stilion.Utils;
+using WxKit;
+
+namespace Oire.Stilion.Tests.Localization;
+
+/// <summary>
+/// In every language Stilion is in, no two items of a menu, and no two controls of a window or a settings page,
+/// have the same mnemonic, wxWidgets' own buttons included, and each that needs one has it: with a letter taken
+/// twice, Alt and the letter move between the two instead of acting.
+/// </summary>
+public sealed partial class MnemonicTests {
+    /// <summary>English, then every language with a catalog.</summary>
+    public static TheoryData<string> Languages() => new([InterfaceLanguages.English, .. PoCatalog.Languages]);
+
+    [Theory]
+    [MemberData(nameof(Languages))]
+    public Task EveryMenuAndWindowGivesEachLabelALetterOfItsOwn(string language) => Gui.Run(() => {
+        using InterfaceLanguageScope scope = new(language);
+
+        // Joined, so a failure lists them all.
+        String.Join('\n', WindowCatalog.ReadLevels().SelectMany(static level => level.FindProblems())).Should().BeEmpty();
+    });
+
+    // The check above sees a catalog's letters: this one takes File's for Edit, New's for Save, and leaves Find's
+    // button without any.
+    [Fact]
+    public Task ALetterTakenTwiceOrMissingInACatalogIsFound() => Gui.Run(() => {
+        using InterfaceLanguageScope scope = new("uk", SampleCatalogs.Clashing);
+
+        WindowCatalog.ReadLevels().SelectMany(static level => level.FindProblems()).Should().BeEquivalentTo(
+            "Main window: Ф is taken by &Файл and Зм&фнити",
+            "&Файл: N is taken by &New\tCtrl+N and Збереге&nня\tCtrl+S",
+            "Find: Шукати далі has no mnemonic",
+            "Replace: Шукати далі has no mnemonic",
+            "Question &Save: N is taken by Збереге&nня and Do&n't Save"
+        );
+    });
+
+    // A label with a mnemonic no level holds would never be checked in any language.
+    [Fact]
+    public Task EveryLabelWithAMnemonicIsChecked() => Gui.Run(() => {
+        using InterfaceLanguageScope scope = new(InterfaceLanguages.English);
+        var labels = WindowCatalog.ReadLevels().SelectMany(static level => level.Labels)
+            .Select(static label => label.Split('\t')[0]).Distinct().ToList();
+
+        PoCatalog.Template.Entries.Select(static entry => entry.Text)
+            .Where(CommandCatalog.HasMnemonic)
+            .Where(text => !labels.Exists(label => Regex.IsMatch(label, Pattern(text))))
+            .Should().BeEmpty("each is on a menu, in a window or in a question of WindowCatalog");
+    });
+
+    [Fact]
+    public Task EveryDialogIsChecked() => Gui.Run(() => {
+        HashSet<Type> made = [];
+        WindowCatalog.WithDialogs((_, dialog) => made.Add(dialog.GetType()));
+
+        typeof(MainWindow).Assembly.GetTypes().Where(static type => type.IsSubclassOf(typeof(Dialog)) && !type.IsAbstract)
+            .Should().BeSubsetOf(made);
+    });
+
+    /// <summary>A pattern for a label made from <paramref name="text"/>, anything in place of each placeholder.</summary>
+    private static string Pattern(string text) =>
+        "^" + PlaceholderPattern().Replace(Regex.Escape(text), ".*") + "$";
+
+    /// <summary>A placeholder such as <c>{0}</c>, as <see cref="Regex.Escape"/> writes it.</summary>
+    [GeneratedRegex(@"\\\{\d}")]
+    private static partial Regex PlaceholderPattern();
+}

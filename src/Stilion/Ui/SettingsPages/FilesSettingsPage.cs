@@ -23,11 +23,11 @@ internal sealed class FilesSettingsPage: SettingsPanel {
         ArgumentNullException.ThrowIfNull(settings);
 
         ExcludesLabel = AddLabel(_("&Hide in the explorer, one pattern per line, such as **/bin:"));
-        Excludes = new TextCtrl(
+        Excludes = TextDirection.MakeLeftToRight(this, () => new TextCtrl(
             this,
             String.Join("\n", settings.Excludes),
             style: TextCtrlStyle.MultiLine | TextCtrlStyle.DontWrap
-        );
+        ));
         Excludes.MinSize = new Size(-1, GetTextExtent("X").Height * ExcludeLines + FromDip(8));
         AddField(Excludes, 1);
         ConfirmDelete = new CheckBox(this, _("As&k before moving files and folders to the Recycle Bin")) {

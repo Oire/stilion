@@ -1,0 +1,1662 @@
+# The strings of Stilion to translate, which its build extracts from its source. Each
+# language's catalog, such as de.po, is made from this template with msginit and updated from it
+# with msgmerge.
+msgid ""
+msgstr ""
+"Project-Id-Version: Stilion\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: Coloring/GrammarImporter.cs:115
+#: Coloring/ThemeImporter.cs:139
+#, csharp-format
+msgid "{0} isn't a VS Code extension."
+msgstr ""
+
+#: Coloring/GrammarImporter.cs:121
+#, csharp-format
+msgid "{0} has no grammars."
+msgstr ""
+
+#: Coloring/GrammarImporter.cs:125
+#, csharp-format
+msgid "{0} has more grammars than Stilion imports."
+msgstr ""
+
+#: Coloring/GrammarImporter.cs:130
+#, csharp-format
+msgid "{0} has no language with a grammar."
+msgstr ""
+
+#: Coloring/GrammarImporter.cs:140
+#, csharp-format
+msgid "{0} names a grammar it doesn't hold, {1}."
+msgstr ""
+
+#: Coloring/GrammarImporter.cs:143
+#, csharp-format
+msgid "The grammars of {0} are too large to import."
+msgstr ""
+
+#: Coloring/GrammarImporter.cs:251
+#, csharp-format
+msgid "Stilion reads grammars in JSON or as property lists, and {0} is neither."
+msgstr ""
+
+#: Coloring/GrammarImporter.cs:282
+#, csharp-format
+msgid "{0} isn't a TextMate grammar."
+msgstr ""
+
+#: Coloring/GrammarImporter.cs:309
+#, csharp-format
+msgid "The grammar {0} in {1} doesn't load."
+msgstr ""
+
+#: Coloring/ThemeCatalog.cs:179
+msgid "Light (Visual Studio)"
+msgstr ""
+
+#: Coloring/ThemeCatalog.cs:180
+msgid "Dark (Visual Studio)"
+msgstr ""
+
+#: Coloring/ThemeCatalog.cs:181
+msgid "Light High Contrast"
+msgstr ""
+
+#: Coloring/ThemeCatalog.cs:182
+msgid "Dark High Contrast"
+msgstr ""
+
+#: Coloring/ThemeImporter.cs:146
+#: Coloring/ThemeImporter.cs:346
+#, csharp-format
+msgid "{0} isn't a VS Code color theme."
+msgstr ""
+
+#: Coloring/ThemeImporter.cs:160
+#, csharp-format
+msgid "{0} has no color themes."
+msgstr ""
+
+#: Coloring/ThemeImporter.cs:164
+#, csharp-format
+msgid "{0} has two themes named {1}."
+msgstr ""
+
+#: Coloring/ThemeImporter.cs:255
+#, csharp-format
+msgid "{0} includes itself."
+msgstr ""
+
+#: Coloring/ThemeImporter.cs:259
+#, csharp-format
+msgid "{0} includes {1}, which isn't there."
+msgstr ""
+
+#: Coloring/ThemeImporter.cs:359
+#, csharp-format
+msgid "Stilion has a theme named {0} already."
+msgstr ""
+
+#: Coloring/VsixPackage.cs:196
+#, csharp-format
+msgid "{0} is too large to import."
+msgstr ""
+
+#: Documents/DiskChangeWatcher.cs:209
+#, csharp-format
+msgid "{0} was deleted on disk. Its text stays open, unsaved."
+msgstr ""
+
+#: Documents/DiskChangeWatcher.cs:231
+#, csharp-format
+msgid "{0} changed on disk. Reload it and lose your changes?"
+msgstr ""
+
+#: Documents/DiskChangeWatcher.cs:232
+msgid "&Reload"
+msgstr ""
+
+#: Documents/DiskChangeWatcher.cs:233
+msgid "&Keep My Changes"
+msgstr ""
+
+#: Documents/Document.cs:94
+#, csharp-format
+msgid "{0} (deleted)"
+msgstr ""
+
+#: Documents/Document.cs:115
+#: Ui/Dialogs/LanguageDialog.cs:255
+#: Ui/EditorPage.cs:460
+#: Ui/EditorPage.cs:466
+msgid "Plain Text"
+msgstr ""
+
+#: Documents/DocumentService.cs:210
+#, csharp-format
+msgid "{0} looks like a binary file. Open it anyway?"
+msgstr ""
+
+#: Documents/DocumentService.cs:211
+msgid "&Open"
+msgstr ""
+
+#: Documents/DocumentService.cs:212
+msgid "Do&n't Open"
+msgstr ""
+
+#: Documents/DocumentService.cs:256
+#, csharp-format
+msgid "{0} isn't UTF-8. Opened as {1}. Reopen with Encoding, on the File menu, chooses another."
+msgstr ""
+
+#: Documents/DocumentService.cs:264
+#: Documents/DocumentService.cs:963
+#, csharp-format
+msgid "{0} had mixed line endings. They're all LF now."
+msgstr ""
+
+#: Documents/DocumentService.cs:566
+#, csharp-format
+msgid "{0} is open in another tab, with unsaved changes. Save or close it first."
+msgstr ""
+
+#: Documents/DocumentService.cs:573
+#, csharp-format
+msgid "The other tab of {0} closed: this one holds it now."
+msgstr ""
+
+#: Documents/DocumentService.cs:633
+msgid "Reopen with Encoding"
+msgstr ""
+
+#: Documents/DocumentService.cs:638
+#, csharp-format
+msgid "Reopening {0} discards your changes. Reopen it anyway?"
+msgstr ""
+
+#: Documents/DocumentService.cs:639
+msgid "&Reopen"
+msgstr ""
+
+#: Documents/DocumentService.cs:640
+msgid "Do&n't Reopen"
+msgstr ""
+
+#: Documents/DocumentService.cs:690
+#, csharp-format
+msgid "{0} changed while it was read, so it wasn't reopened. Try again."
+msgstr ""
+
+#: Documents/DocumentService.cs:724
+#, csharp-format
+msgid "Some bytes of {0} aren't {1} characters. Saving will change them."
+msgstr ""
+
+#: Documents/DocumentService.cs:749
+msgid "Save with Encoding"
+msgstr ""
+
+#: Documents/DocumentService.cs:1023
+#, csharp-format
+msgid "Stilion couldn't save {0}: its folder isn't there."
+msgstr ""
+
+#: Documents/DocumentService.cs:1024
+#, csharp-format
+msgid "Stilion couldn't save {0}: you may not write there."
+msgstr ""
+
+#: Documents/DocumentService.cs:1026
+#, csharp-format
+msgid "Stilion couldn't save {0}. The log has the details."
+msgstr ""
+
+#: Documents/DocumentService.cs:1031
+#, csharp-format
+msgid "Stilion couldn't open {0}: the file isn't there."
+msgstr ""
+
+#: Documents/DocumentService.cs:1032
+#, csharp-format
+msgid "Stilion couldn't open {0}: you may not read it."
+msgstr ""
+
+#: Documents/DocumentService.cs:1034
+#, csharp-format
+msgid "Stilion couldn't open {0}. The log has the details."
+msgstr ""
+
+#: Documents/DocumentService.cs:1085
+#, csharp-format
+msgid "Opening {0}."
+msgstr ""
+
+#: Documents/DocumentService.cs:1091
+#, csharp-format
+msgid "{0} is {1} MB. Stilion opens files up to {2} MB."
+msgstr ""
+
+#: Documents/DocumentService.cs:1239
+#, csharp-format
+msgid "Saving {0} as {1} will change characters that couldn't be read. Save anyway?"
+msgstr ""
+
+#: Documents/DocumentService.cs:1240
+#: Documents/DocumentService.cs:1272
+#: Documents/DocumentService.cs:1444
+#: Ui/Dialogs/SaveChangesDialog.cs:35
+#: Ui/MainWindow.cs:1247
+msgid "&Save"
+msgstr ""
+
+#: Documents/DocumentService.cs:1241
+#: Documents/DocumentService.cs:1273
+#: Documents/DocumentService.cs:1445
+#: Ui/Dialogs/SaveChangesDialog.cs:36
+#: Ui/Dialogs/SaveChangesDialog.cs:65
+msgid "Do&n't Save"
+msgstr ""
+
+#: Documents/DocumentService.cs:1271
+#, csharp-format
+msgid "{0} has characters {1} can't hold. Saving will change them. Save anyway?"
+msgstr ""
+
+#: Documents/DocumentService.cs:1309
+#, csharp-format
+msgid "Stilion couldn't save {0}: you may not write there. Save it somewhere else?"
+msgstr ""
+
+#: Documents/DocumentService.cs:1310
+#: Ui/MainWindow.cs:1260
+msgid "Save &As..."
+msgstr ""
+
+#: Documents/DocumentService.cs:1311
+#: Ui/Dialogs/SaveChangesDialog.cs:37
+#: Ui/Dialogs/SaveChangesDialog.cs:66
+msgid "Cancel"
+msgstr ""
+
+#: Documents/DocumentService.cs:1341
+#, csharp-format
+msgid "{0} was moved or renamed while it was saved. Save it again."
+msgstr ""
+
+#: Documents/DocumentService.cs:1405
+#, csharp-format
+msgid "{0} has characters the editor can't keep as they are, such as line separators. Saving will change them."
+msgstr ""
+
+#: Documents/DocumentService.cs:1443
+#, csharp-format
+msgid "{0} changed on disk since Stilion read it. Save over it?"
+msgstr ""
+
+#: Documents/DocumentService.cs:1517
+msgid "Save As"
+msgstr ""
+
+#: Documents/DocumentService.cs:1520
+#: Ui/MainWindow.cs:2341
+msgid "All files (*.*)|*.*"
+msgstr ""
+
+#: Editing/AutoIndenter.cs:70
+#, csharp-format
+msgid "Indented {0} line."
+msgid_plural "Indented {0} lines."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Editing/AutoIndenter.cs:70
+msgid "Nothing to indent."
+msgstr ""
+
+#: Editing/AutoIndenter.cs:87
+msgid "Outdented."
+msgstr ""
+
+#: Editing/AutoIndenter.cs:87
+#: Editing/AutoIndenter.cs:92
+msgid "Nothing to outdent."
+msgstr ""
+
+#: Editing/AutoIndenter.cs:92
+#, csharp-format
+msgid "Outdented {0} line."
+msgid_plural "Outdented {0} lines."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Editing/UndoAnnouncer.cs:52
+msgid "Nothing to undo."
+msgstr ""
+
+#: Editing/UndoAnnouncer.cs:55
+msgid "Nothing to redo."
+msgstr ""
+
+#. TRANSLATORS: An undo, or a redo, left the text as it was.
+#: Editing/UndoAnnouncer.cs:75
+msgid "Undo, the text is the same."
+msgstr ""
+
+#. TRANSLATORS: An undo, or a redo, left the text as it was.
+#: Editing/UndoAnnouncer.cs:75
+msgid "Redo, the text is the same."
+msgstr ""
+
+#. TRANSLATORS: {0} is the text an undo put back, or the start of it.
+#: Editing/UndoAnnouncer.cs:80
+#, csharp-format
+msgid "Undo: {0}."
+msgstr ""
+
+#. TRANSLATORS: {0} is the text an undo put back, or the start of it.
+#: Editing/UndoAnnouncer.cs:80
+#, csharp-format
+msgid "Redo: {0}."
+msgstr ""
+
+#. TRANSLATORS: {0} is the text an undo took away, or the start of it.
+#: Editing/UndoAnnouncer.cs:85
+#, csharp-format
+msgid "Undo removed: {0}."
+msgstr ""
+
+#. TRANSLATORS: {0} is the text an undo took away, or the start of it.
+#: Editing/UndoAnnouncer.cs:85
+#, csharp-format
+msgid "Redo removed: {0}."
+msgstr ""
+
+#: Editing/UndoAnnouncer.cs:90
+#, csharp-format
+msgid "Undo: {0} replaced by {1}."
+msgstr ""
+
+#: Editing/UndoAnnouncer.cs:91
+#, csharp-format
+msgid "Redo: {0} replaced by {1}."
+msgstr ""
+
+#. TRANSLATORS: {0} is the first line of the text an undo changed, {1} how many lines follow it.
+#: Editing/UndoAnnouncer.cs:118
+#, csharp-format
+msgid "{0} and {1} more line"
+msgid_plural "{0} and {1} more lines"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Editing/UndoAnnouncer.cs:128
+#, csharp-format
+msgid "{0} line break"
+msgid_plural "{0} line breaks"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Editing/UndoAnnouncer.cs:132
+#, csharp-format
+msgid "{0} space"
+msgid_plural "{0} spaces"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Editing/UndoAnnouncer.cs:136
+#, csharp-format
+msgid "{0} tab"
+msgid_plural "{0} tabs"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Editing/UndoAnnouncer.cs:139
+msgid "blank text"
+msgstr ""
+
+#: Services/CommandLineRouter.cs:222
+#, csharp-format
+msgid "{0} is open."
+msgstr ""
+
+#: Services/CommandLineRouter.cs:268
+#, csharp-format
+msgid "Line {0}, column {1}."
+msgstr ""
+
+#: Services/CommandLineRouter.cs:284
+#, csharp-format
+msgid "Stilion couldn't find {0}."
+msgstr ""
+
+#: Ui/Commands/ChordHandler.cs:59
+#, csharp-format
+msgid "{0} was pressed. Waiting for the second key."
+msgstr ""
+
+#: Ui/Commands/ChordHandler.cs:78
+#, csharp-format
+msgid "{0} isn't a command."
+msgstr ""
+
+#: Ui/Commands/MenuBuilder.cs:179
+msgid "&File"
+msgstr ""
+
+#: Ui/Commands/MenuBuilder.cs:180
+msgid "&Edit"
+msgstr ""
+
+#: Ui/Commands/MenuBuilder.cs:181
+msgid "&View"
+msgstr ""
+
+#: Ui/Commands/MenuBuilder.cs:182
+msgid "&Window"
+msgstr ""
+
+#: Ui/Commands/MenuBuilder.cs:183
+msgid "&Help"
+msgstr ""
+
+#: Ui/Commands/RecentMenu.cs:56
+#, csharp-format
+msgid "{0} in {1}"
+msgstr ""
+
+#: Ui/Commands/ThemeMenu.cs:84
+msgid "&Theme"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:23
+#: Ui/Dialogs/EncodingDialog.cs:33
+msgid "Central European"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:24
+#: Ui/Dialogs/EncodingDialog.cs:34
+msgid "Cyrillic"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:25
+#: Ui/Dialogs/EncodingDialog.cs:36
+msgid "Western European"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:26
+#: Ui/Dialogs/EncodingDialog.cs:35
+msgid "Greek"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:27
+msgid "Turkish"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:28
+msgid "Hebrew"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:29
+msgid "Arabic"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:30
+msgid "Baltic"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:31
+msgid "Vietnamese"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:32
+msgid "Thai"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:37
+msgid "Russian"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:38
+msgid "Ukrainian"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:39
+msgid "Cyrillic, DOS"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:40
+msgid "English, DOS"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:41
+msgid "Western European, DOS"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:42
+#: Ui/Dialogs/EncodingDialog.cs:43
+msgid "Japanese"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:44
+#: Ui/Dialogs/EncodingDialog.cs:45
+msgid "Simplified Chinese"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:46
+msgid "Traditional Chinese"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:47
+msgid "Korean"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:48
+msgid "Western European, Mac"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:68
+msgid "&Encoding:"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:70
+msgid "Encoding"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:128
+#: Ui/FormatNames.cs:19
+msgid "UTF-8 with BOM"
+msgstr ""
+
+#: Ui/Dialogs/EncodingDialog.cs:135
+#, csharp-format
+msgid "{0}, {1}"
+msgstr ""
+
+#: Ui/Dialogs/FindDialog.cs:45
+#: Ui/Dialogs/FindDialog.cs:204
+msgid "Find"
+msgstr ""
+
+#: Ui/Dialogs/FindDialog.cs:47
+msgid "Fi&nd what:"
+msgstr ""
+
+#: Ui/Dialogs/FindDialog.cs:53
+msgid "Re&place with:"
+msgstr ""
+
+#: Ui/Dialogs/FindDialog.cs:56
+msgid "Match &case"
+msgstr ""
+
+#: Ui/Dialogs/FindDialog.cs:57
+msgid "Whole &word"
+msgstr ""
+
+#: Ui/Dialogs/FindDialog.cs:58
+msgid "Regular e&xpression"
+msgstr ""
+
+#: Ui/Dialogs/FindDialog.cs:59
+msgid "&Find Next"
+msgstr ""
+
+#: Ui/Dialogs/FindDialog.cs:60
+#: Ui/MainWindow.cs:1439
+msgid "Find Pre&vious"
+msgstr ""
+
+#: Ui/Dialogs/FindDialog.cs:61
+msgid "&Replace"
+msgstr ""
+
+#: Ui/Dialogs/FindDialog.cs:62
+msgid "Replace &All"
+msgstr ""
+
+#: Ui/Dialogs/FindDialog.cs:64
+msgid "C&lose"
+msgstr ""
+
+#: Ui/Dialogs/FindDialog.cs:204
+msgid "Replace"
+msgstr ""
+
+#: Ui/Dialogs/GoToLineDialog.cs:53
+msgid "Go to Line"
+msgstr ""
+
+#. TRANSLATORS: {0} is how many lines the file has.
+#: Ui/Dialogs/GoToLineDialog.cs:64
+#, csharp-format
+msgid "&Line number, 1 to {0}:"
+msgstr ""
+
+#: Ui/Dialogs/GoToLineDialog.cs:156
+msgid "Type a line number."
+msgstr ""
+
+#: Ui/Dialogs/GoToLineDialog.cs:161
+msgid "Type a line number, such as 12, or a line and a column, such as 12:5."
+msgstr ""
+
+#. TRANSLATORS: {0} is the line typed, {1} how many lines the file has.
+#: Ui/Dialogs/GoToLineDialog.cs:169
+#, csharp-format
+msgid "There's no line {0}. Type a number from 1 to {1}."
+msgstr ""
+
+#. TRANSLATORS: {0} is the line, {1} its last column: one past its last character.
+#: Ui/Dialogs/GoToLineDialog.cs:183
+#, csharp-format
+msgid "Line {0} has columns 1 to {1}."
+msgstr ""
+
+#: Ui/Dialogs/LanguageDialog.cs:53
+msgid "Change Language"
+msgstr ""
+
+#: Ui/Dialogs/LanguageDialog.cs:64
+msgid "&Filter:"
+msgstr ""
+
+#: Ui/Dialogs/LanguageDialog.cs:66
+msgid "&Language:"
+msgstr ""
+
+#: Ui/Dialogs/LanguageDialog.cs:68
+msgid "Language"
+msgstr ""
+
+#: Ui/Dialogs/LanguageDialog.cs:76
+#: Ui/Dialogs/LanguageDialog.cs:282
+msgid "&Remove"
+msgstr ""
+
+#: Ui/Dialogs/LanguageDialog.cs:205
+#: Ui/Dialogs/LanguageDialog.cs:218
+msgid "No language matches the filter."
+msgstr ""
+
+#: Ui/Dialogs/LanguageDialog.cs:217
+#, csharp-format
+msgid "{0} language. {1} selected."
+msgid_plural "{0} languages. {1} selected."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Ui/Dialogs/LanguageDialog.cs:256
+#, csharp-format
+msgid "{0} (imported)"
+msgstr ""
+
+#: Ui/Dialogs/LanguageDialog.cs:281
+#, csharp-format
+msgid "Remove {0}? Stilion deletes what was imported with it."
+msgstr ""
+
+#: Ui/Dialogs/LanguageDialog.cs:283
+msgid "&Keep"
+msgstr ""
+
+#: Ui/Dialogs/LanguageDialog.cs:294
+#, csharp-format
+msgid "Stilion couldn't remove {0}. {1}"
+msgstr ""
+
+#: Ui/Dialogs/LanguageDialog.cs:306
+#, csharp-format
+msgid "Removed {0}."
+msgstr ""
+
+#: Ui/Dialogs/NameDialog.cs:43
+msgid "&Name:"
+msgstr ""
+
+#: Ui/Dialogs/SaveChangesDialog.cs:19
+#, csharp-format
+msgid "Save changes to {0}?"
+msgstr ""
+
+#: Ui/Dialogs/SaveChangesDialog.cs:45
+#, csharp-format
+msgid "Save changes to {0} before closing the window?"
+msgstr ""
+
+#: Ui/Dialogs/SaveChangesDialog.cs:64
+msgid "Save &All"
+msgstr ""
+
+#: Ui/Dialogs/SettingsDialog.cs:52
+msgid "&Pages:"
+msgstr ""
+
+#: Ui/Dialogs/SettingsDialog.cs:80
+msgid "Settings applied."
+msgstr ""
+
+#: Ui/Dialogs/SettingsDialog.cs:110
+#: Ui/SettingsPages/AppearanceSettingsPage.cs:72
+msgid "Settings"
+msgstr ""
+
+#: Ui/Dialogs/SettingsDialog.cs:113
+msgid "Pages"
+msgstr ""
+
+#: Ui/Dialogs/SettingsDialog.cs:177
+msgid "Stilion couldn't save the settings, so they last only until it closes."
+msgstr ""
+
+#: Ui/EditorPage.cs:116
+msgid "Untitled"
+msgstr ""
+
+#: Ui/EditorPage.cs:460
+msgid "Plain text, large file"
+msgstr ""
+
+#: Ui/EditorTabs.cs:51
+msgid "No file is open. Press Ctrl+N for a new file, or Ctrl+O to open one."
+msgstr ""
+
+#: Ui/EditorTabs.cs:360
+#, csharp-format
+msgid "Untitled {0}"
+msgstr ""
+
+#: Ui/FailureMessages.cs:18
+#, csharp-format
+msgid "{0} is open in another program. Close it there and try again."
+msgstr ""
+
+#: Ui/FailureMessages.cs:22
+#: Ui/FailureMessages.cs:33
+#: Ui/FailureMessages.cs:45
+#: Ui/Panes/ExplorerPane.cs:632
+#, csharp-format
+msgid "{0} isn't there anymore."
+msgstr ""
+
+#: Ui/FailureMessages.cs:23
+#, csharp-format
+msgid "You don't have permission to rename {0}."
+msgstr ""
+
+#: Ui/FailureMessages.cs:25
+#, csharp-format
+msgid "Stilion couldn't rename {0}. The log has the details."
+msgstr ""
+
+#: Ui/FailureMessages.cs:34
+#, csharp-format
+msgid "You don't have permission to delete {0}."
+msgstr ""
+
+#: Ui/FailureMessages.cs:36
+#, csharp-format
+msgid "Stilion couldn't move {0} to the Recycle Bin. The log has the details."
+msgstr ""
+
+#: Ui/FailureMessages.cs:46
+#, csharp-format
+msgid "You don't have permission to create {0} in {1}."
+msgstr ""
+
+#: Ui/FailureMessages.cs:47
+#, csharp-format
+msgid "Stilion couldn't create {0}. The log has the details."
+msgstr ""
+
+#: Ui/FailureMessages.cs:52
+#, csharp-format
+msgid "There's already an item named {0} in {1}. Choose another name."
+msgstr ""
+
+#: Ui/FailureMessages.cs:60
+msgid "You don't have permission."
+msgstr ""
+
+#: Ui/FailureMessages.cs:61
+msgid "The file or folder isn't there anymore."
+msgstr ""
+
+#: Ui/FailureMessages.cs:63
+msgid "Another program has the file open. Close it there and try again."
+msgstr ""
+
+#: Ui/FailureMessages.cs:64
+msgid "The log has the details."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:132
+msgid "Replaced. No more matches."
+msgstr ""
+
+#. TRANSLATORS: Said before the next match's line, or a problem, once Replace has replaced the selection.
+#: Ui/FindReplaceController.cs:137
+msgid "Replaced."
+msgstr ""
+
+#. TRANSLATORS: {0} is how many matches Replace All replaced.
+#: Ui/FindReplaceController.cs:175
+#, csharp-format
+msgid "Replaced {0} match."
+msgid_plural "Replaced {0} matches."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Ui/FindReplaceController.cs:187
+msgid "Type what to find."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:188
+msgid "The search took too long and was stopped."
+msgstr ""
+
+#. TRANSLATORS: {0} is where in the regular expression the problem is, counted from 1;
+#. {1} what the problem is.
+#: Ui/FindReplaceController.cs:192
+#, csharp-format
+msgid "The regular expression has a problem at character {0}: {1}"
+msgstr ""
+
+#: Ui/FindReplaceController.cs:193
+#, csharp-format
+msgid "The regular expression has a problem: {0}"
+msgstr ""
+
+#. TRANSLATORS: {0} is the number of a line with nothing on it but spaces or tabs.
+#: Ui/FindReplaceController.cs:206
+#, csharp-format
+msgid "Line {0}, blank."
+msgstr ""
+
+#. TRANSLATORS: {0} is the number of the line a match was found on, {1} the line's text.
+#: Ui/FindReplaceController.cs:216
+#, csharp-format
+msgid "Line {0}: {1}"
+msgstr ""
+
+#: Ui/FindReplaceController.cs:221
+msgid "a ( has no ) to close it."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:222
+msgid "a ) has no ( to open it."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:223
+msgid "a [ has no ] to close it."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:224
+msgid "*, + or ? has nothing before it to repeat."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:225
+msgid "two repeats follow each other; put the first in parentheses."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:226
+msgid "it ends with a \\ that escapes nothing."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:228
+msgid "it refers to a group that isn't there."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:229
+msgid "a range in [ ] goes backwards, such as z-a."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:230
+msgid "a repeat count in { } goes backwards, such as {3,1}."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:231
+msgid "a \\ comes before a character it doesn't escape."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:232
+msgid "a group starting with (? isn't one .NET knows."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:234
+msgid "a \\p{ } names no Unicode category .NET knows."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:235
+msgid "it isn't one .NET can read."
+msgstr ""
+
+#. TRANSLATORS: {0} is what the user searched for.
+#: Ui/FindReplaceController.cs:241
+#, csharp-format
+msgid "Can't find {0}."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:335
+msgid "Wrapped to the top."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:335
+msgid "Wrapped to the bottom."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:361
+msgid "No file is open."
+msgstr ""
+
+#: Ui/FindReplaceController.cs:382
+msgid "The file is read-only, so nothing was replaced."
+msgstr ""
+
+#. TRANSLATORS: Two sentences said one after the other.
+#. TRANSLATORS: A notification in the list: {0} is its sentence, {1} the time it came, or the date and time.
+#: Ui/FindReplaceController.cs:412
+#: Ui/Panes/NotificationsPane.cs:97
+#, csharp-format
+msgid "{0} {1}"
+msgstr ""
+
+#: Ui/FormatNames.cs:43
+#, csharp-format
+msgid "Code page {0}"
+msgstr ""
+
+#: Ui/MainWindow.cs:651
+#, csharp-format
+msgid "The folder {0} isn't there anymore."
+msgstr ""
+
+#: Ui/MainWindow.cs:994
+#, csharp-format
+msgid "Stilion couldn't reopen {0}: it isn't there anymore."
+msgid_plural "Stilion couldn't reopen {0}: they aren't there anymore."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Ui/MainWindow.cs:1003
+#, csharp-format
+msgid "Stilion couldn't read the unsaved changes to {0}. It will try again next time it starts."
+msgstr ""
+
+#: Ui/MainWindow.cs:1161
+#: Ui/MainWindow.cs:2382
+#, csharp-format
+msgid "{0} - {1}"
+msgstr ""
+
+#: Ui/MainWindow.cs:1162
+#, csharp-format
+msgid "{0} - {1} - {2}"
+msgstr ""
+
+#: Ui/MainWindow.cs:1173
+msgid "A light, fast, accessible code editor."
+msgstr ""
+
+#: Ui/MainWindow.cs:1174
+msgid "Licensed under the Apache License, Version 2.0."
+msgstr ""
+
+#: Ui/MainWindow.cs:1203
+msgid "&New"
+msgstr ""
+
+#: Ui/MainWindow.cs:1211
+msgid "&Open..."
+msgstr ""
+
+#: Ui/MainWindow.cs:1219
+msgid "Open &Folder..."
+msgstr ""
+
+#: Ui/MainWindow.cs:1228
+msgid "Open Recen&t..."
+msgstr ""
+
+#: Ui/MainWindow.cs:1233
+msgid "No folder or file was opened lately."
+msgstr ""
+
+#: Ui/MainWindow.cs:1239
+msgid "New Win&dow"
+msgstr ""
+
+#: Ui/MainWindow.cs:1273
+msgid "Save A&ll"
+msgstr ""
+
+#: Ui/MainWindow.cs:1283
+msgid "&Reopen with Encoding..."
+msgstr ""
+
+#: Ui/MainWindow.cs:1295
+msgid "Save &with Encoding..."
+msgstr ""
+
+#: Ui/MainWindow.cs:1303
+msgid "&LF (Linux and macOS)"
+msgstr ""
+
+#: Ui/MainWindow.cs:1304
+msgid "&CRLF (Windows)"
+msgstr ""
+
+#: Ui/MainWindow.cs:1305
+msgid "C&R (classic Mac OS)"
+msgstr ""
+
+#: Ui/MainWindow.cs:1310
+msgid "&Close Tab"
+msgstr ""
+
+#: Ui/MainWindow.cs:1323
+msgid "Close W&indow"
+msgstr ""
+
+#: Ui/MainWindow.cs:1334
+msgid "Settin&gs..."
+msgstr ""
+
+#: Ui/MainWindow.cs:1343
+msgid "E&xit"
+msgstr ""
+
+#: Ui/MainWindow.cs:1360
+msgid "&Undo"
+msgstr ""
+
+#: Ui/MainWindow.cs:1371
+msgid "&Redo"
+msgstr ""
+
+#: Ui/MainWindow.cs:1382
+msgid "Cu&t"
+msgstr ""
+
+#: Ui/MainWindow.cs:1391
+msgid "&Copy"
+msgstr ""
+
+#: Ui/MainWindow.cs:1400
+msgid "&Paste"
+msgstr ""
+
+#: Ui/MainWindow.cs:1410
+#: Ui/MainWindow.cs:1754
+msgid "&Delete"
+msgstr ""
+
+#: Ui/MainWindow.cs:1421
+msgid "&Find..."
+msgstr ""
+
+#: Ui/MainWindow.cs:1430
+msgid "Find &Next"
+msgstr ""
+
+#: Ui/MainWindow.cs:1448
+msgid "R&eplace..."
+msgstr ""
+
+#: Ui/MainWindow.cs:1458
+msgid "&Go to Line..."
+msgstr ""
+
+#: Ui/MainWindow.cs:1467
+msgid "Select &All"
+msgstr ""
+
+#: Ui/MainWindow.cs:1479
+msgid "&Explorer"
+msgstr ""
+
+#: Ui/MainWindow.cs:1487
+msgid "No folder is open. Open Folder, on the File menu, opens one."
+msgstr ""
+
+#: Ui/MainWindow.cs:1498
+msgid "Wi&der Side Bar"
+msgstr ""
+
+#: Ui/MainWindow.cs:1500
+msgid "The side bar can't get any wider."
+msgstr ""
+
+#: Ui/MainWindow.cs:1508
+msgid "&Narrower Side Bar"
+msgstr ""
+
+#: Ui/MainWindow.cs:1510
+msgid "The side bar can't get any narrower."
+msgstr ""
+
+#: Ui/MainWindow.cs:1518
+msgid "P&anel"
+msgstr ""
+
+#: Ui/MainWindow.cs:1531
+msgid "Talle&r Panel"
+msgstr ""
+
+#: Ui/MainWindow.cs:1533
+msgid "The panel can't get any taller."
+msgstr ""
+
+#: Ui/MainWindow.cs:1541
+msgid "&Shorter Panel"
+msgstr ""
+
+#: Ui/MainWindow.cs:1543
+msgid "The panel can't get any shorter."
+msgstr ""
+
+#: Ui/MainWindow.cs:1551
+msgid "N&otifications"
+msgstr ""
+
+#: Ui/MainWindow.cs:1561
+msgid "Ne&xt Pane"
+msgstr ""
+
+#: Ui/MainWindow.cs:1569
+msgid "&Previous Pane"
+msgstr ""
+
+#: Ui/MainWindow.cs:1579
+msgid "&Word Wrap"
+msgstr ""
+
+#: Ui/MainWindow.cs:1590
+msgid "Change &Language..."
+msgstr ""
+
+#: Ui/MainWindow.cs:1601
+msgid "&Import Language..."
+msgstr ""
+
+#: Ui/MainWindow.cs:1610
+msgid "&Follow Windows"
+msgstr ""
+
+#: Ui/MainWindow.cs:1621
+#: Ui/SettingsPages/AppearanceSettingsPage.cs:67
+msgid "&Import Theme..."
+msgstr ""
+
+#: Ui/MainWindow.cs:1631
+msgid "&Next Tab"
+msgstr ""
+
+#: Ui/MainWindow.cs:1640
+msgid "&Previous Tab"
+msgstr ""
+
+#: Ui/MainWindow.cs:1650
+msgid "Open &Settings Folder"
+msgstr ""
+
+#: Ui/MainWindow.cs:1657
+msgid "Open &Log Folder"
+msgstr ""
+
+#: Ui/MainWindow.cs:1664
+#, csharp-format
+msgid "&About {0}"
+msgstr ""
+
+#: Ui/MainWindow.cs:1678
+msgid "New &File..."
+msgstr ""
+
+#: Ui/MainWindow.cs:1690
+msgid "New F&older..."
+msgstr ""
+
+#: Ui/MainWindow.cs:1702
+msgid "&Reveal in File Explorer"
+msgstr ""
+
+#: Ui/MainWindow.cs:1715
+msgid "Copy &Path"
+msgstr ""
+
+#: Ui/MainWindow.cs:1727
+msgid "Copy Relati&ve Path"
+msgstr ""
+
+#: Ui/MainWindow.cs:1739
+msgid "Re&name"
+msgstr ""
+
+#: Ui/MainWindow.cs:1775
+msgid "Line &Endings"
+msgstr ""
+
+#: Ui/MainWindow.cs:1798
+msgid "Word wrap on."
+msgstr ""
+
+#: Ui/MainWindow.cs:1798
+msgid "Word wrap off."
+msgstr ""
+
+#: Ui/MainWindow.cs:1884
+#: Ui/MainWindow.cs:1943
+#: Ui/SettingsPages/AppearanceSettingsPage.cs:155
+#, csharp-format
+msgid "Imported {0}."
+msgstr ""
+
+#: Ui/MainWindow.cs:1890
+#: Ui/SettingsPages/AppearanceSettingsPage.cs:161
+#, csharp-format
+msgid "Stilion couldn't import the theme. {0}"
+msgstr ""
+
+#: Ui/MainWindow.cs:1924
+msgid "Import Theme"
+msgstr ""
+
+#: Ui/MainWindow.cs:1925
+msgid "VS Code themes (*.json, *.vsix)|*.json;*.vsix|All files (*.*)|*.*"
+msgstr ""
+
+#: Ui/MainWindow.cs:1949
+#, csharp-format
+msgid "Stilion couldn't import the language. {0}"
+msgstr ""
+
+#: Ui/MainWindow.cs:2027
+msgid "Import Language"
+msgstr ""
+
+#: Ui/MainWindow.cs:2028
+msgid "VS Code extensions (*.vsix)|*.vsix|All files (*.*)|*.*"
+msgstr ""
+
+#: Ui/MainWindow.cs:2094
+msgid "Open Folder"
+msgstr ""
+
+#: Ui/MainWindow.cs:2160
+#, csharp-format
+msgid "The file {0} isn't there anymore."
+msgstr ""
+
+#: Ui/MainWindow.cs:2192
+msgid "The explorer is hidden."
+msgstr ""
+
+#: Ui/MainWindow.cs:2205
+#, csharp-format
+msgid "The side bar takes {0}% of the window."
+msgstr ""
+
+#: Ui/MainWindow.cs:2211
+msgid "The side bar is hidden."
+msgstr ""
+
+#: Ui/MainWindow.cs:2226
+#: Ui/MainWindow.cs:2314
+msgid "The panel is hidden."
+msgstr ""
+
+#: Ui/MainWindow.cs:2282
+#, csharp-format
+msgid "{0} notification"
+msgid_plural "{0} notifications"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Ui/MainWindow.cs:2308
+#, csharp-format
+msgid "The panel takes {0}% of the window."
+msgstr ""
+
+#: Ui/MainWindow.cs:2340
+msgid "Open"
+msgstr ""
+
+#: Ui/MainWindow.cs:2365
+#, csharp-format
+msgid "Stilion couldn't create the folder. {0}"
+msgstr ""
+
+#: Ui/MainWindow.cs:2371
+#, csharp-format
+msgid "Windows couldn't open the folder {0}."
+msgstr ""
+
+#: Ui/MainWindow.cs:2431
+#, csharp-format
+msgid "Line {0}, column {1}"
+msgstr ""
+
+#: Ui/PaneNavigator.cs:92
+msgid "No other pane is shown."
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:89
+#, csharp-format
+msgid "Move {0} to the Recycle Bin?"
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:89
+msgid "&Yes"
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:89
+msgid "&No"
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:90
+msgid "&Don't ask again"
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:107
+msgid "Explorer"
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:299
+#, csharp-format
+msgid "{0} is empty."
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:351
+msgid "The open folder can't be renamed or deleted here."
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:424
+#, csharp-format
+msgid "Renamed {0} to {1}."
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:488
+#, csharp-format
+msgid "Moved {0} to the Recycle Bin."
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:532
+msgid "New Folder"
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:532
+msgid "New File"
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:533
+msgid "New folder"
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:533
+msgid "New file.txt"
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:595
+msgid "Stilion couldn't use the clipboard. Try again."
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:600
+#, csharp-format
+msgid "Copied the relative path of {0}."
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:600
+#, csharp-format
+msgid "Copied the path of {0}."
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:616
+#, csharp-format
+msgid "Windows couldn't show {0} in File Explorer."
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:633
+#, csharp-format
+msgid "You don't have permission to open {0}."
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:635
+#, csharp-format
+msgid "Stilion couldn't open {0}."
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:717
+#, csharp-format
+msgid "Rename {0}"
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:858
+#: Ui/Panes/ExplorerPane.cs:1018
+#: Ui/Panes/ExplorerPane.cs:1039
+#, csharp-format
+msgid "{0} was deleted."
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:957
+#, csharp-format
+msgid "{0} was replaced."
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:964
+#, csharp-format
+msgid "{0} was renamed to {1}."
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:971
+#, csharp-format
+msgid "{0} was moved or renamed."
+msgstr ""
+
+#: Ui/Panes/ExplorerPane.cs:1039
+#, csharp-format
+msgid "{0} is hidden now."
+msgstr ""
+
+#. TRANSLATORS: {0} says what happened to the item, such as "notes.txt was deleted."
+#: Ui/Panes/ExplorerPane.cs:1130
+#, csharp-format
+msgid "{0} {1} is selected."
+msgstr ""
+
+#: Ui/Panes/NameChecker.cs:33
+msgid "Type a name."
+msgstr ""
+
+#: Ui/Panes/NameChecker.cs:39
+msgid "A name can't hold a slash, or be a dot or two dots."
+msgstr ""
+
+#. TRANSLATORS: The characters are listed as Windows Explorer lists them.
+#: Ui/Panes/NameChecker.cs:45
+msgid "A name can't hold any of these characters: \\ / : * ? \" < > |"
+msgstr ""
+
+#: Ui/Panes/NameChecker.cs:49
+msgid "A name can't end with a dot or a space."
+msgstr ""
+
+#: Ui/Panes/NameChecker.cs:54
+#, csharp-format
+msgid "Windows keeps the name {0} for itself."
+msgstr ""
+
+#: Ui/Panes/NotificationsPane.cs:68
+msgid "Notifications"
+msgstr ""
+
+#: Ui/Panes/NotificationsPane.cs:125
+#: Ui/Panes/NotificationsPane.cs:255
+msgid "&Dismiss"
+msgstr ""
+
+#: Ui/Panes/NotificationsPane.cs:126
+#: Ui/Panes/NotificationsPane.cs:256
+msgid "&Clear All"
+msgstr ""
+
+#: Ui/Panes/NotificationsPane.cs:323
+msgid "There is nothing to do about this notification."
+msgstr ""
+
+#: Ui/Panes/NotificationsPane.cs:359
+msgid "There are no notifications."
+msgstr ""
+
+#: Ui/SettingsPages/AppearanceSettingsPage.cs:43
+msgid "&Follow Windows: the light or the dark theme, as Windows is"
+msgstr ""
+
+#: Ui/SettingsPages/AppearanceSettingsPage.cs:47
+msgid "Always &use one theme"
+msgstr ""
+
+#: Ui/SettingsPages/AppearanceSettingsPage.cs:54
+msgid "&Light theme:"
+msgstr ""
+
+#: Ui/SettingsPages/AppearanceSettingsPage.cs:57
+msgid "&Dark theme:"
+msgstr ""
+
+#: Ui/SettingsPages/AppearanceSettingsPage.cs:60
+msgid "&Theme:"
+msgstr ""
+
+#: Ui/SettingsPages/AppearanceSettingsPage.cs:81
+msgid "Appearance"
+msgstr ""
+
+#: Ui/SettingsPages/EditorSettingsPage.cs:35
+msgid "&Font:"
+msgstr ""
+
+#: Ui/SettingsPages/EditorSettingsPage.cs:41
+msgid "C&hange Font..."
+msgstr ""
+
+#: Ui/SettingsPages/EditorSettingsPage.cs:48
+msgid "&Wrap long lines in new tabs"
+msgstr ""
+
+#. TRANSLATORS: {0} is the largest size a file can have and open, in megabytes.
+#: Ui/SettingsPages/EditorSettingsPage.cs:52
+#, csharp-format
+msgid "&Color files up to this size, in megabytes, 1 to {0}:"
+msgstr ""
+
+#: Ui/SettingsPages/EditorSettingsPage.cs:61
+msgid "Editor"
+msgstr ""
+
+#. TRANSLATORS: {0} is a font's face, {1} its size in points.
+#: Ui/SettingsPages/EditorSettingsPage.cs:95
+#, csharp-format
+msgid "{0}, {1} point"
+msgid_plural "{0}, {1} points"
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: {0} is the largest size a file can have and open, in megabytes.
+#: Ui/SettingsPages/EditorSettingsPage.cs:114
+#, csharp-format
+msgid "Type the size of files to color as a whole number of megabytes, from 1 to {0}."
+msgstr ""
+
+#. TRANSLATORS: {0} is the size typed, {1} the largest a file can have and open, in megabytes.
+#: Ui/SettingsPages/EditorSettingsPage.cs:125
+#, csharp-format
+msgid "Files of {0} megabytes can't be colored. Type a size from 1 to {1}."
+msgstr ""
+
+#: Ui/SettingsPages/FilesSettingsPage.cs:25
+msgid "&Hide in the explorer, one pattern per line, such as **/bin:"
+msgstr ""
+
+#: Ui/SettingsPages/FilesSettingsPage.cs:33
+msgid "As&k before moving files and folders to the Recycle Bin"
+msgstr ""
+
+#: Ui/SettingsPages/FilesSettingsPage.cs:38
+msgid "&Save files automatically:"
+msgstr ""
+
+#: Ui/SettingsPages/FilesSettingsPage.cs:39
+msgid "Off"
+msgstr ""
+
+#: Ui/SettingsPages/FilesSettingsPage.cs:39
+msgid "After a delay"
+msgstr ""
+
+#: Ui/SettingsPages/FilesSettingsPage.cs:39
+msgid "When the focus leaves the editor"
+msgstr ""
+
+#. TRANSLATORS: {0} and {1} are the shortest and the longest delay, in milliseconds.
+#: Ui/SettingsPages/FilesSettingsPage.cs:45
+#, csharp-format
+msgid "&Delay after the last change, in milliseconds, {0} to {1}:"
+msgstr ""
+
+#: Ui/SettingsPages/FilesSettingsPage.cs:57
+msgid "Files"
+msgstr ""
+
+#. TRANSLATORS: {0} and {1} are the shortest and the longest delay, in milliseconds.
+#: Ui/SettingsPages/FilesSettingsPage.cs:106
+#, csharp-format
+msgid "Type the delay as a whole number of milliseconds, from {0} to {1}."
+msgstr ""
+
+#. TRANSLATORS: {0} is the delay typed, {1} and {2} the shortest and the longest, in milliseconds.
+#: Ui/SettingsPages/FilesSettingsPage.cs:114
+#, csharp-format
+msgid "A delay of {0} milliseconds can't be used. Type a delay from {1} to {2}."
+msgstr ""
+
+#: Ui/SettingsPages/GeneralSettingsPage.cs:34
+msgid "Interface &language:"
+msgstr ""
+
+#. TRANSLATORS: The first interface language in Settings: whichever language Windows is in.
+#: Ui/SettingsPages/GeneralSettingsPage.cs:36
+msgid "System"
+msgstr ""
+
+#: Ui/SettingsPages/GeneralSettingsPage.cs:47
+msgid "Ctrl+Tab &order:"
+msgstr ""
+
+#: Ui/SettingsPages/GeneralSettingsPage.cs:48
+msgid "The tab used last first"
+msgstr ""
+
+#: Ui/SettingsPages/GeneralSettingsPage.cs:48
+msgid "The order the tabs stand in"
+msgstr ""
+
+#. TRANSLATORS: {0} is the app's name.
+#: Ui/SettingsPages/GeneralSettingsPage.cs:53
+#, csharp-format
+msgid "Show &Windows notifications when {0} isn't active"
+msgstr ""
+
+#: Ui/SettingsPages/GeneralSettingsPage.cs:61
+msgid "A new language applies the next time Stilion starts."
+msgstr ""
+
+#: Ui/SettingsPages/GeneralSettingsPage.cs:64
+msgid "General"
+msgstr ""

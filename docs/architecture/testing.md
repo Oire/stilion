@@ -64,6 +64,11 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   (`UiaProviderBlocker.Dispose`), so a deaf recorder can't make silence pass. With the provider
   refused, the managed client hears nothing from UI Automation's proxy, typing included, so only
   the WinEvent recorder has a control there (`docs/spikes/coloring.md`).
+- **Languages.** A test in another language opens an `InterfaceLanguageScope` before its first window, which
+  puts English back after the last. `SampleCatalogs` hold small catalogs of the tests' own, one of them in
+  Hebrew, for what must work whatever the real catalogs say. `WindowCatalog` makes every menu and window for
+  `MnemonicTests` and `TextDirectionTests`: a new dialog, page, menu or question joins it, and
+  `MnemonicTests` fails until each dialog and each label with a mnemonic is there.
 - **One colorer at a time.** An `EditorPage` with a language runs its own `ColoringController`. A test that colors through a `TextColorizer` of its
   own, or listens to typing, turns the page's coloring off first (`IsColoringOn = false`) or uses a
   bare `Frame` with a `TextCtrl`. Text goes into a page through `ShowText` or `SetText`: text put in

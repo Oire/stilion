@@ -99,12 +99,12 @@ internal sealed class EditorPage: Panel {
         // positions in the other. Tab types a tab, as in any editor. DontWrap gives the horizontal
         // scroll bar, which RichEdit shows only with it; lines wrap through IsWordWrapped. The
         // selection stays shown without the focus, so a match Find selects shows while the Find
-        // dialog has it.
-        Editor = new TextCtrl(
+        // dialog has it. Code stays left to right in a window laid out right to left.
+        Editor = TextDirection.MakeLeftToRight(this, () => new TextCtrl(
             this,
             style: TextCtrlStyle.MultiLine | TextCtrlStyle.Rich2 | TextCtrlStyle.ProcessTab | TextCtrlStyle.DontWrap
                 | TextCtrlStyle.NoHideSelection
-        );
+        ));
         // Before anything can ask for it: RichEdit's own UI Automation provider makes every color
         // noisy and slow once a client has it (docs/spikes/coloring.md).
         UiaProviderBlocker = UiaProviderBlocker.Attach(Editor);

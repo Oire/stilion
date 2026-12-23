@@ -22,8 +22,8 @@
     <RootNamespace>Oire.Stilion</RootNamespace>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
-    <!-- Trims the satellite assemblies NuGet packages ship. Interface strings will come from
-         gettext catalogs, not from .resx. -->
+    <!-- Trims the satellite assemblies NuGet packages ship. Interface strings come from
+         gettext catalogs (po/<language>.po, WxKit's own layout), not from .resx. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <AnalysisLevel>latest</AnalysisLevel>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>

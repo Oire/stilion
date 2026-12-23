@@ -41,7 +41,8 @@ internal sealed class NameDialog: Dialog {
 
         // The label first: a control takes its accessible name from the StaticText just before it.
         FieldLabel = new StaticText(this, _("&Name:"));
-        Field = new TextCtrl(this);
+        // The name of a file or a folder.
+        Field = TextDirection.MakeLeftToRight(this, () => new TextCtrl(this));
         Field.MinSize = new Size(FromDip(FieldWidth), -1);
         Field.ChangeValue(initialName);
         // After the field, so it names nothing; empty until a name can't be taken.

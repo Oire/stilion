@@ -44,6 +44,8 @@ You need:
 - [Git](https://git-scm.com/), and a full clone: the version number comes from the history.
 - The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), in the version
   [`global.json`](global.json) names.
+- GNU gettext on your `PATH`, for the translations: `winget install mlocati.GetText`. The build needs its
+  `msgfmt` as soon as there is a translation in [`src/Stilion/po`](src/Stilion/po).
 
 To get the source, build it and start Stilion:
 
@@ -205,12 +207,29 @@ Besides what [Building Stilion](#building-stilion) lists, you need:
 ./scripts/Test-App.ps1
 dotnet test --project tests/Stilion.Engine.Tests
 dotnet format Stilion.slnx --verify-no-changes
+./scripts/Check-Catalogs.ps1
 ```
 
 Many of the app's tests open windows, so `Test-App.ps1` runs them on hidden desktops, where they don't
 disturb you. Some use the clipboard, and put back what it held afterwards, though not a picture copied as a
 metafile. The Engine's tests need no window and run on Linux too. CI runs the same checks on every push to
 `master` and every pull request to it, and the Engine's tests on Linux as well.
+
+### Translations
+
+The interface is translated with gettext, one catalog for each language in `src/Stilion/po`, such as
+`de.po`, made from the template `Stilion.pot`. After you add or change a string, bring the template and every
+catalog up to date with the code:
+
+```
+dotnet build src/Stilion -t:WxKitUpdateCatalogs
+```
+
+Then translate what is new or marked fuzzy, take the `fuzzy` marks off, and run
+`./scripts/Check-Catalogs.ps1`. It fails when the template is out of date, or when a catalog lacks a
+translation. To add a language, make its catalog from `src/Stilion`, for example for Polish:
+`msginit --input=po/Stilion.pot --output-file=po/pl.po --locale=pl --no-translator`. WxKit's
+[translating guide](https://github.com/trypsynth/wxkit/blob/master/docs/translating.md) has the details.
 
 ### Publishing
 

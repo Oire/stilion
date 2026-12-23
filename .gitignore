@@ -4,6 +4,9 @@ obj/
 artifacts/
 TestResults/
 
+# Compiled gettext catalogs, which the build makes from src/Stilion/po
+*.mo
+
 # Visual Studio
 .vs/
 *.user

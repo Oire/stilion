@@ -62,7 +62,8 @@ internal sealed class GoToLineDialog: Dialog {
         // The label first: a control takes its accessible name from the StaticText just before it.
         // TRANSLATORS: {0} is how many lines the file has.
         FieldLabel = new StaticText(this, _("&Line number, 1 to {0}:", lines.LineCount));
-        Field = new TextCtrl(this);
+        // "12:5" in every language: the line comes first.
+        Field = TextDirection.MakeLeftToRight(this, () => new TextCtrl(this));
         Field.MinSize = new Size(FromDip(FieldWidth), -1);
         Field.ChangeValue(currentLine.ToString(CultureInfo.CurrentCulture));
         // After the field, so it names nothing; empty until a line can't be gone to.

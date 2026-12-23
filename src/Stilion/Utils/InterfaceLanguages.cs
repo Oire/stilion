@@ -9,7 +9,7 @@ namespace Oire.Stilion.Utils;
 /// <summary>
 /// The interface languages Stilion offers: English, which its strings are written in, then every
 /// language whose catalog is embedded in <c>stilion.exe</c> (WxKit's build embeds
-/// <c>locale/&lt;language&gt;/Stilion.mo</c> from the <c>po</c> folder), each named in itself, so a user
+/// <c>locale/&lt;language&gt;/Stilion.mo</c> from the project's <c>po</c> folder), each named in itself, so a user
 /// who can't read the current language still finds theirs. <see cref="Apply"/> puts the setting in
 /// force at startup.
 /// </summary>
@@ -22,7 +22,7 @@ internal static class InterfaceLanguages {
     public const string English = "en";
 
     /// <summary>English first, then every language with an embedded catalog, by code.</summary>
-    public static IReadOnlyList<string> Codes => field ??= ReadCodes();
+    public static IReadOnlyList<string> Codes => field ??= ReadCodes(Loader());
 
     /// <summary>
     /// The language a <see cref="GeneralSettings.InterfaceLanguage"/> value names among
@@ -30,14 +30,16 @@ internal static class InterfaceLanguages {
     /// <see cref="GeneralSettings.SystemLanguage"/>, or a language Stilion has no catalog for. A
     /// regional value such as <c>pt-BR</c> matches its own catalog first, then its language's.
     /// </summary>
-    public static string? Resolve(string? setting) {
+    public static string? Resolve(string? setting) => Resolve(setting, Codes);
+
+    private static string? Resolve(string? setting, IReadOnlyList<string> codes) {
         if (String.IsNullOrWhiteSpace(setting)) {
             return null;
         }
 
         var wanted = setting.Trim().Replace('-', '_');
-        return Codes.FirstOrDefault(code => code.Equals(wanted, StringComparison.OrdinalIgnoreCase))
-            ?? Codes.FirstOrDefault(code => code.Equals(wanted.Split('_')[0], StringComparison.OrdinalIgnoreCase));
+        return codes.FirstOrDefault(code => code.Equals(wanted, StringComparison.OrdinalIgnoreCase))
+            ?? codes.FirstOrDefault(code => code.Equals(wanted.Split('_')[0], StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -66,13 +68,24 @@ internal static class InterfaceLanguages {
     /// Translates the interface, wxWidgets' own text included, into the language
     /// <paramref name="setting"/> names (<see cref="Resolve"/>), or, for Windows' display language,
     /// into the one the user prefers among <see cref="Codes"/>, so Stilion's text and wxWidgets'
-    /// stock labels are in the same language. Call it before making any window.
+    /// stock labels are in the same language, and lays the windows made from now on out in its direction:
+    /// right to left for Hebrew. What holds code, paths or patterns stays left to right
+    /// (<see cref="Ui.TextDirection"/>). Call it before making any window.
     /// </summary>
     /// <returns>The language the interface is in now, such as <c>en</c>.</returns>
-    public static string Apply(string? setting) {
-        Translations translations = new(Loader());
+    public static string Apply(string? setting) => Apply(setting, Resolve(setting), Loader());
+
+    /// <summary>
+    /// <see cref="Apply(String)"/> from the catalogs <paramref name="loader"/> gives rather than those
+    /// embedded in <c>stilion.exe</c>, for a test's own.
+    /// </summary>
+    internal static string Apply(string? setting, TranslationsLoader loader) =>
+        Apply(setting, Resolve(setting, ReadCodes(loader)), loader);
+
+    private static string Apply(string? setting, string? resolved, TranslationsLoader loader) {
+        Translations translations = new(loader);
         try {
-            var language = Resolve(setting) ?? translations.GetBestTranslation(App.Name) ?? English;
+            var language = resolved ?? translations.GetBestTranslation(App.Name) ?? English;
             translations.Language = language;
             translations.Domain = App.Name;
             translations.AddStandardCatalog();
@@ -96,9 +109,9 @@ internal static class InterfaceLanguages {
     /// </summary>
     private static EmbeddedTranslationsLoader Loader() => new([typeof(InterfaceLanguages).Assembly]);
 
-    private static List<string> ReadCodes() => [
+    private static List<string> ReadCodes(TranslationsLoader loader) => [
         English,
-        .. Loader().GetAvailableTranslations(App.Name)
+        .. loader.GetAvailableTranslations(App.Name)
             .Where(code => !code.Split('_', '-')[0].Equals(English, StringComparison.OrdinalIgnoreCase))
             .Order(StringComparer.OrdinalIgnoreCase),
     ];

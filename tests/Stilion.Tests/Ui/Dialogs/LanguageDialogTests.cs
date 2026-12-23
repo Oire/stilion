@@ -219,7 +219,7 @@ public sealed class LanguageDialogTests {
 
             ClickRemove(dialog);
 
-            errors.Should().Equal("Stilion couldn't remove Punk, Punk Lyrics. The folder is in use.");
+            errors.Should().Equal("Stilion couldn't remove Punk, Punk Lyrics. The log has the details.");
             dialog.Shown.Should().Contain(PunkLyrics);
             announcer.Messages.Should().BeEmpty();
         }

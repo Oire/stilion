@@ -64,8 +64,7 @@ says so, marked "➕".
 - test: `./scripts/Test-App.ps1`
 - Engine tests: `dotnet test --project tests/Stilion.Engine.Tests`
 - format check: `dotnet format Stilion.slnx --verify-no-changes`
-- catalogs (from Task 6): `./src/Stilion/locale/scripts/Check-Catalogs.ps1`, or WxKit's own check if
-  Task 6 picks its layout
+- catalogs (from Task 6): `./scripts/Check-Catalogs.ps1`
 - publish and smoke run: `./scripts/Test-Publish.ps1`
 - installer (from Task 9): `./installer/Build-Installer.ps1 -AllowDirty` for a trial build, then its
   silent install, smoke run and uninstall check (`./installer/Test-Installer.ps1`)
@@ -480,51 +479,66 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
 ### Task 6: Set up the translation catalogs
 
 #### Files
-- Create: the template and `Check-Catalogs.ps1`, where the chosen layout puts them (Ondine's:
-  `src/Stilion/locale/Stilion.pot`, `src/Stilion/locale/scripts/Check-Catalogs.ps1`), and
-  `src/Stilion.Engine/Utils/EngineText.cs` if the Engine has strings the user sees
+- Create: the template and `Check-Catalogs.ps1`, where the chosen layout puts them (➕ WxKit's:
+  `src/Stilion/po/Stilion.pot`, `scripts/Check-Catalogs.ps1`), and
+  `src/Stilion.Engine/Utils/EngineText.cs` if the Engine has strings the user sees (➕ it has none)
 - Modify: `src/Stilion/Stilion.csproj`, `.github/workflows/dotnet.yml` (the gettext step), `.gitignore`
   (`.mo` files), `src/Stilion/Utils/InterfaceLanguages.cs` (the layout direction)
 - Create: `tests/Stilion.Tests/Localization/TranslationCatalogTests.cs`, `MnemonicTests.cs`
 
 #### Steps
-- [ ] ➕ (Task 1a moves WxKit on: check these against the version pinned by then. Preview 7 has the same
+- [x] ➕ (Task 1a moves WxKit on: check these against the version pinned by then. Preview 7 has the same
   targets.) WxKit 0.2.0-preview.5's own defaults differ from Ondine's layout: catalogs as `po/<language>.po`
   with no `WxKitCatalog` items, the template as `po/<domain>.pot` (`WxKitTranslationTemplate` moves
   it), `-t:WxKitUpdateCatalogs` to merge it into the catalogs, and a catalog check of its own
   (`WxKitCheckCatalogs`) at build time. CLAUDE.md already says `po/`. Pick one layout first, and keep
   CLAUDE.md, this plan and the validation commands in step with it.
-- [ ] Extract the template as Ondine does (`dotnet build -t:WxKitExtract`), and check that every string
+  ➕ WxKit's own layout, `src/Stilion/po`: no `WxKitCatalog` items and no list of languages to keep in step.
+  Its check at build time looks at mnemonics and shortcuts only, so fuzzy and empty entries and a stale
+  template are refused by a small script around gettext's `msgcmp`.
+- [x] Extract the template as Ondine does (`dotnet build -t:WxKitExtract`), and check that every string
   the user sees is in it: search the code for string literals shown to the user outside `_()` (message
   boxes, labels, announcements, status bar text, dialog titles) and fix what's found. Engine strings the
   user sees, if any, go through an `EngineText._` of the Engine's own, as Ondine's `EngineText` does:
   the extractor finds it, `Program` hands it WxKit's lookup at startup, and it returns English until
   then and in tests.
-- [ ] CI installs gettext as Ondine's workflow does (pinned release, SHA-256 checked) so the build
+  ➕ Every string was marked but .NET's own messages, always in English, in four failures (importing a theme
+  or a language, removing one, creating a folder to open): `FailureMessages.Reason` says why instead. The
+  Engine's messages only reach the log. The names of the keys in shortcuts (Ctrl, Shift, Delete) stay English
+  in every language, as in Ondine.
+- [x] CI installs gettext as Ondine's workflow does (pinned release, SHA-256 checked) so the build
   compiles and embeds the catalogs with `msgfmt`; it fails if the committed template is out of date with
   the code. README's "What you need" gains msgfmt, as CLAUDE.md says.
-- [ ] WXKIT1001 to WXKIT1005 (accelerators and shortcuts lost or added in a translation) stay errors,
+  ➕ The template's references to lines of the code aren't compared, or every moved line would make it stale.
+- [x] WXKIT1001 to WXKIT1005 (accelerators and shortcuts lost or added in a translation) stay errors,
   through `MSBuildTreatWarningsAsErrors`.
-- [ ] `Check-Catalogs.ps1` (or WxKit's check): rejects fuzzy entries, which WxKit silently leaves out of
+- [x] `Check-Catalogs.ps1` (or WxKit's check): rejects fuzzy entries, which WxKit silently leaves out of
   the build, and empty translations in every catalog, as Ondine's does. `TranslationCatalogTests` checks
   each catalog loads and is complete; `MnemonicTests` checks mnemonics are unique per menu level and per
   window and tab in every language (every menu built from `CommandCatalog`, every dialog, the explorer's
   and the editor's context menus), wxWidgets' stock buttons and entries wxWidgets' own catalog
   translates included, as Ondine's does.
-- [ ] `InterfaceLanguages.Apply` sets `Application.LayoutDirection` from the language, after the catalogs
+  ➕ An entry left untranslated stays English: `Translations.Domain` keeps wxWidgets' catalog to wxWidgets' own
+  text, such as Apply's label, which is checked with the rest. The questions' buttons are checked too, and
+  every label with a mnemonic must be somewhere in what's checked. English had no letter taken twice.
+- [x] `InterfaceLanguages.Apply` sets `Application.LayoutDirection` from the language, after the catalogs
   and before any window, as Ondine's `InterfaceLanguage.Apply` does; the editor (`EditorPage`'s text
   control) and the fields that hold code, paths, globs or shortcuts set left to right for themselves.
   ➕ Phase 1 already sets it in `InterfaceLanguages.Apply`, in this order, with no test of it: what's left
   is that test, and the editor and the fields.
-- [ ] The settings' interface language lists English and every catalog's language, each in its own name
+  ➕ An edit control takes its direction as it's made: set afterwards, the text stays at the right edge, and
+  RichEdit doesn't change at all. `TextDirection.MakeLeftToRight` makes the editor, Find and Replace's fields,
+  Go to Line's, a new file's name and the exclude patterns; the explorer's rename field reads left to right too.
+- [x] The settings' interface language lists English and every catalog's language, each in its own name
   ("Українська", "Русский", "Français", "עברית"). Phase 1 built it (`InterfaceLanguages`, the General
   page, "System" first): check it lists the new catalogs, rather than build it.
-- [ ] validation commands pass, including the catalog check
+  ➕ Checked with a catalog put in `po` for the time of the check.
+- [x] validation commands pass, including the catalog check
 
 ### Task 7: Translate the interface
 
 #### Files
-- Create: a catalog for each of `fr`, `de`, `ru`, `uk` and `he`, where Task 6's layout puts them;
+- Create: a catalog for each of `fr`, `de`, `ru`, `uk` and `he`, `src/Stilion/po/<code>.po`;
   `docs/glossaries/<code>.json` for each, `docs/glossaries/en.json` for the English itself, and
   `docs/glossaries/base.json` for what is never translated (Stilion, Oire, JAWS, NVDA), as Ondine's
 - Create: `installer/Languages/` files come with Task 9
@@ -548,6 +562,8 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   the glossary.
 - [ ] Hebrew: check that the window, the panes, the tabs and every dialog are mirrored, the editor stays
   left to right, and the caret and selection in the editor behave as in English.
+  ➕ Look at names that end or begin with punctuation in what is mirrored: `.gitignore` in the explorer's tree
+  and the tabs, "C#" and "C++" in Change Language's list and filter.
 - [ ] Start the app in each language and check by ear with JAWS or NVDA that menus, dialogs and
   announcements read naturally; record anything awkward and fix it. This is the user's check, for the
   languages they read; Claude checks the rest with NVDA's speech viewer or a recording backend.

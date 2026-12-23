@@ -291,7 +291,7 @@ internal sealed class LanguageDialog: Dialog {
         try {
             left = remove(language);
         } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
-            ShowError(_("Stilion couldn't remove {0}. {1}", names, error.Message));
+            ShowError(_("Stilion couldn't remove {0}. {1}", names, FailureMessages.Reason(error)));
             return;
         }
 

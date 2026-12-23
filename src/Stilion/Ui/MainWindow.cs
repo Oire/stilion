@@ -1887,7 +1887,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 ShowError(error.Message);
             } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
                 logger.Warning(error, "Unable to import the theme {Path}", path);
-                ShowError(_("Stilion couldn't import the theme. {0}", error.Message));
+                ShowError(_("Stilion couldn't import the theme. {0}", FailureMessages.Reason(error)));
             }
         }
 
@@ -1946,7 +1946,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 ShowError(error.Message);
             } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
                 logger.Warning(error, "Unable to import the languages of {Path}", path);
-                ShowError(_("Stilion couldn't import the language. {0}", error.Message));
+                ShowError(_("Stilion couldn't import the language. {0}", FailureMessages.Reason(error)));
             }
         }
 
@@ -2362,7 +2362,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             folder = getFolder();
         } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
             logger.Warning(error, "Unable to create a folder to open");
-            ShowError(_("Stilion couldn't create the folder. {0}", error.Message));
+            ShowError(_("Stilion couldn't create the folder. {0}", FailureMessages.Reason(error)));
             return;
         }
 

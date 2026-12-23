@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Oire.Stilion.Tests.Localization;
 using Oire.Stilion.Utils;
 
 namespace Oire.Stilion.Tests.Utils;
@@ -30,21 +31,32 @@ public sealed class InterfaceLanguagesTests {
     public void ResolvesEnglishInAnyFormToItsCode(string setting) =>
         InterfaceLanguages.Resolve(setting).Should().Be("en");
 
-    // No catalog is embedded yet, so whatever the setting, and whatever Windows' language, the
-    // interface stays in English, wxWidgets' stock labels too.
+    [Fact]
+    public Task ApplyPutsTheInterfaceInEnglish() => Gui.Run(() => {
+        using InterfaceLanguageScope scope = new("en");
+
+        InterfaceLanguages.Apply("en").Should().Be("en");
+        WxKit.Translations.Current.Should().NotBeNull();
+    });
+
+    // Whatever Windows' language, so the language depends on the machine once there are catalogs.
     [Theory]
     [InlineData("")]
-    [InlineData("en")]
     [InlineData("xx")]
-    public Task ApplyPutsTheInterfaceInALanguageThereIsACatalogFor(string setting) => Gui.Run(() => {
-        InterfaceLanguages.Apply(setting).Should().Be("en");
-        WxKit.Translations.Current.Should().NotBeNull();
+    public Task ApplyFollowsWindowsToALanguageThereIsACatalogFor(string setting) => Gui.Run(() => {
+        using InterfaceLanguageScope scope = new("en");
+
+        InterfaceLanguages.Codes.Should().Contain(InterfaceLanguages.Apply(setting));
     });
 
     [Fact]
     public Task NamesALanguageInItself() => Gui.Run(() => {
         InterfaceLanguages.NativeName("en").Should().Be("English");
         InterfaceLanguages.NativeName("fr").Should().Be("Français");
+        InterfaceLanguages.NativeName("de").Should().Be("Deutsch");
+        InterfaceLanguages.NativeName("ru").Should().Be("Русский");
+        InterfaceLanguages.NativeName("uk").Should().Be("Українська");
+        InterfaceLanguages.NativeName("he").Should().Be("עברית");
         InterfaceLanguages.NativeName("qq").Should().Be("qq", "wxWidgets doesn't know it");
     });
 }

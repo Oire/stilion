@@ -1,11 +1,13 @@
 using Oire.Stilion.Engine.Workspaces;
+using Oire.Stilion.Utils.Constants;
 using static WxKit.Gettext;
 
 namespace Oire.Stilion.Ui;
 
 /// <summary>
 /// What the user is told, in one sentence, when a file or folder couldn't be changed: the messages
-/// the explorer and the documents share, built from a <see cref="WorkspaceError"/> and the item's name.
+/// the explorer and the documents share, built from a <see cref="WorkspaceError"/> and the item's name,
+/// and why one of the app's own files couldn't be (<see cref="Reason"/>).
 /// </summary>
 internal static class FailureMessages {
     /// <summary>
@@ -48,4 +50,17 @@ internal static class FailureMessages {
     /// <summary>The folder named <paramref name="folder"/> has something named <paramref name="name"/> already.</summary>
     public static string Taken(string name, string folder) =>
         _("There's already an item named {0} in {1}. Choose another name.", name, folder);
+
+    /// <summary>
+    /// Why <paramref name="error"/> stopped something done outside a workspace, such as importing a theme:
+    /// the sentence after the one that says what couldn't be done. Never the exception's own message, which
+    /// .NET writes in English whatever the interface language; the caller logs it.
+    /// </summary>
+    public static string Reason(Exception error) => error switch {
+        UnauthorizedAccessException => _("You don't have permission."),
+        FileNotFoundException or DirectoryNotFoundException => _("The file or folder isn't there anymore."),
+        IOException { HResult: HResult.SharingViolation or HResult.LockViolation } =>
+            _("Another program has the file open. Close it there and try again."),
+        _ => _("The log has the details."),
+    };
 }

@@ -78,6 +78,11 @@ internal static partial class NativeMethods {
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     internal static partial nint GetWindowLongPtr(nint hWnd, int index);
 
+    /// <summary><c>SetWindowLongPtrW</c> (<c>WinUser.h</c>): changes one of the window's values, and gives the one before.</summary>
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint SetWindowLongPtr(nint hWnd, int index, nint value);
+
     /// <summary><c>SendMessageW</c> (<c>WinUser.h</c>), for a message that takes a string in <c>lParam</c>.</summary>
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW", StringMarshalling = StringMarshalling.Utf16)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
