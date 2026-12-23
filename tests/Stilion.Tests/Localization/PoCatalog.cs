@@ -17,7 +17,7 @@ internal sealed partial class PoCatalog {
     }
 
     /// <summary>The folder of the repository's catalogs, <c>src/Stilion/po</c>.</summary>
-    public static string Folder { get; } = FindFolder();
+    public static string Folder { get; } = RepositoryFolder.Combine("src", "Stilion", "po");
 
     /// <summary>The template every catalog is made from.</summary>
     public static PoCatalog Template => Load(Path.Combine(Folder, "Stilion.pot"));
@@ -117,16 +117,6 @@ internal sealed partial class PoCatalog {
         'r' => "\r",
         var other => other.ToString(),
     });
-
-    private static string FindFolder() {
-        for (DirectoryInfo? folder = new(AppContext.BaseDirectory); folder is not null; folder = folder.Parent) {
-            if (File.Exists(Path.Combine(folder.FullName, "Stilion.slnx"))) {
-                return Path.Combine(folder.FullName, "src", "Stilion", "po");
-            }
-        }
-
-        throw new DirectoryNotFoundException("The tests don't run from inside the repository.");
-    }
 
     [GeneratedRegex(@"\\.")]
     private static partial Regex EscapePattern();

@@ -1,7 +1,8 @@
 # Normalize everything to LF in the repository and in the working tree. Windows tooling
-# (Visual Studio, MSBuild, PowerShell 7, dotnet format) reads LF without complaint. There is no
-# CRLF exception: the repository has no batch files, the one thing cmd.exe misreads with LF endings.
+# (Visual Studio, MSBuild, PowerShell 7, dotnet format) reads LF without complaint. Batch files are the
+# one exception: cmd.exe can misread them with LF endings.
 * text=auto eol=lf
+*.cmd text eol=crlf
 
 # Binary: never touched by EOL normalization.
 *.png binary

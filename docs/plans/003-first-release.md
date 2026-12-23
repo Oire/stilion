@@ -600,20 +600,38 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
 #### Files
 - Create: `installer/bin/stilion.cmd`, `installer/bin/stilion`
 - Create: `tests/Stilion.Tests/Installer/BinCommandTests.cs`
+- ➕ Modify: `.gitattributes`, `.editorconfig`, `.gitignore` (`bin/` ignored `installer/bin` too),
+  `src/Stilion/StartupOptions.cs`
 
 #### Steps
-- [ ] `stilion.cmd`: starts `..\stilion.exe` (relative to the script) with every argument passed through
+- [x] `stilion.cmd`: starts `..\stilion.exe` (relative to the script) with every argument passed through
   untouched (`%*`), without waiting (it's a GUI program), from the caller's current folder, so relative
   paths resolve there; the exit code is 0 once handed over. It is the repository's first batch file, which
   cmd.exe can misread with LF endings: add `*.cmd text eol=crlf` to `.gitattributes` and change its comment,
   which says there are none.
-- [ ] `stilion`: a POSIX shell script for Git Bash and MSYS2 that does the same with `"$@"`,
+  ➕ When the first argument is `--version`, both commands start `stilion.exe` attached to the terminal, wait
+  for it and give back its exit code (Task 9). When `stilion.exe` is missing, both say so and exit with 1.
+  ➕ A folder typed as `"C:\my folder\"` reaches any Windows program as `C:\my folder"`: `StartupOptions` gives
+  it its backslash back. After it, a second argument is still read as part of the first, except from
+  PowerShell 7, which quotes it correctly.
+  ➕ What cmd.exe can't pass: `&`, `|`, `<`, `>` and `^` outside quotes, which are its own signs. PowerShell puts
+  no quotes around a name without spaces, so `a&b.cs` needs quotes of its own there (`'"a&b.cs"'`), and it
+  drops an empty argument. `call stilion` doubles a `^`, even in quotes. In a network folder without a drive
+  letter, cmd.exe works from the Windows folder instead, so relative paths fail; Git Bash has none of these limits.
+  ➕ A program that reads the batch file's output to its end, such as `$x = stilion .` in PowerShell, waits until
+  Stilion exits: only the shell script lets go of the output.
+- [x] `stilion`: a POSIX shell script for Git Bash and MSYS2 that does the same with `"$@"`,
   turning arguments that are MSYS paths (`/c/repo/x.cs`) into Windows paths with `cygpath -w` when
   `cygpath` exists, and leaving everything else alone. LF line endings (`.gitattributes`).
-- [ ] tests: from a temporary folder, `stilion.cmd file.cs:12` hands `stilion.exe` (a test stub executable
+  ➕ MSYS turns `/c/repo/x.cs` into a Windows path by itself, but not `/c/repo/x.cs:12`, and leaves Windows paths
+  alone, so converting first never converts twice. `cygpath` gets the path without `:line:column`, whose colons it
+  would turn into other characters. `//server/share` stays as typed, since Windows reads it.
+- [x] tests: from a temporary folder, `stilion.cmd file.cs:12` hands `stilion.exe` (a test stub executable
   that records its arguments and current folder) the right arguments and folder; arguments with spaces
   and `&`; the shell script under Git Bash when it's installed (skipped quickly when not)
-- [ ] validation commands pass
+  ➕ Also from Windows PowerShell and PowerShell 7, and from a batch file that goes on after it. The stub is
+  compiled as the tests run, by the compiler that comes with Windows' .NET Framework (`StubProgram`).
+- [x] validation commands pass
 
 ### Task 9: Build the installer
 
@@ -641,8 +659,12 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
 - [ ] `--version` (Phase 1 has none): add it to `StartupOptions` and `Utils/Constants/CommandLine.cs`,
   printing the version and exiting before `Program.Main` claims the single instance. ➕ `MainWindow.VersionOf`
   already reads the version GitVersion gave the build. `stilion.exe` is a GUI program (`WinExe`), which
-  has no console of its own, and `stilion.cmd` doesn't wait for it (Task 8): check that what it prints
-  reaches the terminal, or the file it's redirected to, before `Test-Installer.ps1` relies on it.
+  has no console of its own. ➕ The commands already wait for `--version` when it's their first argument, and
+  hand over their output (Task 8). Tried with a small .NET 10 GUI program behind them: redirected to a file, a
+  pipe or a variable, `Console.WriteLine` is enough. In a terminal it prints nothing, so when `GetFileType` of
+  `GetStdHandle(STD_OUTPUT_HANDLE)` is 0, call `AttachConsole(ATTACH_PARENT_PROCESS)` and write to `CONOUT$`
+  opened by name: `Console.Out` alone works from cmd.exe and PowerShell, but not from Git Bash in a console.
+  Never attach when there is an output already: what is printed then goes to the terminal instead of the file.
 - [ ] `Test-Installer.ps1`: installs the built installer silently into a temporary folder, for all users
   (it asks for administrator rights) and with `/CURRENTUSER`, checks the files and the `PATH` entry,
   runs the installed `stilion.exe --smoke`, runs `bin\stilion.cmd --version`, uninstalls, and checks that

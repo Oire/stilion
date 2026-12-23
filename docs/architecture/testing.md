@@ -38,6 +38,9 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
 - **Never a real Windows notification.** wxWidgets would leave a Start menu shortcut to the test program. A
   test gives its `NotificationCenter` a `FakeToastPresenter`, and says through `IsAppActive` whether Stilion is
   in use, since a test's window never is.
+- **The `stilion` command.** `BinCommandTests` start real shells with no window, through `StubInstallation`, which
+  puts a stub in place of `stilion.exe`. A batch file whose `start` can't find its program shows a Windows
+  message box, so run them on the hidden desktop only.
 - **Keys through `CharHook`.** wxWidgets raises it for no key posted to a window but Escape, so a chord's keys
   and the Notifications page's Enter and Delete are given to their handlers (`ChordHandler.HandleKey`,
   `NotificationsPane.HandleKey`).

@@ -164,7 +164,7 @@ run `dotnet format Stilion.slnx` before pushing.
 - Opening brace on the same line; `catch` / `else` / `finally` on the same line as the closing
   brace.
 - `public class Foo: Bar`: no space before the colon, one after.
-- Four-space indent, LF line endings everywhere, 120-column soft limit.
+- Four-space indent, LF line endings everywhere but in batch files (`*.cmd`, CRLF), 120-column soft limit.
 - `TreatWarningsAsErrors` and `MSBuildTreatWarningsAsErrors`, analyzers at `latest`. Suppress
   anything with a targeted `NoWarn` or attribute and a comment explaining why, never by lowering
   the bar globally.

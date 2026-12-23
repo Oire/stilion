@@ -47,7 +47,7 @@ internal sealed partial record StartupOptions(bool IsSmoke, bool IsMeasuringColo
         for (var index = 0; index < args.Length; index++) {
             var argument = args[index];
             if (!argument.StartsWith(CommandLine.OptionPrefix, StringComparison.Ordinal)) {
-                paths.Add(argument);
+                paths.Add(WithoutStrayQuote(argument));
                 continue;
             }
 
@@ -162,6 +162,14 @@ internal sealed partial record StartupOptions(bool IsSmoke, bool IsMeasuringColo
             ? new OpenRequest(OpenRequestKind.NewFile, path, line, column)
             : new OpenRequest(OpenRequestKind.Missing, path);
     }
+
+    /// <summary>
+    /// The path meant by <paramref name="argument"/>: a folder typed as <c>"C:\my folder\"</c> comes as
+    /// <c>C:\my folder"</c>, because Windows programs read a backslash before a quote as that quote. No
+    /// path holds a quote, so one at the end was the folder's backslash.
+    /// </summary>
+    private static string WithoutStrayQuote(string argument) =>
+        argument.EndsWith('"') ? argument[..^1] + Path.DirectorySeparatorChar : argument;
 
     /// <summary>The full path of <paramref name="path"/> from <paramref name="currentFolder"/>; null when it's no path.</summary>
     private static string? FullPathOf(string path, string currentFolder) {

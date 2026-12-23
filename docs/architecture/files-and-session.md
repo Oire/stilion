@@ -43,6 +43,12 @@ these files.
   user asked for it. A check run never claims the instance nor keeps a session. A Debug build is
   the same instance as the Stilion in use and uses the user's folders; run it with
   `--instance <name>` while Stilion is open.
+- **The `stilion` command** (`installer/bin`, which the installer puts on `PATH`): `stilion.cmd` for cmd.exe and
+  PowerShell, `stilion` for Git Bash and MSYS2. They start `..\stilion.exe` with the arguments as typed and
+  don't wait, except for `--version` as the first argument, which they wait for so that its output comes before
+  the prompt. In `stilion.cmd`, nothing goes after `%*` on its line, since a quote left open would swallow it,
+  and `%~dp0` is read in a subroutine, since it's wrong when the command was typed in quotes. An argument that
+  ends in a quote was a folder typed as `"C:\my folder\"`, and `StartupOptions` gives it its backslash back.
 - **Auto save** (`AutoSaver`, off by default): after a delay or when the focus leaves the editor. It
   never asks and shows no dialog: it skips an untitled document (hot exit keeps it) and anything that
   would need a question, holds off while the user is asked something or an input method composes,

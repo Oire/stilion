@@ -244,4 +244,12 @@ public sealed class StartupOptionsTests: IDisposable {
 
         options.GetExitCode(loopResult, runResult).Should().Be(expected);
     }
+
+    [Theory]
+    // "C:\my folder\" and "C:\", as Windows programs read them.
+    [InlineData("C:\\my folder\"", "C:\\my folder\\")]
+    [InlineData("C:\"", "C:\\")]
+    [InlineData("C:\\my folder\\", "C:\\my folder\\")]
+    public void ReadsAFolderTypedInQuotesWithABackslashAtItsEnd(string argument, string expected) =>
+        StartupOptions.Parse([argument]).Paths.Should().Equal(expected);
 }

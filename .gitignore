@@ -1,6 +1,8 @@
 # Build output
 bin/
 obj/
+# The commands the installer puts on PATH, no build output
+!/installer/bin/
 artifacts/
 TestResults/
 
