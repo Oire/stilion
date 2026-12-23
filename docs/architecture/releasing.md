@@ -42,7 +42,7 @@ NetSparkle's generator puts the English notes in the item's `<description>`. `in
 translation as `<oire:notes xml:lang="de">` and signs the appcast again. The generator exits with 0 even when it
 failed or found a wrong signature, so the scripts read what it says and check the appcast it wrote.
 
-`CHANGELOG.md` is for users too, and holds everything that changed. Each phase adds to its Unreleased section, in
+`CHANGELOG.md` is for users too, and holds everything that changed. Each phase adds to its `[Unreleased]` section, in
 plain sentences.
 
 ## A release, step by step
@@ -50,7 +50,7 @@ plain sentences.
 First used for version 1 (`docs/plans/008-release.md`).
 
 1. On `master`, with every change merged: bring the catalogs up to date (every string translated, none fuzzy), write
-   the release notes and their translations, and move `CHANGELOG.md`'s Unreleased entries under the version. Commit, so
+   the release notes and their translations, and move `CHANGELOG.md`'s `[Unreleased]` entries under the version. Commit, so
    the tree is clean.
 2. `./installer/Build-Installer.ps1 -Appcast` signs `stilion.exe`, the installer and its uninstaller, and writes the
    appcast and its signature to `installer/Output/`. Try that installer. Then run it with `-Deploy`, which builds

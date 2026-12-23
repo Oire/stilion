@@ -772,7 +772,7 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   `src/Stilion/Utils/Constants/App.cs` (`UpdatePublicKey`), `installer/README.md`
 
 #### Steps
-- [ ] Generate Stilion's key pair here, once, with NetSparkle's own command, as Ondine's and SIC!'s were:
+- [x] Generate Stilion's key pair here, once, with NetSparkle's own command, as Ondine's and SIC!'s were:
   `dotnet tool install --global NetSparkleUpdater.Tools.AppCastGenerator`, then
   `netsparkle-generate-appcast --generate-keys --key-path keys` (`keys/` is gitignored). Put the `.pub`
   file's contents into `App.UpdatePublicKey`. Tell the user to back up `keys/NetSparkle_Ed25519.priv`
@@ -780,7 +780,9 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   machine, to restore it into `keys/` rather than make a new pair. Never commit it, never send it
   anywhere. ➕ `UpdateServiceTests.TheAppHasAKeyToCheckUpdatesWith` is skipped until then; from then on every Stilion that
   isn't run apart really asks `App.AppcastUrl`, once a day.
-- [ ] `Build-Installer.ps1 -Appcast`, from Ondine's: after Authenticode signing (the Ed25519 signature
+  ➕ Made on 2026-12-23. Only the user's account can read `keys/`. **The backup is the user's to make.** Checked with a
+  build whose appcast is on this computer: the app's tests, `--smoke` and `--instance` ask the server nothing.
+- [x] `Build-Installer.ps1 -Appcast`, from Ondine's: after Authenticode signing (the Ed25519 signature
   covers the signed installer's bytes), writes `appcast.xml` and its signature to `installer/Output/`,
   with the English release notes from `changelogs/<X.Y.Z>.md` (a `<X.Y.Z.N>.md` first if there is one)
   and each translation from the folder of the same name beside it (`changelogs/<X.Y.Z>/<code>.md`),
@@ -791,9 +793,12 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   `installer/deploy.json`, for the appcast URL `App` names; nothing is deployed before v1. Later phases
   add their parts to the build (ripgrep in Phase 3, the language servers in Phase 4, the agents from
   CI's artifacts in Phase 5).
-- [ ] `CHANGELOG.md`: its `[Unreleased]` section, in plain sentences, for users, which each phase adds to.
+  ➕ The checks and the appcast are in `installer/Release.psm1`, which `AppcastScriptTests` run with keys of their own.
+  `-KeyPath` names another folder for the key. `-Deploy` refuses `-AllowDirty` and `-NoPublish`. It has never
+  connected to a server.
+- [x] `CHANGELOG.md`: its `[Unreleased]` section, in plain sentences, for users, which each phase adds to.
   The release notes themselves, `changelogs/1.0.0.md` and its translations, are v1's (Phase 7).
-- [ ] `docs/architecture/releasing.md`, after Ondine's "Releasing": by hand, CI never builds a release;
+- [x] `docs/architecture/releasing.md`, after Ondine's "Releasing": by hand, CI never builds a release;
   the key's backup; nothing distributed before v1; no `v1.0.0` tag, and why; the steps in Release, step
   by step, below.
 - [ ] Build an installer with `-Appcast` and trial notes, without `-Deploy`, install an older build with
@@ -804,9 +809,15 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   is never committed. Check too what Task 10 couldn't: for all users, Windows' question refused (Stilion stays open and
   says so) and accepted; Stilion opened again without administrator rights, in the foreground, with its unsaved tabs; an
   update that can't be installed opening Stilion again; and the same for the current user alone.
-- [ ] Give the user the installer's full path, for daily use. From here on, an installer is built whenever
+  ➕ Unticked until the user has agreed to a run: it really installs on the computer. Both installers and the script that
+  runs the trial and puts everything back are ready. Proved without starting an installer, with the published
+  program on a hidden desktop: the update found by itself and by hand, its notes in French, the download, both
+  signatures, an appcast and an installer signed with another key refused, and the session back afterwards. What only a
+  real run shows: the installer waiting for Stilion, installing over it and opening it again. Windows' question can't be
+  refused on a computer where UAC never asks.
+- [x] Give the user the installer's full path, for daily use. From here on, an installer is built whenever
   the user wants one: `./installer/Build-Installer.ps1`, nothing tagged, released or uploaded.
-- [ ] validation commands pass
+- [x] validation commands pass
 
 ### Task 12: Update documentation
 
@@ -815,10 +826,10 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   command, the interface languages, the bottom pane and notifications with their shortcuts;
   building the installer.
 - [ ] `docs/architecture/notifications.md`: what goes there, what stays a dialog, announced once, a toast
-  instead while no window is active. `docs/architecture/releasing.md` (Task 11): the installer and its
-  layout and the key too; ➕ updates have `docs/architecture/updates.md` (Task 10).
+  instead while no window is active. `docs/architecture/releasing.md` (Task 11): the installer's
+  layout too; ➕ updates have `docs/architecture/updates.md` (Task 10).
   `docs/architecture/localization.md` (Task 7): the English glossary.
-- [ ] CLAUDE.md: each new file in "Where the details are", with when to read it; and that Stilion never
+- [ ] CLAUDE.md: each new file in "Where the details are", with when to read it (➕ `releasing.md` is there); and that Stilion never
   writes beside `stilion.exe`.
 - [ ] Tick Phase 2 in `docs/plans/000-master-plan.md`, and change later phases if this one changed them.
 - [ ] validation commands pass

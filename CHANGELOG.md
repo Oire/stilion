@@ -3,7 +3,7 @@
 What changes in Stilion for the people who use it. A version has four numbers, such as 1.0.0.250. Nothing is released
 yet, so everything is under Unreleased.
 
-## Unreleased
+## [Unreleased]
 
 This will be Stilion's first version. It is a code editor for Windows that works well with a screen reader, such as
 JAWS or NVDA, and just as well by sight.
