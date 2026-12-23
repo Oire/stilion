@@ -145,6 +145,11 @@ internal static class Program {
                     return;
                 }
 
+                // Not for a check run: a dialog nobody closes makes it fail, which an error of wxWidgets' should.
+                if (!WxErrorCollector.Start()) {
+                    Log.Warning("App startup: wxWidgets shows its own errors, rather than Stilion logging them");
+                }
+
                 // Before any window, whose text is translated as it's made: a new language takes a new start.
                 var language = InterfaceLanguages.Apply(settings.Current.General.InterfaceLanguage);
                 // Menus, dialogs and the frame follow Windows' light or dark setting, as the editor's
@@ -238,7 +243,14 @@ internal static class Program {
         PrismAnnouncer prism = new();
         try {
             WindowStarter starter = new(
-                () => new MainWindow(folders, settings, prism, grammars, shared.Notifications, shared.Updates),
+                () => {
+                    MainWindow window = new(folders, settings, prism, grammars, shared.Notifications, shared.Updates);
+                    window.Idle += static (_, e) => {
+                        e.Skip();
+                        WxErrorCollector.WriteToLog();
+                    };
+                    return window;
+                },
                 window => window.ShowWithEditorFocused(),
                 session,
                 () => {

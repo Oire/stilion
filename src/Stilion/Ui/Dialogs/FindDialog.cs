@@ -48,11 +48,13 @@ internal sealed class FindDialog: Dialog {
         FindLabel = new StaticText(this, _("Fi&nd what:"));
         // Code, or a pattern.
         FindField = TextDirection.MakeLeftToRight(this, () => new TextCtrl(this));
+        ClipboardHandler.AttachToField(FindField);
         FindField.MinSize = new Size(FromDip(FieldWidth), -1);
         // After the field, so it names nothing; empty until a search has something to say.
         Message = new StaticText(this, String.Empty);
         ReplaceLabel = new StaticText(this, _("Re&place with:"));
         ReplaceField = TextDirection.MakeLeftToRight(this, () => new TextCtrl(this));
+        ClipboardHandler.AttachToField(ReplaceField);
         ReplaceField.MinSize = new Size(FromDip(FieldWidth), -1);
         MatchCaseBox = new CheckBox(this, _("Match &case"));
         // TRANSLATORS: Check box: finds the text only where it isn't a part of a longer word.

@@ -132,6 +132,7 @@ internal sealed class EditorPage: Panel {
         Editor.Idle += OnIdle;
         // A paste's line breaks and VT become \n.
         Editor.Pasting += OnPaste;
+        ClipboardHandler = ClipboardHandler.AttachToEditor(Editor);
 
         ApplyFont(0, Editor.LastPosition);
         SetTabStop();
@@ -197,6 +198,9 @@ internal sealed class EditorPage: Panel {
 
     /// <summary>The document the editor holds: its file, its format, its language, and whether it's modified.</summary>
     internal Document Document { get; }
+
+    /// <summary>Runs the editor's Cut and Copy, and says when another program has the clipboard, for a paste too.</summary>
+    internal ClipboardHandler ClipboardHandler { get; }
 
     /// <summary>What Enter, Tab and Shift+Tab do in the editor.</summary>
     internal AutoIndenter Indenter { get; }
@@ -894,11 +898,28 @@ internal sealed class EditorPage: Panel {
         RememberSelection();
         isEditExpected = true;
         // Not skipped, so neither the key nor the character it makes reaches RichEdit.
-        if (Editor.IsEditable && HandleIndentationKey(e.KeyCode, e.Modifiers)) {
+        if ((Editor.IsEditable && HandleIndentationKey(e.KeyCode, e.Modifiers))
+            || HandleNumpadClipboardKey(e.KeyCode, e.Modifiers)) {
             return;
         }
 
         e.Skip();
+    }
+
+    /// <summary>
+    /// Ctrl+Insert, Shift+Delete and Shift+Insert of the numeric keypad: wxWidgets takes only the other Insert and
+    /// Delete for a copy, a cut and a paste, and RichEdit would run these with no event raised.
+    /// </summary>
+    /// <returns>Whether the key was one of them.</returns>
+    private bool HandleNumpadClipboardKey(KeyCode key, KeyModifiers modifiers) {
+        Action? run = (key, modifiers) switch {
+            (KeyCode.NumpadInsert, KeyModifiers.Control) => Editor.Copy,
+            (KeyCode.NumpadDelete, KeyModifiers.Shift) => Editor.Cut,
+            (KeyCode.NumpadInsert, KeyModifiers.Shift) => Editor.Paste,
+            _ => null,
+        };
+        run?.Invoke();
+        return run is not null;
     }
 
     /// <summary>
@@ -943,10 +964,10 @@ internal sealed class EditorPage: Panel {
 
     /// <summary>
     /// Before the control cuts, from a key, the context menu or the Edit menu: remembers the
-    /// selection, which the cut takes away.
+    /// selection, which the cut takes away. Whether the event goes on to the control is
+    /// <see cref="ClipboardHandler"/>'s to say.
     /// </summary>
     private void OnCut(object? sender, CommandEventArgs e) {
-        e.Skip();
         RememberSelection();
         isEditExpected = true;
     }
@@ -1036,14 +1057,18 @@ internal sealed class EditorPage: Panel {
     /// Ctrl+V, Shift+Insert and the context menu's Paste all go through wxWidgets' Paste, which
     /// sends the control <c>WM_PASTE</c>; wxWidgets raises it as this event first, and handling it
     /// keeps <c>WM_PASTE</c> from RichEdit. Text dragged in and dropped doesn't come here. When the
-    /// clipboard holds no text, or another application has it open, nothing is pasted.
+    /// clipboard holds no text, nothing is pasted; nor when another program has it open, which the user is told.
     /// </remarks>
     private void OnPaste(object? sender, CommandEventArgs e) {
         if (!Editor.IsEditable) {
             return;
         }
 
-        var text = Clipboard.GetText();
+        if (!SystemClipboard.TryGetText(Editor, out var text)) {
+            ClipboardHandler.ShowInUse();
+            return;
+        }
+
         if (String.IsNullOrEmpty(text)) {
             return;
         }

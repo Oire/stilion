@@ -95,6 +95,12 @@ internal static class KeyPresser {
     /// <summary>A key down's flags: a repeat count of 1.</summary>
     private const nint Press = 1;
 
+    /// <summary>
+    /// The flag of a key that isn't on the numeric keypad though it has a twin there, such as Insert
+    /// (<c>KF_EXTENDED</c>, <c>WinUser.h</c>).
+    /// </summary>
+    private const nint Extended = 0x01000000;
+
     /// <summary>A key up's flags: a repeat count of 1, the previous state and the transition set.</summary>
     private static readonly nint Release = unchecked((nint)0xC0000001);
 
@@ -136,11 +142,12 @@ internal static class KeyPresser {
 
     /// <summary>
     /// Presses <paramref name="key"/>, a virtual key, with Shift held, in <paramref name="window"/>:
-    /// its key down and key up, no character, as an arrow key makes none.
+    /// its key down and key up, no character, as an arrow key makes none. <paramref name="isExtended"/> tells
+    /// Insert or Delete from the numeric keypad's.
     /// </summary>
-    public static void PressKeyWithShift(nint window, int key) => WithHeld(ShiftKeys, () => {
-        InteropMethods.SendMessage(window, KeyDown, key, Press);
-        InteropMethods.SendMessage(window, KeyUp, key, Release);
+    public static void PressKeyWithShift(nint window, int key, bool isExtended = false) => WithHeld(ShiftKeys, () => {
+        InteropMethods.SendMessage(window, KeyDown, key, Press | (isExtended ? Extended : 0));
+        InteropMethods.SendMessage(window, KeyUp, key, Release | (isExtended ? Extended : 0));
     });
 
     /// <summary>
@@ -155,11 +162,12 @@ internal static class KeyPresser {
 
     /// <summary>
     /// Presses <paramref name="key"/>, a virtual key, with Ctrl held, in <paramref name="window"/>:
-    /// its key down and key up, no character, as Ctrl with a letter makes none.
+    /// its key down and key up, no character, as Ctrl with a letter makes none. <paramref name="isExtended"/>
+    /// tells Insert or Delete from the numeric keypad's.
     /// </summary>
-    public static void PressKeyWithControl(nint window, int key) => WithHeld(ControlKeys, () => {
-        InteropMethods.SendMessage(window, KeyDown, key, Press);
-        InteropMethods.SendMessage(window, KeyUp, key, Release);
+    public static void PressKeyWithControl(nint window, int key, bool isExtended = false) => WithHeld(ControlKeys, () => {
+        InteropMethods.SendMessage(window, KeyDown, key, Press | (isExtended ? Extended : 0));
+        InteropMethods.SendMessage(window, KeyUp, key, Release | (isExtended ? Extended : 0));
     });
 
     /// <summary><c>VK_F10</c> (<c>WinUser.h</c>).</summary>

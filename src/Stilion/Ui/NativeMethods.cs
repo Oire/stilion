@@ -4,7 +4,7 @@ namespace Oire.Stilion.Ui;
 
 /// <summary>
 /// The Win32 functions the interface reads the keyboard, the menus, dialogs, the input method, the high
-/// contrast setting and the system's colors through.
+/// contrast setting and the system's colors through, and finds out who has the clipboard with.
 /// </summary>
 internal static partial class NativeMethods {
     /// <summary>
@@ -23,6 +23,39 @@ internal static partial class NativeMethods {
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool IsWindowEnabled(nint window);
+
+    /// <summary>
+    /// <c>OpenClipboard</c> (<c>WinUser.h</c>): opens the clipboard for <paramref name="owner"/>; false when
+    /// another window has it open.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool OpenClipboard(nint owner);
+
+    /// <summary><c>CloseClipboard</c> (<c>WinUser.h</c>).</summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool CloseClipboard();
+
+    /// <summary><c>GetClipboardSequenceNumber</c> (<c>WinUser.h</c>): a number that rises with each change of the clipboard.</summary>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial uint GetClipboardSequenceNumber();
+
+    /// <summary><c>GetClipboardOwner</c> (<c>WinUser.h</c>): the window that last put something on the clipboard, or 0.</summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint GetClipboardOwner();
+
+    /// <summary>
+    /// <c>GetWindowThreadProcessId</c> (<c>WinUser.h</c>): the thread that created the window, and its process in
+    /// <paramref name="processId"/>.
+    /// </summary>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial uint GetWindowThreadProcessId(nint window, out uint processId);
 
     /// <summary><c>GetCurrentThreadId</c> (<c>processthreadsapi.h</c>).</summary>
     [LibraryImport("kernel32.dll")]

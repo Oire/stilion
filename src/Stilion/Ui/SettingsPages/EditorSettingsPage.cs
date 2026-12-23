@@ -37,6 +37,7 @@ internal sealed class EditorSettingsPage: SettingsPanel {
         // wxWidgets leaves a read-only single-line field out of Tab's order unless it's asked in
         // (wxTextCtrl::AcceptsFocusFromKeyboard), and a screen reader user must reach the value.
         FontField.EnableFocusFromKeyboard();
+        ClipboardHandler.AttachToField(FontField);
         // After the field, so the field is read before the button that changes it.
         FontButton = new Button(this, _("C&hange Font..."));
         FontButton.Click += (_, _) => ChangeFont();
@@ -51,6 +52,7 @@ internal sealed class EditorSettingsPage: SettingsPanel {
         // TRANSLATORS: {0} is the largest size a file can have and open, in megabytes.
         LimitLabel = AddLabel(_("&Color files up to this size, in megabytes, 1 to {0}:", MaximumLargeFileLimit));
         Limit = new TextCtrl(this, settings.LargeFileLimitMegabytes.ToString(CultureInfo.CurrentCulture));
+        ClipboardHandler.AttachToField(Limit);
         AddField(Limit);
         FontField.MinSize = new Size(FromDip(FontFieldWidth), -1);
         ChooseFont = AskForFont;

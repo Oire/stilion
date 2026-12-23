@@ -249,6 +249,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             page.IsWordWrapped = this.settings.Current.Editor.WordWrap;
             // Pages are added once the catalog is filled, from the first untitled one on.
             page.EditorContextMenu = new EditorContextMenu(page.Editor, Commands);
+            page.ClipboardHandler.ShowInUse = () => ShowError(FailureMessages.ClipboardInUse);
             // Lines Tab and Shift+Tab change through TOM, which screen readers don't echo.
             page.Indenter.Announce = message => Announcer.Announce(message, AnnouncementPriority.Medium);
         };

@@ -7,7 +7,7 @@ namespace Oire.Stilion.Ui;
 /// <summary>
 /// What the user is told, in one sentence, when a file or folder couldn't be changed: the messages
 /// the explorer and the documents share, built from a <see cref="WorkspaceError"/> and the item's name,
-/// and why one of the app's own files couldn't be (<see cref="Reason"/>).
+/// why one of the app's own files couldn't be (<see cref="Reason"/>), and that the clipboard is in use.
 /// </summary>
 internal static class FailureMessages {
     /// <summary>
@@ -17,6 +17,11 @@ internal static class FailureMessages {
     public static string InUse(string name) =>
         // TRANSLATORS: {0} is the name of a file or a folder.
         _("{0} is open in another program. Close it there and try again.", name);
+
+    /// <summary>
+    /// Another program has the clipboard open, so nothing was cut, copied or pasted: the same sentence for each.
+    /// </summary>
+    public static string ClipboardInUse => _("Another program is using the clipboard. Try again.");
 
     /// <summary>What the user is told when <paramref name="name"/> couldn't be renamed, for <paramref name="error"/>.</summary>
     public static string Rename(string name, WorkspaceError error) => error switch {

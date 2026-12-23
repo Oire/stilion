@@ -104,6 +104,8 @@ internal sealed class ExplorerPane: Panel {
         Tree.ItemKeyDown += OnItemKeyDown;
         Tree.LabelEditStarting += OnLabelEditStarting;
         Tree.LabelEditEnding += OnLabelEditEnding;
+        // The rename field's, whose event comes up to the tree.
+        Tree.Pasting += OnPasting;
         Disposed += (_, _) => Cancel();
     }
 
@@ -182,7 +184,7 @@ internal sealed class ExplorerPane: Panel {
     internal Func<string, string, Func<string, string?>, string?> AskName { get; set; }
 
     /// <summary>Puts text on the clipboard, saying whether it could; tests replace it, so they never touch the user's clipboard.</summary>
-    internal Func<string, bool> SetClipboardText { get; set; } = static text => Clipboard.SetText(text) && Clipboard.Flush();
+    internal Func<string, bool> SetClipboardText { get; set; } = SystemClipboard.TrySetText;
 
     /// <summary>Shows a file or folder selected in File Explorer, saying whether it could; tests replace it.</summary>
     internal Func<string, bool> RevealInFileExplorer { get; set; } = ShowInFileExplorer;
@@ -603,7 +605,7 @@ internal sealed class ExplorerPane: Panel {
 
         var text = isRelative ? workspace.GetRelativePath(node.Path) : node.Path;
         if (!SetClipboardText(text)) {
-            ShowError(_("Stilion couldn't use the clipboard. Try again."));
+            ShowError(FailureMessages.ClipboardInUse);
             return false;
         }
 
@@ -734,6 +736,18 @@ internal sealed class ExplorerPane: Panel {
             AccessibleNamer.SetName(field, _("Rename {0}", node.Name));
         } catch (InvalidOperationException error) {
             logger.Warning(error, "Unable to name the rename field of {Path}", node.Path);
+        }
+    }
+
+    /// <summary>
+    /// Before a paste into the rename field: says so when another program has the clipboard. It's announced, never
+    /// shown in a message box, which would take the focus and so end the rename.
+    /// </summary>
+    private void OnPasting(object? sender, CommandEventArgs e) {
+        if (SystemClipboard.WaitUntilFree(this)) {
+            e.Skip();
+        } else {
+            announcer.Announce(FailureMessages.ClipboardInUse, AnnouncementPriority.High);
         }
     }
 

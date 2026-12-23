@@ -965,7 +965,7 @@ public sealed class ExplorerPaneTests: IDisposable {
         pane.CopyPath(main, isRelative: false).Should().BeFalse();
         pane.CopyPath(main, isRelative: true).Should().BeFalse();
 
-        errors.Should().Equal("Stilion couldn't use the clipboard. Try again.", "Stilion couldn't use the clipboard. Try again.");
+        errors.Should().Equal(FailureMessages.ClipboardInUse, FailureMessages.ClipboardInUse);
         announcer.Messages.Should().BeEmpty("nothing was copied");
     });
 

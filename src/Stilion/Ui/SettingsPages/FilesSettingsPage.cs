@@ -30,6 +30,7 @@ internal sealed class FilesSettingsPage: SettingsPanel {
             style: TextCtrlStyle.MultiLine | TextCtrlStyle.DontWrap
         ));
         Excludes.MinSize = new Size(-1, GetTextExtent("X").Height * ExcludeLines + FromDip(8));
+        ClipboardHandler.AttachToField(Excludes);
         AddField(Excludes, 1);
         ConfirmDelete = new CheckBox(this, _("As&k before moving files and folders to the Recycle Bin")) {
             IsChecked = settings.ConfirmDelete,
@@ -57,6 +58,7 @@ internal sealed class FilesSettingsPage: SettingsPanel {
             FilesSettings.MaximumAutoSaveDelayMilliseconds
         ));
         Delay = new TextCtrl(this, settings.AutoSaveDelayMilliseconds.ToString(CultureInfo.CurrentCulture));
+        ClipboardHandler.AttachToField(Delay);
         AddField(Delay);
         ShowEnabled();
         Finish();

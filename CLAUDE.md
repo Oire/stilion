@@ -163,6 +163,10 @@ The rules most easily broken from outside their area; each is explained, with th
   `SetStyle`, `SetFont` or `SetDefaultStyle`. Coloring leaves the text, the selection, the scroll
   position, undo and the modified flag alone, and is silent to screen readers.
 - **Every paste and drop is plain text**, and the text's lines are split at `\n` alone.
+- **The clipboard goes through `SystemClipboard`**, and every text field of a dialog calls
+  `ClipboardHandler.AttachToField`, so the user is told when another program has it.
+- **wxWidgets' own errors go to Stilion's log**, never to its dialog (`WxErrorCollector`): when a call fails, say
+  what it means to the user.
 - **Every RichEdit editor gets `UiaProviderBlocker`**, attached right after the editor is created.
 - **A `[GeneratedComInterface]` declares every method of its header, in order**: a wrong slot crashes or
   silently does something else.

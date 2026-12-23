@@ -67,6 +67,7 @@ internal sealed class LanguageDialog: Dialog {
         FilterLabel = new StaticText(this, _("&Filter:"));
         // What is typed is a language's name, such as C#, as the list shows it.
         Filter = TextDirection.MakeLeftToRight(this, () => new TextCtrl(this));
+        ClipboardHandler.AttachToField(Filter);
         // TRANSLATORS: A programming language, such as C#.
         ListLabel = new StaticText(this, _("&Language:"));
         List = new ListBox(this, [], style: ListBoxStyle.Single);

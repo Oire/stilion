@@ -64,6 +64,7 @@ internal sealed class GoToLineDialog: Dialog {
         FieldLabel = new StaticText(this, _("&Line number, 1 to {0}:", lines.LineCount));
         // "12:5" in every language: the line comes first.
         Field = TextDirection.MakeLeftToRight(this, () => new TextCtrl(this));
+        ClipboardHandler.AttachToField(Field);
         Field.MinSize = new Size(FromDip(FieldWidth), -1);
         Field.ChangeValue(currentLine.ToString(CultureInfo.CurrentCulture));
         // After the field, so it names nothing; empty until a line can't be gone to.

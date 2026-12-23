@@ -44,6 +44,7 @@ internal sealed class NameDialog: Dialog {
         FieldLabel = new StaticText(this, _("&Name:"));
         // The name of a file or a folder.
         Field = TextDirection.MakeLeftToRight(this, () => new TextCtrl(this));
+        ClipboardHandler.AttachToField(Field);
         Field.MinSize = new Size(FromDip(FieldWidth), -1);
         Field.ChangeValue(initialName);
         // After the field, so it names nothing; empty until a name can't be taken.

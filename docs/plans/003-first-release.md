@@ -844,6 +844,12 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   them in a window station apart, which has its own clipboard; the two classes that need visible windows, and use no
   clipboard, stay beside the user's (`docs/architecture/testing.md`). That run had hung in a dialog wxWidgets shows by
   itself when another program has the clipboard open (trypsynth/wxkit#70), which the tests now prevent.
+- [x] ➕ Say once, in Stilion's own words, that another program has the clipboard: Cut and Copy said nothing, Paste
+  opened wxWidgets' technical dialog, and Copy Path opened it beside its own message. wxWidgets' errors go to
+  Stilion's log (`docs/architecture/editor.md`, "The clipboard belongs to one program at a time").
+- [x] ➕ Keep RichEdit loaded until the process ends: the tests, and the app's Debug build, crashed in `combase.dll` as
+  they ended (wxWidgets/wxWidgets#27618). The published build didn't.
+- [x] ➕ Type Enter and Tab once in the editor: the Ctrl+Tab switcher gave RichEdit the keys the page had handled.
 - [x] validation commands pass, ➕ but for `./installer/Test-Installer.ps1` (Task 9)
 
 ## Technical details

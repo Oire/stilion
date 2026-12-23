@@ -85,6 +85,7 @@ internal sealed class UpdateDialog: Dialog {
             style: TextCtrlStyle.ReadOnly | TextCtrlStyle.MultiLine
         );
         Notes.EnableFocusFromKeyboard();
+        ClipboardHandler.AttachToField(Notes);
         Notes.MinSize = new Size(
             GetTextExtent(new string('x', NotesSize.Width)).Width,
             GetTextExtent("x").Height * NotesSize.Height

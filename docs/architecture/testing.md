@@ -32,8 +32,10 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   thread to take work: when it stops, waiting in a loop that isn't wxWidgets', `GuiThreadGuard` fails the test
   after 30 seconds and says how the thread was found and which windows it shows, or ends the run.
 - **wxWidgets' own error dialogs.** What it logs as an error, such as a clipboard another program has open, it shows
-  in a dialog at the next idle time, which nobody closes in a test. `WxErrorCollector` takes these for the whole
-  run, and `Gui.Run` writes them to the log.
+  in a dialog at the next idle time, which nobody closes in a test. `WxErrorCollector`, the app's own, takes these
+  for the whole run, and `Gui.Run` writes them to the log.
+- **A clipboard in use** is a `ClipboardHolder`'s, which keeps it open from another thread. It goes in the `clipboard`
+  part (above), never where the clipboard is the user's: other programs would wait for it.
 - **Never the foreground.** A test shows its windows with `ShowWithoutActivating`
   (`MainWindowBuilder.ShowInBackground` for a main window), never `Show` or `Raise`, which can take
   the foreground: the user would lose their place, and their keys and clicks would reach the test.

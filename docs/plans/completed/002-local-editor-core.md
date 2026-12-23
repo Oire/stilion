@@ -225,9 +225,9 @@ section says what still waits; what landed, and what Punctum keeps all the same,
   each subclass the editor's window with `SetWindowSubclass`, and so does `AccessibleNamer`, for the
   windows it names.
 - ➕ **wxWidgets' own dialog when another program has the clipboard open**, trypsynth/wxkit#70 (posted 2026-12-23):
-  it opens at the next idle time, though WxKit's calls say that they failed. The tests take what wxWidgets logs
-  (`WxErrorCollector`), which goes once nothing else needs it. The app keeps no workaround: after Copy Path, the user
-  may see that dialog beside the app's own message, and after Paste, that dialog alone.
+  it opens at the next idle time, though WxKit's calls say that they failed. `WxErrorCollector` takes what wxWidgets
+  logs, through entry points WxKit keeps for itself: the app writes it to its log, and says itself what failed. Check
+  those entry points when WxKit moves; a public way to receive wxWidgets' errors would replace them.
 - ➕ **RichEdit unloaded too early**, wxWidgets/wxWidgets#27618 (posted 2026-12-23): wxWidgets frees `msftedit.dll`
   before COM lets go of the text another program holds, which crashes in `combase.dll` as the process ends. Until
   a release keeps it, `RichEditLibrary.KeepLoaded` does, in the app and in the tests.

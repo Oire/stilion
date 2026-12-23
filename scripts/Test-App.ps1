@@ -31,7 +31,7 @@ $namespace = "Oire.Stilion.Tests"
 # all the parts apart from the user share one. Whatever isn't named here runs in a part of its own, "rest".
 $parts = [ordered]@{
     clipboard = "Ui.EditorPageTests", "Ui.EditorContextMenuTests", "Ui.ClipboardSnapshotTests",
-        "Editing.PlainTextDropTests", "WxErrorCollectorTests"
+        "Ui.ClipboardInUseTests", "Editing.PlainTextDropTests"
     window = "Ui.MainWindowTests", "Ui.PaneNavigatorTests", "Ui.EditorTabsTests", "Ui.ThemeMenuTests",
         "Ui.WordWrapTests"
     coloring = "Coloring.ColoringControllerTests", "Coloring.ColoringLeavesEditingAloneTests",

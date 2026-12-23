@@ -1,3 +1,4 @@
+using Oire.Stilion.Services;
 using WxKit;
 
 namespace Oire.Stilion.Tests;
@@ -27,7 +28,11 @@ internal static class Gui {
     /// </summary>
     public static void Start() {
         ThreadId = Ui.NativeMethods.GetCurrentThreadId();
-        WxErrorCollector.Start();
+        // Nobody is there to close wxWidgets' dialog, and a test would wait behind it for ever.
+        if (!WxErrorCollector.Start()) {
+            throw new InvalidOperationException("wxWidgets' errors can't be taken, so each would show a dialog.");
+        }
+
         Ui.ForegroundBlocker.Install();
         _keeper = new Frame(null, "Stilion tests");
         Application.UnhandledException += (_, e) => {
