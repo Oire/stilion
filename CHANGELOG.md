@@ -1,0 +1,54 @@
+# Changelog
+
+What changes in Stilion for the people who use it. A version has four numbers, such as 1.0.0.250. Nothing is released
+yet, so everything is under Unreleased.
+
+## Unreleased
+
+This will be Stilion's first version. It is a code editor for Windows that works well with a screen reader, such as
+JAWS or NVDA, and just as well by sight.
+
+### Editing
+
+- Open files in tabs, and a folder's files in a tree beside them. Ctrl+Tab goes to the tab you used last, or to the
+  next one if you prefer.
+- Your code is colored in many languages, among them C#, C++, JavaScript, Python, PHP, Rust, Kotlin and Haskell. You
+  can add more from VS Code extensions.
+- Find and replace text in the open file, with regular expressions if you like, and go to any line by its number.
+- Your screen reader says what Undo and Redo changed.
+- Stilion follows `.editorconfig` files. Enter keeps the line's indentation, and Tab and Shift+Tab indent the lines you
+  selected, or move them back.
+- Files keep their encoding and their line endings, and you can choose others. A file with mixed line endings gets one
+  kind, and Stilion tells you.
+- Long lines wrap if you want them to. Line numbers still count the file's own lines.
+
+### Files and folders
+
+- In the tree, create, rename and delete files and folders. What you delete goes to the Recycle Bin, and Stilion asks
+  first unless you turn that off. Files that Git ignores aren't shown.
+- When another program changes an open file, Stilion loads it again. It asks first if you have unsaved changes in it.
+- Stilion can save your files by itself, after a delay or when you leave the editor.
+- Closing Stilion never makes you decide what to save. Your windows, folders, tabs and unsaved changes are back the next
+  time you start it. If it can't keep them, it asks you.
+
+### Appearance and languages
+
+- There are light and dark themes, and Stilion follows Windows' high contrast. It can switch between light and dark
+  with Windows, or keep the theme you pick. You can import VS Code's themes.
+- The interface is in English, French, German, Russian, Ukrainian and Hebrew, which is laid out from right to left. It
+  follows Windows' language, or the one you pick in Settings.
+
+### Keyboard and screen readers
+
+- Everything can be done from the keyboard, and the menus show each command's shortcut. F6 goes from one part of the
+  window to the next.
+- Notifications are listed in the panel under the editor, which Ctrl+K N opens, so you can come back to one later. While
+  you use another program, they come as Windows notifications, unless you turn those off.
+
+### Installing and updating
+
+- The installer sets Stilion up for everyone who uses the computer, or for you alone.
+- Type `stilion` in a terminal, with a file or a folder, to open it. `stilion file.cs:12` opens the file at line 12.
+- Stilion looks for a new version once a day, unless you turn that off, or when you choose Help, Check for Updates. It
+  shows what is new in your language, and installs only what Oire signed. Your tabs and unsaved changes are back
+  afterwards.

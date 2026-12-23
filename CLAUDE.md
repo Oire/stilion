@@ -39,6 +39,9 @@ full.
 - `docs/architecture/updates.md`: finding, checking and installing a new version, what is refused, and how Stilion
   and its installer wait for each other. Read it before touching `UpdateService` and the types beside it,
   `UpdateController`, `UpdateDialog`, or what `installer/stilion.iss` does for `/UPDATE`.
+- `docs/architecture/releasing.md`: installers and releases built by hand, the update key and its backup, the release
+  notes, why there is no `v1.0.0` tag, the steps of a release. Read it before building an installer to give to anyone,
+  tagging, or touching `installer/Build-Installer.ps1` and its modules, `CHANGELOG.md` or `changelogs/`.
 - `docs/architecture/testing.md`: GUI tests, windows and keys without the foreground, the clipboard, JAWS
   on the developer's machine, silence checks. Read it before writing or changing a test in
   `tests/Stilion.Tests`.

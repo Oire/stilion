@@ -4,9 +4,10 @@ Part of the repository's conventions: `CLAUDE.md` holds the rules that apply eve
 these files.
 
 Stilion finds a newer version in an appcast, NetSparkle's format, at `App.AppcastUrl`, and its installer updates
-it. The appcast and the installers are signed with one Ed25519 key, whose public half is `App.UpdatePublicKey`.
-While that is empty (docs/plans/003-first-release.md, Task 11 makes the key), no server is asked anything and every
-check fails.
+it. The appcast and the installers are signed with one Ed25519 key, whose public half is `App.UpdatePublicKey`;
+`docs/architecture/releasing.md` says where the private half is, and how the appcast is made. Every Stilion that isn't
+run apart asks that address, a build started from the source too. Without a public key no server would be asked
+anything, and every check would fail.
 
 - **What is refused** (`UpdateService`), each with a test in `UpdateServiceTests`: an appcast without the right
   signature, before anything in it is read; a version that isn't newer, whatever its signature; an address that isn't

@@ -56,6 +56,13 @@ internal sealed class SignedAppcast: IDisposable {
         return Convert.ToBase64String(signer.GenerateSignature());
     }
 
+    /// <summary>Writes the test's key pair into <paramref name="folder"/>, in the files the release script reads.</summary>
+    public void WriteKeyPair(string folder) {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "NetSparkle_Ed25519.priv"), Convert.ToBase64String(seed));
+        File.WriteAllText(Path.Combine(folder, "NetSparkle_Ed25519.pub"), PublicKey);
+    }
+
     /// <summary>Puts the installer on the server, and an appcast offering it as <paramref name="version"/>.</summary>
     /// <param name="version">The version offered.</param>
     /// <param name="address">Where the appcast says the installer is; where it is when null.</param>

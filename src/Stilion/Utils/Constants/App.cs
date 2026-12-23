@@ -47,11 +47,10 @@ internal static class App {
 
     /// <summary>
     /// The Ed25519 public key the appcast and the installers are signed with, base64 of 32 bytes: what the
-    /// <c>.pub</c> file in <c>keys/</c> holds once the pair is made (docs/plans/003-first-release.md, Task 11).
-    /// Empty until then, so no appcast is even asked for. Once it's there it never changes: installed copies take
-    /// only what is signed with it.
+    /// <c>.pub</c> file in the maintainer's <c>keys/</c> holds (docs/architecture/releasing.md). It never changes:
+    /// installed copies take only what is signed with it.
     /// </summary>
-    public const string UpdatePublicKey = "";
+    public const string UpdatePublicKey = "WB8BDFXCBt1C16KBg0dS9wEJzszl35nuKnyHSpeiJ2Q=";
 
     /// <summary>The installer's <c>AppId</c>, which Windows' list of installed apps knows Stilion by.</summary>
     public const string InstallerId = "{5090A553-DEF5-4B00-BD5F-7CF38FBB7D8F}";

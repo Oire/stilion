@@ -12,6 +12,11 @@ distributed before version 1.
   (`winget install --id Microsoft.Azure.ArtifactSigningClientTools --exact`), and `signing.json`, copied from
   `signing.example.json`. The credentials come from the environment (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`,
   `AZURE_CLIENT_CERTIFICATE_PATH`), or else from `az login`.
+- To make the appcast that offers an installer to installed copies: NetSparkle's generator,
+  `dotnet tool install --global NetSparkleUpdater.Tools.AppCastGenerator`, and Stilion's update key in `keys`. The
+  key is restored from its backup, never made again (`docs/architecture/releasing.md`).
+- To upload both: `deploy.json`, copied from `deploy.example.json`, with the server's name in your SSH configuration
+  and the folder there.
 
 `signing.json`, `deploy.json` and the `keys` folder, which updates are signed with, stay on the maintainer's
 machine: git ignores them.
@@ -27,6 +32,12 @@ This publishes `stilion.exe`, runs its smoke check on a hidden desktop, and comp
 stops, unless you add `-AllowDirty` for a trial build. `-NoPublish` takes the `stilion.exe` already in
 `artifacts/publish`. When there is a `signing.json`, `stilion.exe`, the installer and the uninstaller are signed;
 `-NoSign` leaves them unsigned.
+
+`-Appcast` also writes `appcast.xml` and `appcast.xml.signature` beside the installer, signed with the update key,
+with the release notes from `changelogs` in every interface language. `-NotesPath` and `-KeyPath` name other folders,
+for a trial. It stops when a language has no notes, when the key isn't the one Stilion knows, and when the installer
+isn't signed and you didn't add `-NoSign`. `-Deploy` does the same, then uploads everything; nothing is uploaded
+before version 1. The steps of a release are in `docs/architecture/releasing.md`.
 
 ## What it installs
 
@@ -78,5 +89,7 @@ says whether the test could run. `-Verbose` lists each check.
 - `stilion.iss`: the installer. `PathEntry.iss` is its code that edits `PATH`.
 - `Languages/Custom.<language>.isl`: Stilion's own texts, one file for each interface language, following
   [the glossaries](../docs/glossaries). They have a byte order mark, which Inno Setup needs to read them.
+- `Release.psm1`: what a release needs besides the installer: the checks of the key and of the upload's
+  configuration, and the appcast. `AppcastNotes.psm1` puts the release notes in it and signs it.
 - `bin`: the `stilion` command, for cmd.exe and PowerShell, and for Git Bash.
 - `tests`: what `Test-Installer.ps1` compiles.

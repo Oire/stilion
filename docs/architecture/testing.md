@@ -45,6 +45,10 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
 - **The installer.** `InstallerScriptTests` compare `installer/stilion.iss` and its message files with the app.
   `./installer/Test-Installer.ps1` really installs Stilion on the computer it runs on, for everyone too, and edits
   both `PATH`s (`installer/README.md` says what it changes): run it only when that computer's user has agreed.
+- **The release scripts.** `AppcastScriptTests` run the functions of `installer/Release.psm1` and `AppcastNotes.psm1` on
+  files and keys of the test's own, never `Build-Installer.ps1` itself, which could upload once there is a
+  `deploy.json`, nor the repository's `keys/`. Those that need `netsparkle-generate-appcast` are skipped without it, as
+  on CI.
 - **Updates.** No test starts an installer, nor asks a server but its own on this computer
   (`docs/architecture/updates.md`).
 - **Keys through `CharHook`.** wxWidgets raises it for no key posted to a window but Escape, so a chord's keys

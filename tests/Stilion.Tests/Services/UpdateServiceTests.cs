@@ -132,7 +132,6 @@ public sealed class UpdateServiceTests: IDisposable {
         await CheckShouldBeRefused(appcast.CreateService(), "404");
     }
 
-    // As every build until Task 11 makes the key.
     [Theory]
     [InlineData("")]
     [InlineData("not a key")]
@@ -418,6 +417,6 @@ public sealed class UpdateServiceTests: IDisposable {
         UpdateSource.Stilion.AppcastAddress.Host.Should().EndWith(".oire.dev");
     }
 
-    [Fact(Skip = "Until Task 11")]
+    [Fact]
     public void TheAppHasAKeyToCheckUpdatesWith() => UpdateService.IsPublicKey(App.UpdatePublicKey).Should().BeTrue();
 }
