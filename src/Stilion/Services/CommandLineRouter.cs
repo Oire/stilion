@@ -59,12 +59,11 @@ internal sealed class CommandLineRouter {
     internal MainWindow? LastActive => windows.LastOrDefault(IsOpen);
 
     /// <summary>
-    /// Brings a window to the front, restored if it's minimized, and makes it the foreground window
-    /// (<see cref="Window.Raise"/>, which wxWidgets does with <c>SetForegroundWindow</c>): the copy
-    /// started later let this one (<c>AllowSetForegroundWindow</c>, which WxKit's
-    /// <see cref="SingleInstance.Claim"/> calls). Tests replace it: a test never takes the foreground.
+    /// Brings a window to the front (<see cref="MainWindow.BringForward"/>): the copy started later let this one
+    /// take the foreground (<c>AllowSetForegroundWindow</c>, which WxKit's <see cref="SingleInstance.Claim"/>
+    /// calls). Tests replace it: a test never takes the foreground.
     /// </summary>
-    internal Action<MainWindow> BringForward { get; set; } = BringToFront;
+    internal Action<MainWindow> BringForward { get; set; } = static window => window.BringForward();
 
     /// <summary>Whether a window is the active window; tests replace it, since theirs never are.</summary>
     internal Func<MainWindow, bool> IsActive { get; set; } = static window => window.IsActive;
@@ -308,22 +307,4 @@ internal sealed class CommandLineRouter {
         IsOpen(window) && window.Workspace is null && window.Tabs.Pages.All(page =>
             page.Document.IsUntitled && !page.Document.IsModified && page.Editor.LastPosition == 0
         );
-
-    /// <summary>
-    /// Brings <paramref name="window"/> to the front: shown, restored if it's minimized, and made the
-    /// foreground window.
-    /// </summary>
-    private static void BringToFront(MainWindow window) {
-        if (!IsOpen(window)) {
-            return;
-        }
-
-        if (window.IsMinimized) {
-            window.Restore();
-        } else if (!window.IsShown) {
-            window.Show();
-        }
-
-        window.Raise();
-    }
 }

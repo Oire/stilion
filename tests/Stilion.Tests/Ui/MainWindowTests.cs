@@ -206,7 +206,7 @@ public sealed class MainWindowTests: IDisposable {
         var view = window.MenuBar!.Menus[2];
 
         var items = view.Items.Where(item => !item.IsSeparator).ToList();
-        items.Take(11).Select(item => item.Id).Should().Equal(
+        items.Take(12).Select(item => item.Id).Should().Equal(
             (int)CommandId.NextPane,
             (int)CommandId.PreviousPane,
             (int)CommandId.Explorer,
@@ -215,15 +215,16 @@ public sealed class MainWindowTests: IDisposable {
             (int)CommandId.Panel,
             (int)CommandId.TallerPanel,
             (int)CommandId.ShorterPanel,
+            (int)CommandId.Notifications,
             (int)CommandId.WordWrap,
             (int)CommandId.ChangeLanguage,
             (int)CommandId.ImportLanguage
         );
-        items.Should().HaveCount(12);
-        items[11].SubMenu.Should().BeSameAs(window.ThemeMenu.Submenu, "View, Theme comes last");
-        view.Items.Select(item => item.IsSeparator).Take(10).Should().Equal(
-            [false, false, true, false, false, false, false, false, false, true],
-            "moving between the panes, then the explorer, the panel and their sizes, each a group of its own"
+        items.Should().HaveCount(13);
+        items[12].SubMenu.Should().BeSameAs(window.ThemeMenu.Submenu, "View, Theme comes last");
+        view.Items.Select(item => item.IsSeparator).Take(11).Should().Equal(
+            [false, false, true, false, false, false, false, false, false, false, true],
+            "moving between the panes, then the explorer, the panel, their sizes and the notifications, each a group of its own"
         );
         window.MenuBar!.Menus[1].Items.Select(item => item.Id).Should().NotContain((int)CommandId.WordWrap);
     });
@@ -524,7 +525,7 @@ public sealed class MainWindowTests: IDisposable {
         window.Page.DocumentName.Should().Be("sample.php");
         MsaaReader.Read(window.Editor.NativeHandle, ObjectId.Client)
             .Name.Should().Be("sample.php", "the editor is named after the file");
-        StatusFields(window).Should().Equal("", "Line 1, column 1", "UTF-8", "CRLF", "PHP", "", "");
+        StatusFields(window).Should().Equal("", "Line 1, column 1", "UTF-8", "CRLF", "PHP", "", "", "");
         var comment = window.Editor.Value.IndexOf("//", StringComparison.Ordinal);
         new TextColorizer(window.Editor).GetColor(comment).Should().Be(0x008000, "Light+ colors a PHP comment green");
     });
@@ -569,7 +570,7 @@ public sealed class MainWindowTests: IDisposable {
 
     [Fact]
     public Task ShowsTheStatusOfAnUntitledDocument() => WithWindow(window => {
-        StatusFields(window).Should().Equal("", "Line 1, column 1", "UTF-8", "LF", "Plain Text", "", "");
+        StatusFields(window).Should().Equal("", "Line 1, column 1", "UTF-8", "LF", "Plain Text", "", "", "");
         window.Format.Should().Be(Document.UntitledFormat);
     });
 
@@ -753,7 +754,7 @@ public sealed class MainWindowTests: IDisposable {
         window.Page.Viewport.LastVisibleLine.Should().Be(299);
         window.Editor.InsertionPoint
             .Should().Be(window.Editor.LastPosition, "coloring leaves the insertion point where it is");
-        StatusFields(window).Should().Equal("", $"Line 300, column {lastLineLength + 1}", "UTF-8", "LF", "C#", "", "");
+        StatusFields(window).Should().Equal("", $"Line 300, column {lastLineLength + 1}", "UTF-8", "LF", "C#", "", "", "");
     });
 
     [Fact]
@@ -767,7 +768,7 @@ public sealed class MainWindowTests: IDisposable {
         MsaaReader.Read(statusBar.NativeHandle, ObjectId.Client).Role.Should().Be(MsaaReader.RoleStatusBar);
         MsaaReader.ReadChildren(statusBar.NativeHandle, ObjectId.Client)
             .Select(field => field.Name ?? "")
-            .Should().Equal("", "Line 1, column 1", "UTF-8", "LF", "C#", "", "");
+            .Should().Equal("", "Line 1, column 1", "UTF-8", "LF", "C#", "", "", "");
     });
 
     [Fact]

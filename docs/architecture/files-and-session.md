@@ -46,7 +46,8 @@ these files.
 - **Auto save** (`AutoSaver`, off by default): after a delay or when the focus leaves the editor. It
   never asks and shows no dialog: it skips an untitled document (hot exit keeps it) and anything that
   would need a question, holds off while the user is asked something or an input method composes,
-  and a failure is said once, on the status bar and through the announcer. It reads the file first
+  and a failure is told once, on the status bar and in a notification (`NotificationCenter`), which goes once
+  the file is saved or its tab closes. It reads the file first
   and never writes over one changed or gone since the app read or wrote it (the disk check then
   asks), nor saves a tab restored from its backup before that tab's file is checked.
 - **Changes on disk.** The explorer (`ExplorerPane`) loads a folder on its first expansion

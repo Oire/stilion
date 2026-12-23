@@ -5,6 +5,7 @@ using Oire.Stilion.Editing;
 using Oire.Stilion.Engine.Ignoring;
 using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Engine.Workspaces;
+using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
 using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Services.Session;
@@ -56,7 +57,7 @@ namespace Oire.Stilion.Ui;
 /// on the GUI thread.
 /// </para>
 /// </remarks>
-internal sealed class MainWindow: Frame {
+internal sealed class MainWindow: Frame, INotificationWindow {
     /// <summary>
     /// The size the window opens at, in device-independent pixels, unless the session restores its own.
     /// </summary>
@@ -64,9 +65,10 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>
     /// The width of each status bar field, in the order of <see cref="StatusBarField"/>, in
-    /// device-independent pixels; the messages field, -1, takes what the others leave.
+    /// device-independent pixels; the messages field, -1, takes what the others leave. The connection and the
+    /// problems, empty until Phases 5 and 4, take next to nothing until then: 100 and 90 will do.
     /// </summary>
-    private static readonly int[] FieldWidths = [-1, 150, 110, 50, 110, 100, 90];
+    private static readonly int[] FieldWidths = [-1, 150, 110, 50, 110, 10, 10, 120];
 
     private readonly AppFolders folders;
     private readonly SettingsService settings;
@@ -112,8 +114,18 @@ internal sealed class MainWindow: Frame {
     /// The app's one catalog of languages (<see cref="CreateGrammars"/>), which every window shares; a
     /// catalog of the window's own when null.
     /// </param>
-    public MainWindow(AppFolders folders, SettingsService settings, PrismAnnouncer prism, GrammarCatalog? grammars = null)
-        : this(folders, settings, AnnouncerFor(prism), grammars) { }
+    /// <param name="notifications">
+    /// The app's one center of notifications, which every window lists; one of the window's own, with no
+    /// Windows notifications, when null.
+    /// </param>
+    public MainWindow(
+        AppFolders folders,
+        SettingsService settings,
+        PrismAnnouncer prism,
+        GrammarCatalog? grammars = null,
+        NotificationCenter? notifications = null
+    )
+        : this(folders, settings, AnnouncerFor(prism), grammars, notifications) { }
 
     /// <summary>
     /// The app's announcer for a window, made of its live region: <paramref name="prism"/> first, and
@@ -153,13 +165,15 @@ internal sealed class MainWindow: Frame {
     /// Creates the window with one new untitled document, announcing through what
     /// <paramref name="createAnnouncer"/> makes of the window's live region, so tests capture the
     /// announcements, and coloring through <paramref name="grammars"/>, which the windows it opens
-    /// share, or a catalog of its own when null (<see cref="CreateGrammars"/>).
+    /// share, or a catalog of its own when null (<see cref="CreateGrammars"/>), as with
+    /// <paramref name="notifications"/>.
     /// </summary>
     internal MainWindow(
         AppFolders folders,
         SettingsService settings,
         Func<LiveRegion, IAnnouncer> createAnnouncer,
-        GrammarCatalog? grammars = null
+        GrammarCatalog? grammars = null,
+        NotificationCenter? notifications = null
     )
         : base(null, App.Name) {
         ArgumentNullException.ThrowIfNull(folders);
@@ -169,6 +183,7 @@ internal sealed class MainWindow: Frame {
         this.folders = folders;
         this.settings = settings;
         this.createAnnouncer = createAnnouncer;
+        BringForward = BringToFront;
         ShowAboutBox = info => AboutBox.Show(info, this);
         ChooseThemeFile = AskForThemeFile;
         ChooseLanguageFile = AskForLanguageFile;
@@ -197,6 +212,17 @@ internal sealed class MainWindow: Frame {
         };
         // After the tabs, so Tab goes from them to it. Hidden until the user or the session shows it.
         BottomPane = new BottomPane(PanelSplitter);
+        PanelSplitter.PaneShowing += (_, _) => BottomPane.BuildCurrent();
+        Notifications = notifications ?? new NotificationCenter();
+        Notifications.Add(this);
+        NotificationsPane = new NotificationsPane(BottomPane, Notifications, this, Announcer);
+        BottomPane.Add(new BottomPanePage(
+            NotificationsPane.PageName,
+            NotificationsPane.PageTitle,
+            NotificationsPane,
+            NotificationsPane.FocusList,
+            NotificationsPane.Build
+        ));
         PanelSplitter.SetPanes(Tabs, BottomPane);
         Splitter.SetPanes(Explorer, PanelSplitter);
         NavigatedPane editorPane = new(Tabs, Tabs.FocusCurrent);
@@ -240,7 +266,7 @@ internal sealed class MainWindow: Frame {
         // Files save themselves as the settings say, never while a question about one waits, nor while
         // the explorer moves files about, nor before a tab restored from its backup has had its file
         // checked on disk, nor while the window asks whether to save its tabs before it closes.
-        AutoSaver = new AutoSaver(Tabs, Documents, settings, Announcer) {
+        AutoSaver = new AutoSaver(Tabs, Documents, settings, Notifications, this) {
             ShowMessage = ShowMessage,
             IsOnHold = page => isHoldingForClose || DiskWatcher.HasQuestion(page) || Explorer.IsMovingItems
                 || notCheckedYet.Contains(page),
@@ -266,7 +292,10 @@ internal sealed class MainWindow: Frame {
         CharHook += (_, e) => {
             // Escape while Ctrl+Tab chooses stays where it was, wherever the focus is; Escape in the
             // explorer or the bottom pane goes back to the editor.
-            if (!Switcher.HandleKey(e.KeyCode) && !Chords.HandleKey(e.KeyCode, e.Modifiers) && !Navigator.HandleKey(e.KeyCode, e.Modifiers)) {
+            if (!Switcher.HandleKey(e.KeyCode)
+                && !Chords.HandleKey(e.KeyCode, e.Modifiers)
+                && !NotificationsPane.HandleKey(e.KeyCode, e.Modifiers)
+                && !Navigator.HandleKey(e.KeyCode, e.Modifiers)) {
                 e.Skip();
             }
         };
@@ -287,12 +316,15 @@ internal sealed class MainWindow: Frame {
         // A language another window imports or removes colors this window's documents too.
         catalog.LanguagesChanging += OnLanguagesChanging;
         catalog.LanguagesChanged += OnLanguagesChanged;
+        Notifications.Changed += OnNotificationsChanged;
         Closing += OnClosing;
-        // The settings and the languages outlive the window.
+        // The settings, the languages and the notifications outlive the window.
         Disposed += (_, _) => {
             this.settings.Changed -= OnSettingsChanged;
             catalog.LanguagesChanging -= OnLanguagesChanging;
             catalog.LanguagesChanged -= OnLanguagesChanged;
+            Notifications.Changed -= OnNotificationsChanged;
+            Notifications.Remove(this);
             Recent.Dispose();
             AutoSaver.Dispose();
             DiskWatcher.Dispose();
@@ -325,6 +357,7 @@ internal sealed class MainWindow: Frame {
                 Switcher.Forget();
                 Chords.Cancel();
             } else {
+                Notifications.NoteActive(this);
                 // Said or asked about a file changed on disk while the window was in the background.
                 DiskWatcher.ShowNoticeLater();
             }
@@ -333,6 +366,7 @@ internal sealed class MainWindow: Frame {
         Tabs.AddUntitled();
         ShowTitle();
         ShowStatus();
+        ShowNotificationCount();
     }
 
     /// <summary>The open documents, each on a tab.</summary>
@@ -368,6 +402,19 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>The bottom pane, the panel, whose pages their owners add; hidden until the user shows it.</summary>
     internal BottomPane BottomPane { get; }
+
+    /// <summary>The app's notifications, which every window lists.</summary>
+    internal NotificationCenter Notifications { get; }
+
+    /// <summary>The bottom pane's Notifications page.</summary>
+    internal NotificationsPane NotificationsPane { get; }
+
+    /// <summary>
+    /// Brings the window to the front, shown, restored if it's minimized, and made the foreground window
+    /// (<see cref="Window.Raise"/>, which wxWidgets does with <c>SetForegroundWindow</c>), once the user asked
+    /// for it; tests replace it: a test never takes the foreground.
+    /// </summary>
+    internal Action BringForward { get; set; }
 
     /// <summary>F6 and Shift+F6 between the explorer, the editor and the bottom pane, and Escape back to the editor.</summary>
     internal PaneNavigator Navigator { get; }
@@ -1473,7 +1520,6 @@ internal sealed class MainWindow: Frame {
             Shortcut = "Ctrl+J",
             // Checked while it's shown.
             Kind = MenuItemKind.Check,
-            // Never disabled: with no page in the pane, it says so.
             Run = TogglePanel,
             IsChecked = () => PanelSplitter.IsPaneShown,
         });
@@ -1497,6 +1543,15 @@ internal sealed class MainWindow: Frame {
             Run = () => ResizePanel(PanelSplitter.Shorten(), _("The panel can't get any shorter.")),
             IsEnabled = () => PanelSplitter.IsPaneShown,
             Refused = RefuseHiddenPanel,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.Notifications,
+            Menu = CommandMenu.View,
+            Group = -1,
+            Label = _("N&otifications"),
+            // The user's choice.
+            Shortcut = "Ctrl+K N",
+            Run = () => ShowNotifications(null),
         });
         // Moving between the panes comes first, as VS Code's F6 and Shift+F6.
         Commands.Add(new AppCommand {
@@ -2114,7 +2169,7 @@ internal sealed class MainWindow: Frame {
     /// shown with the focus in its editor.
     /// </summary>
     private void OpenNewWindow() {
-        MainWindow window = new(folders, settings, createAnnouncer, catalog) { ShowNewWindow = ShowNewWindow };
+        MainWindow window = new(folders, settings, createAnnouncer, catalog, Notifications) { ShowNewWindow = ShowNewWindow };
         Session?.Attach(window);
         WindowOpened?.Invoke(this, window);
         ShowNewWindow(window);
@@ -2158,15 +2213,9 @@ internal sealed class MainWindow: Frame {
     /// <summary>
     /// View, Panel: shows the bottom pane and gives the focus to its current page's first control,
     /// whose name the screen reader says; or, wherever the focus is, hides it, as VS Code's Ctrl+J
-    /// does, the editor taking the focus if it was in the pane, and says so. A pane with no page says
-    /// it's empty and stays hidden, the focus where it is: nothing in it could take the focus.
+    /// does, the editor taking the focus if it was in the pane, and says so.
     /// </summary>
     private void TogglePanel() {
-        if (!BottomPane.HasPages) {
-            Announcer.Announce(_("The panel is empty."), AnnouncementPriority.Medium);
-            return;
-        }
-
         if (PanelSplitter.IsPaneShown) {
             if (ReferenceEquals(Navigator.Current?.Window, BottomPane)) {
                 // The focus leaves first, so it never stays in a hidden window or falls to the frame.
@@ -2180,6 +2229,75 @@ internal sealed class MainWindow: Frame {
 
         PanelSplitter.ShowPane();
         BottomPane.FocusCurrent();
+    }
+
+    /// <summary>
+    /// View, Notifications: shows the bottom pane on its Notifications page, the focus in the list, on
+    /// <paramref name="notification"/>, or on the newest one when it's null or gone.
+    /// </summary>
+    private void ShowNotifications(Notification? notification) {
+        BottomPane.Select(NotificationsPane.PageName);
+        PanelSplitter.ShowPane();
+        NotificationsPane.ShowNotification(notification);
+    }
+
+    /// <inheritdoc/>
+    IAnnouncer INotificationWindow.Announcer => Announcer;
+
+    /// <inheritdoc/>
+    bool INotificationWindow.IsReading(Notification notification) =>
+        !IsDisposed && NotificationsPane.List is { HasFocus: true } && ReferenceEquals(NotificationsPane.Selected, notification);
+
+    /// <inheritdoc/>
+    void INotificationWindow.ShowNotification(Notification notification) {
+        if (IsDisposed || IsBeingDeleted) {
+            return;
+        }
+
+        BringForward();
+        // A dialog over the window keeps the focus: the notification waits on the status bar and the page.
+        if (NativeMethods.IsWindowEnabled(NativeHandle)) {
+            ShowNotifications(notification);
+        }
+    }
+
+    /// <summary>
+    /// A notification came or went, in any window: the page, if it's made, and the count on the status bar
+    /// follow, silently, the focus where it is.
+    /// </summary>
+    private void OnNotificationsChanged(object? sender, EventArgs e) {
+        if (IsDisposed || IsBeingDeleted) {
+            return;
+        }
+
+        NotificationsPane.Relist();
+        ShowNotificationCount();
+    }
+
+    /// <summary>Puts how many notifications the window lists on the status bar; nothing with none.</summary>
+    private void ShowNotificationCount() {
+        var count = Notifications.For(this).Count;
+        SetField(
+            StatusBarField.Notifications,
+            count == 0 ? String.Empty : _n("{0} notification", "{0} notifications", count, count)
+        );
+    }
+
+    /// <summary>
+    /// Brings the window to the front: shown, restored if it's minimized, and made the foreground window.
+    /// </summary>
+    private void BringToFront() {
+        if (IsDisposed || IsBeingDeleted) {
+            return;
+        }
+
+        if (IsMinimized) {
+            Restore();
+        } else if (!IsShown) {
+            Show();
+        }
+
+        Raise();
     }
 
     /// <summary>
@@ -2197,7 +2315,7 @@ internal sealed class MainWindow: Frame {
 
     /// <summary>
     /// Puts the bottom pane back as the session kept it, silently, the focus staying where it is. A
-    /// page no longer there leaves the first one current, and a pane with no page stays hidden.
+    /// page no longer there leaves the first one current.
     /// </summary>
     private void RestoreBottomPane(WindowState state) {
         if (state.BottomPaneHeight is { } height) {
@@ -2208,7 +2326,7 @@ internal sealed class MainWindow: Frame {
             logger.Warning("Not restoring the bottom pane's page {Name}: there is no such page", name);
         }
 
-        if (state.BottomPaneVisible && BottomPane.HasPages) {
+        if (state.BottomPaneVisible) {
             PanelSplitter.ShowPane();
         }
     }

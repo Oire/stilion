@@ -1,7 +1,7 @@
 namespace Oire.Stilion.Utils.Constants;
 
 /// <summary>
-/// The MSAA WinEvents a screen reader acts on for an edit control, and the values that go with
+/// The MSAA WinEvents a screen reader acts on for an edit control or a list, and the values that go with
 /// them, from <c>WinUser.h</c>. Coloring must raise none of them; only the tests use these, to
 /// prove it.
 /// </summary>
@@ -11,6 +11,9 @@ internal static class WinEvent {
     /// asynchronously, through the message loop of the thread that set the hook.
     /// </summary>
     public const uint OutOfContext = 0x0000;
+
+    /// <summary><c>EVENT_OBJECT_FOCUS</c> (<c>WinUser.h</c>): an object, such as a list's item, took the focus.</summary>
+    public const uint ObjectFocus = 0x8005;
 
     /// <summary><c>EVENT_OBJECT_SELECTION</c> (<c>WinUser.h</c>): the selected item changed.</summary>
     public const uint ObjectSelection = 0x8006;

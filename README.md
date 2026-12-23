@@ -136,6 +136,8 @@ View menu:
 - Panel: Ctrl+J. It shows or hides the panel under the editor.
 - Taller Panel: Ctrl+K Up Arrow
 - Shorter Panel: Ctrl+K Down Arrow
+- Notifications: Ctrl+K N. It shows what Stilion told you, newest first, in the panel. In the list, Enter does
+  the first thing a notification offers, and Delete dismisses it.
 - Next Pane: F6
 - Previous Pane: Shift+F6
 - Word Wrap: Alt+Z

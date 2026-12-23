@@ -1,3 +1,4 @@
+using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
 using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Ui;
@@ -31,8 +32,9 @@ namespace Oire.Stilion.Documents;
 /// </para>
 /// <para>
 /// A save that works says nothing: the <c>*</c> leaves the tab and the title. One that fails opens no
-/// dialog: the status bar says why, and so does the announcer, once, until a save of that document
-/// works; the text stays, still modified, and later saves try again without a word.
+/// dialog: the status bar says why, and so does a notification, posted once, which tells the user and
+/// stays on the Notifications page until a save of that document works or its tab closes; the text stays,
+/// still modified, and later saves try again without a word.
 /// </para>
 /// <para>Every member must be called on the GUI thread.</para>
 /// </remarks>
@@ -40,14 +42,15 @@ internal sealed class AutoSaver: IDisposable {
     private readonly EditorTabs tabs;
     private readonly DocumentService documents;
     private readonly SettingsService settings;
-    private readonly IAnnouncer announcer;
+    private readonly NotificationCenter notifications;
+    private readonly INotificationWindow window;
     private readonly ILogger logger = Log.ForContext<AutoSaver>();
 
     /// <summary>The pages edited since their last save after a delay, which the next one saves.</summary>
     private readonly HashSet<EditorPage> due = [];
 
-    /// <summary>The pages whose save failed and was told, until one of their saves works.</summary>
-    private readonly HashSet<EditorPage> failed = [];
+    /// <summary>The pages whose save failed, each with the notification that says so, until one of their saves works.</summary>
+    private readonly Dictionary<EditorPage, Notification> failed = [];
 
     private IDelayTimer timer;
     private readonly SerialTasks saving = new();
@@ -55,18 +58,27 @@ internal sealed class AutoSaver: IDisposable {
 
     /// <summary>
     /// Saves <paramref name="tabs"/>' documents through <paramref name="documents"/> as
-    /// <paramref name="settings"/> say, telling a failure through <paramref name="announcer"/>.
+    /// <paramref name="settings"/> say, telling a failure through <paramref name="notifications"/>, as one of
+    /// <paramref name="window"/>, which the documents are in.
     /// </summary>
-    public AutoSaver(EditorTabs tabs, DocumentService documents, SettingsService settings, IAnnouncer announcer) {
+    public AutoSaver(
+        EditorTabs tabs,
+        DocumentService documents,
+        SettingsService settings,
+        NotificationCenter notifications,
+        INotificationWindow window
+    ) {
         ArgumentNullException.ThrowIfNull(tabs);
         ArgumentNullException.ThrowIfNull(documents);
         ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(announcer);
+        ArgumentNullException.ThrowIfNull(notifications);
+        ArgumentNullException.ThrowIfNull(window);
 
         this.tabs = tabs;
         this.documents = documents;
         this.settings = settings;
-        this.announcer = announcer;
+        this.notifications = notifications;
+        this.window = window;
         timer = new DelayTimer();
         timer.Elapsed += OnElapsed;
 
@@ -259,12 +271,14 @@ internal sealed class AutoSaver: IDisposable {
             SavesTried++;
         }
 
-        if (isDisposed || outcome.Failure is not { } failure || !failed.Add(page)) {
+        if (isDisposed || outcome.Failure is not { } failure || failed.ContainsKey(page)) {
             return;
         }
 
         ShowMessage(failure);
-        announcer.Announce(failure, AnnouncementPriority.Medium);
+        Notification notification = new() { Message = failure, Severity = NotificationSeverity.Error, Window = window };
+        failed.Add(page, notification);
+        notifications.Post(notification);
     }
 
     /// <summary>(Re)starts waiting the delay, logging when the system couldn't start a timer.</summary>
@@ -318,16 +332,20 @@ internal sealed class AutoSaver: IDisposable {
 
     /// <summary>A save of the document worked, by hand or by itself: a failure is told again when one comes.</summary>
     private void OnSaved(object? sender, EditorPage page) {
-        if (failed.Remove(page)) {
-            // What the status bar said of the failure is no longer so.
+        if (failed.Remove(page, out var notification)) {
+            // What the status bar and the notification said of the failure is no longer so.
             ShowMessage(String.Empty);
+            notifications.Dismiss(notification);
         }
     }
 
-    /// <summary>Forgets the pages that closed.</summary>
+    /// <summary>Forgets the pages that closed, and what was said of their saves.</summary>
     private void OnPagesChanged(object? sender, EventArgs e) {
         due.IntersectWith(tabs.Pages);
-        failed.IntersectWith(tabs.Pages);
+        foreach (var page in failed.Keys.Except(tabs.Pages).ToList()) {
+            failed.Remove(page, out var notification);
+            notifications.Dismiss(notification!);
+        }
     }
 
     /// <summary>

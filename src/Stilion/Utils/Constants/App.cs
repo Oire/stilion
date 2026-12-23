@@ -26,4 +26,16 @@ internal static class App {
     /// WxKit adds the user's name to it, so each user has a running copy of their own.
     /// </summary>
     public const string InstanceName = $"{ManufacturerNameShort}.{Name}";
+
+    /// <summary>
+    /// The AppUserModelID Windows knows the installed app by, which its notifications belong to: the
+    /// installer's Start menu shortcut (<see cref="ToastShortcutPath"/>) carries it.
+    /// </summary>
+    public const string AppUserModelId = $"{ManufacturerNameShort}.{Name}";
+
+    /// <summary>
+    /// The Start menu shortcut the installer makes, which Windows notifications need, relative to the Start
+    /// menu's Programs folder.
+    /// </summary>
+    public const string ToastShortcutPath = $@"{ManufacturerNameShort}\{Name}.lnk";
 }

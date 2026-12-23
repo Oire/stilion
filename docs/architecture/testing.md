@@ -35,6 +35,12 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   state whole for each key, the keys the test holds down and every other up, never added to what
   the thread had, and `Gui.Run` sets every key up before each body: the thread keeps a key the user
   held when it last had the foreground, and RichEdit reads it.
+- **Never a real Windows notification.** wxWidgets would leave a Start menu shortcut to the test program. A
+  test gives its `NotificationCenter` a `FakeToastPresenter`, and says through `IsAppActive` whether Stilion is
+  in use, since a test's window never is.
+- **Keys through `CharHook`.** wxWidgets raises it for no key posted to a window but Escape, so a chord's keys
+  and the Notifications page's Enter and Delete are given to their handlers (`ChordHandler.HandleKey`,
+  `NotificationsPane.HandleKey`).
 - **The clipboard is the user's.** A test that pastes, cuts or copies goes through
   `TestClipboard.With`, which retries while another program holds the clipboard and puts back
   everything it held (`ClipboardSnapshot`: every format in global memory; a metafile, a bitmap

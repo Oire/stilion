@@ -45,6 +45,9 @@ internal sealed class BottomPaneSplitter: SplitterWindow {
         SashGravity = 1;
     }
 
+    /// <summary>Raised just before the bottom pane shows, so what it shows can be made then.</summary>
+    internal event EventHandler? PaneShowing;
+
     /// <summary>Whether the bottom pane is shown.</summary>
     internal bool IsPaneShown => IsSplit;
 
@@ -108,6 +111,7 @@ internal sealed class BottomPaneSplitter: SplitterWindow {
             return;
         }
 
+        PaneShowing?.Invoke(this, EventArgs.Empty);
         var height = ClientSize.Height;
         var shown = hiddenHeight is { } shownHeight ? FromDip(shownHeight)
             : height > 0 ? height / DefaultShare

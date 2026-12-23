@@ -13,4 +13,8 @@ namespace Oire.Stilion.Ui.Panes;
 /// Gives the page the focus in its first control, whose name is what a screen reader says as the
 /// focus comes to the pane.
 /// </param>
-internal sealed record BottomPanePage(string Name, string Label, Window Window, Action Focus);
+/// <param name="Build">
+/// Makes the page's controls, if they aren't made yet: called each time the page is about to show. Null for a
+/// page that has them from the start.
+/// </param>
+internal sealed record BottomPanePage(string Name, string Label, Window Window, Action Focus, Action? Build = null);

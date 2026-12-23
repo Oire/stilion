@@ -28,6 +28,9 @@ internal sealed record AppSettings {
     /// <summary>What the explorer hides, deleting, and saving automatically.</summary>
     public FilesSettings Files { get; set; } = new();
 
+    /// <summary>Windows notifications.</summary>
+    public NotificationSettings Notifications { get; set; } = new();
+
     /// <summary>The folders and files opened lately.</summary>
     public RecentSettings Recent { get; set; } = new();
 

@@ -188,4 +188,10 @@ internal enum CommandId {
 
     /// <summary>View, Shorter Panel (Ctrl+K Down): the bottom pane shorter by a tenth of the window.</summary>
     ShorterPanel,
+
+    /// <summary>
+    /// View, Notifications (Ctrl+K N): the bottom pane on its Notifications page, the newest notification
+    /// selected.
+    /// </summary>
+    Notifications,
 }

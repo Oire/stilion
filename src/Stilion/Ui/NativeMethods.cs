@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Oire.Stilion.Ui;
 
 /// <summary>
-/// The Win32 functions the interface reads the keyboard, the menus, the input method, the high
+/// The Win32 functions the interface reads the keyboard, the menus, dialogs, the input method, the high
 /// contrast setting and the system's colors through.
 /// </summary>
 internal static partial class NativeMethods {
@@ -14,6 +14,15 @@ internal static partial class NativeMethods {
     [LibraryImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     internal static partial short GetKeyState(int virtualKey);
+
+    /// <summary>
+    /// <c>IsWindowEnabled</c> (<c>WinUser.h</c>): whether the window takes input; false while a modal dialog,
+    /// one of wxWidgets' or of Windows', waits over it.
+    /// </summary>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool IsWindowEnabled(nint window);
 
     /// <summary><c>GetCurrentThreadId</c> (<c>processthreadsapi.h</c>).</summary>
     [LibraryImport("kernel32.dll")]

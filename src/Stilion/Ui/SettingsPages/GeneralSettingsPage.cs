@@ -2,14 +2,16 @@ using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Utils;
 using WxKit;
 using static WxKit.Gettext;
+using App = Oire.Stilion.Utils.Constants.App;
 
 namespace Oire.Stilion.Ui.SettingsPages;
 
 /// <summary>
 /// The General page of Settings: the interface language, "System" first, which follows Windows'
 /// display language, then English and every language whose catalog is embedded
-/// (<see cref="InterfaceLanguages"/>), with a note that a new one applies at the next start; and the
-/// order Ctrl+Tab goes through the tabs in.
+/// (<see cref="InterfaceLanguages"/>), with a note that a new one applies at the next start; the
+/// order Ctrl+Tab goes through the tabs in; and whether Windows notifications show while another
+/// application is in use.
 /// </summary>
 internal sealed class GeneralSettingsPage: SettingsPanel {
     /// <summary>The orders, as the Ctrl+Tab field lists them.</summary>
@@ -21,9 +23,13 @@ internal sealed class GeneralSettingsPage: SettingsPanel {
     private readonly string shownLanguage;
     private readonly int shownLanguageIndex;
 
-    /// <summary>Creates the page in <paramref name="parent"/>, showing <paramref name="settings"/>.</summary>
-    public GeneralSettingsPage(Window parent, GeneralSettings settings) : base(parent) {
+    /// <summary>
+    /// Creates the page in <paramref name="parent"/>, showing <paramref name="settings"/> and
+    /// <paramref name="notifications"/>.
+    /// </summary>
+    public GeneralSettingsPage(Window parent, GeneralSettings settings, NotificationSettings notifications) : base(parent) {
         ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(notifications);
 
         LanguageLabel = AddLabel(_("Interface &language:"));
         // TRANSLATORS: The first interface language in Settings: whichever language Windows is in.
@@ -42,6 +48,12 @@ internal sealed class GeneralSettingsPage: SettingsPanel {
         Order = new Choice(this, [_("The tab used last first"), _("The order the tabs stand in")]);
         AddField(Order);
         Order.SelectedIndex = Math.Max(0, Array.IndexOf(Orders, settings.CtrlTabOrder));
+
+        // TRANSLATORS: {0} is the app's name.
+        Toasts = new CheckBox(this, _("Show &Windows notifications when {0} isn't active", App.Name)) {
+            IsChecked = notifications.Toasts,
+        };
+        AddLabeled(Toasts);
         Finish();
     }
 
@@ -66,6 +78,9 @@ internal sealed class GeneralSettingsPage: SettingsPanel {
     /// <summary>The order Ctrl+Tab goes through the tabs in.</summary>
     internal Choice Order { get; }
 
+    /// <summary>Whether Windows notifications show while another application is in use.</summary>
+    internal CheckBox Toasts { get; }
+
     /// <summary>The language chosen, as the settings keep it: empty for System, or a code such as <c>en</c>.</summary>
     internal string LanguageSetting => Language.SelectedIndex == shownLanguageIndex
         ? shownLanguage
@@ -80,6 +95,7 @@ internal sealed class GeneralSettingsPage: SettingsPanel {
                 InterfaceLanguage = LanguageSetting,
                 CtrlTabOrder = Orders[Math.Clamp(Order.SelectedIndex, 0, Orders.Length - 1)],
             },
+            Notifications = settings.Notifications with { Toasts = Toasts.IsChecked },
         };
     }
 }

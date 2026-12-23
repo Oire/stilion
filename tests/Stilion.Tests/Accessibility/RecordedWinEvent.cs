@@ -29,6 +29,7 @@ internal sealed record RecordedWinEvent(uint EventType, int ObjectId, int ChildI
         var name = EventType switch {
             WinEvent.ObjectValueChange => "EVENT_OBJECT_VALUECHANGE",
             WinEvent.ObjectNameChange => "EVENT_OBJECT_NAMECHANGE",
+            WinEvent.ObjectFocus => "EVENT_OBJECT_FOCUS",
             WinEvent.ObjectSelection => "EVENT_OBJECT_SELECTION",
             WinEvent.ObjectTextSelectionChanged => "EVENT_OBJECT_TEXTSELECTIONCHANGED",
             WinEvent.ObjectContentScrolled => "EVENT_OBJECT_CONTENTSCROLLED",

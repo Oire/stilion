@@ -1,8 +1,10 @@
 using AwesomeAssertions;
 using Oire.Stilion.Documents;
 using Oire.Stilion.Engine.Workspaces;
+using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
 using Oire.Stilion.Services.Configuration;
+using Oire.Stilion.Tests.Notifications;
 using Oire.Stilion.Tests.Ui;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Dialogs;
@@ -420,8 +422,12 @@ public sealed class AutoSaverTests: IDisposable {
         Type(page, "a");
         await FireAsync(context);
 
-        context.Announcer.Messages.Should().Equal(failure);
+        context.Announcer.Messages.Should().Equal([failure], "the status bar and the notification say it, and it's announced once");
         context.Message.Should().Be(failure);
+        var posted = context.Window.Notifications.For(context.Window).Should().ContainSingle().Which;
+        posted.Message.Should().Be(failure);
+        posted.Severity.Should().Be(NotificationSeverity.Error);
+        posted.Window.Should().BeSameAs(context.Window, "the file is open there");
         page.Editor.Value.Should().Be("first\na");
         page.Document.IsModified.Should().BeTrue();
         File.ReadAllText(path).Should().Be("first\n");
@@ -437,6 +443,7 @@ public sealed class AutoSaverTests: IDisposable {
         File.ReadAllText(path).Should().Be("first\nabc");
         page.Document.IsModified.Should().BeFalse();
         context.Message.Should().BeEmpty("what the status bar said is no longer so");
+        context.Window.Notifications.For(context.Window).Should().BeEmpty("nor is the notification");
 
         workspace.WriteError = WorkspaceError.AccessDenied;
         Type(page, "d");
@@ -445,6 +452,38 @@ public sealed class AutoSaverTests: IDisposable {
             [failure, "Stilion couldn't save notes.txt: you may not write there."],
             "a save that worked lets the next failure be said, without asking about Save As"
         );
+    });
+
+    // The focus went to another application: the toast says it there, and the page keeps it for later.
+    [Fact]
+    public Task AFailureAsTheFocusLeavesStilionComesAsAToastAndGoesWithItsTab() => Gui.Run(async () => {
+        CapturingAnnouncer announcer = new();
+        FakeToastPresenter toasts = new();
+        SettingsService settings = new(new AppFolders(Path.Combine(folder, "Roaming"), Path.Combine(folder, "Local")));
+        settings.Update(settings.Current with { Files = settings.Current.Files with { AutoSave = AutoSaveMode.OnFocusChange } });
+        NotificationCenter center = new(toasts) { IsAppActive = static () => false };
+        var window = MainWindowBuilder.Build(announcer, settings: settings, notifications: center);
+        try {
+            MainWindowBuilder.ShowInBackground(window);
+            var path = Write("notes.txt", "first\n");
+            await using GatedWorkspace workspace = new(folder) { WriteError = WorkspaceError.InUse };
+            workspace.Release();
+            var page = (await window.Documents.OpenAsync(workspace, path))!;
+            Type(page, "more");
+            announcer.Clear();
+
+            await window.AutoSaver.SaveOnFocusChangeAsync(page);
+
+            toasts.Messages.Should().Equal("notes.txt is open in another program. Close it there and try again.");
+            announcer.Messages.Should().BeEmpty();
+            center.For(window).Should().ContainSingle();
+
+            window.Tabs.AskToSave = static _ => SaveChangesAnswer.DontSave;
+            (await window.Tabs.CloseAsync(page)).Should().BeTrue();
+            center.For(window).Should().BeEmpty("the file isn't open any more");
+        } finally {
+            window.Destroy();
+        }
     });
 
     [Fact]

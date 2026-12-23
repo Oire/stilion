@@ -25,4 +25,7 @@ internal enum StatusBarField {
 
     /// <summary>The problems a language server found; empty until Phase 4.</summary>
     Problems,
+
+    /// <summary>How many notifications the window lists: "2 notifications"; empty with none.</summary>
+    Notifications,
 }

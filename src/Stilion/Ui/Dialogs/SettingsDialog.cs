@@ -53,7 +53,7 @@ internal sealed class SettingsDialog: Dialog {
         Pages = new Listbook(this);
         PageList = Pages.ListView ?? throw new InvalidOperationException("The list book has no list.");
         PageList.AccessibleName = PagesName;
-        General = new GeneralSettingsPage(Pages, current.General);
+        General = new GeneralSettingsPage(Pages, current.General, current.Notifications);
         Editor = new EditorSettingsPage(Pages, current.Editor);
         Appearance = new AppearanceSettingsPage(Pages, current.Appearance, themes, announcer);
         Files = new FilesSettingsPage(Pages, current.Files);

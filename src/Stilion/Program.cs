@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Oire.Stilion.Measuring;
+using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
 using Oire.Stilion.Services.Session;
 using Oire.Stilion.Ui;
@@ -143,9 +144,14 @@ internal static class Program {
                 // Only the copy that holds the instance keeps the session: it alone hears the copies
                 // started after it, so no other writes over its backups.
                 var session = instance is null ? null : CreateSession(folders);
+                // Windows notifications are for the installed copy the user works in: asked for with no
+                // shortcut, wxWidgets would make one, and a Stilion apart from it isn't what the user would
+                // take them to come from.
+                var toasts = options.IsSeparateInstance ? null : ToastPresenter.Create(ToastShortcut.Find());
                 StartWindows(
                     folders,
                     settings,
+                    toasts,
                     session,
                     options.Paths.Count > 0 ? commandLine : null,
                     instance,
@@ -189,12 +195,14 @@ internal static class Program {
     /// window; then what the command line asks for (<paramref name="commandLine"/>), and what each copy
     /// started later hands over through <paramref name="instance"/>. The windows announce through the
     /// app's one <see cref="PrismAnnouncer"/> and color through its one
-    /// <see cref="Coloring.GrammarCatalog"/>, which every window File, New Window or the command line
+    /// <see cref="Coloring.GrammarCatalog"/>, and list its one <see cref="NotificationCenter"/>'s
+    /// notifications, which every window File, New Window or the command line
     /// opens shares; the announcer goes, with the session and the instance, with the last of them.
     /// Must be called on the GUI thread.
     /// </summary>
     /// <param name="folders">The app's folders.</param>
     /// <param name="settings">The settings, which every window shares.</param>
+    /// <param name="toasts">What shows Windows notifications, disposed with the last window; null when none are shown.</param>
     /// <param name="session">What keeps the session; null when none is kept.</param>
     /// <param name="commandLine">
     /// This copy's command line as <see cref="CommandLineRouter.CreateMessage"/> makes it; null when it
@@ -205,6 +213,7 @@ internal static class Program {
     private static void StartWindows(
         AppFolders folders,
         SettingsService settings,
+        ToastPresenter? toasts,
         SessionService? session,
         IReadOnlyList<string>? commandLine,
         SingleInstance? instance,
@@ -212,16 +221,18 @@ internal static class Program {
     ) {
         // One catalog of languages, so one a window imports or removes reaches every window.
         var grammars = MainWindow.CreateGrammars(folders);
+        NotificationCenter notifications = new(toasts, () => settings.Current.Notifications.Toasts);
         PrismAnnouncer prism = new();
         try {
             WindowStarter starter = new(
-                () => new MainWindow(folders, settings, prism, grammars),
+                () => new MainWindow(folders, settings, prism, grammars, notifications),
                 window => window.ShowWithEditorFocused(),
                 session,
                 () => {
                     instance?.Dispose();
                     released();
                     prism.Dispose();
+                    toasts?.Dispose();
                 }
             );
             if (instance is not null) {

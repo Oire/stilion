@@ -66,6 +66,7 @@ public sealed class SettingsServiceTests: IDisposable {
             AutoSave = AutoSaveMode.AfterDelay,
             AutoSaveDelayMilliseconds = 2500,
         },
+        Notifications = new NotificationSettings { Toasts = false },
     };
 
     [Fact]
@@ -88,6 +89,7 @@ public sealed class SettingsServiceTests: IDisposable {
         settings.Files.ConfirmDelete.Should().BeTrue();
         settings.Files.AutoSave.Should().Be(AutoSaveMode.Off);
         settings.Files.AutoSaveDelayMilliseconds.Should().Be(1000);
+        settings.Notifications.Toasts.Should().BeTrue();
         File.Exists(SettingsFile).Should().BeFalse();
     }
 
@@ -112,6 +114,7 @@ public sealed class SettingsServiceTests: IDisposable {
         json["files"]!["confirmDelete"]!.GetValue<bool>().Should().BeTrue();
         json["files"]!["autoSave"]!.GetValue<string>().Should().Be("Off");
         json["files"]!["autoSaveDelayMilliseconds"]!.GetValue<int>().Should().Be(1000);
+        json["notifications"]!["toasts"]!.GetValue<bool>().Should().BeTrue();
     }
 
     [Fact]
@@ -278,6 +281,11 @@ public sealed class SettingsServiceTests: IDisposable {
         });
 
         changed.Should().Equal(SettingsSection.General);
+
+        changed.Clear();
+        service.Update(service.Current with { Notifications = new NotificationSettings { Toasts = false } });
+
+        changed.Should().Equal(SettingsSection.Notifications);
     }
 
     [Fact]

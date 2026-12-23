@@ -200,7 +200,7 @@ public sealed class SettingsDialogTests: IDisposable {
 
         foreach (var control in new Window[] {
             dialog.Editor.WordWrap, dialog.Editor.FontButton, dialog.Appearance.FollowWindows, dialog.Appearance.OneTheme,
-            dialog.Appearance.ImportButton, dialog.Files.ConfirmDelete,
+            dialog.Appearance.ImportButton, dialog.Files.ConfirmDelete, dialog.General.Toasts,
         }) {
             control.Label.Should().Contain("&", "a check box, a radio button or a button carries its own letter");
         }
@@ -216,6 +216,8 @@ public sealed class SettingsDialogTests: IDisposable {
         MsaaChecker.ShouldBe(page.Order, MsaaReader.RoleComboBox, "Ctrl+Tab order:");
         page.Order.Items.Should().Equal("The tab used last first", "The order the tabs stand in");
         page.Order.SelectedIndex.Should().Be(0, "the tab used last comes first by default");
+        MsaaChecker.ShouldBe(page.Toasts, MsaaReader.RoleCheckButton, "Show Windows notifications when Stilion isn't active");
+        page.Toasts.IsChecked.Should().BeTrue();
     });
 
     [Fact]
@@ -391,6 +393,7 @@ public sealed class SettingsDialogTests: IDisposable {
     [Fact]
     public Task OkSavesEveryPageAndCloses() => WithDialog((dialog, recorded) => {
         dialog.General.Order.SelectedIndex = 1;
+        dialog.General.Toasts.IsChecked = false;
         dialog.Editor.WordWrap.IsChecked = true;
         dialog.Editor.Limit.ChangeValue(" 12 ");
         dialog.Appearance.OneTheme.IsChecked = true;
@@ -404,6 +407,7 @@ public sealed class SettingsDialogTests: IDisposable {
         var current = recorded.Settings.Current;
         current.General.CtrlTabOrder.Should().Be(CtrlTabOrder.TabOrder);
         current.General.InterfaceLanguage.Should().BeEmpty();
+        current.Notifications.Toasts.Should().BeFalse();
         current.Editor.WordWrap.Should().BeTrue();
         current.Editor.LargeFileLimitMegabytes.Should().Be(12);
         current.Editor.FontFace.Should().Be(EditorSettings.DefaultFontFace, "a face not chosen stays, installed or not");
@@ -412,7 +416,13 @@ public sealed class SettingsDialogTests: IDisposable {
         current.Appearance.LightTheme.Should().Be("Light+");
         current.Files.Excludes.Should().Equal("**/bin", "**/obj");
         current.Files.ConfirmDelete.Should().BeFalse();
-        recorded.Changed.Should().Equal(SettingsSection.General, SettingsSection.Editor, SettingsSection.Appearance, SettingsSection.Files);
+        recorded.Changed.Should().Equal(
+            SettingsSection.General,
+            SettingsSection.Editor,
+            SettingsSection.Appearance,
+            SettingsSection.Files,
+            SettingsSection.Notifications
+        );
 
         var saved = new SettingsService(folders).Load();
         Json(saved).Should().Be(Json(current), "OK saved them to the file");

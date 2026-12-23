@@ -1,4 +1,5 @@
 using Oire.Stilion.Coloring;
+using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Utils;
@@ -16,18 +17,23 @@ internal static class MainWindowBuilder {
     /// A main window, not shown, that announces into <paramref name="announcer"/> (a new one when
     /// null), opens <paramref name="folders"/> (the test run's when null), and reads
     /// <paramref name="settings"/> (the defaults, never loaded nor saved, when null), and colors
-    /// through <paramref name="grammars"/> (a catalog of its own when null). Must be called on the
-    /// GUI thread.
+    /// through <paramref name="grammars"/> (a catalog of its own when null), and lists
+    /// <paramref name="notifications"/> (a center of its own, with no Windows notifications, when null). Must
+    /// be called on the GUI thread.
     /// </summary>
     public static MainWindow Build(
         CapturingAnnouncer? announcer = null,
         AppFolders? folders = null,
         SettingsService? settings = null,
-        GrammarCatalog? grammars = null
+        GrammarCatalog? grammars = null,
+        NotificationCenter? notifications = null
     ) {
         var captured = announcer ?? new CapturingAnnouncer();
         var shown = folders ?? TestFolders.ForRun();
-        return new MainWindow(shown, settings ?? new SettingsService(shown), _ => captured, grammars);
+        return new MainWindow(shown, settings ?? new SettingsService(shown), _ => captured, grammars, notifications) {
+            // Never the foreground.
+            BringForward = static () => { },
+        };
     }
 
     /// <summary>

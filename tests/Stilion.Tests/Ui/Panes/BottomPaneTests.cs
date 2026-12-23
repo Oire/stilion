@@ -10,7 +10,8 @@ using WxKit;
 namespace Oire.Stilion.Tests.Ui.Panes;
 
 /// <summary>
-/// The bottom pane, with pages of the tests' own: hidden at first, and never shown with no page; View,
+/// The bottom pane, with pages of the tests' own after the window's Notifications page (which
+/// <see cref="NotificationsPaneTests"/> has): hidden at first; View,
 /// Panel (Ctrl+J) showing it with the focus in its page's first control, and hiding it; F6 and Shift+F6
 /// through it, Escape back to the editor, its tabs from the keyboard; View, Taller Panel and Shorter
 /// Panel (Ctrl+K Up and Ctrl+K Down) moving its sash; what the session keeps of it; and nothing of it
@@ -42,8 +43,8 @@ public sealed class BottomPaneTests {
     }
 
     /// <summary>
-    /// Shows a main window with a page for each of <paramref name="pages"/> in its bottom pane, the
-    /// focus in its editor; runs <paramref name="body"/> with the pages' lists; and destroys the window.
+    /// Shows a main window with a page for each of <paramref name="pages"/> in its bottom pane, the first of
+    /// them current, the focus in its editor; runs <paramref name="body"/> with the pages' lists; and destroys the window.
     /// </summary>
     private static Task WithWindow(
         Func<MainWindow, CapturingAnnouncer, IReadOnlyList<ListBox>, Task> body,
@@ -54,6 +55,7 @@ public sealed class BottomPaneTests {
         window.ShowError = message => throw new InvalidOperationException($"Unexpected error: {message}");
         try {
             List<ListBox> lists = [.. pages.Select(name => AddPage(window.BottomPane, name))];
+            window.BottomPane.Select(pages[0]).Should().BeTrue();
             window.Size = window.FromDip(WindowSize);
             MainWindowBuilder.ShowInBackground(window);
             await Gui.WaitUntil(() => Window.FindFocus() == window.Editor);
@@ -78,18 +80,6 @@ public sealed class BottomPaneTests {
         announcer.Messages.Should().Equal("No other pane is shown.");
         return Task.CompletedTask;
     }, "first");
-
-    [Fact]
-    public Task WithNoPageViewPanelSaysItsEmptyAndTheFocusStays() => WithWindow(async (window, announcer, _) => {
-        await KeyPresser.PostWithControl(window.Editor.NativeHandle, 'J', () => announcer.Messages.Count > 0);
-
-        announcer.Messages.Should().Equal("The panel is empty.");
-        window.PanelSplitter.IsPaneShown.Should().BeFalse();
-        Window.FindFocus().Should().BeSameAs(window.Editor);
-        window.BottomPane.Current.Should().BeNull();
-        window.BottomPane.FocusCurrent();
-        Window.FindFocus().Should().BeSameAs(window.Editor);
-    });
 
     [Fact]
     public Task CtrlJShowsItWithTheFocusInThePagesFirstControlWhichTheScreenReaderNames() => WithWindow(async (window, announcer, lists) => {
@@ -364,18 +354,10 @@ public sealed class BottomPaneTests {
         });
 
         window.PanelSplitter.IsPaneShown.Should().BeTrue();
-        window.BottomPane.Current!.Name.Should().Be("first", "a page no longer there leaves the first current");
+        window.BottomPane.Current!.Name.Should().Be("first", "a page no longer there changes nothing");
         Window.FindFocus().Should().BeSameAs(window.Editor);
         announcer.Messages.Should().BeEmpty();
     }, "first", "second");
-
-    [Fact]
-    public Task ASessionWithItShownLeavesItHiddenWithNoPage() => WithWindow(async (window, _, _) => {
-        await window.RestoreAsync(new WindowState { BottomPaneVisible = true, BottomPaneHeight = 180, BottomPanePage = "first" });
-
-        window.PanelSplitter.IsPaneShown.Should().BeFalse("nothing in it could take the focus");
-        window.PanelSplitter.PaneHeight.Should().Be(180);
-    });
 
     [Fact]
     public Task ShowingHidingAndResizingItIsSilentInTheEditor() => WithWindow(async (window, _, _) => {

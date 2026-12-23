@@ -39,7 +39,7 @@ says so, marked "➕".
 - [x] committed files name no private repository, private tool or local path, or the user has chosen
   how the plans are handled; Claude has told the user that the repository can go public (Task 3)
 - [x] Stilion uses WxKit 0.2.0-preview.7 or later, and every workaround it makes moot is gone
-- [ ] the bottom pane exists (View, Panel), with a Notifications page (View, Notifications, Ctrl+K N)
+- [x] the bottom pane exists (View, Panel), with a Notifications page (View, Notifications, Ctrl+K N)
   whose notifications carry their own actions; a new notification is announced once and never moves the
   focus; while no Stilion window is active it comes as a Windows notification instead, unless the user
   turns that off
@@ -370,8 +370,8 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   ➕ The splitter is `src/Stilion/Ui/BottomPaneSplitter.cs` (`MainWindow.PanelSplitter`), inside the side
   bar's. An owner gives `BottomPane.Add` a `BottomPanePage`: the name the session keeps, the tab's label,
   the page's window and what gives its first control the focus, before the session is restored. With no
-  page (so only until Task 5), View, Panel says "The panel is empty." and leaves the pane hidden and the
-  focus where it is, whatever the session says.
+  page (which Task 5 made impossible), View, Panel said "The panel is empty." and left the pane hidden and
+  the focus where it was, whatever the session said.
 - [x] `PaneNavigator`: F6 and Shift+F6 include the bottom pane while it's shown, landing on the current
   page's first control; Escape in it returns to the editor. View, Panel (Ctrl+J, as VS Code) toggles
   it; the sash has keyboard equivalents beside Phase 1's Wider and Narrower Side Bar (Ctrl+K Right
@@ -414,47 +414,68 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   `tests/Stilion.Tests/Ui/Panes/NotificationsPaneTests.cs`
 
 #### Steps
-- [ ] `NotificationCenter`, one for the app: `Post(Notification)`, `Dismiss`, `Changed`. A `Notification`
+- [x] `NotificationCenter`, one for the app: `Post(Notification)`, `Dismiss`, `Changed`. A `Notification`
   has a short sentence, a severity (information, warning, error), the time, its actions (each a label
   with a mnemonic and what it does) and, when it concerns one window (a language server, a connection),
   that window; it shows only there. A notification posted with the key of an earlier one replaces it
   ("Reconnecting to Ubuntu" by "Reconnected to Ubuntu"), so retries never pile up. Running an action may
   dismiss its notification, as the action says.
-- [ ] Posting announces the sentence once through `IAnnouncer`, and changes the status bar's
+  ➕ The center sees a window as an `INotificationWindow`, which `MainWindow` is. An action that dismisses does
+  so just before it runs.
+- [x] Posting announces the sentence once through `IAnnouncer`, and changes the status bar's
   notifications field ("2 notifications", empty with none) silently; it never opens the pane nor moves
   the focus or the selection.
-- [ ] `NotificationsPane`, a page of the bottom pane: a list labeled "Notifications" (also
+  ➕ With the focus in the list, a notification that replaces the selected one, or the first in an empty list,
+  isn't announced: the list selects it, and the screen reader reads it there, so it would be heard twice.
+  ➕ The status bar's empty Connection and Problems fields are 10 wide until Phases 5 and 4 fill them, to leave
+  room for messages (`MainWindow.FieldWidths` says the widths they need).
+- [x] `NotificationsPane`, a page of the bottom pane: a list labeled "Notifications" (also
   `AccessibleName`), newest first, each item its sentence and time; under it, a button for each of
   the selected notification's actions, then Dismiss and Clear All, each with a mnemonic. Enter in the
   list runs the first action, Delete dismisses, and the list's context menu (Shift+F10, the Applications
   key, a right click) holds the same commands. View, Notifications (Ctrl+K N, the user's choice,
   2026-12-20; a chord through `ChordHandler`, like Save All's Ctrl+K S) shows the bottom pane on this
   page with the newest notification selected. ➕ That is `BottomPane.Select`, `PanelSplitter.ShowPane` and
-  `BottomPane.FocusCurrent`. On the View menu, "N&otifications": N, I, T and S are taken.
-- [ ] Auto save's failure (Phase 1: said once, on the status bar and through the announcer) also posts a
+  `NotificationsPane.ShowNotification`. On the View menu, "N&otifications": N, I, T and S are taken.
+  ➕ The page's controls are made as it first shows (`BottomPanePage.Build`), which keeps the start fast. An
+  item gives the date too once its notification isn't today's. An empty list says "There are no
+  notifications.", and Enter on one with no action "There is nothing to do about this notification." After the
+  Dismiss button, the list has the focus. "The panel is empty." is gone: this page is always there.
+- [x] Auto save's failure (Phase 1: said once, on the status bar and through the announcer) also posts a
   notification, so it can be read again later; it's announced once, not twice.
-- [ ] Windows notifications: while no Stilion window is active, `Post` shows a toast with the same
+  ➕ It goes by itself once the file is saved, or its tab closes, since what it says is no longer so.
+- [x] Windows notifications: while no Stilion window is active, `Post` shows a toast with the same
   sentence through WxKit's `NotificationMessage` instead of announcing it, never both, since JAWS and NVDA
   read toasts themselves; the pane and the status bar's count change as always. Activating the toast
   brings the notification's window forward on the Notifications page, with it selected. If Windows can't
   show it, the sentence is announced. Auto save's failure as the focus leaves Stilion is the case to
   check by ear.
-- [ ] Settings, General gains a check box, "Show &Windows notifications when Stilion isn't active"
+  ➕ "Active" means that the foreground window is one of Stilion's, dialogs included. Activated while a modal
+  dialog is open, the toast brings Stilion forward and leaves the dialog the focus.
+- [x] Settings, General gains a check box, "Show &Windows notifications when Stilion isn't active"
   (`notifications.toasts`, on by default; another mnemonic if W is taken). When it's off, the sentence
   is announced as before.
-- [ ] `ToastPresenter` and `ToastShortcut` follow Ondine's: `NotificationMessage.MswUseToasts` once at
+- [x] `ToastPresenter` and `ToastShortcut` follow Ondine's: `NotificationMessage.MswUseToasts` once at
   startup, with the absolute path of the Start menu shortcut the installer made (Task 9) and
   `App.AppUserModelId`. wxWidgets creates a missing shortcut, pointing at the running exe, so a copy
   with no installed shortcut, a check run, a test and an `--instance` run never call it, and announce.
-- [ ] Notifications aren't kept in the session.
-- [ ] tests: posting announces once and changes the count; replacing by key; a window's notification
+  ➕ Left to check once the installer exists (Task 9), since only a real toast proves it: Windows shows it
+  under Stilion's name; JAWS and NVDA read it once, and how, the toast's title being "Stilion", which Windows may
+  say before it too; activating it brings Stilion to the foreground on the page; no second shortcut is made in
+  the Start menu; and startup with it is as fast.
+- [x] Notifications aren't kept in the session.
+- [x] tests: posting announces once and changes the count; replacing by key; a window's notification
   shows only in that window; the pane's MSAA names and roles in order; the buttons follow the selection;
   Enter runs the first action; Delete dismisses; Ctrl+K N shows the page with the newest selected;
   posting never moves the focus (the editor keeps it, and
   so does the list); auto save's failure announced once; with no window active, a toast and no
   announcement (a fake presenter), the announcement alone with the setting off or when the toast fails;
   activating the toast shows the notification; the check box's MSAA name
-- [ ] validation commands pass
+- [x] validation commands pass
+  ➕ Startup is still to be measured against the build before this task (commit fc2933c), once, at the end of
+  the plan, since it opens windows on the screen: the page adds a panel, a tab and a status bar field to every
+  window, its controls only as it first shows. The figures taken on 2026-12-23 say nothing: the machine was up to
+  49% busy, and both builds missed the budget.
 
 ### Task 6: Set up the translation catalogs
 
@@ -591,6 +612,9 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   (it asks for administrator rights) and with `/CURRENTUSER`, checks the files and the `PATH` entry,
   runs the installed `stilion.exe --smoke`, runs `bin\stilion.cmd --version`, uninstalls, and checks that
   everything is gone but the user's settings.
+- [ ] ➕ With Stilion installed, check Windows notifications, which no test shows (the list is under Task 5's
+  `ToastPresenter` step). `App.ToastShortcutPath` is where the shortcut must be, `Oire\Stilion.lnk` in the Start
+  menu's Programs folder.
 - [ ] `installer/README.md`: how to build and test the installer, what it needs (Inno Setup, the signing
   configuration, `keys/`), and how an installer is built (Task 11).
 - [ ] validation commands pass, including `./installer/Build-Installer.ps1 -AllowDirty` and

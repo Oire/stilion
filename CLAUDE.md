@@ -89,6 +89,9 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   too. Tests check announcements through `CapturingAnnouncer`, and never let prism pick its best
   backend, JAWS on the maintainer's machine: they ask for `BackendId.NoSpeech` or a
   `RecordingBackend` by id.
+- **Notifications:** what the user may act on later, rather than at once, is a `Notification` posted to the
+  app's one `NotificationCenter`, which tells it once: announced, or in a Windows notification while another
+  application is in use. Don't announce it too. A question that needs an answer now stays a dialog.
 - **Test with a screen reader** before declaring a UI task done; `AccessibilityInfo.Of(window)`
   (role, name and state from MSAA, shipped in the WxKit package) covers what tests can check.
 
