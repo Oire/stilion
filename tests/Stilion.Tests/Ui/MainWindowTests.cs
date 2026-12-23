@@ -98,25 +98,63 @@ public sealed class MainWindowTests: IDisposable {
     private static string[] StatusFields(MainWindow window) =>
         [.. Enum.GetValues<StatusBarField>().Select(window.GetStatusText)];
 
-    /// <summary>
-    /// Tells the window the menu at <paramref name="position"/> of its menu bar opens, as Windows
-    /// does, runs <paramref name="whileOpen"/>, then tells it the menu closed.
-    /// </summary>
-    private static void WithMenuOpen(MainWindow window, int position, Action<Menu> whileOpen) {
-        var bar = NativeMethods.GetMenu(window.NativeHandle);
-        bar.Should().NotBe(0, "the window has a native menu bar");
-        var menu = NativeMethods.GetSubMenu(bar, position);
-        menu.Should().NotBe(0);
+    private static MenuItem ItemOf(MainWindow window, CommandId id) => window.MenuBar!.FindItem((int)id)!;
 
-        InteropMethods.SendMessage(window.NativeHandle, Win32Messages.WmInitMenuPopup, menu, position);
-        try {
-            whileOpen(window.MenuBar!.Menus[position]);
-        } finally {
-            InteropMethods.SendMessage(window.NativeHandle, Win32Messages.WmUninitMenuPopup, menu, 0);
+    /// <summary>
+    /// Presses <paramref name="shortcut"/> in the editor, through the GUI thread's message loop, as the
+    /// keyboard does, then waits until <paramref name="condition"/> holds. A chord's keys go to the
+    /// window's chord handler as its CharHook gives them, as in <see cref="PaneNavigatorTests"/>.
+    /// </summary>
+    private static async Task PressShortcut(MainWindow window, string shortcut, Func<bool> condition) {
+        var keystrokes = shortcut.Split(' ').Select(keystroke => Accelerator.Parse(keystroke, 1)).ToList();
+        if (keystrokes.Count > 1) {
+            keystrokes.ForEach(keystroke => window.Chords.HandleKey(keystroke.Key, keystroke.Modifiers).Should().BeTrue());
+            await Gui.WaitUntil(condition);
+            return;
         }
+
+        // A letter's key code is its capital's, as its virtual key is.
+        var (editor, key) = (window.Editor.NativeHandle, (int)keystrokes[0].Key);
+        await (keystrokes[0].Modifiers switch {
+            KeyModifiers.Control => KeyPresser.PostWithControl(editor, key, condition),
+            KeyModifiers.Control | KeyModifiers.Shift => KeyPresser.PostWithControlAndShift(editor, key, condition),
+            _ => throw new NotSupportedException($"The test can't press {shortcut} yet."),
+        });
     }
 
-    private static MenuItem ItemOf(MainWindow window, CommandId id) => window.MenuBar!.FindItem((int)id)!;
+    // Through the accelerators and the chord handler: Windows opens and closes a shortcut's menu, and drops
+    // the command of an item disabled then, so running the command directly would prove nothing. The
+    // explorer's F2 and Delete are the tree's own keys (ExplorerPaneTests).
+    [Fact]
+    public Task EveryShortcutOfACommandThatCantBeDoneSaysWhyOnce() => Gui.Run(async () => {
+        CapturingAnnouncer announcer = new();
+        var window = MainWindowBuilder.Build(announcer);
+        try {
+            MainWindowBuilder.ShowInBackground(window);
+            var commands = window.Commands.Commands
+                .Where(command => command.Refused is not null && command.Menu != CommandMenu.Explorer)
+                .ToList();
+            commands.Select(command => command.Id).Should().Contain([CommandId.Undo, CommandId.Redo, CommandId.Explorer]);
+            foreach (var command in commands) {
+                command.CanRun.Should().BeFalse("{0} has nothing to act on in a new window", command.Id);
+                announcer.Clear();
+                command.Refused!();
+                var why = announcer.Messages.Should().ContainSingle().Which;
+                foreach (var shortcut in command.ExtraShortcuts.Prepend(command.Shortcut!)) {
+                    announcer.Clear();
+
+                    await PressShortcut(window, shortcut, () => announcer.Messages.Contains(why));
+                    await Task.Delay(50);
+
+                    announcer.Messages.Count(message => message == why)
+                        .Should().Be(1, "{0} says why it can't be done, once", shortcut);
+                    announcer.Messages.Should().HaveCount(command.IsChord ? 2 : 1, "only a chord says more: that it waits");
+                }
+            }
+        } finally {
+            window.Destroy();
+        }
+    });
 
     [Fact]
     public Task IsNamedAfterItsTitle() => WithWindow(window => {
@@ -340,7 +378,7 @@ public sealed class MainWindowTests: IDisposable {
         window.Editor.Select(0..0);
         const int Edit = 1;
 
-        WithMenuOpen(window, Edit, _ => {
+        MenuBarOpener.WithMenuOpen(window, Edit, _ => {
             ItemOf(window, CommandId.Cut).IsEnabled.Should().BeFalse("nothing is selected");
             ItemOf(window, CommandId.Copy).IsEnabled.Should().BeFalse("nothing is selected");
             ItemOf(window, CommandId.SelectAll).IsEnabled.Should().BeTrue("there is text to select");
@@ -351,18 +389,33 @@ public sealed class MainWindowTests: IDisposable {
         ItemOf(window, CommandId.Copy).IsEnabled.Should().BeTrue();
 
         window.Editor.Select(0..5);
-        WithMenuOpen(window, Edit, _ => {
+        MenuBarOpener.WithMenuOpen(window, Edit, _ => {
             ItemOf(window, CommandId.Cut).IsEnabled.Should().BeTrue("text is selected");
             ItemOf(window, CommandId.Copy).IsEnabled.Should().BeTrue("text is selected");
         });
 
         window.ShowText("", ".cs");
-        WithMenuOpen(
+        MenuBarOpener.WithMenuOpen(
             window,
             Edit,
             _ => ItemOf(window, CommandId.SelectAll).IsEnabled.Should().BeFalse("there is no text")
         );
         ItemOf(window, CommandId.SelectAll).IsEnabled.Should().BeTrue();
+    });
+
+    // Read as a screen reader reads it, while the menu waits: the item says it's unavailable, though its
+    // shortcut still says why.
+    [Fact]
+    public Task AnItemThatCantBeDoneReadsAsUnavailableInItsOpenMenu() => WithWindow(async window => {
+        var reading = PopupMenuCloser.ReadAndPressWhenShown(KeyPresser.F10, TimeSpan.FromSeconds(3));
+        MenuBarOpener.Open(window, 1);
+        var (_, items) = (await reading)!.Value;
+
+        var undo = items.Single(item => item.Name?.StartsWith("Undo", StringComparison.Ordinal) == true);
+        var find = items.Single(item => item.Name?.StartsWith("Find...", StringComparison.Ordinal) == true);
+        undo.IsEnabled.Should().BeFalse();
+        find.IsEnabled.Should().BeTrue();
+        ItemOf(window, CommandId.Undo).IsEnabled.Should().BeTrue("its shortcut must reach the command once the menu closed");
     });
 
     [Fact]
@@ -655,7 +708,7 @@ public sealed class MainWindowTests: IDisposable {
             announcer.Messages.Should().Equal("Word wrap on.");
             settings.Current.Editor.WordWrap.Should().BeTrue("the choice is the default for new tabs");
             new SettingsService(folders).Load().Editor.WordWrap.Should().BeTrue("the choice is saved");
-            WithMenuOpen(window, View, _ => ItemOf(window, CommandId.WordWrap).IsChecked.Should().BeTrue());
+            MenuBarOpener.WithMenuOpen(window, View, _ => ItemOf(window, CommandId.WordWrap).IsChecked.Should().BeTrue());
 
             var second = window.Tabs.AddUntitled();
             second.IsWordWrapped.Should().BeTrue("a new tab takes the setting");
@@ -667,10 +720,10 @@ public sealed class MainWindowTests: IDisposable {
             first.IsWordWrapped.Should().BeTrue("the other tabs stay as they are");
             announcer.Messages.Should().Equal("Word wrap off.");
             settings.Current.Editor.WordWrap.Should().BeFalse();
-            WithMenuOpen(window, View, _ => ItemOf(window, CommandId.WordWrap).IsChecked.Should().BeFalse());
+            MenuBarOpener.WithMenuOpen(window, View, _ => ItemOf(window, CommandId.WordWrap).IsChecked.Should().BeFalse());
 
             window.Tabs.Select(first);
-            WithMenuOpen(window, View, _ => ItemOf(window, CommandId.WordWrap).IsChecked.Should().BeTrue());
+            MenuBarOpener.WithMenuOpen(window, View, _ => ItemOf(window, CommandId.WordWrap).IsChecked.Should().BeTrue());
         } finally {
             window.Destroy();
         }

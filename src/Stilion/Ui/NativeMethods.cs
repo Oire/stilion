@@ -3,8 +3,8 @@ using System.Runtime.InteropServices;
 namespace Oire.Stilion.Ui;
 
 /// <summary>
-/// The Win32 functions the interface reads the keyboard, the input method, the high contrast
-/// setting and the system's colors through.
+/// The Win32 functions the interface reads the keyboard, the menus, the input method, the high
+/// contrast setting and the system's colors through.
 /// </summary>
 internal static partial class NativeMethods {
     /// <summary>
@@ -14,6 +14,17 @@ internal static partial class NativeMethods {
     [LibraryImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     internal static partial short GetKeyState(int virtualKey);
+
+    /// <summary><c>GetCurrentThreadId</c> (<c>processthreadsapi.h</c>).</summary>
+    [LibraryImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial uint GetCurrentThreadId();
+
+    /// <summary><c>GetGUIThreadInfo</c> (<c>WinUser.h</c>): a thread's active, focus and menu windows, and its modes.</summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetGUIThreadInfo(uint threadId, ref GuiThreadInfo info);
 
     /// <summary>
     /// <c>SystemParametersInfoW</c> (<c>WinUser.h</c>) with a <c>HIGHCONTRASTW</c>, for

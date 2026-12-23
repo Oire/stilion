@@ -12,12 +12,6 @@ internal static class Win32Messages {
     /// </summary>
     public const int WmCommand = 0x0111;
 
-    /// <summary><c>WM_INITMENUPOPUP</c> (<c>WinUser.h</c>): a menu is about to open.</summary>
-    public const int WmInitMenuPopup = 0x0117;
-
-    /// <summary><c>WM_UNINITMENUPOPUP</c> (<c>WinUser.h</c>): a menu has closed.</summary>
-    public const int WmUninitMenuPopup = 0x0125;
-
     /// <summary><c>EM_SETSEL</c> (<c>WinUser.h</c>): selects a range of an edit control's text.</summary>
     public const int EmSetSel = 0x00B1;
 

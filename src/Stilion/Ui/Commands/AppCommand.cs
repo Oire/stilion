@@ -63,8 +63,9 @@ internal sealed record AppCommand {
     public required Action Run { get; init; }
 
     /// <summary>
-    /// What happens when the command is asked for while it can't be done, from its shortcut, since
-    /// its menu items are disabled then, such as Undo saying there is nothing to undo; null for nothing.
+    /// What happens when the command is asked for while it can't be done, from a shortcut, since its
+    /// menu items are disabled while a menu is open, such as Undo saying there is nothing to undo; null
+    /// for nothing.
     /// </summary>
     public Action? Refused { get; init; }
 

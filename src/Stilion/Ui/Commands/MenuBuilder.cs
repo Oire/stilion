@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using Oire.Stilion.Utils.Constants;
 using WxKit;
 using static WxKit.Gettext;
 
@@ -16,11 +18,14 @@ namespace Oire.Stilion.Ui.Commands;
 /// JAWS, and the house rules forbid it, so a command waits in another menu until its own has company.
 /// </para>
 /// <para>
-/// Items are disabled only while their menu is open. Windows doesn't send a disabled item's command
+/// Items are disabled only while a menu is open. Windows doesn't send a disabled item's command
 /// for its shortcut, and wxWidgets doesn't run it, so an item left disabled after its menu closed
 /// would keep its shortcut from working once it could: Ctrl+X would do nothing after text was
-/// selected. Between menus every item is enabled, and the catalog runs a command only when it can
-/// be done (<see cref="CommandCatalog.Run"/>).
+/// selected. For a shortcut, Windows tells the frame that the item's menu opens and closes too, though
+/// none does: an item disabled then would keep the command from saying why it can't be done
+/// (<see cref="AppCommand.Refused"/>). So the items stay enabled unless the thread is in a menu's loop
+/// (<see cref="IsMenuOpen"/>), and the catalog runs a command only when it can be done
+/// (<see cref="CommandCatalog.Run"/>).
 /// </para>
 /// </remarks>
 internal static class MenuBuilder {
@@ -39,7 +44,7 @@ internal static class MenuBuilder {
             // wxWidgets' own handler runs after, for its update events.
             e.Skip();
             if (e.Menu is { } menu) {
-                ShowEnabled(menu, catalog);
+                ShowState(menu, catalog, IsMenuOpen());
             }
         };
         frame.MenuClosed += (_, e) => {
@@ -180,16 +185,29 @@ internal static class MenuBuilder {
     };
 
     /// <summary>
-    /// As <paramref name="menu"/> opens: enables each of its items whose command can be done now, and
-    /// disables the rest, and checks each check or radio item whose command says so; its submenus'
-    /// items too, since a submenu opening may not be told.
+    /// Whether the GUI thread is in a menu's loop: false as Windows says a menu opens for its item's
+    /// shortcut alone.
     /// </summary>
-    private static void ShowEnabled(Menu menu, CommandCatalog catalog) {
+    private static bool IsMenuOpen() {
+        GuiThreadInfo info = new() { Size = (uint)Marshal.SizeOf<GuiThreadInfo>() };
+        return NativeMethods.GetGUIThreadInfo(NativeMethods.GetCurrentThreadId(), ref info)
+            && (info.Flags & GuiThread.InMenuMode) != 0;
+    }
+
+    /// <summary>
+    /// As <paramref name="menu"/> opens: checks each of its check or radio items whose command says so,
+    /// and, when it <paramref name="isOpen"/> for real, enables each item whose command can be done now
+    /// and disables the rest; its submenus' items too, since a submenu opening may not be told.
+    /// </summary>
+    private static void ShowState(Menu menu, CommandCatalog catalog, bool isOpen) {
         foreach (var item in menu.Items) {
             if (item.SubMenu is { } submenu) {
-                ShowEnabled(submenu, catalog);
+                ShowState(submenu, catalog, isOpen);
             } else if (catalog.Find(item.Id) is { } command) {
-                item.IsEnabled = command.CanRun;
+                if (isOpen) {
+                    item.IsEnabled = command.CanRun;
+                }
+
                 // A radio item is only ever checked, which unchecks the others of its group.
                 if (command.IsChecked?.Invoke() is { } check
                     && check != item.IsChecked

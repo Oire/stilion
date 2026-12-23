@@ -163,7 +163,7 @@ internal static class KeyPresser {
     });
 
     /// <summary><c>VK_F10</c> (<c>WinUser.h</c>).</summary>
-    private const int F10 = 0x79;
+    public const int F10 = 0x79;
 
     /// <summary><c>WM_SYSKEYDOWN</c> (<c>WinUser.h</c>): F10, or a key with Alt, pressed.</summary>
     private const int SystemKeyDown = 0x0104;

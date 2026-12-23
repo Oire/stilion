@@ -14,7 +14,6 @@ using Oire.Stilion.Utils;
 using WxKit;
 using App = Oire.Stilion.Utils.Constants.App;
 using InteropMethods = Oire.Stilion.Interop.NativeMethods;
-using UiNativeMethods = Oire.Stilion.Tests.Ui.NativeMethods;
 
 namespace Oire.Stilion.Tests.Documents;
 
@@ -715,7 +714,7 @@ public sealed class DocumentServiceTests: IDisposable {
     public Task ChangesTheLineEndingsFromTheFileMenu() => WithWindow(async window => {
         var path = WriteFile("notes.txt", "a\nb\n"u8.ToArray());
         await window.OpenAsync(path);
-        WithFileMenuOpen(window, () => {
+        MenuBarOpener.WithMenuOpen(window, 0, _ => {
             ItemOf(window, CommandId.LineEndingLf).IsChecked.Should().BeTrue();
             ItemOf(window, CommandId.LineEndingCrLf).IsChecked.Should().BeFalse();
         });
@@ -726,7 +725,7 @@ public sealed class DocumentServiceTests: IDisposable {
         window.Page.Document.IsModified.Should().BeTrue("the file would change");
         window.Title.Should().Be($"*notes.txt - {App.Name}");
         window.Tabs.Book.GetPageText(0).Should().Be("*notes.txt");
-        WithFileMenuOpen(window, () => {
+        MenuBarOpener.WithMenuOpen(window, 0, _ => {
             ItemOf(window, CommandId.LineEndingCrLf).IsChecked.Should().BeTrue();
             ItemOf(window, CommandId.LineEndingLf).IsChecked.Should().BeFalse();
         });
@@ -1252,18 +1251,4 @@ public sealed class DocumentServiceTests: IDisposable {
     });
 
     private static MenuItem ItemOf(MainWindow window, CommandId id) => window.MenuBar!.FindItem((int)id)!;
-
-    /// <summary>Tells the window its File menu opens, as Windows does, runs <paramref name="whileOpen"/>, then that it closed.</summary>
-    private static void WithFileMenuOpen(MainWindow window, Action whileOpen) {
-        var bar = UiNativeMethods.GetMenu(window.NativeHandle);
-        var menu = UiNativeMethods.GetSubMenu(bar, 0);
-        menu.Should().NotBe(0);
-
-        InteropMethods.SendMessage(window.NativeHandle, Win32Messages.WmInitMenuPopup, menu, 0);
-        try {
-            whileOpen();
-        } finally {
-            InteropMethods.SendMessage(window.NativeHandle, Win32Messages.WmUninitMenuPopup, menu, 0);
-        }
-    }
 }

@@ -1,19 +1,22 @@
 using System.Runtime.InteropServices;
 using Oire.Stilion.Tests.Accessibility;
+using Oire.Stilion.Ui;
+using Oire.Stilion.Utils.Constants;
+using AppNativeMethods = Oire.Stilion.Ui.NativeMethods;
 
 namespace Oire.Stilion.Tests.Ui;
 
 /// <summary>
-/// Reads the next popup menu the GUI thread shows, such as a context menu, through MSAA, and presses
-/// a key in it, from a thread of its own while the GUI thread waits in the menu's modal loop: the
-/// loop takes the key as the keyboard's, so Escape closes the menu, and an item's mnemonic chooses it,
-/// as the user's would.
+/// Reads the next menu the GUI thread shows, such as a context menu, or one of the menu bar's
+/// (<see cref="MenuBarOpener.Open"/>), through MSAA, and presses a key in it, from a thread of its own
+/// while the GUI thread waits in the menu's modal loop: the loop takes the key as the keyboard's, so
+/// Escape closes the menu, and an item's mnemonic chooses it, as the user's would.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The menu's loop ends only when the menu closes, and the GUI thread waits in it, so a key that
 /// didn't close the menu would keep every test after waiting for ever. The closer waits for the
-/// GUI thread to be in a popup menu's loop (<c>GetGUIThreadInfo</c>, <c>GUI_POPUPMENUMODE</c>)
+/// GUI thread to be in a menu's loop (<c>GetGUIThreadInfo</c>, <c>GUI_INMENUMODE</c>)
 /// before it looks for the menu's window, so it never takes a menu window an earlier menu left; it
 /// presses the key once, and waits, with a bound, for the loop to end. When it doesn't, the closer
 /// posts <c>WM_CANCELMODE</c> to the menu's owner, whose default handling ends the menu as
@@ -23,15 +26,9 @@ namespace Oire.Stilion.Tests.Ui;
 /// It may be started on any thread: the GUI thread's ID is the harness's (<see cref="Gui.ThreadId"/>).
 /// </para>
 /// </remarks>
-internal static partial class PopupMenuCloser {
+internal static class PopupMenuCloser {
     /// <summary>The class of a menu's window (<c>#32768</c>, the system's menu class).</summary>
     private const string MenuClass = "#32768";
-
-    /// <summary><c>GUI_INMENUMODE</c> (<c>WinUser.h</c>): the thread is in a menu's loop.</summary>
-    private const uint InMenuMode = 0x4;
-
-    /// <summary><c>GUI_POPUPMENUMODE</c> (<c>WinUser.h</c>): the thread's menu loop is a popup menu's.</summary>
-    private const uint InPopupMenuMode = 0x10;
 
     /// <summary><c>WM_CANCELMODE</c> (<c>WinUser.h</c>): the default window procedure ends the window's menu.</summary>
     private const int CancelMode = 0x001F;
@@ -52,7 +49,7 @@ internal static partial class PopupMenuCloser {
     public static Task<(int Role, IReadOnlyList<MsaaMenuItem> Items)?> ReadAndPressWhenShown(int key, TimeSpan timeout) {
         var guiThread = Gui.ThreadId;
         return Task.Run(async () => {
-            var menu = await WaitFor(() => IsInPopupMenu(guiThread) ? FindMenuWindow(guiThread) : 0, timeout);
+            var menu = await WaitFor(() => IsInMenu(guiThread) ? FindMenuWindow(guiThread) : 0, timeout);
             if (menu == 0) {
                 return ((int, IReadOnlyList<MsaaMenuItem>)?)null;
             }
@@ -106,18 +103,14 @@ internal static partial class PopupMenuCloser {
         }
     }
 
-    /// <summary>Whether <paramref name="guiThread"/> is in a popup menu's loop.</summary>
-    private static bool IsInPopupMenu(uint guiThread) =>
-        ReadThreadInfo(guiThread) is { } info && (info.Flags & InPopupMenuMode) != 0;
-
     /// <summary>Whether <paramref name="guiThread"/> is in a menu's loop, a popup menu's or the menu bar's.</summary>
     private static bool IsInMenu(uint guiThread) =>
-        ReadThreadInfo(guiThread) is { } info && (info.Flags & (InMenuMode | InPopupMenuMode)) != 0;
+        ReadThreadInfo(guiThread) is { } info && (info.Flags & (GuiThread.InMenuMode | GuiThread.InPopupMenuMode)) != 0;
 
     /// <summary><paramref name="guiThread"/>'s <c>GUITHREADINFO</c>, or null when it can't be read.</summary>
     private static GuiThreadInfo? ReadThreadInfo(uint guiThread) {
         var info = new GuiThreadInfo { Size = (uint)Marshal.SizeOf<GuiThreadInfo>() };
-        return GetGUIThreadInfo(guiThread, ref info) ? info : null;
+        return AppNativeMethods.GetGUIThreadInfo(guiThread, ref info) ? info : null;
     }
 
     /// <summary>A visible menu window of <paramref name="guiThread"/>, or 0 when there is none.</summary>
@@ -132,10 +125,4 @@ internal static partial class PopupMenuCloser {
 
         return 0;
     }
-
-    /// <summary><c>GetGUIThreadInfo</c> (<c>WinUser.h</c>): a thread's active, focus and menu windows, and its modes.</summary>
-    [LibraryImport("user32.dll", SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetGUIThreadInfo(uint threadId, ref GuiThreadInfo info);
 }

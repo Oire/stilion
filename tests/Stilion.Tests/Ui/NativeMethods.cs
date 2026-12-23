@@ -4,8 +4,7 @@ namespace Oire.Stilion.Tests.Ui;
 
 /// <summary>
 /// The Win32 functions the interface tests call: the editor's to read the clipboard and press keys,
-/// the announcers' to tell whether a screen reader is running, the main window's to find its menus,
-/// word wrap's to find the caret and the scroll bars.
+/// the announcers' to tell whether a screen reader is running, word wrap's to find the caret and the scroll bars.
 /// </summary>
 internal static partial class NativeMethods {
     /// <summary><c>SPI_GETSCREENREADER</c> (<c>WinUser.h</c>): whether a screen reader is running.</summary>
@@ -136,19 +135,6 @@ internal static partial class NativeMethods {
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SetKeyboardState(byte[] keyState);
-
-    /// <summary><c>GetMenu</c> (<c>WinUser.h</c>): the menu bar of a window, or 0 when it has none.</summary>
-    [LibraryImport("user32.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    internal static partial nint GetMenu(nint window);
-
-    /// <summary>
-    /// <c>GetSubMenu</c> (<c>WinUser.h</c>): the menu the item at <paramref name="position"/> of
-    /// <paramref name="menu"/> opens, or 0 when it opens none.
-    /// </summary>
-    [LibraryImport("user32.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    internal static partial nint GetSubMenu(nint menu, int position);
 
     /// <summary><c>GetCurrentThreadId</c> (<c>processthreadsapi.h</c>).</summary>
     [LibraryImport("kernel32.dll")]

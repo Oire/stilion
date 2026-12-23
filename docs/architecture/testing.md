@@ -27,7 +27,9 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   before showing it: it takes only a window that came after, since a dialog an earlier test
   destroyed can stay on screen until the next idle time, and it fails the test rather than wait
   for ever. A popup menu's test does the same with `PopupMenuCloser`, which ends a menu its key
-  left open (`WM_CANCELMODE` to the owner) and fails the test. The harness gives every top-level
+  left open (`WM_CANCELMODE` to the owner) and fails the test. A menu of the menu bar is opened for real
+  (`MenuBarOpener`, its window with the focus): `WM_INITMENUPOPUP` alone is what Windows sends for a
+  shortcut, whose item stays enabled. The harness gives every top-level
   window of the run `WS_EX_NOACTIVATE` (`ForegroundBlocker`), so the system never hands a test's
   window the foreground when the user closes theirs. `KeyPresser` sets the GUI thread's keyboard
   state whole for each key, the keys the test holds down and every other up, never added to what

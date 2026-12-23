@@ -387,6 +387,12 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
 - [x] validation commands pass
   ➕ The hidden panel's two windows add about 3 ms to an empty session's start (medians of 191 and 199 ms
   over 45 starts of each build in turn, JAWS running). A page's controls add more: Task 5 measures again.
+- [x] ➕ Found in this task, and older than it: a command that can't be done said nothing when its menu
+  shortcut was pressed, such as Ctrl+Z with nothing to undo or Ctrl+Shift+E with no folder open. Windows
+  says that a shortcut's menu opens, `MenuBuilder` disabled the item then, and Windows dropped the command.
+  The items are now disabled only while a menu is really open. A test presses every shortcut of every
+  command that says why it can't be done, extra shortcuts such as Ctrl+Shift+Z included, and tests that
+  look at an open menu open it for real.
 
 ### Task 5: Add notifications
 

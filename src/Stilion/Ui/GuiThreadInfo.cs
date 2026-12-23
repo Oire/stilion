@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Oire.Stilion.Tests.Ui;
+namespace Oire.Stilion.Ui;
 
 /// <summary><c>GUITHREADINFO</c> (<c>WinUser.h</c>): a thread's active, focus and menu windows, and its modes.</summary>
 [StructLayout(LayoutKind.Sequential)]

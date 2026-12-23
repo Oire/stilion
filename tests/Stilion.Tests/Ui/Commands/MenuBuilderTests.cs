@@ -1,7 +1,6 @@
 using AwesomeAssertions;
 using Oire.Stilion.Ui.Commands;
 using WxKit;
-using InteropMethods = Oire.Stilion.Interop.NativeMethods;
 
 namespace Oire.Stilion.Tests.Ui.Commands;
 
@@ -178,7 +177,6 @@ public sealed class MenuBuilderTests {
         }
     );
 
-    // The menu opening is told to the frame, as Windows tells it, so its handler checks the items.
     [Fact]
     public Task ChecksARadioItemAsItsMenuOpens() => Gui.Run(() => {
         var isCrLf = false;
@@ -189,13 +187,13 @@ public sealed class MenuBuilderTests {
         Frame frame = new(null, nameof(MenuBuilderTests));
         try {
             MenuBuilder.Attach(frame, catalog);
+            frame.ShowWithoutActivating();
+            frame.SetFocus();
             var lf = frame.MenuBar!.FindItem((int)CommandId.LineEndingLf)!;
             var crLf = frame.MenuBar!.FindItem((int)CommandId.LineEndingCrLf)!;
-            var nativeMenu = NativeMethods.GetSubMenu(NativeMethods.GetMenu(frame.NativeHandle), 0);
 
             isCrLf = true;
-            InteropMethods.SendMessage(frame.NativeHandle, Win32Messages.WmInitMenuPopup, nativeMenu, 0);
-            InteropMethods.SendMessage(frame.NativeHandle, Win32Messages.WmUninitMenuPopup, nativeMenu, 0);
+            MenuBarOpener.WithMenuOpen(frame, 0, _ => { });
 
             crLf.IsChecked.Should().BeTrue();
             lf.IsChecked.Should().BeFalse("checking a radio item unchecks the others of its group");

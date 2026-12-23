@@ -73,7 +73,9 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   (wxWidgets/wxWidgets#27578). Alt+F4 is File, Close Window, as everywhere in Windows; File, Exit
   has no shortcut. The explorer's commands (`CommandMenu.Explorer`) are on its context menu alone:
   their F2 and Delete are the tree's own keys, never accelerators, which would take them from the
-  editor.
+  editor. A command that can't be done says why, once, when its shortcut is pressed (`AppCommand.Refused`);
+  its menu item is disabled only while a menu is really open, since Windows drops the shortcut of a
+  disabled item.
 - **Every dialog closes with Escape:** Cancel, or No in a confirmation.
 - **Never move focus or the selection without saying so.** Work done in the background, such as
   coloring, loading a folder or a file reloaded from disk, must stay silent to screen readers. The
