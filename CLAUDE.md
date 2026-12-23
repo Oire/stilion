@@ -34,6 +34,8 @@ full.
   command line and the single instance, auto save, changes on disk. Read it before touching
   `src/Stilion.Engine/Workspaces/`, `src/Stilion/Documents/`, `src/Stilion/Services/`, the explorer,
   startup or exit.
+- `docs/architecture/localization.md`: the catalogs and glossaries, letters, right to left.
+  Read it before adding or changing a string, a shortcut or a translation, or showing a name anywhere.
 - `docs/architecture/testing.md`: GUI tests, windows and keys without the foreground, the clipboard, JAWS
   on the developer's machine, silence checks. Read it before writing or changing a test in
   `tests/Stilion.Tests`.
@@ -98,30 +100,21 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
 ## Localization — WxKit gettext
 
 - Every string the user sees goes through `_()` from the start. Import
-  `using static WxKit.Gettext;` and mark strings with `_`, plurals `_n`, context `_p`, both `_pn`.
-- The gettext domain is `App.Name` (`Stilion`); the project sets `WxKitTranslationDomain` to its
-  `Product`, the same name, because WxKit's default is the assembly name, `stilion`.
-- Code that doesn't reference WxKit (the tokenizer, the Engine) gets its own `_` when it first has
-  a user-visible string.
-- Never show an exception's own message: .NET writes it in English. `FailureMessages` says why in Stilion's
-  words, and the log gets the exception.
-- Translations are gettext catalogs in `src/Stilion/po` (WxKit's own layout: `<language>.po`, none yet, and
-  the template, `Stilion.pot`); WxKit's build compiles them with msgfmt and embeds each as
-  `locale/<language>/Stilion.mo` in `stilion.exe`. A catalog problem (WXKIT1001 to WXKIT1005) or a missing
-  msgfmt is a build error. Settings, General, Interface language lists English and every embedded catalog
-  (`InterfaceLanguages`), and a new language applies at the next start.
-- A change to a string runs `dotnet build src/Stilion -t:WxKitUpdateCatalogs`, which updates the template and
-  every catalog; `./scripts/Check-Catalogs.ps1`, in CI too, refuses a template out of date with the code, and
-  a catalog with a missing, fuzzy or empty entry, which the build would leave in English without a word.
+  `using static Oire.Stilion.Utils.Translation;`, never WxKit's own `Gettext`: it's the same functions, and keeps
+  names whole in right-to-left text. Mark strings with `_`, plurals `_n`, context `_p`.
+- **Every task that adds or changes such a string updates every catalog in the same task**
+  (`src/Stilion/po`): `dotnet build src/Stilion -t:WxKitUpdateCatalogs`, the translations, by
+  `docs/glossaries/`, then `./scripts/Check-Catalogs.ps1`. No entry stays fuzzy or empty.
 - Translators see only the template and the code: a `// TRANSLATORS:` comment just above the call says what each
   placeholder is and what isn't plain from the English. Whole sentences, never pieces joined, and `_p` where one
   word has two senses. The words come from `docs/glossaries/en.json`; `base.json` lists what is never translated.
-- What wxWidgets writes itself (OK, Apply, the About box's title) is marked in `StockLabels` too, since it has no
-  Hebrew catalog and takes Stilion's translation first in every language. File dialogs' kinds of file go
-  through `FileFilter`, so catalogs hold no patterns.
-- In Hebrew the windows are laid out right to left. A field that holds code, a file's name, patterns or a
-  position is made through `TextDirection.MakeLeftToRight`, as the editor is: an edit control keeps the
-  direction it's made in, whatever wxWidgets says after.
+- Never show an exception's own message: .NET writes it in English. `FailureMessages` says why in Stilion's
+  words, and the log gets the exception.
+- In Hebrew the windows are laid out right to left; the editor, and a field that holds code, a file's name,
+  patterns or a position, stay left to right (`TextDirection.MakeLeftToRight`). A name shown alone goes through
+  `RightToLeftText.Show`, or its control through `TextDirection.ReadLeftToRight`.
+- Code that doesn't reference WxKit (the tokenizer, the Engine) gets its own `_` when it first has
+  a user-visible string.
 
 ## Threading
 

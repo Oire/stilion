@@ -9,7 +9,7 @@ using Oire.Stilion.Utils;
 using Oire.Stilion.Utils.Constants;
 using Serilog;
 using WxKit;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 using App = Oire.Stilion.Utils.Constants.App;
 using InteropMethods = Oire.Stilion.Interop.NativeMethods;
 
@@ -72,6 +72,7 @@ internal sealed class ExplorerPane: Panel {
         Heading = new StaticText(this, Title);
         Tree = new ExplorerTree(this, TreeCtrlStyle.HasButtons | TreeCtrlStyle.LinesAtRoot | TreeCtrlStyle.EditLabels);
         Tree.AccessibleName = Title;
+        TextDirection.ReadLeftToRight(Tree);
 
         BoxSizer sizer = new(Orientation.Vertical);
         sizer.Add(Heading, new SizerFlags().Border(Direction.All, FromDip(4)));

@@ -23,6 +23,7 @@ internal sealed class InterfaceLanguageScope: IDisposable {
         // The test program sets no translations up, so none is what it started with.
         Translations.Current = null;
         Application.LayoutDirection = direction;
+        RightToLeftText.IsOn = direction == LayoutDirection.RightToLeft;
     }
 
     /// <summary>Fails a test that would otherwise pass in English without saying so.</summary>

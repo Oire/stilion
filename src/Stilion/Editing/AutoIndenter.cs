@@ -1,6 +1,6 @@
 using Oire.Stilion.Engine.EditorConfig;
 using Oire.Stilion.Ui;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 using ControlText = Oire.Stilion.Engine.Utils.Constants.ControlText;
 
 namespace Oire.Stilion.Editing;

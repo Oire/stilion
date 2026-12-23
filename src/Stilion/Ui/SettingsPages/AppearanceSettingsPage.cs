@@ -1,8 +1,9 @@
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Services.Configuration;
+using Oire.Stilion.Utils;
 using Serilog;
 using WxKit;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 
 namespace Oire.Stilion.Ui.SettingsPages;
 
@@ -62,6 +63,7 @@ internal sealed class AppearanceSettingsPage: SettingsPanel {
         fixedTheme = new ThemeField(new Choice(this, []), settings.FixedTheme, AppearanceSettings.DefaultDarkTheme);
         AddField(fixedTheme.Choice);
         foreach (var field in Fields) {
+            TextDirection.ReadLeftToRight(field.Choice);
             field.List(themes.Themes);
         }
 
@@ -156,7 +158,7 @@ internal sealed class AppearanceSettingsPage: SettingsPanel {
             }
 
             // TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between them.
-            announcer.Announce(_("Imported {0}.", String.Join(", ", names)), AnnouncementPriority.Medium);
+            announcer.Announce(_("Imported {0}.", RightToLeftText.Join(names)), AnnouncementPriority.Medium);
         } catch (InvalidDataException error) {
             logger.Warning(error, "Unable to import the theme {Path}", path);
             ShowError(error.Message);

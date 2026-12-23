@@ -1,7 +1,7 @@
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Services.Configuration;
 using WxKit;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 
 namespace Oire.Stilion.Ui.Commands;
 
@@ -116,7 +116,7 @@ internal sealed class ThemeMenu {
             var item = Submenu.Insert(
                 i + 1,
                 FirstThemeId + i,
-                MenuText.Escape(listed[i].DisplayName),
+                MenuText.Named(listed[i].DisplayName),
                 kind: MenuItemKind.Radio
             );
             var name = listed[i].Name;

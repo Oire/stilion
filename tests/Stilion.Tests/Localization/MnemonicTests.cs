@@ -46,6 +46,15 @@ public sealed partial class MnemonicTests {
         );
     });
 
+    // The panel is hidden until the user shows it, and its buttons share Alt with the menu bar once it is.
+    [Fact]
+    public Task TheNotificationsPagesButtonsAreCheckedWithTheMenuBar() => Gui.Run(() => {
+        using InterfaceLanguageScope scope = new(InterfaceLanguages.English);
+
+        WindowCatalog.ReadLevels().Single(static level => level.Name == "Main window")
+            .Labels.Should().Contain(["&File", "&Dismiss", "&Clear All"]);
+    });
+
     // A label with a mnemonic no level holds would never be checked in any language.
     [Fact]
     public Task EveryLabelWithAMnemonicIsChecked() => Gui.Run(() => {

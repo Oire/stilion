@@ -51,11 +51,15 @@ internal static class WindowCatalog {
         ("Settings, Files", static parent => Settings(parent, 3)),
     ];
 
-    /// <summary>Runs <paramref name="body"/> with a main window, its Notifications page made.</summary>
+    /// <summary>
+    /// Runs <paramref name="body"/> with a main window, its side bar and its panel shown in it, so the controls of
+    /// the Notifications page are there with the rest.
+    /// </summary>
     public static void WithMainWindow(Action<MainWindow> body) {
         var window = MainWindowBuilder.Build();
         try {
-            window.NotificationsPane.Build();
+            window.Splitter.ShowSideBar();
+            window.PanelSplitter.ShowPane();
             body(window);
         } finally {
             window.Destroy();
@@ -81,7 +85,8 @@ internal static class WindowCatalog {
         WithMainWindow(window => {
             var bar = window.MenuBar!;
             string[] titles = [.. Enumerable.Range(0, bar.Menus.Count).Select(bar.GetMenuLabel)];
-            // A control with a menu's letter would take Alt and that letter from the menu bar.
+            // A control with a menu's letter would take Alt and that letter from the menu bar. A notification's own
+            // buttons, once one has any, share this level too.
             var controls = ReadControls("Main window", window);
             levels.Add(new LabelLevel("Main window", [.. titles, .. controls.Labels], [.. titles, .. controls.Required]));
             foreach (var (title, menu) in titles.Zip(bar.Menus)) {

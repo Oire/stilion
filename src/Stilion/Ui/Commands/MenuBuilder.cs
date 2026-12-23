@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Oire.Stilion.Utils.Constants;
 using WxKit;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 
 namespace Oire.Stilion.Ui.Commands;
 

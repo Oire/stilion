@@ -1,3 +1,5 @@
+using Oire.Stilion.Utils;
+
 namespace Oire.Stilion.Ui.Commands;
 
 /// <summary>
@@ -16,19 +18,31 @@ internal static class MenuText {
     }
 
     /// <summary>
+    /// The text of an item called <paramref name="text"/> that has no mnemonic of its own, which Windows takes by
+    /// its first letter.
+    /// </summary>
+    /// <remarks>
+    /// In a right-to-left interface, a name that starts with a digit or punctuation starts with a mark instead
+    /// (<see cref="RightToLeftText"/>), so what comes after the mark is made the mnemonic: the same key takes it.
+    /// </remarks>
+    public static string Named(string text) {
+        var shown = Escape(RightToLeftText.Show(text));
+        return shown.Length > 1 && shown[0] == RightToLeftText.Mark && shown[1] != '&' ? shown.Insert(1, "&") : shown;
+    }
+
+    /// <summary>
     /// The text of the item at <paramref name="index"/>, from 0, of a numbered list, showing
-    /// <paramref name="text"/> (<see cref="Escape"/>d): its number as its mnemonic for the first nine,
+    /// <paramref name="text"/> (<see cref="Named"/>): its number as its mnemonic for the first nine,
     /// 0 as the tenth's (<c>1&amp;0</c>), and the text alone after that; then
     /// <paramref name="shortcut"/>, if any, after a tab.
     /// </summary>
     public static string Numbered(int index, string text, string? shortcut = null) {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
 
-        var shown = Escape(text);
         var numbered = index switch {
-            < NumberedCount - 1 => $"&{index + 1} {shown}",
-            NumberedCount - 1 => $"1&0 {shown}",
-            _ => shown,
+            < NumberedCount - 1 => $"&{index + 1} {Escape(RightToLeftText.Show(text))}",
+            NumberedCount - 1 => $"1&0 {Escape(RightToLeftText.Show(text))}",
+            _ => Named(text),
         };
         return shortcut is null ? numbered : $"{numbered}\t{shortcut}";
     }

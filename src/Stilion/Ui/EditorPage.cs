@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Indentation = Oire.Stilion.Engine.EditorConfig.Indentation;
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Coloring.Tom;
 using Oire.Stilion.Documents;
@@ -8,9 +9,8 @@ using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Utils.Constants;
 using TextMateSharp.Grammars;
-using Indentation = Oire.Stilion.Engine.EditorConfig.Indentation;
 using WxKit;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 using ControlText = Oire.Stilion.Engine.Utils.Constants.ControlText;
 
 namespace Oire.Stilion.Ui;

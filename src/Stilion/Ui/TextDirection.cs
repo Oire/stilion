@@ -37,6 +37,31 @@ internal static class TextDirection {
     }
 
     /// <summary>
+    /// Has a control that lists names, such as the explorer's tree, the tabs or a list of languages, read each of
+    /// them left to right in a window laid out right to left, so <c>.gitignore</c> and <c>C#</c> show as they are.
+    /// The control itself stays mirrored, its text at the right edge. It adds nothing to the text, so what is
+    /// typed to find an item, and what a screen reader says, are the names alone.
+    /// </summary>
+    /// <remarks>
+    /// In a mirrored window <c>WS_EX_RTLREADING</c>, and the tree's own <c>TVS_RTLREADING</c>, stand for the
+    /// direction opposite to the window's: left to right. The title bar and the status bar don't follow it, and
+    /// their names have marks instead (<see cref="Utils.RightToLeftText"/>).
+    /// </remarks>
+    public static void ReadLeftToRight(Window control) {
+        ArgumentNullException.ThrowIfNull(control);
+
+        if (control.LayoutDirection != LayoutDirection.RightToLeft) {
+            return;
+        }
+
+        var (index, bit) = control is TreeCtrl
+            ? (EditStyle.GwlStyle, TreeView.RtlReading)
+            : (EditStyle.GwlExStyle, EditStyle.WsExRtlReading);
+        var style = InteropMethods.GetWindowLongPtr(control.NativeHandle, index);
+        InteropMethods.SetWindowLongPtr(control.NativeHandle, index, style | bit);
+    }
+
+    /// <summary>
     /// Has <paramref name="field"/>, the edit control a tree made over an item's label, read left to right. Its
     /// text stays at the edge the label is at.
     /// </summary>

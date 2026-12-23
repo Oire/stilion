@@ -2,9 +2,10 @@ using Oire.Stilion.Coloring;
 using Oire.Stilion.Editing;
 using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Ui.Dialogs;
+using Oire.Stilion.Utils;
 using Oire.Stilion.Utils.Constants;
 using WxKit;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 
 namespace Oire.Stilion.Ui;
 
@@ -47,6 +48,7 @@ internal sealed class EditorTabs: Panel {
         AskToSave = name => SaveChangesDialog.Ask(this, name);
 
         Book = new Notebook(this);
+        TextDirection.ReadLeftToRight(Book);
         EmptyArea = new Panel(this);
         EmptyMessage = _("No file is open. Press Ctrl+N for a new file, or Ctrl+O to open one.");
         StaticText message = new(EmptyArea, EmptyMessage);
@@ -346,7 +348,8 @@ internal sealed class EditorTabs: Panel {
     internal static string LabelOf(EditorPage page) {
         ArgumentNullException.ThrowIfNull(page);
 
-        var name = page.Document.ShownName;
+        // Without a mark: the tabs read left to right.
+        var name = RightToLeftText.Remove(page.Document.ShownName);
         return page.Document.IsModified ? "*" + name : name;
     }
 

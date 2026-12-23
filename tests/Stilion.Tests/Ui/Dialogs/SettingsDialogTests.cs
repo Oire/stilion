@@ -226,7 +226,8 @@ public sealed class SettingsDialogTests: IDisposable {
 
         page.Language.Items[0].Should().Be("System");
         page.Language.Items[1].Should().Be("English");
-        page.Language.Items.Should().HaveCount(InterfaceLanguages.Codes.Count + 1);
+        page.Language.Items.Should().HaveCount(InterfaceLanguages.Codes.Count + 1)
+            .And.Contain(["Deutsch", "Français", "Русский", "Українська", "עברית"]);
         page.Language.SelectedIndex.Should().Be(0, "an empty interfaceLanguage follows Windows");
         page.LanguageSetting.Should().BeEmpty();
     });

@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Oire.Stilion.Editing.Oleacc;
+using Oire.Stilion.Utils;
 using Oire.Stilion.Utils.Constants;
 using InteropMethods = Oire.Stilion.Interop.NativeMethods;
 
@@ -62,7 +63,7 @@ internal static unsafe class AccessibleNamer {
                 ObjectId.Client,
                 ActiveAccessibility.ChildIdSelf,
                 NameProperty,
-                name
+                RightToLeftText.Remove(name)
             ))
         );
     }

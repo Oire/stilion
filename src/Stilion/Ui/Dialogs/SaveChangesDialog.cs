@@ -1,5 +1,6 @@
+using Oire.Stilion.Utils;
 using WxKit;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 using App = Oire.Stilion.Utils.Constants.App;
 
 namespace Oire.Stilion.Ui.Dialogs;
@@ -46,7 +47,7 @@ internal static class SaveChangesDialog {
 
         // TRANSLATORS: {0} is a file's name, or several with commas between them. The buttons are Save All, Don't
         // Save and Cancel.
-        return _("Save changes to {0} before closing the window?", String.Join(", ", names));
+        return _("Save changes to {0} before closing the window?", RightToLeftText.Join(names));
     }
 
     /// <summary>

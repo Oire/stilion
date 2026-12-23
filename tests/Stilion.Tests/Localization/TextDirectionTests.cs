@@ -18,7 +18,7 @@ public sealed class TextDirectionTests {
 
     [Fact]
     public Task TheLanguageGivesTheDirection() => Gui.Run(() => {
-        using (new InterfaceLanguageScope("he", SampleCatalogs.Good)) {
+        using (new InterfaceLanguageScope("he")) {
             Application.LayoutDirection.Should().Be(LayoutDirection.RightToLeft);
         }
 
@@ -105,8 +105,58 @@ public sealed class TextDirectionTests {
         });
     });
 
-    private static InterfaceLanguageScope ScopeOf(string language) =>
-        language == "he" ? new InterfaceLanguageScope("he", SampleCatalogs.Good) : new InterfaceLanguageScope(language);
+    // The same keys in both languages, and the same places: a line in Hebrew and one that ends with punctuation too.
+    [Fact]
+    public Task TheCaretAndTheSelectionMoveAsInEnglish() => Gui.Run(() => {
+        var english = Walk("en");
+        var hebrew = Walk("he");
+
+        english.Should().OnlyHaveUniqueItems(static step => step.Key).And.Contain(static step => step.Start != step.End);
+        hebrew.Should().Equal(english);
+    });
+
+    /// <summary>
+    /// Presses each key in the editor of a main window in <paramref name="language"/>, on each line of a text, and
+    /// says what was selected after it and where the caret was drawn.
+    /// </summary>
+    private static List<(string Key, int Start, int End, int CaretX)> Walk(string language) {
+        const int Home = 0x24;
+        const int End = 0x23;
+        const string Text = "if (x) {\n\u05E9\u05DC\u05D5\u05DD abc!\n}";
+        List<(string Key, int Start, int End, int CaretX)> steps = [];
+        using InterfaceLanguageScope scope = new(language);
+        WindowCatalog.WithMainWindow(window => {
+            window.Size = window.FromDip(WindowSize);
+            MainWindowBuilder.ShowInBackground(window);
+            var page = window.Tabs.Current!;
+            page.ShowText(Text, ".txt");
+            page.Editor.SetFocus();
+            (string Name, Action<nint> Press)[] keys = [
+                ("Right", static editor => KeyPresser.PressKey(editor, KeyPresser.Right)),
+                ("Left", static editor => KeyPresser.PressKey(editor, KeyPresser.Left)),
+                ("Home", static editor => KeyPresser.PressKey(editor, Home)),
+                ("End", static editor => KeyPresser.PressKey(editor, End)),
+                ("Shift+Right", static editor => KeyPresser.PressKeyWithShift(editor, KeyPresser.Right)),
+                ("Shift+Left", static editor => KeyPresser.PressKeyWithShift(editor, KeyPresser.Left)),
+                ("Shift+Home", static editor => KeyPresser.PressKeyWithShift(editor, Home)),
+                ("Shift+End", static editor => KeyPresser.PressKeyWithShift(editor, End)),
+                ("Ctrl+Right", static editor => KeyPresser.PressKeyWithControl(editor, KeyPresser.Right)),
+                ("Ctrl+Left", static editor => KeyPresser.PressKeyWithControl(editor, KeyPresser.Left)),
+            ];
+            foreach (var start in (int[])[2, 12, 20]) {
+                foreach (var (name, press) in keys) {
+                    page.Editor.InsertionPoint = start;
+                    press(page.Editor.NativeHandle);
+                    NativeMethods.GetCaretPos(out var caret).Should().BeTrue();
+                    var selected = page.Editor.SelectionStart;
+                    steps.Add(($"{name} from {start}", selected, selected + page.Editor.SelectionLength, (int)(caret & 0xFFFFFFFF)));
+                }
+            }
+        });
+        return steps;
+    }
+
+    private static InterfaceLanguageScope ScopeOf(string language) => new(language);
 
     /// <summary>
     /// Whether the control's text reads and is aligned left to right, from Windows' own styles: wxWidgets says

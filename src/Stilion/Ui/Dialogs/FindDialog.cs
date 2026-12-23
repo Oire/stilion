@@ -1,7 +1,7 @@
 using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Ui.Commands;
 using WxKit;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 
 namespace Oire.Stilion.Ui.Dialogs;
 

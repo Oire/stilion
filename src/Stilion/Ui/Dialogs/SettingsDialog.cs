@@ -4,7 +4,7 @@ using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.SettingsPages;
 using WxKit;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 
 namespace Oire.Stilion.Ui.Dialogs;
 
@@ -63,6 +63,8 @@ internal sealed class SettingsDialog: Dialog {
             Pages.AddPage(page, page.Title);
         }
 
+        // The list book leaves the column at its width for any list, too narrow for most languages' titles.
+        PageList.SetColumnWidth(0, ListColumnWidth.AutoSize);
         Pages.SelectedIndex = 0;
 
         var buttons = CreateStdDialogButtonSizer(DialogButtons.Ok | DialogButtons.Cancel | DialogButtons.Apply);

@@ -4,7 +4,7 @@ using Oire.Stilion.Ui;
 using Oire.Stilion.Utils;
 using Serilog;
 using WxKit;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 using CommandLine = Oire.Stilion.Utils.Constants.CommandLine;
 
 namespace Oire.Stilion.Services;

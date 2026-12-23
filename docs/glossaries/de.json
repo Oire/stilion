@@ -1,0 +1,755 @@
+{
+  "language": "de",
+  "languageName": "German",
+  "nativeName": "Deutsch",
+  "direction": "ltr",
+  "keys": {},
+  "rules": [
+    {
+      "term": "address",
+      "rule": "style",
+      "details": "„Sie“ where the user is addressed, better a wording without an address: „Trotzdem speichern?“. No „bitte“"
+    },
+    {
+      "term": "commands, menus, buttons",
+      "rule": "style",
+      "details": "Infinitive at the end: „Datei öffnen“, „Pfad kopieren“. Sentence case, as German Windows. Three dots after a command that asks for something more, with no space before them, as in Ondine"
+    },
+    {
+      "term": "labels of fields, check boxes and choices",
+      "rule": "style",
+      "details": "Sentence case. A field's label ends with a colon; a check box's or a choice's doesn't"
+    },
+    {
+      "term": "messages",
+      "rule": "style",
+      "details": "Short whole sentences with a period. What was done may leave out the verb „wurde“: „notes.txt gelöscht.“ after the user's own command, „notes.txt wurde gelöscht.“ for a change made elsewhere"
+    },
+    {
+      "term": "quotation marks",
+      "rule": "style",
+      "details": "„…“ around the names of commands, menus and pages in a sentence. None around the names of files, folders, languages and themes, since the English has none"
+    },
+    {
+      "term": "a command in a sentence",
+      "rule": "style",
+      "details": "Its name without the three dots, then its menu: „verwenden Sie „Ordner öffnen“ im Menü „Datei““"
+    },
+    {
+      "term": "a failure",
+      "rule": "style",
+      "details": "„Stilion konnte notes.txt nicht speichern.“, then why. After a colon a whole sentence, with a capital: „: Der Ordner ist nicht vorhanden.“"
+    },
+    {
+      "term": "punctuation that must be heard",
+      "rule": "style",
+      "details": "In words: „öffnende runde Klammer“, „umgekehrter Schrägstrich“. Percent as „Prozent“"
+    },
+    {
+      "term": "placeholders",
+      "rule": "style",
+      "details": "Never decline what stands in for a name or a number. A noun in front of it takes the ending („Der Ordner {0}“), or „von“ comes before it („Pfad von {0}“)"
+    },
+    {
+      "term": "compounds with a name of several words",
+      "rule": "style",
+      "details": "As Microsoft writes them: „VS Code-Erweiterung“, not Duden's „VS-Code-Erweiterung“. „TextMate-Grammatik“, „Windows-Benachrichtigung“"
+    }
+  ],
+  "terms": [
+    {
+      "term": "editor",
+      "translation": "Editor",
+      "context": "The part of the window where the text of a file is typed; also what Stilion is, a code editor",
+      "notes": "Masculine: der Editor; „Code-Editor“ for what Stilion is. VS Code's"
+    },
+    {
+      "term": "tab",
+      "translation": "Registerkarte",
+      "avoid": [
+        "Tab",
+        "Reiter"
+      ],
+      "context": "An open file in the window",
+      "notes": "Feminine; „in einer Registerkarte“. VS Code's; Notepad++ says „Tab“, which is also the name of a key here. The character is „Tabulator“, plural „Tabulatoren“, as in Notepad++"
+    },
+    {
+      "term": "file",
+      "translation": "Datei",
+      "avoid": [
+        "Dokument"
+      ],
+      "context": "What is opened, edited and saved"
+    },
+    {
+      "term": "folder",
+      "translation": "Ordner",
+      "avoid": [
+        "Verzeichnis"
+      ],
+      "context": "A folder on the disk; the open folder is the one the explorer shows",
+      "notes": "Masculine; the open folder is „der geöffnete Ordner“"
+    },
+    {
+      "term": "workspace",
+      "translation": "Arbeitsbereich",
+      "context": "A folder opened in a window, with its files, in the code and in the developers' documentation",
+      "notes": "Masculine. VS Code's. The interface and the manual say „der geöffnete Ordner“"
+    },
+    {
+      "term": "explorer",
+      "translation": "Explorer",
+      "avoid": [
+        "Dateibaum",
+        "Datei-Explorer"
+      ],
+      "context": "The tree of the open folder's files, in the side bar; lowercase in a sentence",
+      "notes": "Masculine: der Explorer, „im Explorer“. VS Code's"
+    },
+    {
+      "term": "File Explorer",
+      "translation": "Datei-Explorer",
+      "avoid": [
+        "Windows-Explorer"
+      ],
+      "context": "Windows' own program for files",
+      "notes": "Hyphenated; «im Datei-Explorer». Windows' name; Ondine's"
+    },
+    {
+      "term": "Recycle Bin",
+      "translation": "Papierkorb",
+      "avoid": [
+        "Mülleimer"
+      ],
+      "context": "Where Windows keeps deleted files",
+      "notes": "Masculine; „in den Papierkorb verschieben“. Windows' name"
+    },
+    {
+      "term": "side bar",
+      "translation": "Seitenleiste",
+      "avoid": [
+        "Randleiste"
+      ],
+      "context": "The part of the window on the left that holds the explorer",
+      "notes": "Feminine. VS Code's; „verbreitern“, „verschmälern“"
+    },
+    {
+      "term": "panel",
+      "translation": "Panel",
+      "avoid": [
+        "Bereich",
+        "Bedienfeld"
+      ],
+      "context": "The part of the window under the editor, with the notifications",
+      "notes": "Neuter: das Panel. VS Code's; „vergrößern“, „verkleinern“ for its height"
+    },
+    {
+      "term": "pane",
+      "translation": "Bereich",
+      "avoid": [
+        "Teil",
+        "Panel",
+        "Fensterbereich"
+      ],
+      "context": "Any part of the window F6 goes to: the explorer, the editor, the panel",
+      "notes": "Masculine: der Bereich; „Nächster Bereich“. VS Code calls the panel so on its View menu alone, and says „Teil“ for what F6 reaches there"
+    },
+    {
+      "term": "status bar",
+      "translation": "Statusleiste",
+      "avoid": [
+        "Statuszeile"
+      ],
+      "context": "The bar at the bottom of the window",
+      "notes": "Feminine. VS Code's"
+    },
+    {
+      "term": "window",
+      "translation": "Fenster",
+      "context": "A window of Stilion, with a folder or without one",
+      "notes": "Neuter"
+    },
+    {
+      "term": "dialog",
+      "translation": "Dialogfeld",
+      "avoid": [
+        "Dialogbox",
+        "Popup"
+      ],
+      "context": "A window that asks for something",
+      "notes": "Neuter. VS Code's and Windows'"
+    },
+    {
+      "term": "notification",
+      "translation": "Benachrichtigung",
+      "avoid": [
+        "Mitteilung",
+        "Meldung"
+      ],
+      "context": "A sentence Stilion keeps in the list of notifications, in the panel",
+      "notes": "Feminine. VS Code's and Ondine's; the page is „Benachrichtigungen“"
+    },
+    {
+      "term": "Windows notification",
+      "translation": "Windows-Benachrichtigung",
+      "avoid": [
+        "Toast",
+        "Popup"
+      ],
+      "context": "A notification Windows shows in a corner of the screen",
+      "notes": "Feminine. Ondine's"
+    },
+    {
+      "term": "system tray",
+      "translation": "Infobereich",
+      "avoid": [
+        "Systray",
+        "Taskleistenecke"
+      ],
+      "context": "The icons beside Windows' clock",
+      "notes": "Windows says „Infobereich“; the interface and the manual use it. Ondine's"
+    },
+    {
+      "term": "taskbar",
+      "translation": "Taskleiste",
+      "context": "The Windows bar at the bottom of the screen; the system tray is at its end",
+      "notes": "Feminine; «am Ende der Taskleiste». Ondine's"
+    },
+    {
+      "term": "Start menu",
+      "translation": "Startmenü",
+      "context": "Where the installer adds Stilion's shortcut",
+      "notes": "One word, neuter; «im Startmenü». Ondine's"
+    },
+    {
+      "term": "tooltip",
+      "translation": "Kurzinfo",
+      "context": "The text that shows when the pointer rests on a control",
+      "notes": "Feminine; «seine Kurzinfo». Ondine's"
+    },
+    {
+      "term": "screen reader",
+      "translation": "Screenreader",
+      "avoid": [
+        "Bildschirmleser",
+        "Bildschirmausleser",
+        "Sprachausgabe"
+      ],
+      "context": "A program that speaks what is on the screen, such as JAWS or NVDA",
+      "notes": "One word, masculine; «Ihr Screenreader». Ondine's"
+    },
+    {
+      "term": "say",
+      "translation": "sagen",
+      "avoid": [
+        "sprechen"
+      ],
+      "context": "What a screen reader does with a message of Stilion's",
+      "notes": "A screen reader reads a control or a line („liest … vor“), and says a message"
+    },
+    {
+      "term": "check, uncheck",
+      "translation": "aktivieren, deaktivieren",
+      "avoid": [
+        "ankreuzen",
+        "abhaken"
+      ],
+      "context": "What is done to a check box",
+      "notes": "Of a check box: das Kontrollkästchen, as Windows says"
+    },
+    {
+      "term": "select",
+      "translation": "auswählen",
+      "avoid": [
+        "markieren",
+        "selektieren"
+      ],
+      "context": "Text in the editor, or an item in a list",
+      "notes": "Selected is „ausgewählt“, „Alles auswählen“. VS Code's"
+    },
+    {
+      "term": "press",
+      "translation": "drücken",
+      "context": "A key or a button"
+    },
+    {
+      "term": "shortcut",
+      "translation": "Tastenkombination",
+      "avoid": [
+        "Hotkey",
+        "Tastenkürzel",
+        "Shortcut"
+      ],
+      "context": "The keys of a command, such as Ctrl+S",
+      "notes": "Feminine; never «Hotkey». VS Code's; Ondine's for its global hotkey"
+    },
+    {
+      "term": "command",
+      "translation": "Befehl",
+      "avoid": [
+        "Kommando"
+      ],
+      "context": "Something Stilion does, on a menu or by its shortcut",
+      "notes": "Masculine. VS Code's"
+    },
+    {
+      "term": "action",
+      "translation": "Aktion",
+      "context": "What a notification offers to do about it, on a button",
+      "notes": "Feminine"
+    },
+    {
+      "term": "menu, submenu, context menu",
+      "translation": "Menü, Untermenü, Kontextmenü",
+      "avoid": [
+        "Popup-Menü"
+      ],
+      "context": "The menus",
+      "notes": "Neuter. Ondine's for the context menu"
+    },
+    {
+      "term": "focus",
+      "translation": "Fokus",
+      "context": "Where the keyboard goes",
+      "notes": "Masculine; „der Fokus verlässt den Editor“"
+    },
+    {
+      "term": "insertion point",
+      "translation": "Einfügemarke",
+      "avoid": [
+        "Cursor",
+        "Caret"
+      ],
+      "context": "Where typed text goes in",
+      "notes": "Feminine. Windows'; VS Code and Notepad++ say „Cursor“"
+    },
+    {
+      "term": "line, column",
+      "translation": "Zeile, Spalte",
+      "context": "A place in a file, both counted from 1",
+      "notes": "VS Code's: „Zeile 12, Spalte 5“"
+    },
+    {
+      "term": "open",
+      "translation": "öffnen",
+      "avoid": [
+        "laden"
+      ],
+      "context": "The verb, for a file or a folder; also the state, as in the open folder",
+      "notes": "The state is „geöffnet“: „Es ist keine Datei geöffnet.“"
+    },
+    {
+      "term": "reload",
+      "translation": "neu laden",
+      "avoid": [
+        "aktualisieren"
+      ],
+      "context": "To read a file again from the disk after another program changed it",
+      "notes": "Notepad++'s: „Neu laden“"
+    },
+    {
+      "term": "reopen with encoding",
+      "translation": "mit Codierung erneut öffnen",
+      "avoid": [
+        "neu laden"
+      ],
+      "context": "To read a file again in another encoding",
+      "notes": "VS Code's: „Mit Codierung erneut öffnen“. What Stilion opens again at its start is „wieder öffnen“"
+    },
+    {
+      "term": "save",
+      "translation": "speichern",
+      "avoid": [
+        "sichern",
+        "schreiben"
+      ],
+      "context": "To keep a file's text on the disk",
+      "notes": "„Speichern unter“, „Alle speichern“. VS Code's"
+    },
+    {
+      "term": "save automatically",
+      "translation": "automatisch speichern",
+      "context": "The setting; auto save in the developers' documentation",
+      "notes": "VS Code's. The setting's Off is „Aus“, as in Ondine"
+    },
+    {
+      "term": "unsaved changes",
+      "translation": "nicht gespeicherte Änderungen",
+      "avoid": [
+        "ungesicherte Änderungen"
+      ],
+      "context": "What was typed since the last save",
+      "notes": "VS Code's"
+    },
+    {
+      "term": "lose your changes",
+      "translation": "Ihre Änderungen gehen dabei verloren",
+      "avoid": [
+        "Änderungen verwerfen"
+      ],
+      "context": "What a question warns of",
+      "notes": "A sentence of its own after the question, as in VS Code's „Ihre Änderungen gehen verloren, wenn …“"
+    },
+    {
+      "term": "on disk",
+      "translation": "auf dem Datenträger",
+      "avoid": [
+        "auf der Festplatte"
+      ],
+      "context": "In the file itself, as opposed to the editor: changed on disk, deleted on disk",
+      "notes": "VS Code's"
+    },
+    {
+      "term": "delete, remove",
+      "translation": "löschen, entfernen",
+      "avoid": [
+        "ausradieren"
+      ],
+      "context": "Delete a file, a folder or text; remove something from Stilion, such as an imported language"
+    },
+    {
+      "term": "dismiss, clear all",
+      "translation": "entfernen, alle entfernen",
+      "avoid": [
+        "löschen",
+        "schließen",
+        "verwerfen"
+      ],
+      "context": "Takes one notification off the list, or all of them",
+      "notes": "VS Code says „löschen“, which here is only for files, folders and text"
+    },
+    {
+      "term": "exit, close",
+      "translation": "beenden, schließen",
+      "avoid": [
+        "verlassen"
+      ],
+      "context": "Exit Stilion; close a tab, a window or a dialog",
+      "notes": "„Stilion beenden“, „Fenster schließen“. VS Code's and Notepad++'s"
+    },
+    {
+      "term": "backup, session",
+      "translation": "Sicherung, Sitzung",
+      "avoid": [
+        "Backup"
+      ],
+      "context": "What brings the windows, tabs and unsaved changes back at the next start",
+      "notes": "The manual says: „Stilion stellt wieder her, was geöffnet war“. „Hot Exit“ stays English in the developers' documentation"
+    },
+    {
+      "term": "settings",
+      "translation": "Einstellungen",
+      "avoid": [
+        "Optionen",
+        "Voreinstellungen"
+      ],
+      "context": "What the user chooses in Settings; its parts are pages: General, Editor, Appearance, Files",
+      "notes": "Plural; the pages („Seiten“) are Allgemein, Editor, Darstellung, Dateien. „Darstellung“ is VS Code's for Appearance"
+    },
+    {
+      "term": "interface language",
+      "translation": "Sprache der Oberfläche",
+      "context": "The human language Stilion is in",
+      "notes": "Ondine's; „Systemsprache“ for Windows' language, Ondine's too"
+    },
+    {
+      "term": "language",
+      "translation": "Sprache",
+      "avoid": [
+        "Syntax",
+        "Dateityp",
+        "Sprachmodus"
+      ],
+      "context": "The programming language of a file, alone wherever it's clear",
+      "notes": "Feminine. VS Code's („Sprachmodus“ in its commands). „Programmiersprache“ only in the manual, where „Sprache“ alone isn't clear: HTML or Markdown are none"
+    },
+    {
+      "term": "Plain Text",
+      "translation": "Nur-Text",
+      "avoid": [
+        "Normaler Text",
+        "Klartext"
+      ],
+      "context": "What the status bar and Change Language call a file in no programming language",
+      "notes": "VS Code's; Notepad++ says „Normaler Text“"
+    },
+    {
+      "term": "color",
+      "translation": "einfärben",
+      "avoid": [
+        "hervorheben",
+        "Syntaxhervorhebung",
+        "Syntax-Highlighting"
+      ],
+      "context": "What Stilion does with code; the noun is syntax coloring, or coloring",
+      "notes": "The noun is „Syntaxeinfärbung“, or „Einfärbung“. VS Code says „Syntaxhervorhebung“, highlighting"
+    },
+    {
+      "term": "grammar",
+      "translation": "Grammatik",
+      "context": "The file that says how to color a language",
+      "notes": "Feminine, plural „Grammatiken“. VS Code's; „TextMate-Grammatik“"
+    },
+    {
+      "term": "theme",
+      "translation": "Design",
+      "avoid": [
+        "Thema",
+        "Theme",
+        "Farbschema"
+      ],
+      "context": "A set of colors for the window and the code; color theme where theme alone isn't clear",
+      "notes": "Neuter, plural „Designs“; „Farbdesign“ where „Design“ alone isn't clear. VS Code's and Windows'; Notepad++ says „Thema“"
+    },
+    {
+      "term": "high contrast",
+      "translation": "hoher Kontrast",
+      "context": "Windows' setting and the themes for it",
+      "notes": "VS Code's; the themes are „Hell, hoher Kontrast“ and „Dunkel, hoher Kontrast“, with a comma VS Code leaves out"
+    },
+    {
+      "term": "extension",
+      "translation": "Erweiterung",
+      "avoid": [
+        "Plug-in",
+        "Add-on"
+      ],
+      "context": "A VS Code extension, a .vsix file. The end of a file's name is never called so in the interface",
+      "notes": "Feminine; „VS Code-Erweiterung“. VS Code's"
+    },
+    {
+      "term": "import",
+      "translation": "importieren",
+      "avoid": [
+        "installieren"
+      ],
+      "context": "To add a theme or a language from a file",
+      "notes": "VS Code's"
+    },
+    {
+      "term": "encoding",
+      "translation": "Codierung",
+      "avoid": [
+        "Kodierung",
+        "Zeichensatz",
+        "Encoding"
+      ],
+      "context": "How a file stores its characters",
+      "notes": "Feminine, with C. VS Code's and Notepad++'s"
+    },
+    {
+      "term": "line ending",
+      "translation": "Zeilenende",
+      "avoid": [
+        "Zeilenendesequenz",
+        "EOL"
+      ],
+      "context": "What ends a line in the file: LF, CRLF or CR",
+      "notes": "Neuter, plural „Zeilenenden“. VS Code's. A line break is „Zeilenumbruch“"
+    },
+    {
+      "term": "word wrap",
+      "translation": "Zeilenumbruch",
+      "avoid": [
+        "Umbruch"
+      ],
+      "context": "Long lines shown on several lines; the verb is wrap",
+      "notes": "Masculine; the verb is umbrechen. VS Code's. Also a line break in the text, as in VS Code and Notepad++: „2 Zeilenumbrüche“ is said only by Undo and Redo"
+    },
+    {
+      "term": "indent, outdent",
+      "translation": "einrücken, ausrücken",
+      "avoid": [
+        "Einzug vergrößern",
+        "Einzug verkleinern"
+      ],
+      "context": "To move lines one level to the right or to the left",
+      "notes": "VS Code's „Zeile ausrücken“"
+    },
+    {
+      "term": "undo, redo",
+      "translation": "Rückgängig, Wiederholen",
+      "avoid": [
+        "Wiederherstellen"
+      ],
+      "context": "The commands of the Edit menu, and what is said after them",
+      "notes": "VS Code's and Windows'; Notepad++ says „Wiederherstellen“ for Redo"
+    },
+    {
+      "term": "find",
+      "translation": "suchen",
+      "avoid": [
+        "finden"
+      ],
+      "context": "To look for text in the open file; the dialog and its commands",
+      "notes": "The noun is „Suche“. Find Next is „Weitersuchen“, VS Code's and Notepad++'s; Find Previous „Rückwärts suchen“, Notepad++'s"
+    },
+    {
+      "term": "replace",
+      "translation": "ersetzen",
+      "context": "To put other text in place of a match",
+      "notes": "„Ersetzen durch“, „Alle ersetzen“. VS Code's and Notepad++'s"
+    },
+    {
+      "term": "match",
+      "translation": "Treffer",
+      "avoid": [
+        "Übereinstimmung",
+        "Vorkommen",
+        "Ergebnis"
+      ],
+      "context": "A place where the text was found",
+      "notes": "Masculine, plural „Treffer“. Notepad++'s; VS Code says „Übereinstimmung“"
+    },
+    {
+      "term": "wrapped to the top, wrapped to the bottom",
+      "translation": "am Anfang fortgesetzt, am Ende fortgesetzt",
+      "context": "A search went past the end or the start of the file and went on from the other side",
+      "notes": "„Suche am Anfang fortgesetzt.“"
+    },
+    {
+      "term": "regular expression",
+      "translation": "regulärer Ausdruck",
+      "avoid": [
+        "Regex",
+        "RegEx",
+        "Muster"
+      ],
+      "context": "What is typed in Find with the check box checked",
+      "notes": "Masculine. VS Code's; what hides files is a „Muster“"
+    },
+    {
+      "term": "log",
+      "translation": "Protokoll",
+      "avoid": [
+        "Log",
+        "Logdatei"
+      ],
+      "context": "The files where Stilion writes what happened; the log has the details",
+      "notes": "Neuter; „Details stehen im Protokoll.“ VS Code's"
+    },
+    {
+      "term": "recently opened",
+      "translation": "zuletzt geöffnet",
+      "context": "The files and folders of Open Recent",
+      "notes": "VS Code's in its messages; its menu, as Notepad++'s, says „zuletzt verwendet“"
+    },
+    {
+      "term": "permission",
+      "translation": "Berechtigung",
+      "avoid": [
+        "Rechte",
+        "Zugriffsrechte"
+      ],
+      "context": "You don't have permission to open it",
+      "notes": "Feminine; „Sie haben keine Berechtigung, … zu löschen.“ VS Code's"
+    },
+    {
+      "term": "isn't there",
+      "translation": "nicht vorhanden",
+      "avoid": [
+        "existiert nicht",
+        "fehlt",
+        "nicht gefunden"
+      ],
+      "context": "A file or a folder that isn't where it was; isn't there anymore, when Stilion knew it",
+      "notes": "„nicht mehr vorhanden“, when Stilion knew it. VS Code's"
+    },
+    {
+      "term": "path, relative path",
+      "translation": "Pfad, relativer Pfad",
+      "context": "Where a file is, in full or from the open folder",
+      "notes": "Masculine. VS Code's"
+    },
+    {
+      "term": "command line",
+      "translation": "Befehlszeile",
+      "avoid": [
+        "Kommandozeile",
+        "Terminal"
+      ],
+      "context": "Where the stilion command is typed",
+      "notes": "Feminine. Windows'"
+    },
+    {
+      "term": "update",
+      "translation": "Update",
+      "avoid": [
+        "Upgrade",
+        "Aktualisierung"
+      ],
+      "context": "A newer version, and installing it",
+      "notes": "Neuter, plural „Updates“; „nach Updates suchen“. Ondine's"
+    },
+    {
+      "term": "release notes",
+      "translation": "Versionshinweise",
+      "context": "What's new in a version, shown before it's installed",
+      "notes": "Plural; «bei den Versionshinweisen». Ondine's"
+    },
+    {
+      "term": "installer",
+      "translation": "Setup",
+      "avoid": [
+        "Installer"
+      ],
+      "context": "The program that installs Stilion",
+      "notes": "Neuter, «das Setup»; «Setup-Programm» is also used. Ondine's"
+    },
+    {
+      "term": "language server",
+      "translation": "Sprachserver",
+      "avoid": [
+        "LSP-Server"
+      ],
+      "context": "The program that gives completion, problems and the rest for a language",
+      "notes": "Masculine. VS Code's"
+    },
+    {
+      "term": "completion",
+      "translation": "Vervollständigung",
+      "avoid": [
+        "Autovervollständigung",
+        "IntelliSense",
+        "Vorschläge"
+      ],
+      "context": "The list of what could be typed next",
+      "notes": "Feminine. VS Code's"
+    },
+    {
+      "term": "problem",
+      "translation": "Problem",
+      "avoid": [
+        "Diagnose"
+      ],
+      "context": "An error or a warning a language server found; the page is Problems",
+      "notes": "Neuter; the page is „Probleme“. VS Code's"
+    },
+    {
+      "term": "definition, reference",
+      "translation": "Definition, Verweis",
+      "avoid": [
+        "Deklaration",
+        "Referenz"
+      ],
+      "context": "Where a name is defined, and where it's used",
+      "notes": "VS Code's: „Gehe zu Definition“, „Gehe zu Verweisen“"
+    },
+    {
+      "term": "remote",
+      "translation": "Remote",
+      "avoid": [
+        "Server",
+        "entfernt"
+      ],
+      "context": "A computer or a WSL system where the files are, reached over SSH or in WSL",
+      "notes": "In compounds, as VS Code: „Remotecomputer“, „Remoteordner“"
+    },
+    {
+      "term": "MB",
+      "translation": "MB",
+      "context": "Sizes of files",
+      "notes": "1024-based, as Windows writes them; „Megabyte“, with no ending, in a label. Ondine's"
+    }
+  ]
+}

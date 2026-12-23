@@ -2,7 +2,7 @@ using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Engine.Utils.Constants;
 using Oire.Stilion.Ui;
 using WxKit;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 
 namespace Oire.Stilion.Editing;
 

@@ -1,6 +1,6 @@
 using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Utils.Constants;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 
 namespace Oire.Stilion.Ui;
 

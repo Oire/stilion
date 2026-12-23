@@ -66,8 +66,8 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   the WinEvent recorder has a control there (`docs/spikes/coloring.md`).
 - **Languages.** A test in another language opens an `InterfaceLanguageScope` before its first window, which
   puts English back after the last. `SampleCatalogs` hold small catalogs of the tests' own, one of them in
-  Hebrew, for what must work whatever the real catalogs say. `WindowCatalog` makes every menu and window for
-  `MnemonicTests` and `TextDirectionTests`: a new dialog, page, menu or question joins it, and
+  Hebrew, for what must work whatever the real catalogs say. `WindowCatalog` makes every menu and window, the side bar and
+  the panel shown, for `MnemonicTests`, `TextDirectionTests` and `LabelFitTests`: a new dialog, page, menu or question joins it, and
   `MnemonicTests` fails until each dialog and each label with a mnemonic is there. It reads each catalog from its
   `.po` file, not from `stilion.exe`, so `Test-App.ps1 -Language <code> -NoBuild` checks one after an edit with no
   build. `StockLabelTests` prove that wxWidgets' own buttons take their text from Stilion's catalog.

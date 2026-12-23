@@ -20,13 +20,14 @@ Stilion is in early development. **There is nothing to download before version 1
 - `.editorconfig` files, many text encodings, and Windows, Linux and classic Mac line endings.
 - Tabs and unsaved changes that come back when you start Stilion again.
 - Opening files and folders from the command line, at a line and column if you give them.
+- An interface in English, French, German, Russian, Ukrainian and Hebrew, which is laid out right to left. Stilion
+  follows Windows' language, or the one you pick in Settings.
 
 ## What is still to come
 
 - Searching in all the files of a folder.
 - Completion, errors and other help from language servers.
 - Working on files inside WSL and over SSH.
-- The interface in French, German, Russian, Ukrainian and Hebrew. It is in English only for now.
 - An installer with automatic updates, and a user manual.
 
 The [roadmap](docs/plans/000-master-plan.md) has the details and the order.
@@ -44,8 +45,8 @@ You need:
 - [Git](https://git-scm.com/), and a full clone: the version number comes from the history.
 - The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), in the version
   [`global.json`](global.json) names.
-- GNU gettext on your `PATH`, for the translations: `winget install mlocati.GetText`. The build needs its
-  `msgfmt` as soon as there is a translation in [`src/Stilion/po`](src/Stilion/po).
+- GNU gettext on your `PATH`, for the translations: `winget install mlocati.GetText`. The build
+  compiles the ones in [`src/Stilion/po`](src/Stilion/po) with its `msgfmt`.
 
 To get the source, build it and start Stilion:
 
@@ -231,8 +232,8 @@ translation. To add a language, make its catalog from `src/Stilion`, for example
 `msginit --input=po/Stilion.pot --output-file=po/pl.po --locale=pl --no-translator`. WxKit's
 [translating guide](https://github.com/trypsynth/wxkit/blob/master/docs/translating.md) has the details.
 
-The words to use are in [`docs/glossaries`](docs/glossaries): `en.json` for the English itself, with the words it
-avoids, and `base.json` for what is never translated. To check one catalog as you translate, without building
+The words to use are in [`docs/glossaries`](docs/glossaries), a file for each language: `en.json` for the English
+itself, with the words it avoids, and `base.json` for what is never translated. To check one catalog as you translate, without building
 Stilion again:
 
 ```

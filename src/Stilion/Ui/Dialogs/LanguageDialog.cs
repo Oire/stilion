@@ -1,7 +1,8 @@
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Documents;
+using Oire.Stilion.Utils;
 using WxKit;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 using App = Oire.Stilion.Utils.Constants.App;
 
 namespace Oire.Stilion.Ui.Dialogs;
@@ -70,6 +71,7 @@ internal sealed class LanguageDialog: Dialog {
         List = new ListBox(this, [], style: ListBoxStyle.Single);
         // TRANSLATORS: A programming language, such as C#.
         List.AccessibleName = _("Language");
+        TextDirection.ReadLeftToRight(List);
         List.MinSize = FromDip(ListSize);
         List.ItemDoubleClicked += (_, _) => EndModal(StandardId.Ok);
         List.SelectionChanged += (_, e) => {
@@ -255,13 +257,14 @@ internal sealed class LanguageDialog: Dialog {
 
     /// <summary>
     /// What the list shows for <paramref name="language"/>: its name, with "(imported)" after an
-    /// imported language's, or Plain Text for null.
+    /// imported language's, or Plain Text for null. It has no direction mark
+    /// (<see cref="RightToLeftText"/>), since the list reads left to right.
     /// </summary>
     internal static string NameOf(CodeLanguage? language) => language switch {
         // TRANSLATORS: What the status bar and the list of languages say of a file in no programming language.
         null => _("Plain Text"),
         // TRANSLATORS: {0} is a programming language that the user imported.
-        { IsImported: true } => _("{0} (imported)", language.Name),
+        { IsImported: true } => RightToLeftText.Remove(_("{0} (imported)", language.Name)),
         _ => language.Name,
     };
 
@@ -284,7 +287,9 @@ internal sealed class LanguageDialog: Dialog {
             return;
         }
 
-        var names = String.Join(", ", languages.Where(other => other.ImportFolder == language.ImportFolder).Select(other => other.Name));
+        var names = RightToLeftText.Join(
+            languages.Where(other => other.ImportFolder == language.ImportFolder).Select(static other => other.Name)
+        );
         Question question = new(
             // TRANSLATORS: {0} is a programming language, or several with commas between them.
             _("Remove {0}? Stilion will delete the imported files.", names),

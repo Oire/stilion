@@ -6,7 +6,7 @@ using Oire.Stilion.Ui.Dialogs;
 using Oire.Stilion.Utils;
 using Serilog;
 using WxKit;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 using CodePage = Oire.Stilion.Engine.Utils.Constants.CodePage;
 
 namespace Oire.Stilion.Documents;

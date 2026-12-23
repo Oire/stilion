@@ -1,3 +1,4 @@
+using Oire.Stilion.Utils;
 using WxKit;
 
 namespace Oire.Stilion.Ui;
@@ -28,8 +29,10 @@ internal sealed class CompositeAnnouncer: IAnnouncer {
 
     /// <exception cref="InvalidOperationException">Not on the GUI thread.</exception>
     public void Announce(string message, AnnouncementPriority priority) {
-        if (!primary.TryAnnounce(message, priority)) {
-            fallback.Announce(message, priority);
+        // The marks are for the eye alone.
+        var spoken = RightToLeftText.Remove(message);
+        if (!primary.TryAnnounce(spoken, priority)) {
+            fallback.Announce(spoken, priority);
         }
     }
 }

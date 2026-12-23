@@ -2,7 +2,7 @@ using System.Text.Json;
 using Oire.Stilion.Services.Configuration;
 using Serilog;
 using TextMateSharp.Grammars;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 
 namespace Oire.Stilion.Coloring;
 

@@ -1,7 +1,7 @@
 using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Utils;
 using WxKit;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 using App = Oire.Stilion.Utils.Constants.App;
 
 namespace Oire.Stilion.Ui.SettingsPages;

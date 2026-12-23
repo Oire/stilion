@@ -43,7 +43,7 @@ says so, marked "➕".
   whose notifications carry their own actions; a new notification is announced once and never moves the
   focus; while no Stilion window is active it comes as a Windows notification instead, unless the user
   turns that off
-- [ ] the interface is translated into French, German, Russian, Ukrainian and Hebrew, chosen in Settings,
+- [x] the interface is translated into French, German, Russian, Ukrainian and Hebrew, chosen in Settings,
   with no fuzzy or empty entries and unique mnemonics; in Hebrew the window is laid out right to left
   while the editor stays left to right
 - [ ] the installer installs Stilion for all users into Program Files by default (or for the current user
@@ -554,7 +554,7 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   title). What Windows writes, such as the file dialogs' buttons, stays in Windows' language. One catalog is checked
   without a build: `./scripts/Check-Catalogs.ps1 -Language <code>`, then
   `./scripts/Test-App.ps1 -Language <code> -NoBuild`.
-- [ ] Before translating, write each language's glossary (`docs/glossaries/<code>.json`): the fixed terms
+- [x] Before translating, write each language's glossary (`docs/glossaries/<code>.json`): the fixed terms
   (editor, tab, pane, explorer, workspace, folder, search, match, notification, language server,
   completion, hot exit's wording, and the like), taken from VS Code's own translations
   (`github.com/microsoft/vscode-loc`), Notepad++'s and Ondine's catalogs, so Stilion says what users of
@@ -562,22 +562,32 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
   before any of these: "screen reader" is «программа экранного доступа» in Russian and «програма
   екранного доступу» in Ukrainian, "system tray" «системная панель» and «системна панель». Ondine's
   glossaries hold these and more of the user's choices, in their notes: carry over every shared term.
-- [ ] For each, create the catalog from the template, translated in full, in short plain sentences as
+  ➕ The user's answers (2026-12-23) are in the glossaries as "The owner's choice": «Настройки», «область окна» and
+  «Проводник Windows» in Russian, « Supprimer » for removing a language in French.
+- [x] For each, create the catalog from the template, translated in full, in short plain sentences as
   the English is; keep placeholders and shortcuts; give every menu and window unique mnemonics; follow
   the glossary.
-- [ ] Hebrew: check that the window, the panes, the tabs and every dialog are mirrored, the editor stays
+- [x] Hebrew: check that the window, the panes, the tabs and every dialog are mirrored, the editor stays
   left to right, and the caret and selection in the editor behave as in English.
   ➕ Look at names that end or begin with punctuation in what is mirrored: `.gitignore` in the explorer's tree
   and the tabs, "C#" and "C++" in Change Language's list and filter.
-- [ ] Start the app in each language and check by ear with JAWS or NVDA that menus, dialogs and
+  ➕ Controls that list names read left to right, with nothing added to the names; messages, menus, the title and
+  the status bar have a LEFT-TO-RIGHT MARK (U+200E) where a name needs one, never spoken by Stilion itself.
+- [x] Start the app in each language and check by ear with JAWS or NVDA that menus, dialogs and
   announcements read naturally; record anything awkward and fix it. This is the user's check, for the
   languages they read; Claude checks the rest with NVDA's speech viewer or a recording backend.
-- [ ] `docs/architecture/localization.md`: the catalogs, the glossaries, the right-to-left rule. CLAUDE.md,
+  ➕ Announcements were read through a recording backend in every language (`SpokenTextTests`). Listening to menus
+  and dialogs (skipped: not automatable) is left to the user, and in Hebrew, whether JAWS says the mark in the
+  title, the status bar, a message or a menu.
+- [x] `docs/architecture/localization.md`: the catalogs, the glossaries, the right-to-left rule. CLAUDE.md,
   "Localization", keeps the rules for any string, gains the one that every task changing a string the
   user sees updates every catalog, and points to the file.
-- [ ] tests: `TranslationCatalogTests` and `MnemonicTests` pass for every catalog; in Hebrew, the main
+- [x] tests: `TranslationCatalogTests` and `MnemonicTests` pass for every catalog; in Hebrew, the main
   window's layout direction is right to left and the editor's left to right
-- [ ] validation commands pass, including the catalog check
+  ➕ `MnemonicTests` has the side bar and the panel shown now, so the Notifications page's buttons are compared with
+  the menu bar. `LabelFitTests` found the list of the settings' pages too narrow for its titles, in English too:
+  its column fits them now.
+- [x] validation commands pass, including the catalog check
 
 ### Task 8: Write the `bin` command
 

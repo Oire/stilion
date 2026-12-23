@@ -95,6 +95,7 @@ internal static class InterfaceLanguages {
 
             Translations.Current = translations;
             Application.LayoutDirection = LanguageInfo.Find(language)?.LayoutDirection ?? LayoutDirection.LeftToRight;
+            RightToLeftText.IsOn = Application.LayoutDirection == LayoutDirection.RightToLeft;
             Log.Information("Interface language: setting={Setting} applied={Language}", setting, language);
             return language;
         } catch {

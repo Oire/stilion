@@ -16,7 +16,7 @@ using Oire.Stilion.Utils;
 using Oire.Stilion.Utils.Constants;
 using Serilog;
 using WxKit;
-using static WxKit.Gettext;
+using static Oire.Stilion.Utils.Translation;
 using App = Oire.Stilion.Utils.Constants.App;
 
 namespace Oire.Stilion.Ui;
@@ -997,7 +997,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 "Stilion couldn't reopen {0}: it isn't there anymore.",
                 "Stilion couldn't reopen {0}: they aren't there anymore.",
                 missing.Count,
-                String.Join(", ", missing)
+                RightToLeftText.Join(missing)
             ));
         }
 
@@ -1005,7 +1005,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             // TRANSLATORS: {0} is a file's name, or several with commas between them. "It" is Stilion.
             Documents.Tell(_(
                 "Stilion couldn't read the unsaved changes to {0}. It will try again next time it starts.",
-                String.Join(", ", unread)
+                RightToLeftText.Join(unread)
             ));
         }
 
@@ -1912,7 +1912,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 ThemeMenu.Relist();
                 // TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between
                 // them.
-                Announcer.Announce(_("Imported {0}.", String.Join(", ", names)), AnnouncementPriority.Medium);
+                Announcer.Announce(_("Imported {0}.", RightToLeftText.Join(names)), AnnouncementPriority.Medium);
             } catch (InvalidDataException error) {
                 logger.Warning(error, "Unable to import the theme {Path}", path);
                 ShowError(error.Message);
@@ -1976,7 +1976,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 var names = catalog.Import(path);
                 // TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between
                 // them.
-                Announcer.Announce(_("Imported {0}.", String.Join(", ", names)), AnnouncementPriority.Medium);
+                Announcer.Announce(_("Imported {0}.", RightToLeftText.Join(names)), AnnouncementPriority.Medium);
             } catch (InvalidDataException error) {
                 logger.Warning(error, "Unable to import the languages of {Path}", path);
                 ShowError(error.Message);
@@ -2448,7 +2448,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         SetField(StatusBarField.Position, PositionText(shownPosition));
         SetField(StatusBarField.Encoding, FormatNames.OfEncoding(format));
         SetField(StatusBarField.LineEnding, FormatNames.OfLineEnding(format.LineEnding));
-        SetField(StatusBarField.Language, page.LanguageName);
+        SetField(StatusBarField.Language, RightToLeftText.Show(page.LanguageName));
     }
 
     /// <summary>
