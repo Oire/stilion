@@ -1,12 +1,13 @@
 using System.Runtime.InteropServices;
 using Oire.Stilion.Coloring.Tom;
+using Oire.Stilion.Utils.Constants;
 
 namespace Oire.Stilion.Interop;
 
 /// <summary>
 /// The Win32 functions more than one area of the app calls: messages to a window, such as the text
 /// control or the explorer's tree, the focus and the caret, comctl32's window subclasses (the
-/// editor's, the explorer's rename field's) and creating a COM object. Each area's
+/// editor's, the explorer's rename field's), a library that has to stay loaded and creating a COM object. Each area's
 /// own functions stay in a <c>NativeMethods</c> of its own.
 /// </summary>
 internal static partial class NativeMethods {
@@ -144,4 +145,13 @@ internal static partial class NativeMethods {
         in Guid interfaceId,
         out nint instance
     );
+
+    /// <summary>
+    /// <c>GetModuleHandleExW</c> (<c>libloaderapi.h</c>): the library loaded under
+    /// <paramref name="moduleName"/>, and what <paramref name="flags"/> (<see cref="ModuleHandleFlag"/>) does with it.
+    /// </summary>
+    [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleExW", StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetModuleHandleEx(uint flags, string moduleName, out nint module);
 }

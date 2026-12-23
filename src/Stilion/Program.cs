@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Oire.Stilion.Interop;
 using Oire.Stilion.Measuring;
 using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
@@ -112,6 +113,7 @@ internal static class Program {
                 options.IsMeasuringColoring
             );
 
+            RichEditLibrary.KeepLoaded();
             var loopResult = Application.Run(() => {
                 if (options.IsSmoke) {
                     // Inside the event loop, as the window needs it, once the loop has started.

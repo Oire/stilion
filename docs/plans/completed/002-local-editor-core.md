@@ -228,6 +228,9 @@ section says what still waits; what landed, and what Punctum keeps all the same,
   it opens at the next idle time, though WxKit's calls say that they failed. The tests take what wxWidgets logs
   (`WxErrorCollector`), which goes once nothing else needs it. The app keeps no workaround: after Copy Path, the user
   may see that dialog beside the app's own message, and after Paste, that dialog alone.
+- ➕ **RichEdit unloaded too early**, wxWidgets/wxWidgets#27618 (posted 2026-12-23): wxWidgets frees `msftedit.dll`
+  before COM lets go of the text another program holds, which crashes in `combase.dll` as the process ends. Until
+  a release keeps it, `RichEditLibrary.KeepLoaded` does, in the app and in the tests.
 - **Narrator in prism's best selection**, ethindp/prism#208 (a discussion): nothing to remove; the
   `LiveRegion` fallback (Task 4) reaches Narrator meanwhile.
 - **Tokenizing speed and GregsEx versions**: TextMateSharp 3.0.2 carries both fixes,

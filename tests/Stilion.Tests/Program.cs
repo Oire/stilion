@@ -1,3 +1,4 @@
+using Oire.Stilion.Interop;
 using WxKit;
 using Xunit.MicrosoftTestingPlatform;
 using Xunit.Runner.InProc.SystemConsole;
@@ -19,6 +20,8 @@ internal static class Program {
     [STAThread]
     public static int Main(string[] args) {
         var result = 1;
+        // As the app does: the UI Automation client of the tests holds editors' text to the end of the run.
+        RichEditLibrary.KeepLoaded();
         var exitCode = Application.Run(() => {
             Gui.Start();
             Thread runner = new(() => {

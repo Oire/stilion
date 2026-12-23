@@ -39,6 +39,11 @@ needs for JAWS. Read it before changing how the editor is colored.
   replacing a range without moving the selection, `TomDocument.Replace`, until WxKit offers it:
   "Waiting upstream") gets a wrapper of its own (`UniqueComInterfaceMarshaller`, or `CreateObjectFlags.UniqueInstance`)
   and is released with `ComObject.FinalRelease` as soon as it's used, not left to the finalizer.
+- **RichEdit stays loaded.** `RichEditLibrary.KeepLoaded`, called before the first text control, keeps
+  `msftedit.dll` until the process ends. wxWidgets unloads it as it ends, and COM, leaving the GUI thread
+  later, crashes on whatever text a screen reader or UI Automation still holds (wxWidgets/wxWidgets#27618). The
+  published `stilion.exe` never got that far, since .NET doesn't leave COM under Native AOT; the Debug build and
+  the tests did.
 - **COM vtables.** `[GeneratedComInterface]` builds the vtable in declaration order, so a missing
   or misplaced method calls the wrong slot and crashes or, worse, silently does something else.
   Every COM interface Stilion declares (`ITextDocument` in `Coloring/Tom`, and any other, such as
