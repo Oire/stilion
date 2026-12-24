@@ -10,7 +10,7 @@ public sealed class RipgrepArgumentsTests {
 
     [Fact]
     public void SearchesForPlainTextWithoutCaseByDefault() => ForSearch(new("red")).Should().Equal(
-        "--no-config", "--json", "--crlf", "--hidden", "--fixed-strings", "--ignore-case", "--glob", "!.git", "--", "red", "."
+        "--json", "--crlf", "--no-config", "--hidden", "--glob", "!.git", "--fixed-strings", "--ignore-case", "--", "red", "."
     );
 
     [Fact]
@@ -24,9 +24,9 @@ public sealed class RipgrepArgumentsTests {
         };
 
         ForSearch(query, ["**/bin"]).Should().Equal(
-            "--no-config", "--json", "--crlf", "--hidden", "--case-sensitive", "--word-regexp",
-            "--type-add", "stilion:*.cs", "--type-add", "stilion:*.txt", "--type", "stilion",
-            "--glob", "!**/bin", "--glob", "!*.g.cs", "--glob", "!.git", "--", "r.d", "."
+            "--json", "--crlf", "--no-config", "--hidden", "--glob", "!**/bin", "--glob", "!*.g.cs", "--glob", "!.git",
+            "--case-sensitive", "--word-regexp",
+            "--type-add", "stilion:*.cs", "--type-add", "stilion:*.txt", "--type", "stilion", "--", "r.d", "."
         );
     }
 
@@ -45,6 +45,27 @@ public sealed class RipgrepArgumentsTests {
     [Fact]
     public void LeavesOutBlankPatterns() =>
         ForSearch(new("red") { Include = ["", " "], Exclude = [" "] }, [""]).Should().Equal(ForSearch(new("red")));
+
+    [Fact]
+    public void ListsTheFilesOfTheSameScope() {
+        RipgrepArguments.ForFiles(["**/bin", " "], ignoreCase: false).Should().Equal(
+            "--files", "--null", "--no-config", "--hidden", "--glob", "!**/bin", "--glob", "!.git", "."
+        );
+        RipgrepArguments.ForFiles(["bin"], ignoreCase: true)
+            .Should().ContainInConsecutiveOrder("--iglob", "!bin", "--iglob", "!.git");
+    }
+
+    [Fact]
+    public void KnowsWhichExcludeWasRefused() {
+        const string reason = "error parsing glob '!a[b': unclosed character class; missing ']'";
+
+        RipgrepArguments.IsRefusedExclude("a[b", reason).Should().BeTrue();
+        RipgrepArguments.IsRefusedExclude(" a[b ", reason).Should().BeTrue();
+        RipgrepArguments.IsRefusedExclude("a[", reason).Should().BeFalse();
+        // An include is named without the "!".
+        RipgrepArguments.IsRefusedExclude("a[b", reason.Replace("!", "")).Should().BeFalse();
+        RipgrepArguments.IsRefusedExclude("a[b", "unclosed group").Should().BeFalse();
+    }
 
     [Fact]
     public void RefusesAnEmptyQuery() {

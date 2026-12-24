@@ -94,8 +94,8 @@ public sealed class RipgrepSearcherTests: IDisposable {
         ];
     }
 
-    private async Task<string> FailAsync(SearchQuery query, string[]? excludes = null) {
-        var search = () => SearchAsync(query, excludes);
+    private async Task<string> FailAsync(SearchQuery query) {
+        var search = () => SearchAsync(query);
         return (await search.Should().ThrowAsync<SearchException>()).Which.Message;
     }
 
@@ -336,6 +336,61 @@ public sealed class RipgrepSearcherTests: IDisposable {
         problems.Should().BeEmpty();
     }
 
+    /// <summary>
+    /// More paths than the first batch, the ones read ahead and the pipe hold, so ripgrep waits for the list to be read.
+    /// </summary>
+    private void WriteManyFiles() {
+        var name = new string('n', 120);
+        for (var file = 0; file < 4_000; file++) {
+            File.Create(Path.Combine(root, name + file)).Dispose();
+        }
+    }
+
+    [Fact(Timeout = HangTimeout)]
+    public async Task ListsEveryFileInFullBatches() {
+        var token = TestContext.Current.CancellationToken;
+        WriteManyFiles();
+
+        List<IReadOnlyList<string>> batches = [];
+        await foreach (var batch in CreateSearcher().ListFilesAsync(root, [], token)) {
+            batches.Add(batch);
+        }
+
+        batches.Should().OnlyContain(batch => batch.Count > 0 && batch.Count <= RipgrepSearcher.FileBatchSize);
+        batches.SelectMany(batch => batch).Distinct().Should().HaveCount(4_000);
+    }
+
+    [Theory(Timeout = HangTimeout)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StopsRipgrepWhenAListIsCanceledOrLeft(bool isCanceled) {
+        var token = TestContext.Current.CancellationToken;
+        WriteManyFiles();
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var isRunningAtFirst = false;
+
+        var list = async () => {
+            await foreach (var _ in CreateWatchedSearcher().ListFilesAsync(root, [], source.Token)) {
+                isRunningAtFirst = IsRunning();
+                if (!isCanceled) {
+                    break;
+                }
+
+                await source.CancelAsync();
+            }
+        };
+
+        if (isCanceled) {
+            await list.Should().ThrowAsync<OperationCanceledException>();
+        } else {
+            await list();
+        }
+
+        isRunningAtFirst.Should().BeTrue();
+        IsRunning().Should().BeFalse();
+        problems.Should().BeEmpty();
+    }
+
     [Fact(Timeout = HangTimeout)]
     public async Task StopsAtTheLimit() {
         var token = TestContext.Current.CancellationToken;
@@ -373,7 +428,8 @@ public sealed class RipgrepSearcherTests: IDisposable {
         const string reason = ": unclosed character class; missing ']'";
 
         (await FailAsync(new("red") { Include = ["src/a[b.cs"] })).Should().Be("error parsing glob 'a[b.cs'" + reason);
-        (await FailAsync(new("red"), ["a[b.cs"])).Should().Contain("a[b.cs").And.EndWith(reason);
+        (await FailAsync(new("red") { Exclude = ["a[b.cs"] })).Should().Be("error parsing glob '!a[b.cs'" + reason);
+        problems.Should().BeEmpty();
     }
 
     [Fact]
@@ -386,8 +442,8 @@ public sealed class RipgrepSearcherTests: IDisposable {
             await foreach (var _ in CreateSearcher().SearchAsync(Path.Combine(root, "gone"), new("red"), [], Token)) { }
         };
 
-        await withoutRipgrep.Should().ThrowAsync<SearchException>();
-        await withoutFolder.Should().ThrowAsync<SearchException>();
+        await withoutRipgrep.Should().ThrowAsync<IOException>();
+        await withoutFolder.Should().ThrowAsync<IOException>();
     }
 
     // ripgrep ends with the exit code of a refused search then too.
@@ -434,7 +490,7 @@ public sealed class RipgrepSearcherTests: IDisposable {
             Write("a.txt");
 
             (await FindFilesAsync()).Should().Equal("a.txt");
-            problems.Should().HaveCount(RipgrepSearcher.MessageLimit);
+            problems.Should().HaveCount(RipgrepRunner.MessageLimit);
         } finally {
             held.ForEach(file => file.Dispose());
         }

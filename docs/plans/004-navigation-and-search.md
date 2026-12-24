@@ -292,20 +292,33 @@ the bottom pane, and ships `rg.exe` in that installer.
 #### Files
 - Modify: `src/Stilion.Engine/Workspaces/IWorkspace.cs`, `LocalWorkspace.cs`, `WorkspaceError.cs`
 - Create: `tests/Stilion.Engine.Tests/Workspaces/LocalWorkspaceSearchTests.cs`
+- ➕ Create: `src/Stilion.Engine/Search/RipgrepRunner.cs` (starts, reads and stops ripgrep, for a search and for a
+  list), `RipgrepPathParser.cs`, and its tests
+- ➕ Modify: `RipgrepSearcher.cs`, `RipgrepArguments.cs`, `SearchBatcher.cs`, `SearchException.cs`;
+  `src/Stilion/Ui/MainWindow.cs` (`Ripgrep`, and the log), `FailureMessages.cs`, the catalogs
 
 #### Steps
-- [ ] `IWorkspace.SearchAsync(SearchQuery, IReadOnlyList<string> excludes, CancellationToken)` returning
+- [x] `IWorkspace.SearchAsync(SearchQuery, IReadOnlyList<string> excludes, CancellationToken)` returning
   `IAsyncEnumerable<SearchBatch>`, with the summary in the last batch (Phase 5 sends the same over the
   wire).
-- [ ] `IWorkspace.ListFilesAsync(IReadOnlyList<string> excludes, CancellationToken)`: the project's
+  ➕ An exclude of the settings that ripgrep can't read, as `a[b`, is left out and logged, as the explorer ignores it:
+  ripgrep names the first one it refuses, and is started again without it. One the user typed in the query is still a
+  `SearchException`.
+- [x] `IWorkspace.ListFilesAsync(IReadOnlyList<string> excludes, CancellationToken)`: the project's
   files, as `rg --files` lists them with the same `.gitignore`, hidden-file and exclude rules, in
   batches, paths relative to the root.
-- [ ] `LocalWorkspace` implements both with `RipgrepSearcher` and `RipgrepLocator`; a missing `rg`
+  ➕ With `--null`, since a name may have a line break in it on Linux. A batch has up to 1,000 paths. `rg --files` ends
+  with code 2 both when it refuses its arguments and when it couldn't read a folder; its messages tell which.
+- [x] `LocalWorkspace` implements both with `RipgrepSearcher` and `RipgrepLocator`; a missing `rg`
   gives `WorkspaceException` with a new `WorkspaceError.ToolMissing` and the message from the
   Decisions.
-- [ ] tests: search and list in a temporary folder; excludes apply to both; a missing `rg`
+  ➕ The Decisions' sentence is `FailureMessages.RipgrepMissing`, translated; the exception's own message, for the log,
+  says where ripgrep was looked for. A folder that isn't there is `NotFound`, one the user may not read
+  `AccessDenied`, and a ripgrep that didn't start or broke off `Other`: a `SearchException` now only says that ripgrep
+  refused the query.
+- [x] tests: search and list in a temporary folder; excludes apply to both; a missing `rg`
   (`STILION_RG` pointing nowhere and an empty `PATH` for the test) gives `ToolMissing`
-- [ ] validation commands pass
+- [x] validation commands pass
 
 ### ➕ Task 5: Download ripgrep on request, and ship it in the installer
 
@@ -326,6 +339,9 @@ The bottom pane this task used to add came with Phase 2.
   tool's older versions there. It reports progress, can be canceled, and logs what it did.
   ➕ Phase 2's `UpdateDownloader` already downloads a file of a known size, over HTTPS alone, with progress, a limit on
   the server's silence and nothing said of the user: use it, and put each archive's size in the manifest.
+- [ ] ➕ `MainWindow.Ripgrep`, which every folder's workspace gets, knows no downloaded copy yet: give it a
+  `RipgrepLocator` with `tools\ripgrep\<version>` in the local folder, the version being the embedded manifest's. The
+  locator looks again at each search, so a copy downloaded meanwhile is found.
 - [ ] The missing-ripgrep notification's Download Ripgrep action runs it, with the progress on the status
   bar; when it's done, "Ripgrep is ready. Search again." is announced and the notification goes; a
   failure replaces the notification with one saying what went wrong in a sentence, with Try Again.

@@ -1,3 +1,5 @@
+using Oire.Stilion.Engine.Search;
+
 namespace Oire.Stilion.Engine.Workspaces;
 
 /// <summary>
@@ -101,4 +103,43 @@ public interface IWorkspace: IAsyncDisposable {
     /// (<see cref="WorkspaceError.NotFound"/>) and be a folder.
     /// </summary>
     IWorkspaceWatch Watch(string folder, bool includeSubfolders);
+
+    /// <summary>
+    /// Searches the workspace's files, as they are on its disk, but for those <c>.gitignore</c> and
+    /// <paramref name="excludes"/> hide, and <c>.git</c>. Canceling, or leaving the batches before
+    /// their end, stops the search. Without ripgrep on the workspace's machine it fails
+    /// (<see cref="WorkspaceError.ToolMissing"/>).
+    /// </summary>
+    /// <param name="query">What to search for; its text isn't empty.</param>
+    /// <param name="excludes">
+    /// The exclude settings, git patterns relative to <see cref="Root"/>. One that isn't a pattern is
+    /// ignored, as <see cref="Ignoring.IgnoreRules"/> does.
+    /// </param>
+    /// <param name="cancellationToken">Stops the search.</param>
+    /// <returns>
+    /// The matches as they're found, the files' paths relative to <see cref="Root"/>, then the
+    /// summary, in the last batch.
+    /// </returns>
+    /// <exception cref="SearchException">
+    /// The query's regular expression, or one of its file patterns, is wrong.
+    /// </exception>
+    IAsyncEnumerable<SearchBatch> SearchAsync(
+        SearchQuery query,
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>
+    /// Lists the files <see cref="SearchAsync"/> looks into, with the same <paramref name="excludes"/>,
+    /// at any depth and in no particular order. Canceling, or leaving the batches before their end,
+    /// stops it. Without ripgrep on the workspace's machine it fails
+    /// (<see cref="WorkspaceError.ToolMissing"/>).
+    /// </summary>
+    /// <param name="excludes">The exclude settings, as for <see cref="SearchAsync"/>.</param>
+    /// <param name="cancellationToken">Stops the listing.</param>
+    /// <returns>The files' paths as they're found, relative to <see cref="Root"/>.</returns>
+    IAsyncEnumerable<IReadOnlyList<string>> ListFilesAsync(
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    );
 }

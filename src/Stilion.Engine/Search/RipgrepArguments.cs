@@ -23,9 +23,8 @@ internal static class RipgrepArguments {
         ArgumentNullException.ThrowIfNull(excludes);
         ArgumentException.ThrowIfNullOrEmpty(query.Text);
 
-        // The user's own ripgrep settings would change the search. With --crlf, "$" is before a "\r\n" too, and "."
-        // isn't its "\r".
-        List<string> arguments = ["--no-config", "--json", "--crlf", "--hidden"];
+        // With --crlf, "$" is before a "\r\n" too, and "." isn't its "\r".
+        List<string> arguments = ["--json", "--crlf", .. ForScope([.. excludes, .. query.Exclude], ignoreCase)];
         if (!query.IsRegularExpression) {
             arguments.Add("--fixed-strings");
         }
@@ -43,15 +42,48 @@ internal static class RipgrepArguments {
             arguments.AddRange(["--type", IncludedType]);
         }
 
-        // As the explorer hides them: without letter case where the file system has none.
-        var option = ignoreCase ? "--iglob" : "--glob";
-        foreach (var pattern in excludes.Concat(query.Exclude).Where(pattern => !String.IsNullOrWhiteSpace(pattern))) {
-            arguments.AddRange([option, "!" + pattern.Trim()]);
-        }
-
         // With no folder named, ripgrep could read its standard input instead. "--" ends the options: a query may
         // start with "-".
-        arguments.AddRange([option, "!.git", "--", query.Text, "."]);
+        arguments.AddRange(["--", query.Text, "."]);
         return arguments;
     }
+
+    /// <summary>
+    /// The arguments that list the files a search in the current folder looks into, for <see cref="RipgrepPathParser"/>.
+    /// </summary>
+    /// <param name="excludes">The patterns of the files the settings leave out.</param>
+    /// <param name="ignoreCase">Whether the files' names are the same in upper and lower case, as on Windows.</param>
+    public static IReadOnlyList<string> ForFiles(IReadOnlyList<string> excludes, bool ignoreCase) {
+        ArgumentNullException.ThrowIfNull(excludes);
+
+        // A name may have a line break in it on Linux, never a null character.
+        return ["--files", "--null", .. ForScope(excludes, ignoreCase), "."];
+    }
+
+    /// <summary>
+    /// Whether <paramref name="reason"/>, why ripgrep refused its arguments, is that it can't read
+    /// <paramref name="pattern"/>, one of the excludes.
+    /// </summary>
+    public static bool IsRefusedExclude(string pattern, string reason) {
+        ArgumentNullException.ThrowIfNull(pattern);
+        ArgumentNullException.ThrowIfNull(reason);
+
+        return reason.StartsWith($"error parsing glob '{ExcludeGlob(pattern)}': ", StringComparison.Ordinal);
+    }
+
+    /// <summary>Which files ripgrep takes, the same ones for a search and for a list.</summary>
+    private static List<string> ForScope(IReadOnlyList<string> excludes, bool ignoreCase) {
+        // The user's own ripgrep settings would change the files.
+        List<string> arguments = ["--no-config", "--hidden"];
+        // As the explorer hides them: without letter case where the file system has none.
+        var option = ignoreCase ? "--iglob" : "--glob";
+        foreach (var pattern in excludes.Where(pattern => !String.IsNullOrWhiteSpace(pattern))) {
+            arguments.AddRange([option, ExcludeGlob(pattern)]);
+        }
+
+        arguments.AddRange([option, "!.git"]);
+        return arguments;
+    }
+
+    private static string ExcludeGlob(string pattern) => "!" + pattern.Trim();
 }

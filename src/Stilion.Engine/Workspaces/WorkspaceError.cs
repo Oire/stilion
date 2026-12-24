@@ -24,6 +24,11 @@ public enum WorkspaceError {
     /// </summary>
     InUse,
 
+    /// <summary>
+    /// A program the operation needs isn't on the workspace's machine: ripgrep, for a search or a list of the files.
+    /// </summary>
+    ToolMissing,
+
     /// <summary>Anything else; the exception's message and inner exception say what.</summary>
     Other,
 }

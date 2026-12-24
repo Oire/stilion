@@ -18,4 +18,8 @@ public sealed class FailureMessagesTests {
     [Theory]
     [MemberData(nameof(Failures), DisableDiscoveryEnumeration = true)]
     public void SaysWhyInItsOwnWords(Exception error, string reason) => FailureMessages.Reason(error).Should().Be(reason);
+
+    [Fact]
+    public void SaysThatSearchNeedsRipgrep() =>
+        FailureMessages.RipgrepMissing.Should().Be("Search needs ripgrep, which wasn't found.");
 }

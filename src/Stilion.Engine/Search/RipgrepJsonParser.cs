@@ -30,9 +30,6 @@ internal static class RipgrepJsonParser {
 
     private const string Ellipsis = "…";
 
-    /// <summary>What the paths begin with when <c>.</c> is searched.</summary>
-    private static readonly string CurrentFolder = "." + Path.DirectorySeparatorChar;
-
     /// <summary>
     /// Reads a line that isn't valid UTF-8, and so belongs to a file in a legacy encoding: a character for each byte,
     /// as the editor has with the encodings of one byte a character, the ones outside ASCII unknown.
@@ -99,11 +96,7 @@ internal static class RipgrepJsonParser {
 
         var match = message.Data?.Deserialize(RipgrepJsonContext.Default.RipgrepMatch)
             ?? throw new JsonException("A match without its data.");
-        var path = match.Path.Text ?? Encoding.UTF8.GetString(BytesOf(match.Path));
-        if (path.StartsWith(CurrentFolder, StringComparison.Ordinal)) {
-            path = path[CurrentFolder.Length..];
-        }
-
+        var path = RipgrepPathParser.FromRoot(match.Path.Text ?? Encoding.UTF8.GetString(BytesOf(match.Path)));
         var lines = match.Lines.Text ?? SingleByte.GetString(BytesOf(match.Lines));
         RipgrepLineCursor cursor = new(lines, isSingleByte: match.Lines.Text is null);
         var submatches = match.Submatches;

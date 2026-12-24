@@ -5,12 +5,15 @@ these files.
 
 - **The user's folders and files go through `IWorkspace`**, even locally, so Phase 5's
   `RemoteWorkspace` slots in: opening, saving, the explorer's listing, renaming, new files and
-  folders, deleting, and watching (`IWorkspace.Watch(folder, includeSubfolders)`). A document keeps
+  folders, deleting, watching (`IWorkspace.Watch(folder, includeSubfolders)`), and searching the files and listing
+  them all (`SearchAsync`, `ListFilesAsync`), which ripgrep does on the workspace's machine. A document keeps
   the workspace it was read through, to save through: the open folder's, or a `LocalWorkspace` on
   its own folder (`MainWindow.WorkspaceOf`). Paths are strings in the workspace's own form, and a
   workspace's path is joined and split by the workspace (`Combine`, `GetParent`, `GetName`), since a
   remote one is a Linux path. `LocalWorkspace` gets the Recycle Bin through `IRecycleBin`
-  (`WindowsRecycleBin`). The app's own files, below, are local and use `File` directly.
+  (`WindowsRecycleBin`). The Engine writes no log: what a search went on without, such as a file it couldn't read,
+  reaches the app's through the callback `LocalWorkspace` is given. The app's own files, below, are local and use
+  `File` directly.
 - **Where the app's files live** (`AppFolders`; the user's decision: what the user chose roams,
   what belongs to the machine stays): `settings.json` (`SettingsService`, System.Text.Json source
   generation), and the imported `themes\` and `grammars\`, in `%APPDATA%\Oire\Stilion`; `logs\` and

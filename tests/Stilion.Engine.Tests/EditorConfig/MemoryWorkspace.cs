@@ -1,4 +1,5 @@
 using System.Text;
+using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Workspaces;
 
 namespace Oire.Stilion.Engine.Tests.EditorConfig;
@@ -106,6 +107,17 @@ internal sealed class MemoryWorkspace: IWorkspace {
         throw new NotSupportedException();
 
     public IWorkspaceWatch Watch(string folder, bool includeSubfolders) => throw new NotSupportedException();
+
+    public IAsyncEnumerable<SearchBatch> SearchAsync(
+        SearchQuery query,
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    ) => throw new NotSupportedException();
+
+    public IAsyncEnumerable<IReadOnlyList<string>> ListFilesAsync(
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    ) => throw new NotSupportedException();
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

@@ -1,3 +1,4 @@
+using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Workspaces;
 
 namespace Oire.Stilion.Engine.Tests.Ignoring;
@@ -52,6 +53,17 @@ internal sealed class CountingWorkspace(IWorkspace inner): IWorkspace {
         inner.DeleteAsync(path, mode, cancellationToken);
 
     public IWorkspaceWatch Watch(string folder, bool includeSubfolders) => inner.Watch(folder, includeSubfolders);
+
+    public IAsyncEnumerable<SearchBatch> SearchAsync(
+        SearchQuery query,
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    ) => inner.SearchAsync(query, excludes, cancellationToken);
+
+    public IAsyncEnumerable<IReadOnlyList<string>> ListFilesAsync(
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    ) => inner.ListFilesAsync(excludes, cancellationToken);
 
     public ValueTask DisposeAsync() => inner.DisposeAsync();
 }

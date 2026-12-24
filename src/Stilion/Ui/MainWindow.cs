@@ -3,6 +3,7 @@ using Oire.Stilion.Coloring;
 using Oire.Stilion.Documents;
 using Oire.Stilion.Editing;
 using Oire.Stilion.Engine.Ignoring;
+using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Notifications;
@@ -439,6 +440,12 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// </summary>
     internal IRecycleBin RecycleBin { get; set; } = new WindowsRecycleBin();
 
+    /// <summary>
+    /// Finds the ripgrep that searches each folder opened. It knows no downloaded copy, since Stilion
+    /// downloads none yet.
+    /// </summary>
+    internal RipgrepLocator Ripgrep { get; set; } = new();
+
     /// <summary>The folders and files opened lately, which File, Open Recent lists.</summary>
     internal RecentHistory Recent { get; }
 
@@ -700,7 +707,12 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
     /// <summary>A workspace on <paramref name="folder"/>, and whether it's there, a folder.</summary>
     private async Task<(LocalWorkspace Workspace, bool IsThere)> FindFolderAsync(string folder) {
-        LocalWorkspace workspace = new(folder, RecycleBin);
+        LocalWorkspace workspace = new(
+            folder,
+            RecycleBin,
+            Ripgrep,
+            problem => logger.Warning("Searching {Folder}: {Problem}", folder, problem)
+        );
         WorkspaceFileInfo? info;
         try {
             info = await workspace.GetInfoAsync(workspace.Root, CancellationToken.None);

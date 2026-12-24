@@ -23,6 +23,12 @@ internal static class FailureMessages {
     /// </summary>
     public static string ClipboardInUse => _("Another program is using the clipboard. Try again.");
 
+    /// <summary>
+    /// ripgrep isn't there to search or list a folder's files (<see cref="WorkspaceError.ToolMissing"/>).
+    /// </summary>
+    // TRANSLATORS: ripgrep is the name of the program that searches the files.
+    public static string RipgrepMissing => _("Search needs ripgrep, which wasn't found.");
+
     /// <summary>What the user is told when <paramref name="name"/> couldn't be renamed, for <paramref name="error"/>.</summary>
     public static string Rename(string name, WorkspaceError error) => error switch {
         // TRANSLATORS: {0} is the name of a file or a folder.

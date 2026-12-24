@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Services;
 using Oire.Stilion.Services.Configuration;
@@ -124,6 +125,21 @@ public sealed class ExplorerPaneTests: IDisposable {
         );
         pane.Tree.ItemHasChildren(Child(root, "src").Item!.Value).Should().BeTrue("a folder shows it can expand");
         pane.Tree.ItemHasChildren(Child(root, "a.txt").Item!.Value).Should().BeFalse();
+    });
+
+    [Fact]
+    public Task SearchesTheFolderWithTheRipgrepTheWindowFinds() => WithWindow(async (window, _) => {
+        var missing = Path.Combine(top, "no-rg.exe");
+        window.Ripgrep = new RipgrepLocator(null, top, name => name == RipgrepLocator.PathVariable ? missing : null);
+        await window.OpenFolderAsync(project);
+
+        var list = async () => {
+            await foreach (var _ in window.Workspace!.ListFilesAsync([], CancellationToken.None)) { }
+        };
+
+        var error = (await list.Should().ThrowAsync<WorkspaceException>()).Which;
+        error.Error.Should().Be(WorkspaceError.ToolMissing);
+        error.Message.Should().Contain(missing);
     });
 
     [Fact]
