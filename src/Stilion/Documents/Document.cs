@@ -67,7 +67,8 @@ internal sealed class Document {
 
     /// <summary>
     /// What its file held when the app last read it or wrote it: a change on disk that brings the
-    /// same bytes is no change, as the app's own save isn't. Null while untitled.
+    /// same bytes is no change, as the app's own save isn't. Set only once the editor shows that text, since a save
+    /// writes over a file that holds this without asking. Null while untitled, and until then.
     /// </summary>
     public ContentFingerprint? DiskContent { get; set; }
 

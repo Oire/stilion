@@ -5,6 +5,7 @@ using Oire.Stilion.Engine.EditorConfig;
 using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Services;
+using Oire.Stilion.Services.Session;
 using Oire.Stilion.Tests.Services;
 using Oire.Stilion.Tests.Ui;
 using Oire.Stilion.Ui;
@@ -1312,5 +1313,112 @@ public sealed class DocumentServiceTests: IDisposable {
         window.Tabs.Count.Should().Be(tabs, "the tab with the file chosen stays too");
         window.Page.Document.IsUntitled.Should().BeTrue();
         File.ReadAllText(path).Should().Be("notes\n");
+    });
+
+    /// <summary>
+    /// Checks that <paramref name="page"/>'s document isn't saved over its file, <paramref name="path"/>, which holds what the
+    /// user hasn't seen: a save asks, and is told no, and an automatic one leaves it.
+    /// </summary>
+    private static async Task ShouldAskBeforeSaving(MainWindow window, EditorPage page, string path) {
+        var held = File.ReadAllBytes(path);
+        var asked = AnswerQuestions(window, false);
+
+        (await window.Documents.SaveAsync(page)).Should().BeFalse();
+        asked.Should().Equal($"{Path.GetFileName(path)} changed on disk since Stilion read it. Save over it?");
+        page.Editor.IsModified = true;
+        (await window.Documents.SaveAutomaticallyAsync(page, tidies: false)).IsSaved.Should().BeFalse();
+
+        File.ReadAllBytes(path).Should().Equal(held);
+    }
+
+    // The text on the disk now went in not at all, or in part, as RichEdit might leave it.
+    [Theory]
+    [InlineData("two\r\n", false, false)]
+    [InlineData("two\r\n", true, false)]
+    [InlineData("two\r\n", false, true)]
+    [InlineData("a\0b", false, false)]
+    [InlineData("a\0b", true, false)]
+    public Task AReloadThatFailsLeavesTheDocumentAsItWasAndASaveAsks(string onDisk, bool isModified, bool isInPart) =>
+        WithWindow(async window => {
+            var path = WriteFile("notes.txt", "one\n"u8.ToArray());
+            var page = (await window.OpenAsync(path))!;
+            if (isModified) {
+                page.Editor.WriteText("mine ");
+            }
+
+            var document = page.Document;
+            var (text, format, known) = (page.Text, document.Format, document.DiskContent);
+            // Only the test loads it again.
+            window.DiskWatcher.Dispose();
+            var bytes = Encoding.UTF8.GetBytes(onDisk);
+            File.WriteAllBytes(path, bytes);
+            window.Tabs.BeforePiece = () => {
+                if (isInPart) {
+                    page.ReplaceRange(0, 2, String.Empty);
+                }
+
+                throw new OutOfMemoryException();
+            };
+            void Reload() => window.Documents.Reload(page, TextFileDecoder.Decode(bytes), ContentFingerprint.Of(bytes));
+
+            FluentActions.Invoking(Reload).Should().Throw<OutOfMemoryException>();
+
+            page.Text.Should().Be(isInPart ? "e\n" : text);
+            page.Editor.Value.Should().Be(page.Text);
+            document.IsModified.Should().Be(isModified || isInPart);
+            document.Format.Should().Be(format);
+            document.DiskContent.Should().Be(known);
+            document.IsBinary.Should().BeFalse();
+            await ShouldAskBeforeSaving(window, page, path);
+            page.Text.Should().Be(isInPart ? "e\n" : text, "what the user has isn't lost either");
+
+            window.Tabs.BeforePiece = null;
+            Reload();
+            document.IsModified.Should().BeFalse();
+            document.DiskContent.Should().Be(ContentFingerprint.Of(bytes));
+            page.Text.Should().Be(onDisk == "a\0b" ? "a\u2400b" : "two\n");
+        }, new CapturingAnnouncer());
+
+    // Its tab has the file's name by then, and its text isn't there yet.
+    [Theory]
+    [InlineData("open", "")]
+    [InlineData("restore", "")]
+    [InlineData("restore a backup", "")]
+    [InlineData("reopen", "one\n")]
+    public Task AFileThatFailsToShowBeforeItsTextIsInIsNotSavedOver(string how, string shown) => WithWindow(async window => {
+        var path = WriteFile("notes.txt", "one\n"u8.ToArray());
+        LocalWorkspace workspace = new(folder);
+        if (how == "reopen") {
+            await window.OpenAsync(path);
+        }
+
+        if (how != "open") {
+            window.Tabs.AddUntitled().Editor.WriteText("x");
+        }
+
+        ChooseEncoding(window, 1252);
+        var isFailing = true;
+        void Fail(object? sender, EventArgs e) {
+            if (isFailing && window.Tabs.Current?.Document.Path is not null) {
+                isFailing = false;
+                throw new InvalidOperationException("Fails in this test.");
+            }
+        }
+
+        // The label of the page current already, or the page becoming current.
+        window.Tabs.PagesChanged += Fail;
+        window.Tabs.CurrentChanged += Fail;
+        TabState tab = new() { Path = path, DiskContent = ContentFingerprint.Of("one\n"u8.ToArray()) };
+
+        Func<Task> showing = how switch {
+            "open" => () => window.Documents.OpenAsync(workspace, path),
+            "reopen" => () => window.Documents.ReopenWithEncodingAsync(window.Tabs.Find(WorkspaceKind.Local, path)!),
+            _ => () => window.Documents.RestoreAsync(null, workspace, tab, how == "restore" ? null : "unsaved"),
+        };
+        await showing.Should().ThrowAsync<InvalidOperationException>();
+
+        var page = window.Tabs.Find(WorkspaceKind.Local, path)!;
+        page.Text.Should().Be(shown);
+        await ShouldAskBeforeSaving(window, page, path);
     });
 }

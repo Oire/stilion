@@ -329,6 +329,7 @@ internal sealed class DocumentService {
             tabs.Select(page);
         }
 
+        document.DiskContent = read.Content;
         document.IsReadOnly = read.IsBinary;
         ShowMessage(String.Empty);
         DocumentChanged?.Invoke(this, page);
@@ -590,7 +591,8 @@ internal sealed class DocumentService {
                 var given = page.Document;
                 given.Format = format;
                 given.IsLargeFile = (onDisk?.Length ?? Encoding.UTF8.GetByteCount(backup!)) > LargeFileLimitBytes;
-                given.DiskContent = tab.DiskContent;
+                // Until the text is in.
+                given.DiskContent = null;
                 // Characters that couldn't be read are in the backup too: Save still asks before writing them.
                 given.IsLossy = tab.Lossy;
                 page.SetFile(workspace, path);
@@ -604,6 +606,7 @@ internal sealed class DocumentService {
 
         var document = page.Document;
         if (read is not null) {
+            document.DiskContent = read.Content;
             document.IsReadOnly = read.IsBinary;
         } else if (isBackupOnDisk && isKept) {
             // A backup the file holds already, as when a save ended just as the app did, has no changes.
@@ -611,6 +614,7 @@ internal sealed class DocumentService {
             document.IsLossy = false;
         } else {
             page.Editor.IsModified = true;
+            document.DiskContent = tab.DiskContent;
         }
 
         tabs.ShowLabel(page);
@@ -932,6 +936,7 @@ internal sealed class DocumentService {
             }
         }
 
+        document.DiskContent = read.Content;
         document.IsReadOnly = read.IsBinary;
         ShowMessage(String.Empty);
         tabs.ShowLabel(page);
@@ -1149,6 +1154,10 @@ internal sealed class DocumentService {
     /// file is over the large-file limit, or colored again once it's under it, and mixed line endings
     /// are said, as opening it says them.
     /// </summary>
+    /// <remarks>
+    /// The text first, then what the document knows of the file: when the text doesn't go in, as when the memory runs out,
+    /// the document stays as it was, so a save finds the file changed and asks before it writes over it.
+    /// </remarks>
     /// <param name="page">The page whose file changed on disk.</param>
     /// <param name="file">The file as it's read and decoded now.</param>
     /// <param name="content">The fingerprint of its bytes.</param>
@@ -1159,8 +1168,11 @@ internal sealed class DocumentService {
 
         var document = page.Document;
         var isBinary = file.Has(TextFileProblem.Binary);
+        var shown = isBinary ? ShowNulCharacters(file.Text) : file.Text;
+        page.ReloadText(shown);
+        var isKept = KeepsShownText(page, shown);
         document.Format = file.Format;
-        document.IsLossy = file.Has(TextFileProblem.Lossy);
+        document.IsLossy = !isKept || file.Has(TextFileProblem.Lossy);
         document.DiskContent = content;
         document.IsDeletedFromDisk = false;
         var wasBinary = document.IsBinary;
@@ -1168,9 +1180,6 @@ internal sealed class DocumentService {
         document.IsBinary = isBinary;
         // A log that grew past the limit goes uncolored, as it would opened anew; one that shrank is colored.
         document.IsLargeFile = content.Length > LargeFileLimitBytes;
-        var shown = isBinary ? ShowNulCharacters(file.Text) : file.Text;
-        page.ReloadText(shown);
-        KeepsShownText(page, shown);
         if (isBinary != wasBinary) {
             // Binary now, or no longer: read-only, colored and saved as a file opened anew would be.
             document.IsReadOnly = isBinary;
@@ -1478,14 +1487,17 @@ internal sealed class DocumentService {
         }
     }
 
-    /// <summary>Gives <paramref name="page"/>'s document the file read, before its text goes in.</summary>
+    /// <summary>
+    /// Gives <paramref name="page"/>'s document the file read, before its text goes in. Until that is in, nobody has seen
+    /// what the file holds (<see cref="Document.DiskContent"/>), so a save would ask first: whoever puts the text in sets it.
+    /// </summary>
     private void GiveFile(EditorPage page, LoadedFile read, TextFileFormat format, IWorkspace workspace, string path) {
         var document = page.Document;
         document.Format = format;
         document.IsBinary = read.IsBinary;
         document.IsLossy = read.File.Has(TextFileProblem.Lossy);
         document.IsLargeFile = read.Size > LargeFileLimitBytes;
-        document.DiskContent = read.Content;
+        document.DiskContent = null;
         page.SetFile(workspace, path);
     }
 

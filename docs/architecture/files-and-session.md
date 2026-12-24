@@ -25,6 +25,10 @@ these files.
     change of focus: what awaits that goes on in the same turn as the window comes back. Ask `isWanted` before that,
     while the dialog still has the focus: `SearchController` notes there whether the editor has it, and the screen reader
     reads an editor the focus comes back to by itself.
+  - **What a document knows of its file never runs ahead of the text shown.** A save writes without asking over a file that
+    still holds `Document.DiskContent`, so that is set only once the text is in, for a file opened, reopened, restored or
+    loaded again. Until then it's null, or for a file loaded again what the text shown was read from. Whatever fails in
+    between, a save asks first and an automatic one writes nothing.
   - **A page may go while another dialog is open for it.** A file still being read opens behind it, in the place of an empty
     page, and Reopen with Encoding puts a new page in the old one's place. Whoever showed the dialog looks at
     `page.IsDisposed` before using its answer.

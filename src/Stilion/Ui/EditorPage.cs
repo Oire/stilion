@@ -590,7 +590,10 @@ internal sealed class EditorPage: Panel {
         }
     }
 
-    /// <summary>Called before each piece of a text goes in (<see cref="TextFiller"/>); null for nothing. Tests have it fail.</summary>
+    /// <summary>
+    /// Called before each piece of a text goes in (<see cref="TextFiller"/>), and before a reloaded file's does
+    /// (<see cref="ReloadText"/>); null for nothing. Tests have it fail.
+    /// </summary>
     internal Action? BeforePiece { get; set; }
 
     /// <summary>
@@ -672,6 +675,7 @@ internal sealed class EditorPage: Panel {
         }
 
         try {
+            BeforePiece?.Invoke();
             ReplaceRange(prefix, oldText.Length - suffix, newText[prefix..^suffix]);
         } finally {
             if (wasReadOnly) {
