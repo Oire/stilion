@@ -73,6 +73,9 @@ v1 does five things:
   palette; ripgrep in the installer, downloaded on request when missing, and pinned tools kept current
   by a weekly workflow. (Go to Symbol needs a language server and moves to Phase 4.) Built on 2026-12-24. The
   measurements, the installer's test and the check by ear are still to do: plan 004's Task 13 and Post-completion.
+- [ ] **Phase 3a: large files in parts** (`009-large-files.md`). Added on 2026-12-24 (the user's decision), to come before
+  language servers; the later phases keep their numbers. A file over the part size stays on disk, and the editor
+  shows and edits one part of it at a time, for SQL dumps of 500 MB and more.
 - [ ] **Phase 4: language servers** (`005-language-servers.md`). The LSP client, completion, signature help, hover, go to
   definition, references, rename, diagnostics and the problems pane, semantic-token coloring, Go to
   Symbol, method navigation (F7, Shift+F7); the bundled servers in the installer, and the server
