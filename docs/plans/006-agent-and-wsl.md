@@ -39,6 +39,8 @@ here too: a remote path, in a field or a list, reads left to right in Hebrew.
   the folder is on Windows, where `\` in a pattern becomes `/`.
 - `WorkspaceError.ToolMissing` has the app offer ripgrep for Windows (`RipgrepController.TellMissing`), which is no help on a
   remote: there the bootstrap uploads it again.
+- `RipgrepLocator` looks in `artifacts/tools/ripgrep/linux-x64/` on every Linux: with an arm64 archive in `tools.json`, it
+  must choose the folder by the processor. A musl machine uses `linux-x64`'s, which is static.
 - `ToolDownloader` takes the `win-x64` archive alone, and `Get-Ripgrep.ps1` every platform `tools.json` lists for ripgrep.
 
 ## Done when

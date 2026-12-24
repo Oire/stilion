@@ -284,6 +284,47 @@ public sealed class RipgrepJsonParserTests {
             .Should().Equal(Enumerable.Range(0, count).Select(index => (index * 6) + 3));
     }
 
+    // As ripgrep writes them, each with its text, which may hold what a match begins with.
+    [Theory]
+    [InlineData(RipgrepSearcher.ResultLimit)]
+    [InlineData(RipgrepSearcher.ResultLimit + 1)]
+    [InlineData(RipgrepSearcher.ResultLimit * 5)]
+    public async Task KeepsNoMoreMatchesOfALineThanASearchGives(int count) {
+        const string text = "{\"match\":";
+        var submatches = Enumerable.Range(0, count).Select(index =>
+            $$"""{"match":{"text":{{JsonSerializer.Serialize(text)}}},"start":{{index * text.Length}},"end":{{(index + 1) * text.Length}}}""");
+        var message = MatchMessage(
+            """{"text":"a.txt"}""",
+            $$"""{"text":{{JsonSerializer.Serialize(String.Concat(Enumerable.Repeat(text, count)))}}}""",
+            "1",
+            String.Join(',', submatches)
+        );
+
+        var results = await ParseAsync(Encoding.UTF8.GetBytes($"{message}\n{MatchMessage("a red", (2, 5))}\n"));
+
+        results.Should().HaveCount(2, "the next line is read from its start");
+        results[0].Matches.Select(match => match.Column).Should().Equal(
+            Enumerable.Range(0, Math.Min(count, RipgrepSearcher.ResultLimit)).Select(index => (index * text.Length) + 1)
+        );
+        results[1].Matches.Should().ContainSingle().Which.Column.Should().Be(3);
+    }
+
+    // The message itself, which a letter makes over ten times larger than the file's line, is never held whole, nor read to
+    // its end before its matches are given.
+    [Fact]
+    public async Task GivesAMessagesMatchesBeforeReadingTheRestOfIt() {
+        var rest = String.Concat(Enumerable.Repeat(""",{"match":3}""", 100_000));
+        using MemoryStream stream = new(Encoding.UTF8.GetBytes("""{"submatches":[{"match":1},{"match":2}""" + rest + "]}}\nnext"));
+        RipgrepLineReader reader = new(stream, matchLimit: 2);
+
+        var line = await reader.ReadLineAsync(Token);
+
+        Encoding.UTF8.GetString(line!.Value.Span).Should().Be("""{"submatches":[{"match":1},{"match":2}]}}""");
+        stream.Position.Should().BeLessThan(stream.Length);
+        Encoding.UTF8.GetString((await reader.ReadLineAsync(Token))!.Value.Span).Should().Be("next");
+        (await reader.ReadLineAsync(Token)).Should().BeNull();
+    }
+
     [Fact]
     public async Task StopsWhenCanceled() {
         using CancellationTokenSource source = new();

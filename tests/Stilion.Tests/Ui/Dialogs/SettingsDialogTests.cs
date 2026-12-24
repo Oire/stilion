@@ -313,8 +313,8 @@ public sealed class SettingsDialogTests: IDisposable {
         var page = dialog.Files;
         dialog.Pages.SelectedIndex = 3;
 
-        page.ExcludesLabel.Label.Should().Be("&Hide in the explorer, one pattern per line, such as **/bin:");
-        MsaaChecker.ShouldBe(page.Excludes, MsaaReader.RoleText, "Hide in the explorer, one pattern per line, such as **/bin:");
+        page.ExcludesLabel.Label.Should().Be("&Hide from the explorer and searches, one pattern per line, such as **/bin:");
+        MsaaChecker.ShouldBe(page.Excludes, MsaaReader.RoleText, "Hide from the explorer and searches, one pattern per line, such as **/bin:");
         page.Excludes.IsMultiLine.Should().BeTrue();
         FilesSettingsPage.SplitPatterns(page.Excludes.Value).Should().Equal(FilesSettings.DefaultExcludes);
         MsaaChecker.ShouldBe(page.ConfirmDelete, MsaaReader.RoleCheckButton, "Ask before moving files and folders to the Recycle Bin");

@@ -13,18 +13,29 @@ workspace's machine.
 
 - **Where it's found** (`RipgrepLocator`): the path in `STILION_RG`, then beside `stilion.exe`, where the installer puts
   `rg.exe`, then the copy downloaded on request, then `artifacts/tools/ripgrep/<platform>/` in a folder above the program,
-  then `PATH`. Never in the root of a drive, nor in a folder of `PATH` that isn't a full path: anyone may put a file there.
-  It looks again at each search.
+  then `PATH`. Never in an `artifacts` folder in the root of a drive, where any user of the computer may put a file, nor in
+  a folder of `PATH` that isn't a full path, which depends on the current folder. It looks again at each search.
 - **Tests and development** use `./scripts/Get-Ripgrep.ps1`, run once and again when the pinned version moves. A test that
-  needs ripgrep fails without it, naming that script, and never skips.
+  needs ripgrep takes it from its project's `TestRipgrep`, which finds that copy alone; it fails without it, naming that
+  script, and never skips.
 - **`RipgrepArguments` has the options, and the reason for each.** The ones easily broken:
   - `--no-config`, or the user's own ripgrep settings would change the search.
   - `.` as the folder: with none, ripgrep may read its standard input, and wait for ever.
   - `--crlf`, or `$` finds nothing at the end of a CRLF line.
   - No `--max-columns`: ripgrep 16.0.0 ignores it with `--json`, so `RipgrepJsonParser` cuts the preview.
+  - `--max-filesize`, the largest size the editor opens (`FileLimit`), for a search alone: Quick Open lists larger files, and
+    the editor says why one doesn't open.
+- **One line may have millions of matches**, as minified files do, in one JSON message far larger than the file.
+  `RipgrepLineReader` never holds more of them than the 20,000 a search gives.
+- **ripgrep reads UTF-8, and UTF-16 with a byte order mark.** In a file with a legacy encoding it finds ASCII text alone,
+  and in UTF-16 without the mark nothing, though the editor opens both. Only the README says so: `--encoding` is for all the
+  files of a search, so finding the rest would take a second one.
 - **`.gitignore` counts only inside a Git repository**, which is ripgrep's own rule; `.ignore` counts everywhere. The
   explorer reads `.gitignore` itself (`IgnoreRules`), repository or not. Both leave out what the exclude settings say, and
   take hidden files in; a search never looks into `.git`, whatever the settings say.
+- **The exclude settings are git patterns, a `!` one taking back what those before it exclude** (`SearchExcludes`). ripgrep
+  has nothing like it, so it gets only the patterns after the last `!`, and the files it finds are held to all of them. It
+  then looks into the folders the first ones exclude too, which takes longer.
 - **Include patterns never go through `--glob`**, which would bring back what `.gitignore` hides. `SearchIncludes` makes
   a file type of them, and checks the paths of those with a folder in them itself.
 - An exclude of the settings that ripgrep can't read is left out and logged, as the explorer does. A bad pattern or
@@ -42,11 +53,13 @@ SHA-256 of each platform's archive. `scripts/Tools.psm1` explains its fields. `s
 `Get-Ripgrep.ps1` and CI read it, so a version is never written anywhere else, but for `THIRD-PARTY-NOTICES.md`.
 
 - `./scripts/Update-Tools.ps1` moves a tool to its latest stable release. The `tool-updates.yml` workflow runs it every
-  week and opens a pull request for each tool that moved; it never merges. CI runs on that pull request once someone with write
-  access presses "Approve workflows to run". Closing it refuses that version; `heldBack`, with the reason, keeps a tool
-  where it is.
-- When ripgrep moves, `THIRD-PARTY-NOTICES.md` gets the new version, and the libraries of its `Cargo.lock`. The Engine's
-  tests search again with the new version and compare it with the outputs recorded in `Search/Samples`.
+  week and opens a pull request for each tool that moved; it never merges. "Allow GitHub Actions to create and approve pull
+  requests" has to be on in the repository's settings (Actions, General), or it fails once a tool moves. CI runs on that pull
+  request once someone with write access presses "Approve workflows to run". Closing it refuses that version;
+  `heldBack`, with the reason, keeps a tool where it is.
+- When ripgrep moves, `THIRD-PARTY-NOTICES.md` gets the new version, and the libraries of its `Cargo.lock`, on that same
+  pull request: a test fails until it names that version. The Engine's tests search again with the new version and compare it
+  with the outputs recorded in `Search/Samples`.
 
 ## Downloading a tool
 
@@ -76,7 +89,10 @@ page of the panel; `notifications.md` has the rules for those.
 - **Many results come and go in parts**, so the window takes keys in between: each batch is shown before the next is
   asked for, and at most 500 files leave the tree at a time. Windows needs longer for each root of a tree the more there
   are: 20,000 files with one result each take over two seconds to go, 4,000 a fifth of a second.
-- Another search, another folder, hiding the panel and closing the window stop the search under way.
+- Another search, another folder, hiding the panel and closing the window stop the search under way. Hiding the panel says
+  so, since the page that shows it is hidden too.
+- Edit's commands work on the field with the focus, and on nothing from the tree, a check box or the button
+  (`MainWindow.EditedText`): a match opened from the tree is the editor's selection, which Ctrl+X there would cut unseen.
 - Commas come between patterns, but for those in braces (`*.{cs,ts}`). In a local folder, `\` is taken for `/`
   (`SearchPatterns`).
 - **Opening a match** (Enter in the tree, F4 and Shift+F4 from anywhere) goes through `MainWindow.OpenFileAsync`, as every
@@ -100,7 +116,9 @@ Quick Open, the command palette and Change Language.
 - The focus starts in the box, and the first match is selected. Down, or Tab, goes into the list, where the screen reader
   reads the items by itself; a character typed there, or Backspace, goes back to the box with it. Enter in either chooses
   the selected item, and Escape cancels.
-- **Nothing is announced for an item, nor for each key.** How many match is said once typing pauses.
+- **Nothing is announced for an item, nor for each key.** How many match is said once typing pauses. With nothing listed,
+  Down stays in the box and Tab goes into an empty list, of which a screen reader reads the name alone, so each says that
+  nothing matches.
 - **The first match is selected silently.** Windows' list box raises `EVENT_OBJECT_FOCUS` for a row selected from code,
   wherever the focus is, unless the list is hidden: `SelectRow` takes `WS_VISIBLE` off its style meanwhile.
   `FilterListSilenceTests` listen.
@@ -117,7 +135,7 @@ Quick Open, the command palette and Change Language.
 ## Quick Open
 
 - **Its files** (`QuickOpenController`, `ProjectFileList`) are those ripgrep lists (`ListFilesAsync`), so they agree
-  with what a search finds. Never add a file to the list, or take one off, for a change the watch tells of: only ripgrep
+  with what a search finds, but for those too large for one. Never add a file to the list, or take one off, for a change the watch tells of: only ripgrep
   knows what its ignore rules hide. It lists them again, in the background, each time Quick Open opens and, while that
   is open, half a second after a batch of changes; the old list stays until the new one is whole. So an overflowed
   watch, a renamed folder and a changed `.gitignore` need nothing of their own, and a build costs nothing while Quick Open

@@ -9,7 +9,7 @@ namespace Oire.Stilion.Engine.Text;
 /// </summary>
 /// <remarks>
 /// Of all the ways the pattern fits a text, the one with the highest score is found, by filling a table with a row for
-/// each of the pattern's characters and a column for each of the text's. A character is a whole code point here, so a
+/// each of the pattern's characters and a column for each of the text's, only the last row kept. A character is a whole code point here, so a
 /// surrogate pair matches, or not, as one. Not safe to use from two threads at once.
 /// </remarks>
 internal sealed class FuzzyScorer {
@@ -58,21 +58,18 @@ internal sealed class FuzzyScorer {
     private int[] bonuses = new int[128];
 
     /// <summary>
-    /// The table's best scores: of the pattern up to a row's character, that one matched at a column's character of
-    /// the text exactly.
+    /// The best scores of the pattern up to its last character looked for (<see cref="FillTable"/>), that one matched at
+    /// a column's character of the text exactly.
     /// </summary>
-    private int[] endings = new int[1_024];
+    private int[] endings = new int[128];
 
     /// <summary>The same, matched at that column or before it, less the characters left out since.</summary>
-    private int[] bests = new int[1_024];
+    private int[] bests = new int[128];
 
     private int length;
 
     /// <summary>The first of <see cref="characters"/> the table has a column for: the file name's, or the text's.</summary>
     private int first;
-
-    /// <summary>The column of the match's last character.</summary>
-    private int end;
 
     /// <summary>Makes a scorer of <paramref name="pattern"/>, its spaces left out.</summary>
     public FuzzyScorer(string pattern) =>
@@ -98,46 +95,6 @@ internal sealed class FuzzyScorer {
         return isInName ? score + WholeInName + ScoreWholeName(nameStart) : score;
     }
 
-    /// <summary>Where the pattern matched the last text <see cref="Score"/> was given, which it matched.</summary>
-    public IReadOnlyList<Range> FindRanges() {
-        if (IsEmpty) {
-            return [];
-        }
-
-        var width = length - first;
-        var matched = new int[pattern.Length];
-        var column = end;
-        for (var row = pattern.Length - 1; row >= 0; row--) {
-            matched[row] = first + column;
-            if (row == 0) {
-                break;
-            }
-
-            // The way FillTable came to this score, back to the character before.
-            var before = ((row - 1) * width) + column - 1;
-            var score = endings[(row * width) + column] - Matched;
-            column--;
-            if (endings[before] + Math.Max(bonuses[matched[row]], Consecutive) != score) {
-                while (endings[before] != bests[before]) {
-                    before--;
-                    column--;
-                }
-            }
-        }
-
-        List<Range> ranges = [];
-        for (var index = 0; index < matched.Length; index++) {
-            var from = matched[index];
-            while (index + 1 < matched.Length && matched[index + 1] == matched[index] + 1) {
-                index++;
-            }
-
-            ranges.Add(positions[from]..positions[matched[index] + 1]);
-        }
-
-        return ranges;
-    }
-
     /// <summary>
     /// Reads <paramref name="text"/> into <see cref="characters"/>, and says whether the pattern's are among them in
     /// order, which most texts already fail.
@@ -147,6 +104,8 @@ internal sealed class FuzzyScorer {
             characters = new int[text.Length * 2];
             positions = new int[characters.Length + 1];
             bonuses = new int[characters.Length];
+            endings = new int[characters.Length];
+            bests = new int[characters.Length];
         }
 
         nameStart = 0;
@@ -214,26 +173,22 @@ internal sealed class FuzzyScorer {
     }
 
     /// <summary>
-    /// Fills the table for the text from <see cref="first"/> on, and gives the best score of the whole pattern, which
-    /// ends at <see cref="end"/>.
+    /// Fills the table for the text from <see cref="first"/> on, and gives the best score of the whole pattern.
     /// </summary>
     private int FillTable() {
         var width = length - first;
-        var size = pattern.Length * width;
-        if (endings.Length < size) {
-            endings = new int[size * 2];
-            bests = new int[size * 2];
-        }
-
         var text = characters.AsSpan(first, width);
         var extra = bonuses.AsSpan(first, width);
+        var ending = endings.AsSpan(0, width);
+        var best = bests.AsSpan(0, width);
+        var highest = None;
         for (var row = 0; row < pattern.Length; row++) {
             var character = pattern[row];
-            var ending = endings.AsSpan(row * width, width);
-            var best = bests.AsSpan(row * width, width);
-            var endingBefore = row == 0 ? default : endings.AsSpan((row - 1) * width, width);
-            var bestBefore = row == 0 ? default : bests.AsSpan((row - 1) * width, width);
             var running = None;
+            highest = None;
+            // What the row before has in the column before this one, whose places this row has taken.
+            var endingBefore = None;
+            var bestBefore = None;
             for (var column = 0; column < width; column++) {
                 var score = None;
                 if (text[column] == character) {
@@ -241,27 +196,20 @@ internal sealed class FuzzyScorer {
                         score = Matched + extra[column];
                     } else if (column > 0) {
                         score = Matched + Math.Max(
-                            bestBefore[column - 1] + extra[column],
-                            endingBefore[column - 1] + Math.Max(extra[column], Consecutive)
+                            bestBefore + extra[column],
+                            endingBefore + Math.Max(extra[column], Consecutive)
                         );
                     }
                 }
 
                 running = Math.Max(running - Gap, score);
-                ending[column] = score;
-                best[column] = running;
+                highest = Math.Max(highest, score);
+                (endingBefore, ending[column]) = (ending[column], score);
+                (bestBefore, best[column]) = (best[column], running);
             }
         }
 
-        var last = endings.AsSpan((pattern.Length - 1) * width, width);
-        end = 0;
-        for (var column = 1; column < width; column++) {
-            if (last[column] > last[end]) {
-                end = column;
-            }
-        }
-
-        return last[end];
+        return highest;
     }
 
     /// <summary>What it's worth that the pattern is the file's name from beginning to end, or up to its extension.</summary>

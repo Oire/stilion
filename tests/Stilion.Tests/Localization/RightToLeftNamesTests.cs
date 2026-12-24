@@ -103,7 +103,7 @@ public sealed class RightToLeftNamesTests: IDisposable {
     public Task TheTabsAreBareAndTheTitleTheWindowMenuAndTheStatusBarHaveMarks() => WithWindow(async (window, _) => {
         await window.OpenFileAsync(window.Workspace!, Node(window, ".editorconfig").Path);
         window.Tabs.Book.GetPageText(window.Tabs.Book.SelectedIndex).Should().Be(".editorconfig");
-        (NativeMethods.GetWindowLongPtr(window.Tabs.Book.NativeHandle, EditStyle.GwlExStyle) & EditStyle.WsExRtlReading)
+        (NativeMethods.GetWindowLongPtr(window.Tabs.Book.NativeHandle, NativeWindowStyle.GwlExStyle) & NativeWindowStyle.WsExRtlReading)
             .Should().NotBe(0);
         window.Title.Should().Be($"{Mark}.editorconfig - project - Stilion");
         var item = window.MenuBar!.Menus.SelectMany(static menu => menu.Items)
@@ -155,7 +155,7 @@ public sealed class RightToLeftNamesTests: IDisposable {
         using LanguageDialog dialog = new(parent, languages, null, new CapturingAnnouncer());
         try {
             dialog.List.Items.Should().Equal("טקסט רגיל", "C#", "C++");
-            (NativeMethods.GetWindowLongPtr(dialog.List.NativeHandle, EditStyle.GwlExStyle) & EditStyle.WsExRtlReading)
+            (NativeMethods.GetWindowLongPtr(dialog.List.NativeHandle, NativeWindowStyle.GwlExStyle) & NativeWindowStyle.WsExRtlReading)
                 .Should().NotBe(0);
             dialog.ShowWithoutActivating();
             dialog.List.SetFocus();
@@ -195,7 +195,7 @@ public sealed class RightToLeftNamesTests: IDisposable {
             dialog.List.Items.Should().Equal(isLeftToRight
                 ? ["הגדרות, Ctrl+,", ".gitignore, .github"]
                 : [$"הגדרות, Ctrl+,{Mark}", $".gitignore, {Mark}.github"]);
-            var style = NativeMethods.GetWindowLongPtr(dialog.List.NativeHandle, EditStyle.GwlExStyle) & EditStyle.WsExRtlReading;
+            var style = NativeMethods.GetWindowLongPtr(dialog.List.NativeHandle, NativeWindowStyle.GwlExStyle) & NativeWindowStyle.WsExRtlReading;
             (style != 0).Should().Be(isLeftToRight);
         } finally {
             parent.Destroy();
@@ -225,7 +225,7 @@ public sealed class RightToLeftNamesTests: IDisposable {
         WindowCatalog.WithDialogs((_, dialog) => {
             if (dialog is SettingsDialog settings) {
                 foreach (var choice in (Choice[])[settings.Appearance.LightTheme, settings.Appearance.DarkTheme, settings.Appearance.FixedTheme]) {
-                    (NativeMethods.GetWindowLongPtr(choice.NativeHandle, EditStyle.GwlExStyle) & EditStyle.WsExRtlReading)
+                    (NativeMethods.GetWindowLongPtr(choice.NativeHandle, NativeWindowStyle.GwlExStyle) & NativeWindowStyle.WsExRtlReading)
                         .Should().NotBe(0);
                     choice.Items.Should().NotContain(static name => name.Contains(Mark, StringComparison.Ordinal));
                 }

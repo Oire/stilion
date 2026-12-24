@@ -526,7 +526,7 @@ public sealed class SearchResultOpeningTests {
     public Task RipgrepsPlacesAreTheEditors() => WithFolder(
         new Dictionary<string, string> { ["a.txt"] = "\U0001F600\U0001F600 é red\r\nצבע red, \U0001F600red\r\n" },
         async search => {
-            search.Window.Ripgrep.Locate().Path.Should().NotBeNull("./scripts/Get-Ripgrep.ps1 gets the ripgrep the tests need");
+            _ = TestRipgrep.Path;
             (await search.Window.OpenFolderAsync(search.Workspace.Root)).Should().BeTrue();
             search.Controller.FindWorkspace = () => search.Window.Workspace;
             search.Open();

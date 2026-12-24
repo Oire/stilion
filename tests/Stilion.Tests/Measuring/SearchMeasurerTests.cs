@@ -31,11 +31,10 @@ public sealed class SearchMeasurerTests: IDisposable {
 
     [Fact]
     public async Task AShortRunWritesEveryMeasurementAndDeletesTheProject() {
-        new RipgrepLocator().Locate().Path.Should().NotBeNull("this test needs ripgrep: run ./scripts/Get-Ripgrep.ps1 once");
         var output = Path.Combine(folder, "out", "search.json");
         await File.WriteAllTextAsync(FailureFile, "stale", TestContext.Current.CancellationToken);
 
-        var exitCode = await RunAsync(output, new RipgrepLocator());
+        var exitCode = await RunAsync(output, TestRipgrep.Require());
 
         exitCode.Should().Be(ExitCode.Success, File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : "");
         File.Exists(FailureFile).Should().BeFalse();
@@ -45,7 +44,7 @@ public sealed class SearchMeasurerTests: IDisposable {
         var measurements = SearchMeasurer.FromJson(json);
         SearchMeasurer.ToJson(measurements).Should().Be(json, "the JSON round-trips through MeasurementsJsonContext");
         measurements.IsNativeAot.Should().BeFalse("the tests run under the JIT");
-        measurements.Ripgrep.Should().Be(new RipgrepLocator().Locate().Path);
+        measurements.Ripgrep.Should().Be(TestRipgrep.Path);
         measurements.FileCount.Should().Be(FileCount);
         measurements.ListingMs.Should().HaveCount(RunCount).And.OnlyContain(timing => timing > 0);
         measurements.Searches.Select(search => search.Kind).Should().Equal(Enum.GetValues<SearchKind>());
@@ -63,7 +62,7 @@ public sealed class SearchMeasurerTests: IDisposable {
 
     [Fact]
     public async Task FailsWithoutAnOutputFile() {
-        var exitCode = await RunAsync(null, new RipgrepLocator());
+        var exitCode = await RunAsync(null, TestRipgrep.Locator);
 
         exitCode.Should().Be(ExitCode.Error);
         File.ReadAllText(FailureFile).Should().Contain("--measure-search needs --out");
@@ -91,7 +90,7 @@ public sealed class SearchMeasurerTests: IDisposable {
         SampleProject.Create(project, FileCount);
         Directory.Delete(Path.Combine(project, ".git"));
 
-        var measure = () => SearchMeasurer.MeasureAsync(project, FileCount, RunCount, new RipgrepLocator());
+        var measure = () => SearchMeasurer.MeasureAsync(project, FileCount, RunCount, TestRipgrep.Require());
 
         (await measure.Should().ThrowAsync<InvalidOperationException>()).WithMessage($"*{SampleProject.RareWord}*not 1.");
     }
@@ -101,7 +100,7 @@ public sealed class SearchMeasurerTests: IDisposable {
         var project = Path.Combine(folder, "project");
         SampleProject.Create(project, FileCount);
 
-        var measure = () => SearchMeasurer.MeasureAsync(project, FileCount + 1, RunCount, new RipgrepLocator());
+        var measure = () => SearchMeasurer.MeasureAsync(project, FileCount + 1, RunCount, TestRipgrep.Require());
 
         (await measure.Should().ThrowAsync<InvalidOperationException>())
             .WithMessage($"The project lists {FileCount + 1} files, not {FileCount + 2}.");

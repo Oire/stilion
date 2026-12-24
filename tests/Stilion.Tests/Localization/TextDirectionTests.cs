@@ -179,9 +179,9 @@ public sealed class TextDirectionTests {
     /// </summary>
     private static bool IsLeftToRight(TextCtrl field) {
         // WinUser.h: WS_EX_LAYOUTRTL, WS_EX_RIGHT; ES_CENTER and ES_RIGHT.
-        const long Mirrored = 0x00400000 | 0x1000 | EditStyle.WsExRtlReading;
+        const long Mirrored = 0x00400000 | 0x1000 | NativeWindowStyle.WsExRtlReading;
         const long Aligned = 0x0003;
-        return (NativeMethods.GetWindowLongPtr(field.NativeHandle, EditStyle.GwlExStyle) & Mirrored) == 0
+        return (NativeMethods.GetWindowLongPtr(field.NativeHandle, NativeWindowStyle.GwlExStyle) & Mirrored) == 0
             && (NativeMethods.GetWindowLongPtr(field.NativeHandle, NativeMethods.GwlStyle) & Aligned) == 0;
     }
 }

@@ -42,7 +42,6 @@ public sealed class ProjectFileListTests: IDisposable {
 
     [Fact]
     public Task ListsTheFilesASearchFinds() => Gui.Run(async () => {
-        new RipgrepLocator().Locate().Path.Should().NotBeNull("this test needs ripgrep: run ./scripts/Get-Ripgrep.ps1 once");
         Write(".git/config");
         Write(".gitignore", "*.log\nobj/\n");
         Write("b.cs", "red");
@@ -51,7 +50,7 @@ public sealed class ProjectFileListTests: IDisposable {
         Write("a.log", "red");
         Write("src/obj/c.cs", "red");
         Write("skipped/d.cs", "red");
-        LocalWorkspace workspace = new(root);
+        LocalWorkspace workspace = new(root, ripgrep: TestRipgrep.Require());
         using ProjectFileList list = new(() => excludes);
         list.Follow(workspace);
 
@@ -111,11 +110,10 @@ public sealed class ProjectFileListTests: IDisposable {
         PathsOf(list).Should().Equal("b.cs", "c.cs");
 
         list.Release();
-        before = list.Files;
         list.Use();
         (await WaitForRun(workspace, 3)).End("c.cs", "b.cs");
         await WaitForEnd(list);
-        list.Files.Should().BeSameAs(before, "nothing changed");
+        PathsOf(list).Should().Equal("b.cs", "c.cs");
     });
 
     [Fact]

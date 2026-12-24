@@ -89,7 +89,7 @@ public sealed class RipgrepControllerTests: IDisposable {
             announcer.Messages.Should().Equal(Started, Ready);
             StatusOf(window).Should().Be(Ready);
             notifications.For(window).Should().BeEmpty();
-            window.Ripgrep.Locate().Path.Should().Be(tool.Executable, "the window's searches use it from now on");
+            window.RipgrepController.Locator.Locate().Path.Should().Be(tool.Executable, "the window's searches use it from now on");
         });
     }
 
@@ -213,6 +213,23 @@ public sealed class RipgrepControllerTests: IDisposable {
         });
     }
 
+    // As the last window closes.
+    [Fact]
+    public Task DisposingItStopsTheDownload() {
+        var controller = CreateStalling();
+        return WithWindow(controller, async window => {
+            var downloading = controller.DownloadAsync(window);
+            await Gui.WaitUntil(() => tool.Left.Count > 0);
+
+            controller.Dispose();
+            await downloading.WaitAsync(Gui.Timeout);
+
+            announcer.Messages.Should().Equal(Started);
+            notifications.For(window).Should().BeEmpty();
+            tool.Left.Should().BeEmpty();
+        });
+    }
+
     [Fact]
     public Task OnlyTheWindowThatAskedLastShowsItAndStopsIt() {
         var controller = CreateStalling();
@@ -247,13 +264,13 @@ public sealed class RipgrepControllerTests: IDisposable {
 
     [Fact]
     public Task AWindowSearchesWithTheDownloadedCopyToo() => Gui.Run(() => {
-        var window = MainWindowBuilder.Build(folders: tool.Folders);
+        // With a controller of its own, as the app makes one.
+        MainWindow window = new(tool.Folders, settings, _ => announcer);
         try {
             var expected = Path.Combine(tool.Folders.GetToolFolder("ripgrep", ToolManifest.Embedded.GetTool("ripgrep").Version), "rg.exe");
 
-            window.Ripgrep.Should().BeSameAs(window.RipgrepController.Locator);
             // Beside the program comes first: it's there only if a test put it there.
-            window.Ripgrep.Locate().LookedAt.Should().Contain(expected);
+            window.RipgrepController.Locator.Locate().LookedAt.Should().Contain(expected);
         } finally {
             window.Destroy();
         }

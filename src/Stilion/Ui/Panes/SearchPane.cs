@@ -333,7 +333,7 @@ internal sealed class SearchPane: Panel {
     /// <summary>What the line above the results says: how the search goes, then the note, if there is one.</summary>
     internal string StatusText => status.Length == 0 ? note
         : note.Length == 0 ? status
-        : _p("two sentences", "{0} {1}", status, note);
+        : Sentences.Join(status, note);
 
     /// <summary>Whether the file <paramref name="path"/>, from the folder searched, is among the files found.</summary>
     internal bool HasFile(string path, StringComparison comparison) => files.Exists(file => String.Equals(file.Path, path, comparison));
@@ -479,12 +479,7 @@ internal sealed class SearchPane: Panel {
         ArgumentNullException.ThrowIfNull(node);
 
         if (node.Match is { } match) {
-            var line = match.Preview.Trim();
-            return RightToLeftText.Remove(line.Length == 0
-                // TRANSLATORS: {0} is the number of a line with nothing on it but spaces or tabs.
-                ? _("Line {0}, blank.", match.Line)
-                // TRANSLATORS: {0} is the number of the line a match was found on, {1} the line's text.
-                : _("Line {0}: {1}", match.Line, line));
+            return RightToLeftText.Remove(Sentences.DescribeLine(match.Line, match.Preview));
         }
 
         var count = node.Matches.Count;

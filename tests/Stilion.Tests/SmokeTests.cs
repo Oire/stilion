@@ -113,7 +113,7 @@ public sealed class SmokeTests: IDisposable {
     [Fact]
     public async Task ToolCheckFindsTheRipgrepBesideTheProgramAndSearchesWithIt() {
         var installed = Path.Combine(folder, "rg.exe");
-        File.Copy(RepositoryFolder.Combine("artifacts", "tools", "ripgrep", "win-x64", "rg.exe"), installed);
+        File.Copy(TestRipgrep.Path, installed);
 
         (await Smoke.CheckToolsAsync(new RipgrepLocator(null, folder, static _ => null), folder)).Should().BeNull();
 

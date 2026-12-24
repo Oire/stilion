@@ -129,6 +129,10 @@ internal class FilterListDialog: Dialog {
             isSelectionTheUsers = true;
             resultTimer.Stop();
             isResultDue = false;
+            // Of an empty list it reads the name alone.
+            if (rows.Count == 0 && !isDone) {
+                AnnounceEmpty(ResultPriority);
+            }
         };
         List.SelectionChanged += (_, e) => {
             e.Skip();
@@ -314,8 +318,8 @@ internal class FilterListDialog: Dialog {
         _("No matches.");
 
     /// <summary>
-    /// Takes a key pressed in the filter box, or gives false for the box to have it. Down goes into the list, or
-    /// nowhere when it's empty.
+    /// Takes a key pressed in the filter box, or gives false for the box to have it. Down goes into the list, or says that
+    /// it's empty.
     /// </summary>
     private bool HandleFilterKey(KeyEventArgs e) {
         if (e.Modifiers != KeyModifiers.None || e.KeyCode is not (KeyCode.Down or KeyCode.NumpadDown)) {
@@ -325,6 +329,8 @@ internal class FilterListDialog: Dialog {
         FinishFiltering();
         if (rows.Count > 0) {
             List.SetFocus();
+        } else {
+            AnnounceEmpty(AnnouncementPriority.High);
         }
 
         return true;
@@ -511,10 +517,10 @@ internal class FilterListDialog: Dialog {
             return;
         }
 
-        var style = InteropMethods.GetWindowLongPtr(List.NativeHandle, EditStyle.GwlStyle);
-        InteropMethods.SetWindowLongPtr(List.NativeHandle, EditStyle.GwlStyle, style & ~EditStyle.WsVisible);
+        var style = InteropMethods.GetWindowLongPtr(List.NativeHandle, NativeWindowStyle.GwlStyle);
+        InteropMethods.SetWindowLongPtr(List.NativeHandle, NativeWindowStyle.GwlStyle, style & ~NativeWindowStyle.WsVisible);
         List.SelectedIndex = index;
-        InteropMethods.SetWindowLongPtr(List.NativeHandle, EditStyle.GwlStyle, style);
+        InteropMethods.SetWindowLongPtr(List.NativeHandle, NativeWindowStyle.GwlStyle, style);
         List.EnsureVisible(index);
         List.Refresh();
     }
@@ -542,6 +548,14 @@ internal class FilterListDialog: Dialog {
         } else {
             isResultDue = true;
         }
+    }
+
+    /// <summary>The user went for the list, and nothing is in it: says so each time, in place of the result still due.</summary>
+    private void AnnounceEmpty(AnnouncementPriority priority) {
+        resultTimer.Stop();
+        isResultDue = false;
+        saidResult = DescribeResult();
+        announcer.Announce(saidResult, priority);
     }
 
     private void AnnounceResult() {

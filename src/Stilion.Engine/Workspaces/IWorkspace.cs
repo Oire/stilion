@@ -1,4 +1,5 @@
 using Oire.Stilion.Engine.Search;
+using Oire.Stilion.Engine.Utils.Constants;
 
 namespace Oire.Stilion.Engine.Workspaces;
 
@@ -106,8 +107,8 @@ public interface IWorkspace: IAsyncDisposable {
 
     /// <summary>
     /// Searches the workspace's files, as they are on its disk, but for those <c>.gitignore</c> and
-    /// <paramref name="excludes"/> hide, and <c>.git</c>. Canceling, or leaving the batches before
-    /// their end, stops the search. Without ripgrep on the workspace's machine it fails
+    /// <paramref name="excludes"/> hide, those too large to open (<see cref="FileLimit"/>), and
+    /// <c>.git</c>. Canceling, or leaving the batches before their end, stops the search. Without ripgrep on the workspace's machine it fails
     /// (<see cref="WorkspaceError.ToolMissing"/>).
     /// </summary>
     /// <param name="query">What to search for; its text isn't empty.</param>
@@ -131,7 +132,7 @@ public interface IWorkspace: IAsyncDisposable {
 
     /// <summary>
     /// Lists the files <see cref="SearchAsync"/> looks into, with the same <paramref name="excludes"/>,
-    /// at any depth and in no particular order. Canceling, or leaving the batches before their end,
+    /// and those too large for it, at any depth and in no particular order. Canceling, or leaving the batches before their end,
     /// stops it. Without ripgrep on the workspace's machine it fails
     /// (<see cref="WorkspaceError.ToolMissing"/>).
     /// </summary>

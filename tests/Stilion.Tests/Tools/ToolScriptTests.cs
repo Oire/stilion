@@ -1,10 +1,10 @@
 using System.Diagnostics;
-using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using AwesomeAssertions;
 using Oire.Stilion.Tests.Services;
+using Oire.Stilion.Tools;
 
 namespace Oire.Stilion.Tests.Tools;
 
@@ -14,13 +14,22 @@ namespace Oire.Stilion.Tests.Tools;
 /// a new release whole or not at all.
 /// </summary>
 public sealed class ToolScriptTests: IDisposable {
-    private const string ArchivePath = "/tool-2.0-x64.zip";
+    private const string ArchiveName = "tool-2.0-x64.zip";
+
+    /// <summary>The other platform's, as ripgrep has one.</summary>
+    private const string LinuxArchiveName = "tool-2.0-x64.tar.gz";
 
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
 
     private readonly UpdateServer server = new();
     private readonly string folder = Directory.CreateTempSubdirectory("stilion-tools-").FullName;
-    private readonly byte[] archive = Zip();
+    private readonly byte[] archive = ServedTool.Zip(("tool-2.0/tool.exe", "a tool"));
+    private readonly byte[] linuxArchive = ServedTool.TarGz(("tool-2.0/tool", "a Linux tool"));
+
+    public ToolScriptTests() {
+        server.Put("/" + ArchiveName, archive);
+        server.Put("/" + LinuxArchiveName, linuxArchive);
+    }
 
     public void Dispose() {
         server.Dispose();
@@ -33,32 +42,37 @@ public sealed class ToolScriptTests: IDisposable {
 
     private string Destination => Path.Combine(folder, "extracted");
 
-    private string ArchiveHash => Convert.ToHexStringLower(SHA256.HashData(archive));
+    private string ArchiveHash => HashOf(archive);
 
-    private static byte[] Zip() {
-        using MemoryStream content = new();
-        using (ZipArchive zip = new(content, ZipArchiveMode.Create)) {
-            using var file = zip.CreateEntry("tool-2.0/tool.exe").Open();
-            file.Write("a tool"u8);
-        }
+    private static string HashOf(byte[] content) => Convert.ToHexStringLower(SHA256.HashData(content));
 
-        return content.ToArray();
-    }
+    /// <summary>A tool as the list has it, at version 1.0, its archives the server's.</summary>
+    private string Tool(long size, string hash, long linuxSize = 1, string linuxHash = "old", string? heldBack = null) =>
+        JsonSerializer.Serialize(new {
+            id = "tool",
+            name = "Tool",
+            version = "1.0",
+            heldBack,
+            archives = new[] {
+                new { platform = "win-x64", asset = @"^tool-.+-x64\.zip$", url = server.AddressOf("/" + ArchiveName), size, sha256 = hash },
+                new {
+                    platform = "linux-x64",
+                    asset = @"^tool-.+-x64\.tar\.gz$",
+                    url = server.AddressOf("/" + LinuxArchiveName),
+                    size = linuxSize,
+                    sha256 = linuxHash,
+                },
+            },
+        });
 
-    /// <summary>A tool as the list has it, at version 1.0, its archive the server's.</summary>
-    private string Tool(long size, string hash) => JsonSerializer.Serialize(new {
-        id = "tool",
-        name = "Tool",
-        version = "1.0",
-        archives = new[] {
-            new { platform = "win-x64", asset = @"^tool-.+-x64\.zip$", url = server.AddressOf(ArchivePath), size, sha256 = hash },
-        },
-    });
-
-    /// <summary>A release as GitHub tells of it.</summary>
-    private string Release(string tag, string digest, params string[] names) => JsonSerializer.Serialize(new {
+    /// <summary>A release as GitHub tells of it, with these files, each with the digest GitHub gives.</summary>
+    private string Release(string tag, params (string Name, string Digest)[] files) => JsonSerializer.Serialize(new {
         tag_name = tag,
-        assets = names.Select(name => new { name, browser_download_url = server.AddressOf(ArchivePath), digest }),
+        assets = files.Select(file => new {
+            name = file.Name,
+            browser_download_url = server.AddressOf("/" + file.Name),
+            digest = file.Digest,
+        }),
     });
 
     /// <summary>
@@ -108,21 +122,21 @@ public sealed class ToolScriptTests: IDisposable {
         }
     }
 
-    private Task<(bool Worked, string Output)> InstallAsync(string tool) => RunAsync(
-        "Install-ToolArchive ($given[0] | ConvertFrom-Json) win-x64 $given[1]",
+    private Task<(bool Worked, string Output)> InstallAsync(string tool, string platform = "win-x64") => RunAsync(
+        "Install-ToolArchive ($given[0] | ConvertFrom-Json) $given[2] $given[1]",
         tool,
-        Destination
+        Destination,
+        platform
     );
 
-    /// <summary>Moves the tool to a release, then prints whether it moved and the tool as it is.</summary>
-    private Task<(bool Worked, string Output)> UpdateAsync(string release) => RunAsync(
+    /// <summary>Moves the tool to a release, then prints whether it moved and the tool as it is, a line for each archive.</summary>
+    private Task<(bool Worked, string Output)> UpdateAsync(string release, string? heldBack = null) => RunAsync(
         """
         $tool = $given[0] | ConvertFrom-Json
         try { Update-Tool $tool ($given[1] | ConvertFrom-Json) } catch { "$_" }
-        $archive = $tool.archives[0]
-        "$($tool.version) $($archive.size) $($archive.sha256)"
+        foreach ($archive in $tool.archives) { "$($tool.version) $($archive.size) $($archive.sha256)" }
         """,
-        Tool(1, "old"),
+        Tool(1, "old", heldBack: heldBack),
         release
     );
 
@@ -140,6 +154,19 @@ public sealed class ToolScriptTests: IDisposable {
         }
     }
 
+    // The installer ships it with these notices: a pull request that moves it fails until they're brought up to it.
+    [Fact]
+    public void TheNoticesNameThePinnedRipgrep() {
+        var ripgrep = ToolManifest.Embedded.GetTool("ripgrep");
+        var archive = ripgrep.Archives.Single(static archive => archive.Platform == "win-x64");
+
+        var notices = File.ReadAllText(RepositoryFolder.Combine("THIRD-PARTY-NOTICES.md"));
+
+        notices.Should().Contain($"with ripgrep {ripgrep.Version},", "its version, license and libraries are listed there");
+        notices.Should().Contain($"`{Path.GetFileName(archive.Url.AbsolutePath)}`");
+        notices.Should().Contain($"ripgrep's repository at tag `{ripgrep.Version}`");
+    }
+
     // So a pull request that moves a tool changes that tool's lines alone.
     [Fact]
     public async Task TheListIsWrittenBackAsItIs() {
@@ -152,19 +179,25 @@ public sealed class ToolScriptTests: IDisposable {
 
     [Fact]
     public async Task TheListedArchiveIsExtracted() {
-        server.Put(ArchivePath, archive);
-
         (await InstallAsync(Tool(archive.Length, ArchiveHash))).Should().Be((true, String.Empty));
 
         (await File.ReadAllTextAsync(Path.Combine(Destination, "tool-2.0", "tool.exe"), Token)).Should().Be("a tool");
+    }
+
+    // Get-Ripgrep.ps1 needs it for Linux.
+    [Fact]
+    public async Task ACompressedTarArchiveIsExtractedToo() {
+        var tool = Tool(1, "old", linuxArchive.Length, HashOf(linuxArchive));
+
+        (await InstallAsync(tool, "linux-x64")).Should().Be((true, String.Empty));
+
+        (await File.ReadAllTextAsync(Path.Combine(Destination, "tool-2.0", "tool"), Token)).Should().Be("a Linux tool");
     }
 
     [Theory]
     [InlineData(0, "0000", "SHA-256")]
     [InlineData(1, null, "bytes")]
     public async Task AnotherArchiveIsNeverExtracted(int extraSize, string? hash, string reason) {
-        server.Put(ArchivePath, archive);
-
         var (worked, output) = await InstallAsync(Tool(archive.Length + extraSize, hash ?? ArchiveHash));
 
         worked.Should().BeFalse();
@@ -174,28 +207,41 @@ public sealed class ToolScriptTests: IDisposable {
 
     [Fact]
     public async Task AToolMovesToANewRelease() {
-        server.Put(ArchivePath, archive);
+        var (_, output) = await UpdateAsync(Release(
+            "v2.0",
+            ("tool-2.0-arm64.zip", String.Empty),
+            (ArchiveName, $"sha256:{ArchiveHash}"),
+            (LinuxArchiveName, $"sha256:{HashOf(linuxArchive)}")
+        ));
 
-        var (_, output) = await UpdateAsync(Release("v2.0", $"sha256:{ArchiveHash}", "tool-2.0-arm64.zip", "tool-2.0-x64.zip"));
-
-        output.Should().Be($"True\n2.0 {archive.Length} {ArchiveHash}");
+        output.Should().Be($"True\n2.0 {archive.Length} {ArchiveHash}\n2.0 {linuxArchive.Length} {HashOf(linuxArchive)}");
     }
 
     [Fact]
     public async Task AToolAtItsLatestReleaseDownloadsNothing() {
-        (await UpdateAsync(Release("v1.0", String.Empty, "tool-1.0-x64.zip"))).Output.Should().Be("False\n1.0 1 old");
+        (await UpdateAsync(Release("v1.0", ("tool-1.0-x64.zip", String.Empty)))).Output.Should().Be("False\n1.0 1 old\n1.0 1 old");
 
         server.Requests.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task AToolHeldBackStaysAndDownloadsNothing() {
+        var release = Release("v2.0", (ArchiveName, String.Empty), (LinuxArchiveName, String.Empty));
+
+        (await UpdateAsync(release, heldBack: "2.0 finds nothing")).Output.Should().Be("False\n1.0 1 old\n1.0 1 old");
+
+        server.Requests.Should().BeEmpty();
+    }
+
+    // The first archive is there each time but once, and must not move without the second.
     [Theory]
-    [InlineData("tool-2.0-arm64.zip", "0 files")]
-    [InlineData("tool-2.0-x64.zip", "GitHub says")]
-    public async Task AToolStaysWholeWhenItCannotMove(string name, string reason) {
-        server.Put(ArchivePath, archive);
+    [InlineData("tool-2.0-arm64.zip", LinuxArchiveName, "", "0 files")]
+    [InlineData(ArchiveName, "tool-2.0-arm64.tar.gz", "", "0 files")]
+    [InlineData(ArchiveName, LinuxArchiveName, "sha256:0000", "GitHub says")]
+    [InlineData(ArchiveName, "tool-2.1-x64.tar.gz", "", "couldn't be downloaded")]
+    public async Task AToolStaysWholeWhenItCannotMove(string name, string linuxName, string linuxDigest, string reason) {
+        var (_, output) = await UpdateAsync(Release("v2.0", (name, String.Empty), (linuxName, linuxDigest)));
 
-        var (_, output) = await UpdateAsync(Release("v2.0", "sha256:0000", name));
-
-        output.Should().Contain(reason).And.EndWith("\n1.0 1 old");
+        output.Should().Contain(reason).And.EndWith("\n1.0 1 old\n1.0 1 old");
     }
 }

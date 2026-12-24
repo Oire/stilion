@@ -198,28 +198,6 @@ internal sealed class FindReplaceController {
         };
     }
 
-    /// <summary>"Line 12: " and the line, without its indentation, cut to <see cref="MaxShownLength"/> characters.</summary>
-    /// <param name="line">The line, counted from 0.</param>
-    /// <param name="lineText">The line's text, without its line break.</param>
-    internal static string DescribeLine(int line, string lineText) {
-        ArgumentNullException.ThrowIfNull(lineText);
-
-        var shown = lineText.Trim();
-        if (shown.Length == 0) {
-            // TRANSLATORS: {0} is the number of a line with nothing on it but spaces or tabs.
-            return _("Line {0}, blank.", line + 1);
-        }
-
-        if (shown.Length > MaxShownLength) {
-            // Never half a surrogate pair.
-            var cut = Char.IsHighSurrogate(shown[MaxShownLength - 1]) ? MaxShownLength - 1 : MaxShownLength;
-            shown = shown[..cut].TrimEnd();
-        }
-
-        // TRANSLATORS: {0} is the number of the line a match was found on, {1} the line's text.
-        return _("Line {0}: {1}", line + 1, shown);
-    }
-
     /// <summary>
     /// What a pattern's problem is, in a sentence, the characters named in words: screen readers leave most
     /// punctuation out.
@@ -381,7 +359,7 @@ internal sealed class FindReplaceController {
         var lines = page.Lines;
         var line = lines.GetLine(start);
         var lineText = page.GetText(lines.GetLineStart(line), lines.GetLineLength(line));
-        announcer.Announce(Join(prefix, DescribeLine(line, lineText)), AnnouncementPriority.Medium);
+        announcer.Announce(Join(prefix, Sentences.DescribeLine(line + 1, lineText, MaxShownLength)), AnnouncementPriority.Medium);
     }
 
     /// <summary>Whether the focus is in the dialog, shown, where the screen reader doesn't read the editor.</summary>
@@ -448,6 +426,5 @@ internal sealed class FindReplaceController {
     private static string? Join(string? first, string? second) =>
         first is null ? second
             : second is null ? first
-            // TRANSLATORS: Two sentences said one after the other, such as "Replaced." and "Line 12: x = 1".
-            : _p("two sentences", "{0} {1}", first, second);
+            : Sentences.Join(first, second);
 }

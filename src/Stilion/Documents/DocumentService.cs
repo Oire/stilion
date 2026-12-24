@@ -11,6 +11,7 @@ using Serilog;
 using WxKit;
 using static Oire.Stilion.Utils.Translation;
 using App = Oire.Stilion.Utils.Constants.App;
+using FileLimit = Oire.Stilion.Engine.Utils.Constants.FileLimit;
 
 namespace Oire.Stilion.Documents;
 
@@ -58,7 +59,7 @@ internal sealed class DocumentService {
     /// The largest file that opens, in megabytes: past it, RichEdit and the editor's change tracking
     /// grow too slow to type in (Task 11's measurements, in the plan).
     /// </summary>
-    public const int MaximumFileMegabytes = 100;
+    public const int MaximumFileMegabytes = FileLimit.MaximumMegabytes;
 
     /// <summary>A megabyte, in bytes.</summary>
     private const long Megabyte = 1024 * 1024;
@@ -210,6 +211,10 @@ internal sealed class DocumentService {
 
         var (file, size, content) = read;
         var editorConfig = await ReadEditorConfigAsync(workspace, path);
+        if (parent.IsDisposed) {
+            return null;
+        }
+
         if (isWanted?.Invoke() == false) {
             logger.Information("Not opening {Path}: the user went on meanwhile", path);
             return null;

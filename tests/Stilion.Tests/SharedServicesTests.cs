@@ -4,6 +4,7 @@ using Oire.Stilion.Services;
 using Oire.Stilion.Tests.Documents;
 using Oire.Stilion.Tests.Notifications;
 using Oire.Stilion.Tests.Services;
+using Oire.Stilion.Tools;
 using Oire.Stilion.Utils;
 
 namespace Oire.Stilion.Tests;
@@ -104,7 +105,11 @@ public sealed class SharedServicesTests: IDisposable {
         timer.IsRunning.Should().BeFalse();
         toasts.Messages.Should().BeEmpty();
         window.Announcer.Messages.Should().Equal("One.");
-        shared.Ripgrep.Locator.Locate().LookedAt.Should().NotBeEmpty("it searches as any other copy does");
+        var version = ToolManifest.Embedded.GetTool("ripgrep").Version;
+        shared.Ripgrep.Locator.Locate().LookedAt.Should().Contain(
+            Path.Combine(folders.GetToolFolder("ripgrep", version), "rg.exe"),
+            "it searches as any other copy does"
+        );
     });
 
     // Another copy runs, but didn't answer: this one could lose what isn't saved.

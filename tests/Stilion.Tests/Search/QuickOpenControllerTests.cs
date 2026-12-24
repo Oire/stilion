@@ -56,10 +56,13 @@ public sealed class QuickOpenControllerTests: IDisposable {
     });
 
     /// <summary>Runs <paramref name="body"/> with a window shown in the background, on the project unless there's to be no folder.</summary>
-    private Task WithWindow(Func<MainWindow, CapturingAnnouncer, Task> body, bool hasFolder = true) => Gui.Run(async () => {
-        new RipgrepLocator().Locate().Path.Should().NotBeNull("this test needs ripgrep: run ./scripts/Get-Ripgrep.ps1 once");
+    private Task WithWindow(
+        Func<MainWindow, CapturingAnnouncer, Task> body,
+        bool hasFolder = true,
+        RipgrepLocator? ripgrep = null
+    ) => Gui.Run(async () => {
         CapturingAnnouncer announcer = new();
-        var window = MainWindowBuilder.Build(announcer, settings: settings);
+        var window = MainWindowBuilder.Build(announcer, settings: settings, ripgrep: ripgrep ?? TestRipgrep.Require());
         window.RecycleBin = new RecordingRecycleBin();
         window.Notifications.IsAppActive = static () => true;
         window.ShowError = message => throw new InvalidOperationException($"Unexpected error: {message}");
@@ -292,7 +295,6 @@ public sealed class QuickOpenControllerTests: IDisposable {
     public Task WithoutRipgrepItListsTheOpenAndRecentFilesAndSaysWhyOnce() {
         SetRecent("project/src/deep/c.cs", "project/gone.cs", "other/second.cs");
         return WithWindow(async (window, announcer) => {
-            window.Ripgrep = new RipgrepLocator(null, top, static name => name == RipgrepLocator.PathVariable ? @"C:\no-rg.exe" : null);
             await window.OpenFolderAsync(project);
             await window.OpenAsync(Full("project/b.cs"));
             announcer.Clear();
@@ -311,7 +313,7 @@ public sealed class QuickOpenControllerTests: IDisposable {
             });
 
             Place(window).Name.Should().Be("c.cs");
-        }, hasFolder: false);
+        }, hasFolder: false, new RipgrepLocator(null, top, static _ => null));
     }
 
     [Fact]
@@ -359,8 +361,10 @@ public sealed class QuickOpenControllerTests: IDisposable {
         });
     });
 
-    [Fact]
-    public Task AFileOfTheOldFolderStillBeingReadDoesNotOpen() => WithWindow(async (window, _) => {
+    /// <summary>
+    /// Chooses a.cs, runs <paramref name="goOn"/> while it's still being read, then lets the reading end.
+    /// </summary>
+    private async Task GoOnWhileReading(MainWindow window, Func<SearchedWorkspace, Task> goOn) {
         TaskCompletionSource reading = new();
         TaskCompletionSource gate = new();
         SearchedWorkspace workspace = new(project) {
@@ -375,17 +379,57 @@ public sealed class QuickOpenControllerTests: IDisposable {
         window.QuickOpen.Files.Follow(workspace);
         var opening = Open(window, async dialog => {
             await Gui.WaitUntil(() => workspace.Lists.Count == 1);
-            workspace.Lists[0].End("a.cs");
+            workspace.Lists[0].End("a.cs", "b.cs");
             await WaitForFiles(window);
+            dialog.Filter.Value = "a.cs";
             ButtonClicker.Click(dialog, dialog.OkButton);
         });
         await reading.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        window.QuickOpen.Files.Follow(new LocalWorkspace(Full("other")));
+        await goOn(workspace);
         gate.SetResult();
         await opening;
+    }
+
+    [Fact]
+    public Task AFileOfTheOldFolderStillBeingReadDoesNotOpen() => WithWindow(async (window, _) => {
+        await GoOnWhileReading(window, _ => {
+            window.QuickOpen.Files.Follow(new LocalWorkspace(Full("other")));
+            return Task.CompletedTask;
+        });
 
         window.Page.Document.IsUntitled.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task AFileStillBeingReadDoesNotComeOverAnotherTab() => WithWindow(async (window, _) => {
+        EditorPage? other = null;
+        await GoOnWhileReading(window, _ => {
+            window.Commands.Run(CommandId.New).Should().BeTrue();
+            other = window.Page;
+            window.Explorer.Tree.SetFocus();
+            return Task.CompletedTask;
+        });
+
+        window.Page.Should().BeSameAs(other);
+        window.Tabs.Count.Should().Be(2);
+        window.Tabs.Pages.Should().OnlyContain(static page => page.Document.IsUntitled);
+        window.Explorer.Tree.HasFocus.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task AFileStillBeingReadDoesNotComeOverTheNextOneChosen() => WithWindow(async (window, _) => {
+        await GoOnWhileReading(window, workspace => Open(window, async dialog => {
+            await Gui.WaitUntil(() => workspace.Lists.Count == 2);
+            workspace.Lists[1].End("a.cs", "b.cs");
+            await WaitForFiles(window);
+            dialog.Filter.Value = "b.cs";
+            ButtonClicker.Click(dialog, dialog.OkButton);
+        }));
+
+        window.Page.DocumentName.Should().Be("b.cs");
+        window.Tabs.Count.Should().Be(1);
+        window.Editor.HasFocus.Should().BeTrue();
     });
 
     [Theory]

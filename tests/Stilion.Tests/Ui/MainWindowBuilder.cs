@@ -1,4 +1,5 @@
 using Oire.Stilion.Coloring;
+using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
 using Oire.Stilion.Tools;
@@ -19,22 +20,28 @@ internal static class MainWindowBuilder {
     /// null), opens <paramref name="folders"/> (the test run's when null), and reads
     /// <paramref name="settings"/> (the defaults, never loaded nor saved, when null), and colors
     /// through <paramref name="grammars"/> (a catalog of its own when null), and lists
-    /// <paramref name="notifications"/> (a center of its own, with no Windows notifications, when null). Must
-    /// be called on the GUI thread.
+    /// <paramref name="notifications"/> (a center of its own, with no Windows notifications, when null), and searches
+    /// with the ripgrep <paramref name="ripgrep"/> finds (the one the repository pins when null). Must be called on the
+    /// GUI thread.
     /// </summary>
     public static MainWindow Build(
         CapturingAnnouncer? announcer = null,
         AppFolders? folders = null,
         SettingsService? settings = null,
         GrammarCatalog? grammars = null,
-        NotificationCenter? notifications = null
+        NotificationCenter? notifications = null,
+        RipgrepLocator? ripgrep = null
     ) {
         var captured = announcer ?? new CapturingAnnouncer();
         var shown = folders ?? TestFolders.ForRun();
         var center = notifications ?? new NotificationCenter();
         // Its download would be refused before it asks any server.
-        RipgrepController ripgrep = new(new ToolDownloader(shown, isAllowed: static _ => false), center);
-        return new MainWindow(shown, settings ?? new SettingsService(shown), _ => captured, grammars, center, ripgrep: ripgrep) {
+        RipgrepController controller = new(
+            new ToolDownloader(shown, isAllowed: static _ => false),
+            center,
+            ripgrep ?? TestRipgrep.Locator
+        );
+        return new MainWindow(shown, settings ?? new SettingsService(shown), _ => captured, grammars, center, ripgrep: controller) {
             // Never the foreground.
             BringForward = static () => { },
         };

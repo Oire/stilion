@@ -51,6 +51,7 @@ internal sealed class QuickOpenDialog: FilterListDialog {
             _("&File name:"),
             // TRANSLATORS: The list of files to go to.
             _("F&iles:"),
+            // TRANSLATORS: What the list of files to go to is called by a screen reader.
             _("Files")
         ),
         files,

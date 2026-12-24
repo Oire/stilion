@@ -334,7 +334,7 @@ internal sealed class SessionService: IDisposable {
 
     /// <summary>Whether <paramref name="window"/> is the only window left open.</summary>
     internal bool IsLastWindow(MainWindow window) =>
-        windows.TrueForAll(other => ReferenceEquals(other, window) || other.IsDisposed || other.IsBeingDeleted);
+        windows.TrueForAll(other => ReferenceEquals(other, window) || !other.IsOpen);
 
     /// <summary>
     /// Writes the session in the background now, after any write under way: the tabs changed since
@@ -419,7 +419,7 @@ internal sealed class SessionService: IDisposable {
         }
 
         foreach (var window in windows.ToList()) {
-            if (!window.IsDisposed && !window.IsBeingDeleted && !await window.ConfirmCloseAsync()) {
+            if (window.IsOpen && !await window.ConfirmCloseAsync()) {
                 return;
             }
         }

@@ -242,5 +242,5 @@ internal sealed unsafe class SidewaysScroller: IDisposable {
     private static bool IsDown(int key) => KeyboardMethods.GetKeyState(key) < 0;
 
     private static bool IsReadOnly(nint window) =>
-        (NativeMethods.GetWindowLongPtr(window, EditStyle.GwlStyle) & EditStyle.EsReadOnly) != 0;
+        (NativeMethods.GetWindowLongPtr(window, NativeWindowStyle.GwlStyle) & EditStyle.EsReadOnly) != 0;
 }

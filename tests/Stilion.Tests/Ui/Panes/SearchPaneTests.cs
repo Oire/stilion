@@ -229,6 +229,43 @@ public sealed class SearchPaneTests {
         field.Value.Should().Be("abc");
     });
 
+    // A result opened from the tree is the editor's selection: Ctrl+X in the tree would cut it, unseen.
+    [Fact]
+    public Task EditsCommandsLeaveTheEditorAloneFromWhatIsNoField() => SearchWindow.Run(async search => {
+        CommandId[] ids = [
+            CommandId.Undo, CommandId.Redo, CommandId.Cut, CommandId.Copy, CommandId.Paste, CommandId.Delete, CommandId.SelectAll,
+        ];
+        var commands = search.Window.Commands;
+        var editor = search.Window.Editor;
+        editor.WriteText("typed");
+        search.Open();
+        var run = await search.PressEnter();
+        run.Find("a.cs", 1);
+        run.End(1, 1);
+        await search.WaitForEnd();
+        search.Window.Tabs.FocusCurrent();
+        editor.Select(1..3);
+        ids.Where(id => commands.Find(id)!.CanRun).Should().Contain([CommandId.Undo, CommandId.Cut, CommandId.Copy, CommandId.SelectAll]);
+
+        Window[] controls = [search.Tree, search.Pane.MatchCaseBox!, search.Pane.SearchButton!];
+        foreach (var control in controls) {
+            control.SetFocus();
+            control.HasFocus.Should().BeTrue();
+            ids.Should().OnlyContain(id => !commands.Find(id)!.CanRun);
+        }
+
+        // The shortcut itself.
+        search.Tree.SetFocus();
+        var isUp = false;
+        search.Tree.KeyUp += (_, e) => {
+            e.Skip();
+            isUp = true;
+        };
+        await KeyPresser.PostWithControl(search.Tree.NativeHandle, 'A', () => isUp);
+        (editor.SelectionStart, editor.SelectionLength).Should().Be((1, 2));
+        search.Window.Page.Text.Should().Be("typed");
+    });
+
     [Fact]
     public Task FilesAreRootsWithTheirCountAndTheirMatchesUnderThem() => SearchWindow.Run(async search => {
         search.Open();

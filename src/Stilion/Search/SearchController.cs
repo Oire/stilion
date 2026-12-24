@@ -59,6 +59,12 @@ internal sealed class SearchController {
     /// <summary>The folder to search, the window's, null when none is open; tests replace it, to give the results.</summary>
     internal Func<IWorkspace?> FindWorkspace { get; set; }
 
+    /// <summary>What the user is told of a search stopped before its end.</summary>
+    internal static string StoppedText =>
+        // TRANSLATORS: Shown on the search page when the user hid it before the search had ended, and said after "The panel
+        // is hidden."
+        _("The search was stopped.");
+
     /// <summary>Whether a search is under way.</summary>
     internal bool IsRunning => running is not null;
 
@@ -124,19 +130,21 @@ internal sealed class SearchController {
 
     /// <summary>
     /// Stops the search under way, if there is one, as the page is hidden or the window closes. What it found stays, and
-    /// the page says that it was stopped.
+    /// the page says that it was stopped. Nothing is announced.
     /// </summary>
-    internal void Stop() {
+    /// <returns>Whether there was one.</returns>
+    internal bool Stop() {
         if (running is not { } source) {
-            return;
+            return false;
         }
 
         running = null;
         source.Cancel();
         if (window.IsOpen) {
-            // TRANSLATORS: Shown on the search page when the user hid it before the search had ended.
-            pane.ShowStatus(_("The search was stopped."));
+            pane.ShowStatus(StoppedText);
         }
+
+        return true;
     }
 
     /// <summary>The window shows another folder: stops the search under way, and takes the results of the last one away.</summary>
@@ -263,7 +271,8 @@ internal sealed class SearchController {
             window.Announcer.Announce(message, AnnouncementPriority.Medium);
         }
 
-        bool IsWanted() => opening == openings && ReferenceEquals(window.Tabs.Current, tab);
+        // First whether the window is there: nothing of it can be asked once it has gone.
+        bool IsWanted() => window.IsOpen && opening == openings && ReferenceEquals(window.Tabs.Current, tab);
     }
 
     /// <summary>
@@ -280,8 +289,10 @@ internal sealed class SearchController {
         var line = lines.GetLine(start);
         var lineStart = lines.GetLineStart(line);
         var lineLength = lines.GetLineLength(line);
-        // A cut preview has an ellipsis at a cut end.
-        var isAsFound = page.GetText(lineStart, lineLength).Contains(match.Preview.Trim('…'), StringComparison.Ordinal);
+        var found = match.Preview.AsSpan();
+        found = found.StartsWith(SearchMatch.Ellipsis) ? found[SearchMatch.Ellipsis.Length..] : found;
+        found = found.EndsWith(SearchMatch.Ellipsis) ? found[..^SearchMatch.Ellipsis.Length] : found;
+        var isAsFound = page.GetText(lineStart, lineLength).AsSpan().Contains(found, StringComparison.Ordinal);
         return (start, Math.Min(start + match.Length, isAsFound ? lines.Length : lineStart + lineLength));
     }
 

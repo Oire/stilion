@@ -77,6 +77,8 @@ jobs:
 
           [Release notes]($($update.Notes))
 
+          If Stilion ships this tool, as it does ripgrep, bring its section of THIRD-PARTY-NOTICES.md up to date on this branch before merging: the version, the license and, for ripgrep, the libraries of its Cargo.lock. A test fails until the notices name ripgrep's new version.
+
           CI doesn't start by itself here: press "Approve workflows to run", and merge only once it has passed. To refuse this version, close this pull request.
           "@
                   $address = gh pr create --base master --head $branch --title $title --body-file $body

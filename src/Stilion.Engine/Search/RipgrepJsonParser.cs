@@ -12,7 +12,8 @@ namespace Oire.Stilion.Engine.Search;
 /// <remarks>
 /// <para>
 /// ripgrep takes a byte order mark away and turns UTF-16 with one into UTF-8, so its lines start where the editor's do.
-/// It gives a long line whole even with <c>--max-columns</c>, so the preview is cut here.
+/// It gives a long line whole even with <c>--max-columns</c>, so the preview is cut here, and the matches of one line are
+/// at most as many as a search gives (<see cref="RipgrepLineReader"/>).
 /// </para>
 /// <para>
 /// Two kinds of file may still have a match elsewhere in the editor, since ripgrep doesn't tell enough. A <c>\r</c>
@@ -27,8 +28,6 @@ internal static class RipgrepJsonParser {
 
     /// <summary>How many code units a preview that starts inside a line shows before the match.</summary>
     public const int PreviewLead = 50;
-
-    private const string Ellipsis = "…";
 
     /// <summary>
     /// Reads a line that isn't valid UTF-8, and so belongs to a file in a legacy encoding: a character for each byte,
@@ -62,11 +61,11 @@ internal static class RipgrepJsonParser {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(onMalformedLine);
 
-        using StreamReader reader = new(output, Encoding.UTF8, leaveOpen: true);
+        RipgrepLineReader reader = new(output, RipgrepSearcher.ResultLimit);
         while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line) {
             SearchFileResult? result = null;
             try {
-                result = ParseLine(line, onSummary);
+                result = ParseLine(line.Span, onSummary);
             } catch (JsonException exception) {
                 onMalformedLine(exception);
             }
@@ -83,7 +82,7 @@ internal static class RipgrepJsonParser {
     /// another type than <c>match</c>.
     /// </returns>
     /// <exception cref="JsonException">The line isn't JSON, or not a match as ripgrep writes them.</exception>
-    private static SearchFileResult? ParseLine(string line, Action? onSummary) {
+    private static SearchFileResult? ParseLine(ReadOnlySpan<byte> line, Action? onSummary) {
         var message = JsonSerializer.Deserialize(line, RipgrepJsonContext.Default.RipgrepMessage)
             ?? throw new JsonException("A null in place of a message.");
         if (message.Type != RipgrepMessage.MatchType) {
@@ -160,9 +159,9 @@ internal static class RipgrepJsonParser {
         }
 
         return String.Concat(
-            showsFromStart ? String.Empty : Ellipsis,
+            showsFromStart ? String.Empty : SearchMatch.Ellipsis,
             text.AsSpan(start, end - start),
-            isCut ? Ellipsis : String.Empty
+            isCut ? SearchMatch.Ellipsis : String.Empty
         );
     }
 }

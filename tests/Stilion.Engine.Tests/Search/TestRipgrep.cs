@@ -5,9 +5,12 @@ namespace Oire.Stilion.Engine.Tests.Search;
 
 /// <summary>Runs the ripgrep the repository pins.</summary>
 internal static class TestRipgrep {
-    /// <summary>Its path. A test that needs it fails without it, and never skips.</summary>
+    /// <summary>
+    /// Its path, where the script puts it, never another copy's (<c>STILION_RG</c>, <c>PATH</c>). A test that needs it
+    /// fails without it, and never skips.
+    /// </summary>
     public static string Path =>
-        new RipgrepLocator().Locate().Path
+        new RipgrepLocator(null, AppContext.BaseDirectory, static _ => null).Locate().Path
         ?? throw new InvalidOperationException("This test needs ripgrep: run ./scripts/Get-Ripgrep.ps1 once.");
 
     /// <summary>Runs it in <paramref name="folder"/>, and gives what it wrote to its standard output.</summary>

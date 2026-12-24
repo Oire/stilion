@@ -4,7 +4,7 @@
 # - id: what the scripts and the code call it; name: what a person reads;
 # - version: the release's tag, without the "v" some projects put before it;
 # - github: the repository whose releases it comes from;
-# - heldBack: only for a tool that must stay at its version, the reason. Update-Tools.ps1 then leaves it alone;
+# - heldBack: only for a tool that must stay at its version, the reason. Update-Tool then leaves it alone;
 # - archives: for each platform (a .NET runtime identifier), the address of its archive, the size in bytes and the
 #   SHA-256, and in "asset" the regular expression that finds the same archive's name in a later release.
 #
@@ -119,13 +119,15 @@ function Update-Tool {
     <#
     .SYNOPSIS
     Moves a tool of the list to a release: its version and, from archives it downloads, their addresses, sizes and
-    SHA-256. The tool changes only once every archive is there. Gives whether it moved.
+    SHA-256. The tool changes only once every archive is there, and one with "heldBack" never does. Gives whether it
+    moved.
     #>
     param(
         [Parameter(Mandatory)]$Tool,
         # What GitHub's API says of the release.
         [Parameter(Mandatory)]$Release
     )
+    if ($Tool.heldBack) { return $false }
     $version = $Release.tag_name -replace "^v(?=\d)"
     if ($version -ceq $Tool.version) { return $false }
 

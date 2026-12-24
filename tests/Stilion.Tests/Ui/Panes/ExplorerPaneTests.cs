@@ -74,9 +74,13 @@ public sealed class ExplorerPaneTests: IDisposable {
     /// Shows a main window at a fixed size in the background, runs <paramref name="body"/>, and
     /// destroys the window, and any window it opened.
     /// </summary>
-    private static Task WithWindow(Func<MainWindow, CapturingAnnouncer, Task> body, SettingsService? settings = null) => Gui.Run(async () => {
+    private static Task WithWindow(
+        Func<MainWindow, CapturingAnnouncer, Task> body,
+        SettingsService? settings = null,
+        RipgrepLocator? ripgrep = null
+    ) => Gui.Run(async () => {
         CapturingAnnouncer announcer = new();
-        var window = MainWindowBuilder.Build(announcer, settings: settings);
+        var window = MainWindowBuilder.Build(announcer, settings: settings, ripgrep: ripgrep);
         // Never the user's bin.
         window.RecycleBin = new RecordingRecycleBin();
         List<MainWindow> opened = [];
@@ -124,19 +128,20 @@ public sealed class ExplorerPaneTests: IDisposable {
     });
 
     [Fact]
-    public Task SearchesTheFolderWithTheRipgrepTheWindowFinds() => WithWindow(async (window, _) => {
+    public Task SearchesTheFolderWithTheRipgrepTheWindowFinds() {
         var missing = Path.Combine(top, "no-rg.exe");
-        window.Ripgrep = new RipgrepLocator(null, top, name => name == RipgrepLocator.PathVariable ? missing : null);
-        await window.OpenFolderAsync(project);
+        return WithWindow(async (window, _) => {
+            await window.OpenFolderAsync(project);
 
-        var list = async () => {
-            await foreach (var _ in window.Workspace!.ListFilesAsync([], CancellationToken.None)) { }
-        };
+            var list = async () => {
+                await foreach (var _ in window.Workspace!.ListFilesAsync([], CancellationToken.None)) { }
+            };
 
-        var error = (await list.Should().ThrowAsync<WorkspaceException>()).Which;
-        error.Error.Should().Be(WorkspaceError.ToolMissing);
-        error.Message.Should().Contain(missing);
-    });
+            var error = (await list.Should().ThrowAsync<WorkspaceException>()).Which;
+            error.Error.Should().Be(WorkspaceError.ToolMissing);
+            error.Message.Should().Contain(missing);
+        }, ripgrep: new RipgrepLocator(null, top, name => name == RipgrepLocator.PathVariable ? missing : null));
+    }
 
     [Fact]
     public void SortsFoldersFirstThenNamesIgnoringCaseWithNumbersAsNumbers() {
@@ -458,6 +463,7 @@ public sealed class ExplorerPaneTests: IDisposable {
         opened.Tabs.Count.Should().Be(1);
         opened.Tabs.Current!.Document.IsUntitled.Should().BeTrue();
         opened.Workspace.Should().BeNull();
+        opened.RipgrepController.Should().BeSameAs(window.RipgrepController, "one notification, and one download");
         return Task.CompletedTask;
     });
 
@@ -535,8 +541,8 @@ public sealed class ExplorerPaneTests: IDisposable {
             pane.BeginRename(gitIgnore);
             var field = await WaitForRenameField(pane);
 
-            var style = NativeMethods.GetWindowLongPtr(field.NativeHandle, EditStyle.GwlExStyle);
-            (style & EditStyle.WsExRtlReading).Should().Be(0);
+            var style = NativeMethods.GetWindowLongPtr(field.NativeHandle, NativeWindowStyle.GwlExStyle);
+            (style & NativeWindowStyle.WsExRtlReading).Should().Be(0);
             AccessibilityInfo.Of(field).Name.Should().Be("Rename .gitignore");
         } finally {
             window.Destroy();

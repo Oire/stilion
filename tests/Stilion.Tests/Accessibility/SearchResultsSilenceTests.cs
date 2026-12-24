@@ -135,6 +135,26 @@ public sealed class SearchResultsSilenceTests {
         uia.Should().Contain("name: new");
     }
 
+    // What going to a result with F4 would raise, if the match were selected at once.
+    [Fact]
+    public async Task BothRecordersHearAnItemSelectedFromCodeWithTheFocusInTheEditor() {
+        var (msaa, uia) = await Record(
+            static async search => {
+                await StartSearch(search);
+                search.Tree.Expand(search.Pane.Files[0].Item!.Value);
+                search.Window.Tabs.FocusCurrent();
+            },
+            static search => {
+                search.Tree.SelectItem(search.Pane.Files[0].Matches[1].Item!.Value);
+                search.Window.Editor.HasFocus.Should().BeTrue();
+                return Task.CompletedTask;
+            }
+        );
+
+        msaa.Select(static recorded => recorded.EventType).Should().Contain(WinEvent.ObjectFocus);
+        uia.Should().Contain("selected: Line 2: var x2 = red;");
+    }
+
     [Fact]
     public Task ResultsComeSilentlyWithTheFocusInTheField() => ExpectSilence(
         static _ => Task.CompletedTask,

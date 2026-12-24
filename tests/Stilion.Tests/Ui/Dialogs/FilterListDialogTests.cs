@@ -153,7 +153,7 @@ public sealed class FilterListDialogTests {
     });
 
     [Fact]
-    public Task DownStaysInTheBoxWhenNothingIsListed() => WithDialog(static (dialog, _, _) => {
+    public Task DownStaysInTheBoxWhenNothingIsListedAndSaysSoEachTime() => WithDialog(static (dialog, announcer, timer) => {
         dialog.Filter.Value = "zzz";
         dialog.Filter.Select(0..0);
 
@@ -162,6 +162,23 @@ public sealed class FilterListDialogTests {
         dialog.Filter.HasFocus.Should().BeTrue();
         dialog.Filter.InsertionPoint.Should().Be(0, "Windows would move the caret with it");
         dialog.ChosenItem.Should().BeNull();
+        announcer.Announced.Should().Equal(("No matches.", AnnouncementPriority.High));
+        timer.IsRunning.Should().BeFalse("it was said");
+        PressDown(dialog.Filter);
+        announcer.Messages.Should().Equal("No matches.", "No matches.");
+    });
+
+    // The screen reader reads only the name of an empty list.
+    [Fact]
+    public Task GoingIntoAnEmptyListSaysThatNothingMatches() => WithDialog(static (dialog, announcer, timer) => {
+        dialog.Filter.Value = "zzz";
+
+        // Tab.
+        dialog.List.SetFocus();
+
+        dialog.List.HasFocus.Should().BeTrue();
+        announcer.Announced.Should().Equal(("No matches.", AnnouncementPriority.Low));
+        timer.IsRunning.Should().BeFalse();
     });
 
     [Theory]

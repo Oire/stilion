@@ -181,7 +181,7 @@ internal static class MenuBuilder {
         CommandMenu.File => _("&File"),
         CommandMenu.Edit => _("&Edit"),
         CommandMenu.View => _("&View"),
-        // TRANSLATORS: A menu, of the commands that go to a line or to a result of a search.
+        // TRANSLATORS: A menu, of the commands that go to a file, to a line or to a result of a search.
         CommandMenu.Go => _("&Go"),
         CommandMenu.Window => _("&Window"),
         CommandMenu.Help => _("&Help"),

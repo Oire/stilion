@@ -103,7 +103,7 @@ public sealed class LocalWorkspaceSearchTests: IDisposable {
             new SearchMatch(Path.Combine("src", "b.txt"), 1, 1, 3, "red"),
         ]);
         batches[..^1].Should().OnlyContain(batch => batch.Summary == null);
-        (batches[^1].Summary! with { Elapsed = default }).Should().Be(new SearchSummary(3, 2, false, default));
+        batches[^1].Summary.Should().Be(new SearchSummary(3, 2, false));
         problems.Should().BeEmpty();
     }
 
@@ -267,6 +267,19 @@ public sealed class LocalWorkspaceSearchTests: IDisposable {
         Write("rg.txt", "not a program");
 
         (await FailAsync(CreateWorkspace(() => Path.Combine(root, "rg.txt")))).Error.Should().Be(WorkspaceError.Other);
+    }
+
+    // It ends with 1, as a search that found nothing does, but without ripgrep's summary: nothing was searched.
+    [Fact]
+    public async Task FailsWhenRipgrepEndsWithoutItsSummary() {
+        Write("a.txt");
+        var program = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "whoami.exe") : "/bin/false";
+        var search = () => SearchAsync(CreateWorkspace(() => program), new("red"));
+
+        var error = (await search.Should().ThrowAsync<WorkspaceException>()).Which;
+
+        error.Error.Should().Be(WorkspaceError.Other);
+        error.InnerException!.Message.Should().StartWith("ripgrep stopped with exit code 1");
     }
 
     // As with a ripgrep of another version, which may not know an option: the user has nothing to correct in a list.

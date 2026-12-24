@@ -236,7 +236,7 @@ workaround, and what goes when the fix lands.
   `SearchMatch`: the path, the 1-based line, the 1-based column and the length in UTF-16 code units
   (what the editor counts), and the line's text for the preview. `SearchFileResult`: a path and its
   matches. `SearchBatch`: the files and matches since the last batch. `SearchSummary`: results, files,
-  whether it stopped at the limit, elapsed time. ➕ `SearchBatch` holds the summary, null in every batch but the last
+  whether it stopped at the limit, elapsed time (➕ left out after the review: nothing used it). ➕ `SearchBatch` holds the summary, null in every batch but the last
   (Task 4).
 - [x] `RipgrepJsonParser`: reads `rg --json` line by line through `RipgrepJsonContext` (System.Text.Json
   source generation), keeps `match` messages, turns each submatch's byte offsets into UTF-16 columns
@@ -286,6 +286,9 @@ workaround, and what goes when the fix lands.
   `EditorConfigGlob`. `src/` is every file in `src`; an include that starts with `!` is an exclude, as in ripgrep.
   ➕ Letter case in file names is ignored on Windows, as the explorer does with the same exclude settings: `--iglob`
   instead of `--glob`.
+  ➕ After the review: `--max-filesize`, as large as a file the editor opens, for a search alone. An exclude setting that
+  starts with `!` takes back what those before it exclude, as in the explorer: `SearchExcludes` gives ripgrep only the
+  patterns after it, and holds the files found to all of them.
 - [x] `RipgrepSearcher.SearchAsync(root, query, excludes, cancellationToken)`: an
   `IAsyncEnumerable<SearchBatch>`, a batch every 50 ms or 200 matches, whichever comes first, then
   the summary. Canceling kills the process tree. At 20,000 results it stops reading, kills the
@@ -295,6 +298,8 @@ workaround, and what goes when the fix lands.
   ➕ Since Task 11 measured it, a search's first batch goes as soon as it has a match, with what else was read by then: it's
   what the user waits for. `ListFilesAsync`'s first batch still waits its 50 ms (Task 4): Quick Open shows it, then the
   next ones 100 ms later at the soonest, so a first list of one file would only be in the way.
+  ➕ After the review: one line may have millions of matches, as in a minified file, so `RipgrepLineReader` holds no more of
+  a message than the 20,000 a search gives.
 - [x] ripgrep's errors: exit code 1 is no match, not an error; exit code 2 with a bad regular
   expression gives a `SearchException` carrying ripgrep's message, shortened to its first line; files
   ripgrep couldn't read are logged, not shown.
@@ -509,6 +514,8 @@ The bottom pane this task used to add came with Phase 2.
   scoring consecutive characters, word and path-segment starts, camel-case humps, and matches in the
   file name over matches in the folders; returns the score and the matched ranges, or none. Fast
   enough to rank 50,000 paths in under 50 ms (a test with a generous bound, as CI is slower).
+  ➕ Without the ranges, `Match` and `FuzzyMatch.cs`, after the review: nothing shows them, since Windows' list box can't
+  highlight letters. `FuzzyScorer` gives the score alone.
   ➕ `FuzzyMatcher.Rank` ranks many: 5 to 23 ms for 50,000 paths in a Release build, once warm. Spaces typed are left out,
   and `/` and `\` are the same.
 - [x] `FilterListDialog`: the behavior in the Decisions; items with a primary text, a secondary text
@@ -637,6 +644,8 @@ The bottom pane this task used to add came with Phase 2.
 - ➕ Modify: `README.md`, `CHANGELOG.md`, `CLAUDE.md`, `docs/architecture/files-and-session.md` and `notifications.md` (what was
   about search there moved), `docs/plans/000-master-plan.md`, `005-language-servers.md` and `006-agent-and-wsl.md`;
   comments in `SearchPane.cs` and `FilterListDialog.cs`
+- ➕ Modify, for faster tests: `scripts/Test-App.ps1`, `docs/architecture/testing.md`; `TestFolders.cs`,
+  `SearchResultsSilenceTests.cs`, `QuickOpenControllerTests.cs`, `ExplorerPaneTests.cs`
 
 #### Steps
 - [x] README: the search pane, Quick Open and the command palette with their shortcuts;
@@ -651,6 +660,8 @@ The bottom pane this task used to add came with Phase 2.
   ➕ `docs/architecture/files-and-session.md` has the `tools` folder and the download since Task 5: what is about
   search there moves to the new file. ➕ So does the search page, from `notifications.md`.
 - [x] ➕ This plan's "Waiting upstream" section.
+- [x] ➕ `scripts/Test-App.ps1` runs nine parts, four at once (`-AtOnce`), in about 75 seconds instead of 275, and keeps each
+  test's time; `testing.md` says how to keep the parts even. Two tests that failed under load are fixed.
 - [x] Tick Phase 3 in `docs/plans/000-master-plan.md`, and change later phases if this one changed
   them. ➕ Its numbers and the installer's test are still Task 13's, so this plan stays in `docs/plans/` until then.
 - [x] validation commands pass
@@ -707,7 +718,9 @@ and NVDA read "Search for, edit", "Match case, check box, not checked", and so o
   tree while results still arrive (the selection doesn't jump), F4 and Shift+F4, Quick Open and the
   command palette (Down into the list, typing back into the box, the count announced once); ➕ with
   `rg.exe` renamed away, the notification and its download.
-- ➕ **After the merge**: run `tool-updates.yml` with `workflow_dispatch`, which GitHub allows only once the
+- ➕ **After the merge**: in the repository's settings, Actions, General, turn on "Allow GitHub Actions to create and approve
+  pull requests" (the organization may have to allow it first); a run that finds nothing to move doesn't show that it's
+  off. Then run `tool-updates.yml` with `workflow_dispatch`, which GitHub allows only once the
   workflow is on `master`; it opens no pull request when nothing moved. On the first pull request it opens, check that
   "Approve workflows to run" starts CI.
 - Phase 4's plan (`005-language-servers.md`) was written before this phase landed: check its names

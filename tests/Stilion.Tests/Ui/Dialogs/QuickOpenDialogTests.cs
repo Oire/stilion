@@ -56,6 +56,26 @@ public sealed class QuickOpenDialogTests {
         announcer.Messages.Should().BeEmpty();
     });
 
+    // Down leaves the focus in the box, and Tab takes it into the empty list.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task GoingToAListThatIsStillEmptySaysThatFilesAreComing(bool isDown) => WithDialog((dialog, announcer, _) => {
+        dialog.Filter.Value = "later";
+
+        if (isDown) {
+            KeyPresser.PressKey(dialog.Filter.NativeHandle, KeyPresser.DownArrow);
+        } else {
+            dialog.List.SetFocus();
+        }
+
+        announcer.Messages.Should().Equal(SoFar);
+        dialog.ShowFiles([.. Files, ProjectFileList.ItemOf(Project, "later.cs")], isListing: false);
+        dialog.Rows.Should().ContainSingle();
+        // In the list, the screen reader reads the file.
+        announcer.Messages.Should().Equal(isDown ? [SoFar, "1 match."] : [SoFar]);
+    }, isListing: true);
+
     [Theory]
     [InlineData("main", null, null)]
     [InlineData("main:", null, null)]

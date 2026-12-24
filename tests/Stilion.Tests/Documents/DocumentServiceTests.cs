@@ -378,6 +378,56 @@ public sealed class DocumentServiceTests: IDisposable {
         }, announcer);
     }
 
+    // The user went on to something else before the file was read.
+    [Fact]
+    public Task SaysNothingOfAFileNoLongerWanted() {
+        CapturingAnnouncer announcer = new();
+        // An error would throw.
+        return WithWindow(async window => {
+            window.Documents.OpeningNoticeDelay = TimeSpan.FromMilliseconds(1);
+            window.Documents.MaximumFileBytes = 16;
+            await using GatedWorkspace workspace = new(folder);
+            var asked = 0;
+            bool IsWanted() {
+                asked++;
+                return false;
+            }
+
+            var opening = window.Documents.OpenAsync(workspace, WriteFile("slow.txt", "slow\n"u8.ToArray()), IsWanted);
+            await Gui.WaitUntil(() => asked == 1);
+            workspace.Release();
+            (await opening).Should().BeNull();
+
+            asked = 0;
+            (await window.Documents.OpenAsync(workspace, WriteFile("huge.txt", new byte[17]), IsWanted)).Should().BeNull();
+            asked.Should().BePositive();
+
+            announcer.Messages.Should().BeEmpty();
+            window.GetStatusText(StatusBarField.Message).Should().BeEmpty();
+            window.Tabs.Count.Should().Be(1);
+            window.Page.Document.IsUntitled.Should().BeTrue();
+        }, announcer);
+    }
+
+    // Reading the .editorconfig files gives nothing then, rather than an end: nobody may touch the tabs after.
+    [Fact]
+    public Task AFileReadAsTheWindowClosesDoesNotOpen() => WithWindow(async window => {
+        var editorConfig = WriteFile(".editorconfig", "root = true\n"u8.ToArray());
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        workspace.HoldReadsOf(editorConfig);
+
+        var opening = window.Documents.OpenAsync(workspace, WriteFile("late.txt", "late\n"u8.ToArray()), () => {
+            window.IsDisposed.Should().BeFalse("only a window that is there can be asked");
+            return true;
+        });
+        await Gui.WaitUntil(() => workspace.HeldReadCount == 1);
+        window.Destroy();
+
+        (await opening).Should().BeNull();
+        window.IsDisposed.Should().BeTrue();
+    });
+
     [Fact]
     public Task SaysAFileAnotherProgramHoldsIsInUse() => WithWindow(async window => {
         var errors = CollectErrors(window);

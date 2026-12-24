@@ -29,7 +29,7 @@ internal sealed class SearchRun(SearchQuery query, IReadOnlyList<string> exclude
 
     /// <summary>Ends with a summary.</summary>
     public void End(int results, int files, bool isLimitReached = false) {
-        batches.Writer.TryWrite(new SearchBatch([], new SearchSummary(results, files, isLimitReached, TimeSpan.Zero)));
+        batches.Writer.TryWrite(new SearchBatch([], new SearchSummary(results, files, isLimitReached)));
         batches.Writer.Complete();
     }
 

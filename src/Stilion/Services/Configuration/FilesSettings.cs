@@ -24,7 +24,7 @@ internal sealed record FilesSettings {
     public static IReadOnlyList<string> DefaultExcludes { get; } =
         Array.AsReadOnly(["**/.git", "**/.svn", "**/.hg", "**/CVS", "**/.DS_Store", "**/Thumbs.db"]);
 
-    /// <summary>What the explorer hides besides <c>.gitignore</c>, as git patterns.</summary>
+    /// <summary>What the explorer, searches and Quick Open hide besides <c>.gitignore</c>, as git patterns.</summary>
     public IReadOnlyList<string> Excludes { get; set; } = DefaultExcludes;
 
     /// <summary>Whether sending a file or folder to the Recycle Bin asks first.</summary>

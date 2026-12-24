@@ -6,8 +6,8 @@ using static Oire.Stilion.Utils.Translation;
 namespace Oire.Stilion.Ui.SettingsPages;
 
 /// <summary>
-/// The Files page of Settings: what the explorer hides besides <c>.gitignore</c>, as git patterns,
-/// one per line in a multi-line field; whether moving a file or folder to the Recycle Bin asks
+/// The Files page of Settings: what the explorer, searches and Quick Open hide besides <c>.gitignore</c>, as git
+/// patterns, one per line in a multi-line field; whether moving a file or folder to the Recycle Bin asks
 /// first; and whether files save themselves, as VS Code's <c>files.autoSave</c>, with the delay in
 /// milliseconds, a field enabled only while they save after a delay.
 /// </summary>
@@ -22,8 +22,8 @@ internal sealed class FilesSettingsPage: SettingsPanel {
     public FilesSettingsPage(Window parent, FilesSettings settings) : base(parent) {
         ArgumentNullException.ThrowIfNull(settings);
 
-        // TRANSLATORS: The files and folders to hide. **/bin is an example, typed so in every language.
-        ExcludesLabel = AddLabel(_("&Hide in the explorer, one pattern per line, such as **/bin:"));
+        // TRANSLATORS: The files and folders to hide, in searches in a folder's files and Quick Open too. **/bin is an example, typed so in every language.
+        ExcludesLabel = AddLabel(_("&Hide from the explorer and searches, one pattern per line, such as **/bin:"));
         Excludes = TextDirection.MakeLeftToRight(this, () => new TextCtrl(
             this,
             String.Join("\n", settings.Excludes),

@@ -29,7 +29,7 @@ public sealed class SampleProjectTests: IDisposable {
         SampleProject.Create(folder, FileCount);
 
         List<string> listed = [];
-        await using LocalWorkspace workspace = new(folder);
+        await using LocalWorkspace workspace = new(folder, ripgrep: TestRipgrep.Require());
         await foreach (var batch in workspace.ListFilesAsync([], TestContext.Current.CancellationToken)) {
             listed.AddRange(batch);
         }
@@ -47,7 +47,7 @@ public sealed class SampleProjectTests: IDisposable {
     public async Task HasTheRareWordOnce() {
         SampleProject.Create(folder, FileCount);
 
-        await using LocalWorkspace workspace = new(folder);
+        await using LocalWorkspace workspace = new(folder, ripgrep: TestRipgrep.Require());
         SearchSummary? summary = null;
         var batches = workspace.SearchAsync(new(SampleProject.RareWord), [], TestContext.Current.CancellationToken);
         await foreach (var batch in batches) {

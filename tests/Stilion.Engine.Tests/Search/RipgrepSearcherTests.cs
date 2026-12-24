@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using System.Text;
 using AwesomeAssertions;
 using Oire.Stilion.Engine.Search;
+using Oire.Stilion.Engine.Utils.Constants;
 
 namespace Oire.Stilion.Engine.Tests.Search;
 
@@ -151,9 +153,7 @@ public sealed class RipgrepSearcherTests: IDisposable {
             new SearchMatch(deep, 1, 3, 3, "é red"),
         ]);
         batches[^1].Files.Should().BeEmpty();
-        var summary = batches[^1].Summary!;
-        (summary.ResultCount, summary.FileCount, summary.IsLimitReached).Should().Be((3, 2, false));
-        summary.Elapsed.Should().BePositive();
+        batches[^1].Summary.Should().Be(new SearchSummary(3, 2, false));
         problems.Should().BeEmpty();
     }
 
@@ -164,7 +164,7 @@ public sealed class RipgrepSearcherTests: IDisposable {
         var batch = (await SearchAsync(new("red"))).Should().ContainSingle().Which;
 
         batch.Files.Should().BeEmpty();
-        (batch.Summary! with { Elapsed = default }).Should().Be(new SearchSummary(0, 0, false, default));
+        batch.Summary.Should().Be(new SearchSummary(0, 0, false));
     }
 
     [Fact]
@@ -254,6 +254,70 @@ public sealed class RipgrepSearcherTests: IDisposable {
 
         (await FindFilesAsync(queryExcludes: ["*.g.cs"], excludes: ["**/bin"])).Should().Equal("a.cs", "src/d.cs");
         (await FindFilesAsync(["*.cs"], ["src/"], ["bin", "a.g.cs"])).Should().Equal("a.cs");
+    }
+
+    [Fact]
+    public async Task KeepsWhatALaterExcludeSettingTakesBack() {
+        Write("a.log");
+        Write("keep.log");
+        Write("logs/keep.log");
+        Write("src/keep.log");
+        Write("src/keep.tmp");
+        Write("#note.txt");
+        string[] excludes = ["*.log", "logs/", "# a comment", "!keep.log", "*.tmp"];
+
+        // As in .gitignore, nothing in an excluded folder can be taken back.
+        (await FindFilesAsync(excludes: excludes)).Should().Equal("#note.txt", "keep.log", "src/keep.log");
+        List<string> files = [];
+        await foreach (var batch in CreateSearcher().ListFilesAsync(root, excludes, Token)) {
+            files.AddRange(batch.Select(path => path.Replace(Path.DirectorySeparatorChar, '/')));
+        }
+
+        files.Should().BeEquivalentTo("#note.txt", "keep.log", "src/keep.log");
+        (await FindFilesAsync(excludes: ["#note.txt"])).Should().Contain("#note.txt", "it's a comment");
+        problems.Should().BeEmpty();
+    }
+
+    // One line, as minified files have, with far more matches than a search gives.
+    [Fact(Timeout = HangTimeout)]
+    public async Task StopsAtTheLimitWithinOneLine() {
+        var token = TestContext.Current.CancellationToken;
+        Write("a.js", String.Concat(Enumerable.Repeat("red;", 1_000_000)));
+
+        List<SearchBatch> batches = [];
+        await foreach (var batch in CreateWatchedSearcher().SearchAsync(root, new("red"), [], token)) {
+            batches.Add(batch);
+        }
+
+        batches[^1].Summary.Should().Be(new SearchSummary(RipgrepSearcher.ResultLimit, 1, true));
+        batches.SelectMany(batch => batch.Files).SelectMany(file => file.Matches).Select(match => match.Column)
+            .Should().Equal(Enumerable.Range(0, RipgrepSearcher.ResultLimit).Select(index => (index * 4) + 1));
+        IsRunning().Should().BeFalse();
+        problems.Should().BeEmpty();
+    }
+
+    // It couldn't be opened, so a match in it would lead nowhere.
+    [Fact]
+    public async Task LeavesOutAFileTooLargeToOpen() {
+        const long limit = FileLimit.MaximumMegabytes * 1024L * 1024;
+        var path = Path.Combine(root, "large.txt");
+        await using (var file = File.Create(path)) {
+            var part = Encoding.ASCII.GetBytes("red\n" + new string('x', (1024 * 1024) - 5) + "\n");
+            for (var megabyte = 0; megabyte < FileLimit.MaximumMegabytes; megabyte++) {
+                await file.WriteAsync(part, Token);
+                part.AsSpan(0, 3).Fill((byte)'x');
+            }
+
+            file.WriteByte((byte)'x');
+        }
+
+        (await FindFilesAsync()).Should().BeEmpty();
+
+        await using (var file = File.OpenWrite(path)) {
+            file.SetLength(limit);
+        }
+
+        (await FindFilesAsync()).Should().Equal("large.txt");
     }
 
     [Fact]
@@ -417,6 +481,30 @@ public sealed class RipgrepSearcherTests: IDisposable {
         isRunningAtFirst.Should().BeTrue();
         IsRunning().Should().BeFalse();
         problems.Should().BeEmpty();
+    }
+
+    // An antivirus program, or the user, ended it: what was found isn't all there is.
+    [Fact(Timeout = HangTimeout)]
+    public async Task FailsWhenRipgrepIsEndedByAnotherProgram() {
+        var token = TestContext.Current.CancellationToken;
+        WriteManyMatches(files: 100, lines: 100_000);
+        List<SearchBatch> batches = [];
+
+        var search = async () => {
+            await foreach (var batch in CreateWatchedSearcher().SearchAsync(root, new("red"), [], token)) {
+                batches.Add(batch);
+                if (batches.Count == 1) {
+                    foreach (var process in Process.GetProcessesByName(processName)) {
+                        using (process) {
+                            process.Kill();
+                        }
+                    }
+                }
+            }
+        };
+
+        (await search.Should().ThrowAsync<IOException>()).Which.Message.Should().StartWith("ripgrep stopped with exit code ");
+        batches.Should().NotBeEmpty().And.OnlyContain(batch => batch.Summary == null);
     }
 
     [Fact(Timeout = HangTimeout)]

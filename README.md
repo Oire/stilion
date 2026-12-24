@@ -89,7 +89,8 @@ To make one `stilion.exe` you can keep and run on its own, see [Publishing](#pub
 
 Stilion searches files with ripgrep, a program of its own. The installer puts it beside Stilion; for a build of
 yours, get it once with `./scripts/Get-Ripgrep.ps1`, in PowerShell 7. It downloads the version Stilion is tested with into
-`artifacts/tools`, where Stilion finds it. Without it, Stilion offers to download it the first time you search.
+`artifacts/tools`, where Stilion finds it. Without it, Stilion uses a ripgrep on your `PATH`, and offers to download one
+when there is none. To use another, put its full path in the environment variable `STILION_RG`.
 
 If Stilion is already running, a build you start hands its command line to it and exits. To run a
 build apart from it, with its settings and session in a temporary folder, add `--instance`:
@@ -218,7 +219,7 @@ Open a folder, then press Ctrl+Shift+F. The Search page of the panel opens, with
 
 Press Enter in any field to start. Results come into the Results list as they are found, and nothing moves while you
 read them. Your screen reader says how many there are at the end, such as "12 results in 3 files." Searching for
-something else stops the search under way, and a search stops at 20,000 results.
+something else, or hiding the panel, stops the search under way, and a search stops at 20,000 results.
 
 The results are a tree: a file, with its folder and its number of results, then the lines found in it.
 
@@ -233,9 +234,19 @@ The results are a tree: a file, with its folder and its number of results, then 
 - `src/` is everything in folders called `src`.
 - `src/**/*.cs` is the C# files in the `src` folder of the folder you opened, and in the folders inside it.
 
-**What isn't searched:** the files your exclude settings hide, the `.git` folder, and binary files. In a Git repository, the
-files `.gitignore` hides aren't searched either. In a folder that isn't in one, `.gitignore` doesn't count for searching or
-for Quick Open, though the explorer still follows it; a file named `.ignore`, written the same way, counts everywhere.
+**What isn't searched:** the files you hide in Settings, Files, which are hidden in the explorer, in searches and in Quick
+Open alike; the `.git` folder; binary files; and files over 100 MB, which don't open either. In a Git repository, the files
+`.gitignore` hides aren't searched either. In a folder that isn't in one, `.gitignore` doesn't count for searching or for
+Quick Open, though the explorer still follows it; a file named `.ignore`, written the same way, counts everywhere.
+
+**Older encodings:** a search reads files as UTF-8, or as UTF-16 when they have a byte order mark. In a file with a legacy
+encoding, such as Windows-1251 or Windows-1252, it finds only text in unaccented Latin letters, digits and punctuation: it
+doesn't find Russian, Ukrainian or Hebrew words there, nor accented letters, though the editor shows them, and it doesn't say
+so. It finds nothing in a UTF-16 file without a byte order mark. To search such files, save them as UTF-8 first, with Save
+with Encoding.
+
+**When ripgrep is missing:** if Stilion finds no ripgrep, a notification says so, with the button Download Ripgrep. It
+downloads it from ripgrep's page on GitHub, only when you press the button, and Escape cancels the download.
 
 The search reads the files on disk. When one of them is open with changes you haven't saved, the page says that they may
 have moved results.

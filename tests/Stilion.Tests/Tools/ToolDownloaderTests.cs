@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Formats.Tar;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using AwesomeAssertions;
 using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Tests.Services;
@@ -220,7 +222,7 @@ public sealed class ToolDownloaderTests: IDisposable {
     public async Task AnotherVersionInUseStaysAndStopsNothing(bool isRunning) {
         var old = Put("15.1.0");
         if (isRunning) {
-            File.Copy(RepositoryFolder.Combine("artifacts", "tools", "ripgrep", "win-x64", "rg.exe"), old, overwrite: true);
+            File.Copy(TestRipgrep.Path, old, overwrite: true);
         }
 
         // With nothing on its standard input, it waits.
@@ -278,6 +280,38 @@ public sealed class ToolDownloaderTests: IDisposable {
 
         (await File.ReadAllTextAsync(tool.Executable, Token)).Should().Be(ServedTool.Program);
         tool.Left.Should().Equal(ServedTool.Version);
+    }
+
+    // Another program holds one of its files for longer than the tries last.
+    [Fact]
+    public async Task ADamagedToolInUseStaysAndTheDownloadFails() {
+        var damaged = Put(ServedTool.Version);
+        using var held = File.OpenRead(damaged);
+
+        (await FluentActions.Awaiting(() => Download(tool.Serve(ServedTool.Zip()))).Should().ThrowAsync<ToolDownloadException>())
+            .Which.Error.Should().Be(ToolDownloadError.Other);
+
+        tool.Left.Should().Equal(ServedTool.Version);
+        Directory.GetFiles(tool.Target).Should().Equal(damaged);
+    }
+
+    [Fact]
+    public async Task AFolderTheUserMayNotWriteToIsAFailureOfTheDisk() {
+        var folder = Directory.CreateDirectory(tool.Versions);
+        FileSystemAccessRule rule = new(
+            new SecurityIdentifier(WellKnownSidType.WorldSid, null),
+            FileSystemRights.CreateDirectories | FileSystemRights.CreateFiles,
+            AccessControlType.Deny
+        );
+        var security = folder.GetAccessControl();
+        security.AddAccessRule(rule);
+        folder.SetAccessControl(security);
+        try {
+            await ShouldFail(tool.Serve(ServedTool.Zip()), ToolDownloadError.Disk);
+        } finally {
+            security.RemoveAccessRule(rule);
+            folder.SetAccessControl(security);
+        }
     }
 
     // Another copy of Stilion was faster, and searches with it already: nothing there may change.

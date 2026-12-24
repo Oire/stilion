@@ -205,7 +205,7 @@ public sealed class SearchControllerTests {
     });
 
     [Fact]
-    public Task HidingThePanelStopsItAndShowsThatItDid() => SearchWindow.Run(async search => {
+    public Task HidingThePanelStopsItAndSaysThatItDid() => SearchWindow.Run(async search => {
         search.Open();
         var run = await search.PressEnter();
         run.Find("a.cs", 1);
@@ -218,9 +218,15 @@ public sealed class SearchControllerTests {
         search.Window.Commands.Run(CommandId.Search);
 
         search.Controller.IsRunning.Should().BeFalse();
-        search.Announcer.Messages.Should().Equal("The panel is hidden.");
+        // The page that shows it is hidden with the panel.
+        search.Announcer.Messages.Should().Equal("The panel is hidden. The search was stopped.");
         search.Status.Should().Be(Stopped);
         search.FileTexts.Should().Equal(["a.cs, 1 result"], "what it found stays");
+
+        // Nothing is under way now.
+        search.Announcer.Clear();
+        search.Window.Commands.Run(CommandId.Panel);
+        search.Announcer.Messages.Should().Equal("The panel is hidden.");
     });
 
     // The Notifications page takes its place, and the search goes on.
@@ -260,12 +266,11 @@ public sealed class SearchControllerTests {
     public Task SearchesTheOpenFolderWithRipgrep() => Gui.Run(async () => {
         var folder = Directory.CreateTempSubdirectory("stilion-search-").FullName;
         CapturingAnnouncer announcer = new();
-        var window = MainWindowBuilder.Build(announcer);
+        var window = MainWindowBuilder.Build(announcer, ripgrep: TestRipgrep.Require());
         try {
             Directory.CreateDirectory(Path.Combine(folder, "src"));
             await File.WriteAllTextAsync(Path.Combine(folder, "src", "a.cs"), "one\n  var red = 1; // red\nred\n");
             await File.WriteAllTextAsync(Path.Combine(folder, "b.txt"), "red\n");
-            window.Ripgrep.Locate().Path.Should().NotBeNull("./scripts/Get-Ripgrep.ps1 gets the ripgrep the tests need");
             MainWindowBuilder.ShowInBackground(window);
             (await window.OpenFolderAsync(folder)).Should().BeTrue();
             window.Commands.Run(CommandId.Search);
@@ -311,7 +316,7 @@ public sealed class SearchControllerTests {
         var culture = CultureInfo.CurrentCulture;
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         try {
-            return SearchController.Describe(new SearchSummary(results, files, isLimitReached, TimeSpan.Zero));
+            return SearchController.Describe(new SearchSummary(results, files, isLimitReached));
         } finally {
             CultureInfo.CurrentCulture = culture;
         }

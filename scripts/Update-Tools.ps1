@@ -19,17 +19,12 @@ $chosen = @($manifest.tools | Where-Object { -not $Tool -or $_.id -eq $Tool })
 if ($chosen.Count -eq 0) { throw "tools.json has no tool named $Tool." }
 
 foreach ($item in $chosen) {
-    if ($item.heldBack) {
-        Write-Host "$($item.name) stays at $($item.version): $($item.heldBack)"
-        continue
-    }
-
     # Never a draft or a prerelease.
     $release = Invoke-RestMethod "https://api.github.com/repos/$($item.github)/releases/latest" -Headers $headers `
         -MaximumRetryCount 3 -RetryIntervalSec 15
     $from = $item.version
     if (-not (Update-Tool $item $release)) {
-        Write-Host "$($item.name) $from is the latest."
+        Write-Host ($item.heldBack ? "$($item.name) stays at ${from}: $($item.heldBack)" : "$($item.name) $from is the latest.")
         continue
     }
 

@@ -55,7 +55,7 @@ $parts = [ordered]@{
         "Coloring.TokenizerCompatibilityTests", "Measuring.ColoringMeasurerTests", "Measuring.SearchMeasurerTests"
     # Each of these tests waits a second in all for events that shouldn't come.
     silence = "Accessibility.ColoringSilenceTests", "Accessibility.SearchResultsSilenceTests"
-    clipboard = "Ui.EditorPageTests", "Ui.EditorContextMenuTests", "Ui.ClipboardSnapshotTests",
+    clipboard = "Ui.FieldClipboardTests", "Ui.EditorPageTests", "Ui.EditorContextMenuTests", "Ui.ClipboardSnapshotTests",
         "Ui.ClipboardInUseTests", "Editing.PlainTextDropTests"
     # These wait for the disk.
     files = "Documents.DiskChangeWatcherTests", "Documents.AutoSaverTests", "Search.QuickOpenControllerTests",

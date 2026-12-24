@@ -7,25 +7,23 @@ namespace Oire.Stilion.Engine.Tests.Text;
 
 /// <summary>What <see cref="FuzzyMatcher"/> matches, which match it puts first, and how fast.</summary>
 public sealed class FuzzyMatcherTests {
-    /// <summary>The characters of <paramref name="candidate"/> that match <paramref name="pattern"/>, a string per range.</summary>
-    private static string[] Matched(string pattern, string candidate) =>
-        [.. FuzzyMatcher.Match(pattern, candidate)!.Ranges.Select(range => candidate[range])];
+    private static bool Matches(string pattern, string candidate) => Rank(pattern, candidate).Count == 1;
 
     private static IReadOnlyList<string> Rank(string pattern, params string[] candidates) =>
         FuzzyMatcher.Rank(pattern, candidates, static candidate => candidate, TestContext.Current.CancellationToken);
 
     [Theory]
-    [InlineData("mw", "MainWindow.cs", "M", "W")]
-    [InlineData("main", "src/Ui/MainWindow.cs", "Main")]
-    [InlineData("mainw", "MAINWINDOW.CS", "MAINW")]
-    [InlineData("srcmain", "src/Ui/MainWindow.cs", "src", "Main")]
-    [InlineData("ui/main", "src/Ui/MainWindow.cs", "Ui/Main")]
-    [InlineData("ui\\main", "src/Ui/MainWindow.cs", "Ui/Main")]
-    [InlineData("ui/main", "src\\Ui\\MainWindow.cs", "Ui\\Main")]
-    [InlineData("save as", "File: Save As", "Save", "As")]
-    [InlineData(" main ", "MainWindow.cs", "Main")]
-    public void FindsThePatternsCharactersInOrder(string pattern, string candidate, params string[] matched) =>
-        Matched(pattern, candidate).Should().Equal(matched);
+    [InlineData("mw", "MainWindow.cs")]
+    [InlineData("main", "src/Ui/MainWindow.cs")]
+    [InlineData("mainw", "MAINWINDOW.CS")]
+    [InlineData("srcmain", "src/Ui/MainWindow.cs")]
+    [InlineData("ui/main", "src/Ui/MainWindow.cs")]
+    [InlineData("ui\\main", "src/Ui/MainWindow.cs")]
+    [InlineData("ui/main", "src\\Ui\\MainWindow.cs")]
+    [InlineData("save as", "File: Save As")]
+    [InlineData(" main ", "MainWindow.cs")]
+    public void FindsThePatternsCharactersInOrder(string pattern, string candidate) =>
+        Matches(pattern, candidate).Should().BeTrue();
 
     [Theory]
     [InlineData("wm", "MainWindow")]
@@ -34,30 +32,27 @@ public sealed class FuzzyMatcherTests {
     [InlineData("a", "")]
     [InlineData("main", "mai")]
     public void FindsNothingWhenACharacterIsMissingOrOutOfOrder(string pattern, string candidate) =>
-        FuzzyMatcher.Match(pattern, candidate).Should().BeNull();
+        Matches(pattern, candidate).Should().BeFalse();
 
     [Theory]
     [InlineData("")]
     [InlineData("  ")]
-    public void AnEmptyPatternMatchesEverything(string pattern) {
-        var match = FuzzyMatcher.Match(pattern, "Main.cs")!;
-
-        match.Score.Should().Be(0);
-        match.Ranges.Should().BeEmpty();
-        FuzzyMatcher.Match(pattern, String.Empty).Should().NotBeNull();
-        Rank(pattern, "b", "a").Should().Equal(["b", "a"], "they keep their order");
-    }
+    public void AnEmptyPatternMatchesEverything(string pattern) =>
+        Rank(pattern, "b", "", "a").Should().Equal(["b", "", "a"], "they keep their order");
 
     [Theory]
-    [InlineData("настр", "src/Мои Настройки.txt", "Настр")]
-    [InlineData("мн", "МоиНастройки.txt", "М", "Н")]
-    [InlineData("הגד", "docs/קובץ הגדרות.txt", "הגד")]
-    [InlineData("קה", "קובץ הגדרות.txt", "ק", "ה")]
-    // The same letter to any reader: a final sigma, and its capital.
-    [InlineData("λογοσ", "ΛΌΓΟΣ λόγος λογος.txt", "λογος")]
-    [InlineData("éCOLE", "École.md", "École")]
-    public void MatchesLettersOutsideAscii(string pattern, string candidate, params string[] matched) =>
-        Matched(pattern, candidate).Should().Equal(matched);
+    [InlineData("настр", "src/Мои Настройки.txt")]
+    [InlineData("мн", "МоиНастройки.txt")]
+    [InlineData("הגד", "docs/קובץ הגדרות.txt")]
+    [InlineData("קה", "קובץ הגדרות.txt")]
+    // The same letter to any reader: a final sigma, and its capital. An accent makes another one.
+    [InlineData("λογοσ", "λογος.txt")]
+    [InlineData("éCOLE", "École.md")]
+    public void MatchesLettersOutsideAscii(string pattern, string candidate) =>
+        Matches(pattern, candidate).Should().BeTrue();
+
+    [Fact]
+    public void AnAccentMakesAnotherLetter() => Matches("λογος", "ΛΌΓΟΣ").Should().BeFalse();
 
     // Turkish has a capital of "i" of its own, which culture rules would ask for.
     [Fact]
@@ -66,8 +61,8 @@ public sealed class FuzzyMatcherTests {
         try {
             CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
 
-            Matched("file", "FILE.txt").Should().Equal("FILE");
-            Matched("FILE", "file.txt").Should().Equal("file");
+            Matches("file", "FILE.txt").Should().BeTrue();
+            Matches("FILE", "file.txt").Should().BeTrue();
         } finally {
             CultureInfo.CurrentCulture = culture;
         }
@@ -76,14 +71,13 @@ public sealed class FuzzyMatcherTests {
     [Fact]
     public void TakesASurrogatePairAsOneCharacter() {
         // An emoji, and a letter with a capital, both outside the Basic Multilingual Plane.
-        Matched("🎉b", "a🎉 b.txt").Should().Equal("🎉", "b");
-        Matched("\U00010428x", "\U00010400x").Should().Equal("\U00010400x");
-        FuzzyMatcher.Match("🎉", "a🎉b")!.Ranges.Should().Equal(1..3);
+        Matches("🎉b", "a🎉 b.txt").Should().BeTrue();
+        Matches("\U00010428x", "\U00010400x").Should().BeTrue();
         // U+1F389 is D83C DF89: its two halves are here, each in another character.
-        FuzzyMatcher.Match("\U0001F389", "\U0001F300\U00010389").Should().BeNull();
+        Matches("\U0001F389", "\U0001F300\U00010389").Should().BeFalse();
         // Half a pair is no character, but it's no failure either.
-        FuzzyMatcher.Match("\uD83C", "a").Should().BeNull();
-        FuzzyMatcher.Match("a", "\uD83Ca\uDF89")!.Ranges.Should().Equal(1..2);
+        Matches("\uD83C", "a").Should().BeFalse();
+        Matches("a", "\uD83Ca\uDF89").Should().BeTrue();
     }
 
     [Theory]
@@ -112,11 +106,13 @@ public sealed class FuzzyMatcherTests {
         Rank(pattern, first, second).Should().Equal(first, second);
     }
 
-    [Fact]
-    public void ScoresTheBestOfTheWaysThePatternFits() {
-        // Not "s" of "s", then "e" and the rest further on.
-        Matched("search", "seSearchPane.cs").Should().Equal("Search");
-        Matched("ab", "a_xab").Should().Equal("ab");
+    // The first letters found aren't always the best: the second name of each pair has only the way through them.
+    [Theory]
+    [InlineData("search", "seSearchPane.cs", "seXXarchPane.cs")]
+    [InlineData("ab", "a_xab", "a_xxb")]
+    public void ScoresTheBestOfTheWaysThePatternFits(string pattern, string first, string second) {
+        Rank(pattern, second, first).Should().Equal(first, second);
+        Rank(pattern, first, second).Should().Equal(first, second);
     }
 
     [Fact]
@@ -136,7 +132,8 @@ public sealed class FuzzyMatcherTests {
     public void MatchesALongPatternInALongText() {
         var text = String.Concat(Enumerable.Repeat("folder/", 300)) + "name.cs";
 
-        FuzzyMatcher.Match(text, text)!.Ranges.Should().Equal(0..text.Length);
+        Matches(text, text).Should().BeTrue();
+        Matches(text + "x", text).Should().BeFalse();
     }
 
     // The aim is under 50 ms in the published build, which takes about half of that; a Debug build and a busy CI machine are
@@ -161,13 +158,11 @@ public sealed class FuzzyMatcherTests {
 
     [Fact]
     public void RefusesNullArguments() {
-        var noPattern = () => FuzzyMatcher.Match(null!, "a");
-        var noCandidate = () => FuzzyMatcher.Match("a", null!);
+        var noPattern = () => FuzzyMatcher.Rank(null!, ["a"], static candidate => candidate);
         var noItems = () => FuzzyMatcher.Rank<string>("a", null!, static candidate => candidate);
         var noText = () => FuzzyMatcher.Rank("a", ["a"], null!);
 
         noPattern.Should().Throw<ArgumentNullException>();
-        noCandidate.Should().Throw<ArgumentNullException>();
         noItems.Should().Throw<ArgumentNullException>();
         noText.Should().Throw<ArgumentNullException>();
     }

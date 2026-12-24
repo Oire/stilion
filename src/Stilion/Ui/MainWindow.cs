@@ -233,7 +233,6 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         Notifications = notifications ?? new NotificationCenter();
         Notifications.Add(this);
         RipgrepController = ripgrep ?? new RipgrepController(new ToolDownloader(folders), Notifications);
-        Ripgrep = RipgrepController.Locator;
         NotificationsPane = new NotificationsPane(BottomPane, Notifications, this, Announcer);
         BottomPane.Add(new BottomPanePage(
             NotificationsPane.PageName,
@@ -476,14 +475,11 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// </summary>
     internal IRecycleBin RecycleBin { get; set; } = new WindowsRecycleBin();
 
-    /// <summary>What tells the user that ripgrep is missing, and downloads it when they ask, one for every window.</summary>
-    internal RipgrepController RipgrepController { get; }
-
     /// <summary>
-    /// Finds the ripgrep that searches each folder opened, the copy <see cref="RipgrepController"/> downloads among
-    /// them.
+    /// What finds the ripgrep that searches each folder opened, tells the user when it's missing, and downloads it when
+    /// they ask, one for every window.
     /// </summary>
-    internal RipgrepLocator Ripgrep { get; set; }
+    internal RipgrepController RipgrepController { get; }
 
     /// <summary>The folders and files opened lately, which File, Open Recent lists.</summary>
     internal RecentHistory Recent { get; }
@@ -557,8 +553,13 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     private TextCtrl? FocusedField =>
         Window.FindFocus() is TextCtrl focused && Navigator.Current is { } pane && !ReferenceEquals(pane.Window, Tabs) ? focused : null;
 
-    /// <summary>What Edit's commands work on: the field with the focus, or else the current editor; null for neither.</summary>
-    private TextCtrl? EditedText => FocusedField ?? Tabs.Current?.Editor;
+    /// <summary>
+    /// What Edit's commands work on: the field with the focus, or the current editor when the focus is in it, or in no
+    /// pane; null for neither. With the focus on anything else in another pane, such as a search's results, nothing: the
+    /// editor's text, with a result selected in it, would change unseen.
+    /// </summary>
+    private TextCtrl? EditedText =>
+        Navigator.Current is { } pane && !ReferenceEquals(pane.Window, Tabs) ? FocusedField : Tabs.Current?.Editor;
 
     /// <summary>The window's commands, which its menus are built from, and which the command palette lists.</summary>
     internal CommandCatalog Commands { get; }
@@ -770,7 +771,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         LocalWorkspace workspace = new(
             folder,
             RecycleBin,
-            Ripgrep,
+            RipgrepController.Locator,
             problem => logger.Warning("Searching {Folder}: {Problem}", folder, problem)
         );
         WorkspaceFileInfo? info;
@@ -1481,7 +1482,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             ExtraShortcuts = ["Ctrl+Shift+Z"],
             Run = () => Tabs.Current?.Redo(),
             // A field can't: Windows would undo there instead.
-            IsEnabled = () => FocusedField is null && Tabs.Current?.Editor.CanRedo == true,
+            IsEnabled = () => FocusedField is null && EditedText?.CanRedo == true,
             Refused = UndoAnnouncer.AnnounceNothingToRedo,
         });
         Commands.Add(new AppCommand {
@@ -2495,9 +2496,14 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 Navigator.FocusEditor();
             }
 
-            Search.Stop();
+            var isSearchStopped = Search.Stop();
             PanelSplitter.HidePane();
-            Announcer.Announce(_("The panel is hidden."), AnnouncementPriority.Medium);
+            var hidden = _("The panel is hidden.");
+            // The page that says so is hidden with it, and the user may still be waiting for the search's end.
+            Announcer.Announce(
+                isSearchStopped ? Sentences.Join(hidden, SearchController.StoppedText) : hidden,
+                AnnouncementPriority.Medium
+            );
             return;
         }
 
@@ -2543,7 +2549,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
     /// <inheritdoc/>
     void INotificationWindow.ShowNotification(Notification notification) {
-        if (IsDisposed || IsBeingDeleted) {
+        if (!IsOpen) {
             return;
         }
 
@@ -2559,7 +2565,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// follow, silently, the focus where it is.
     /// </summary>
     private void OnNotificationsChanged(object? sender, EventArgs e) {
-        if (IsDisposed || IsBeingDeleted) {
+        if (!IsOpen) {
             return;
         }
 
@@ -2604,7 +2610,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// Brings the window to the front: shown, restored if it's minimized, and made the foreground window.
     /// </summary>
     private void BringToFront() {
-        if (IsDisposed || IsBeingDeleted) {
+        if (!IsOpen) {
             return;
         }
 

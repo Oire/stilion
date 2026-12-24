@@ -200,9 +200,9 @@ internal sealed class ProjectFileList: IDisposable {
         // A copy: the settings may change meanwhile.
         string[] hidden = [.. readExcludes()];
         excludes = hidden;
-        var before = isWhole ? Files : null;
+        var showsSoFar = !isWhole;
         try {
-            var found = await Task.Run(() => ListAsync(workspace, hidden, before, source), source.Token);
+            var found = await Task.Run(() => ListAsync(workspace, hidden, showsSoFar, source), source.Token);
             source.Token.ThrowIfCancellationRequested();
             Files = found;
             isWhole = true;
@@ -227,20 +227,20 @@ internal sealed class ProjectFileList: IDisposable {
     }
 
     /// <summary>
-    /// Lists the files, off the GUI thread, in the order of their paths; <paramref name="before"/> itself when they're the
-    /// same. With no list before, those found so far are shown meanwhile.
+    /// Lists the files, off the GUI thread, in the order of their paths. With <paramref name="showsSoFar"/>, as when there's
+    /// no whole list yet, those found so far are shown meanwhile.
     /// </summary>
     private async Task<IReadOnlyList<FilterListItem>> ListAsync(
         IWorkspace workspace,
         IReadOnlyList<string> hidden,
-        IReadOnlyList<FilterListItem>? before,
+        bool showsSoFar,
         CancellationTokenSource source
     ) {
         List<FilterListItem> found = [];
         long? shown = null;
         await foreach (var batch in workspace.ListFilesAsync(hidden, source.Token).ConfigureAwait(false)) {
             found.AddRange(batch.Select(path => ItemOf(workspace, path)));
-            if (before is null && (shown is not { } last || Stopwatch.GetElapsedTime(last) >= ShowInterval)) {
+            if (showsSoFar && (shown is not { } last || Stopwatch.GetElapsedTime(last) >= ShowInterval)) {
                 shown = Stopwatch.GetTimestamp();
                 ShowSoFar([.. found], source);
             }
@@ -248,7 +248,7 @@ internal sealed class ProjectFileList: IDisposable {
 
         var comparer = StringComparer.FromComparison(workspace.PathComparison);
         found.Sort((first, second) => comparer.Compare(first.SearchedText, second.SearchedText));
-        return before is not null && before.SequenceEqual(found) ? before : found;
+        return found;
     }
 
     /// <summary>Has the GUI thread show <paramref name="found"/>, unless the listing has ended by its turn.</summary>

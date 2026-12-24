@@ -9,7 +9,10 @@ namespace Oire.Stilion.Engine.Search;
 /// match.
 /// </param>
 /// <param name="Preview">
-/// The line it starts on, without its line break. A long line is cut around the match, with an ellipsis where text was
-/// left out, so <paramref name="Column"/> isn't always a place in it.
+/// The line it starts on, without its line break. A long line is cut around the match, with <see cref="Ellipsis"/> where
+/// text was left out, so <paramref name="Column"/> isn't always a place in it.
 /// </param>
-public sealed record SearchMatch(string Path, int Line, int Column, int Length, string Preview);
+public sealed record SearchMatch(string Path, int Line, int Column, int Length, string Preview) {
+    /// <summary>What stands at each end of a <see cref="Preview"/> where the line was cut.</summary>
+    public const string Ellipsis = "…";
+}

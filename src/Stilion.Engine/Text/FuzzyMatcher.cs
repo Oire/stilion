@@ -19,18 +19,6 @@ public static class FuzzyMatcher {
     private const int CancellationInterval = 1_024;
 
     /// <summary>
-    /// How well <paramref name="pattern"/> matches <paramref name="candidate"/>, a name or a path, or null when its
-    /// characters aren't all there in order. An empty pattern matches everything, with a score of 0.
-    /// </summary>
-    public static FuzzyMatch? Match(string pattern, string candidate) {
-        ArgumentNullException.ThrowIfNull(pattern);
-        ArgumentNullException.ThrowIfNull(candidate);
-
-        FuzzyScorer scorer = new(pattern);
-        return scorer.Score(candidate) is { } score ? new FuzzyMatch(score, scorer.FindRanges()) : null;
-    }
-
-    /// <summary>
     /// Those of <paramref name="items"/> whose text matches <paramref name="pattern"/>, the best match first; of two as
     /// good, the shorter text first, then the one that came first. An empty pattern gives every item, in its order.
     /// </summary>

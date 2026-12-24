@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 
@@ -67,15 +66,15 @@ public sealed class RipgrepSearcher(string executable, bool ignoreCase, Action<s
             Exclude = [.. query.Exclude, .. negated.Select(pattern => pattern.TrimStart()[1..])],
         };
 
-        var elapsed = Stopwatch.StartNew();
+        SearchExcludes settings = new(excludes, ignoreCase);
         var resultCount = 0;
         var fileCount = 0;
         string? lastPath = null;
         var batches = runner.RunAsync<SearchMatch>(
             root,
-            excludes,
+            settings.Globs,
             readable => RipgrepArguments.ForSearch(asked, includes, readable, ignoreCase),
-            (output, writer, token) => ReadMatchesAsync(output, includes, writer, token),
+            (output, writer, token) => ReadMatchesAsync(output, includes, settings, writer, token),
             // The user waits for the first match, which may be the only one for a while.
             new SearchBatcher(BatchSize, BatchInterval, firstAtOnce: true),
             cancellationToken
@@ -93,10 +92,13 @@ public sealed class RipgrepSearcher(string executable, bool ignoreCase, Action<s
             }
         }
 
-        yield return new([], new(resultCount, fileCount, resultCount == ResultLimit, elapsed.Elapsed));
+        yield return new([], new(resultCount, fileCount, resultCount == ResultLimit));
     }
 
-    /// <summary>Lists the files a search in <paramref name="root"/> looks into, in no particular order.</summary>
+    /// <summary>
+    /// Lists the files a search in <paramref name="root"/> looks into, and those too large for one, in no particular
+    /// order.
+    /// </summary>
     /// <param name="root">The folder's full path.</param>
     /// <param name="excludes">
     /// The patterns of the files the settings leave out. One ripgrep can't read is ignored, as the explorer does.
@@ -113,22 +115,27 @@ public sealed class RipgrepSearcher(string executable, bool ignoreCase, Action<s
         ArgumentException.ThrowIfNullOrEmpty(root);
         ArgumentNullException.ThrowIfNull(excludes);
 
+        SearchExcludes settings = new(excludes, ignoreCase);
         return runner.RunAsync<string>(
             root,
-            excludes,
+            settings.Globs,
             readable => RipgrepArguments.ForFiles(readable, ignoreCase),
-            ReadPathsAsync,
+            (output, writer, token) => ReadPathsAsync(output, settings, writer, token),
             // One file alone is nothing to choose from, and Quick Open would show it for as long as it waits between lists.
             new SearchBatcher(FileBatchSize, BatchInterval, firstAtOnce: false),
             cancellationToken
         );
     }
 
-    /// <summary>Reads the matches in the included files into <paramref name="writer"/>.</summary>
+    /// <summary>
+    /// Reads the matches in the files <paramref name="includes"/> and <paramref name="excludes"/> allow into
+    /// <paramref name="writer"/>.
+    /// </summary>
     /// <returns>Whether ripgrep searched to the end, which it says.</returns>
     private async Task<bool?> ReadMatchesAsync(
         Stream output,
         SearchIncludes includes,
+        SearchExcludes excludes,
         ChannelWriter<SearchMatch> writer,
         CancellationToken cancellationToken
     ) {
@@ -140,7 +147,7 @@ public sealed class RipgrepSearcher(string executable, bool ignoreCase, Action<s
             cancellationToken
         );
         await foreach (var result in results.ConfigureAwait(false)) {
-            if (!includes.Matches(result.Path)) {
+            if (!includes.Matches(result.Path) || !excludes.Allows(result.Path)) {
                 continue;
             }
 
@@ -152,15 +159,18 @@ public sealed class RipgrepSearcher(string executable, bool ignoreCase, Action<s
         return isComplete;
     }
 
-    /// <summary>Reads the paths into <paramref name="writer"/>.</summary>
+    /// <summary>Reads the paths <paramref name="excludes"/> allow into <paramref name="writer"/>.</summary>
     /// <returns>Null: a list of files doesn't say where it ends.</returns>
     private static async Task<bool?> ReadPathsAsync(
         Stream output,
+        SearchExcludes excludes,
         ChannelWriter<string> writer,
         CancellationToken cancellationToken
     ) {
         await foreach (var path in RipgrepPathParser.ParseAsync(output, cancellationToken).ConfigureAwait(false)) {
-            await writer.WriteAsync(path, cancellationToken).ConfigureAwait(false);
+            if (excludes.Allows(path)) {
+                await writer.WriteAsync(path, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         return null;

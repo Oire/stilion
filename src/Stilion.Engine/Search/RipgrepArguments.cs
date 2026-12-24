@@ -1,3 +1,5 @@
+using Oire.Stilion.Engine.Utils.Constants;
+
 namespace Oire.Stilion.Engine.Search;
 
 /// <summary>What to start ripgrep with, one argument an item, for <c>ProcessStartInfo.ArgumentList</c>.</summary>
@@ -10,7 +12,7 @@ internal static class RipgrepArguments {
     /// </summary>
     /// <param name="query">What to search for, its included files aside.</param>
     /// <param name="includes">The query's included files.</param>
-    /// <param name="excludes">The patterns of the files the settings leave out.</param>
+    /// <param name="excludes">The patterns of the files the settings leave out (<see cref="SearchExcludes.Globs"/>).</param>
     /// <param name="ignoreCase">Whether the files' names are the same in upper and lower case, as on Windows.</param>
     public static IReadOnlyList<string> ForSearch(
         SearchQuery query,
@@ -24,7 +26,14 @@ internal static class RipgrepArguments {
         ArgumentException.ThrowIfNullOrEmpty(query.Text);
 
         // With --crlf, "$" is before a "\r\n" too, and "." isn't its "\r".
-        List<string> arguments = ["--json", "--crlf", .. ForScope([.. excludes, .. query.Exclude], ignoreCase)];
+        List<string> arguments = [
+            "--json",
+            "--crlf",
+            // What the editor doesn't open: one line of such a file could take all of the memory.
+            "--max-filesize",
+            $"{FileLimit.MaximumMegabytes}M",
+            .. ForScope([.. excludes, .. query.Exclude], ignoreCase),
+        ];
         if (!query.IsRegularExpression) {
             arguments.Add("--fixed-strings");
         }
@@ -51,7 +60,7 @@ internal static class RipgrepArguments {
     /// <summary>
     /// The arguments that list the files a search in the current folder looks into, for <see cref="RipgrepPathParser"/>.
     /// </summary>
-    /// <param name="excludes">The patterns of the files the settings leave out.</param>
+    /// <param name="excludes">The patterns of the files the settings leave out (<see cref="SearchExcludes.Globs"/>).</param>
     /// <param name="ignoreCase">Whether the files' names are the same in upper and lower case, as on Windows.</param>
     public static IReadOnlyList<string> ForFiles(IReadOnlyList<string> excludes, bool ignoreCase) {
         ArgumentNullException.ThrowIfNull(excludes);
