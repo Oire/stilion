@@ -237,5 +237,11 @@ public sealed class EditorConfigGlobTests {
     }
 
     [Fact]
+    public void IgnoresLetterCaseWhenAsked() {
+        new EditorConfigGlob("Src/*.cs", ignoreCase: true).IsMatch("src/Program.CS").Should().BeTrue();
+        new EditorConfigGlob("*.cs", ignoreCase: true).IsMatch("Program.CSS").Should().BeFalse();
+    }
+
+    [Fact]
     public void KeepsItsPattern() => new EditorConfigGlob("*.{cs,vb}").Pattern.Should().Be("*.{cs,vb}");
 }

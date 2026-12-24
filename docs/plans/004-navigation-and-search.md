@@ -247,9 +247,13 @@ the bottom pane, and ships `rg.exe` in that installer.
 #### Files
 - Create: `src/Stilion.Engine/Search/RipgrepSearcher.cs`, `RipgrepArguments.cs`
 - Create: `tests/Stilion.Engine.Tests/Search/RipgrepSearcherTests.cs`, `RipgrepArgumentsTests.cs`
+- ➕ Create: `src/Stilion.Engine/Search/SearchBatcher.cs` (when a batch goes), `SearchIncludes.cs` (the include
+  patterns), `SearchException.cs`, and the tests of the first two
+- ➕ Modify: `RipgrepJsonParser.cs` (tells of the summary, takes the `./` off the paths), `EditorConfigGlob.cs` (can
+  ignore letter case)
 
 #### Steps
-- [ ] `RipgrepArguments`: builds the argument list from a query and the excludes: `--json`,
+- [x] `RipgrepArguments`: builds the argument list from a query and the excludes: `--json`,
   `--fixed-strings` unless it's a regular expression, `--case-sensitive` or `--ignore-case`,
   `--word-regexp`, `--hidden`, `--glob` for each include and `--glob !` for each exclude and `.git`,
   then `--` and the query, so a query starting with `-` isn't taken for an option. Arguments go through
@@ -259,18 +263,29 @@ the bottom pane, and ships `rg.exe` in that installer.
   ➕ `--crlf`: without it, `$` finds nothing at the end of a CRLF line, and `.*` takes the `\r` in. `--no-config`, or the
   user's own ripgrep settings would change the search. A folder to search, `.` (the results' paths then start with
   `./`, or `.\` on Windows): with none, `rg` may read its standard input instead, and wait for it without end.
-- [ ] `RipgrepSearcher.SearchAsync(root, query, excludes, cancellationToken)`: an
+  ➕ Includes don't go through `--glob`: in ripgrep 16.0.0 it overrides `.gitignore`, so `*.log` would find the ignored
+  logs. They go through `--type-add` and `--type`, which only narrow what the ignore rules leave. A type sees a file's
+  name alone, so `SearchIncludes` checks the paths of a pattern with a folder in it (`src/**/*.cs`) itself, with
+  `EditorConfigGlob`. `src/` is every file in `src`; an include that starts with `!` is an exclude, as in ripgrep.
+  ➕ Letter case in file names is ignored on Windows, as the explorer does with the same exclude settings: `--iglob`
+  instead of `--glob`.
+- [x] `RipgrepSearcher.SearchAsync(root, query, excludes, cancellationToken)`: an
   `IAsyncEnumerable<SearchBatch>`, a batch every 50 ms or 200 matches, whichever comes first, then
   the summary. Canceling kills the process tree. At 20,000 results it stops reading, kills the
   process and marks the summary as stopped at the limit.
-- [ ] ripgrep's errors: exit code 1 is no match, not an error; exit code 2 with a bad regular
+  ➕ The 50 ms count from a batch's first match, and are over even when `rg` finds nothing more. The summary comes in a
+  batch of its own, with no files. Leaving the results before their end kills the process too.
+- [x] ripgrep's errors: exit code 1 is no match, not an error; exit code 2 with a bad regular
   expression gives a `SearchException` carrying ripgrep's message, shortened to its first line; files
   ripgrep couldn't read are logged, not shown.
-- [ ] tests, against a temporary folder of generated files: matches found and batched; case and whole
+  ➕ Not its first line, which for a regular expression is only "regex parse error:", but the one line with the reason,
+  as "unclosed group". Exit code 2 also comes when ripgrep searched and couldn't read some files, so what tells a refused
+  search is that no `summary` message came. A bad include or exclude pattern is refused the same way.
+- [x] tests, against a temporary folder of generated files: matches found and batched; case and whole
   word; a regular expression; includes and excludes; `.gitignore` respected (with `git init` or a
   `.ignore` file, which ripgrep reads without git); a query starting with `-`; canceling stops the
   process; the limit with a generated folder of more than 20,000 matches; a bad regular expression
-- [ ] validation commands pass, on Linux too
+- [x] validation commands pass, on Linux too
 
 ### Task 4: Search and list files through the workspace
 
@@ -342,6 +357,8 @@ The bottom pane this task used to add came with Phase 2.
   (check boxes with mnemonics), "Files to include" and "Files to exclude" (comma-separated globs), a
   Search button, and the results `TreeCtrl` labeled "Results" (`AccessibleName` too). Enter in any
   field searches.
+  ➕ The commas between braces belong to a pattern (`*.{cs,ts}`). In a local folder on Windows, `\` in a pattern becomes
+  `/`: in a glob it only escapes the next character, so `src\*.cs` would find nothing.
 - [ ] Ctrl+Shift+F shows the bottom pane on the search page and focuses "Search for", filled with the
   selection when it's on one line, all of it selected. The fields' values are kept in the session.
 - [ ] `SearchController` runs the search through the window's workspace on a background task and posts
@@ -355,6 +372,8 @@ The bottom pane this task used to add came with Phase 2.
   the field (➕ after a sentence of Stilion's own in the interface language, since ripgrep writes in
   English); a missing `rg` says the Decisions' message (➕ the notification from Task 5). While it runs,
   a line in the pane says "Searching..." (shown, not announced).
+  ➕ ripgrep's message may be about a file pattern too ("error parsing glob '...': ..."), so Stilion's own sentence can't
+  blame the regular expression whenever a search fails.
 - [ ] tests: the fields' MSAA names and roles in order; batches fill the tree without the selection or
   the focus moving (the focus in "Search for" stays there); a second search cancels the first; each
   end announcement through `CapturingAnnouncer`; the session keeps the fields

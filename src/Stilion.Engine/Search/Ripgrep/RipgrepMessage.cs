@@ -8,4 +8,7 @@ namespace Oire.Stilion.Engine.Search.Ripgrep;
 internal sealed record RipgrepMessage(string Type, JsonElement? Data = null) {
     /// <summary>The <see cref="Type"/> of a message whose data is a <see cref="RipgrepMatch"/>.</summary>
     public const string MatchType = "match";
+
+    /// <summary>The <see cref="Type"/> of the last message, written once every file was searched.</summary>
+    public const string SummaryType = "summary";
 }

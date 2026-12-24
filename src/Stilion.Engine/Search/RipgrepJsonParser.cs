@@ -30,6 +30,9 @@ internal static class RipgrepJsonParser {
 
     private const string Ellipsis = "…";
 
+    /// <summary>What the paths begin with when <c>.</c> is searched.</summary>
+    private static readonly string CurrentFolder = "." + Path.DirectorySeparatorChar;
+
     /// <summary>
     /// Reads a line that isn't valid UTF-8, and so belongs to a file in a legacy encoding: a character for each byte,
     /// as the editor has with the encodings of one byte a character, the ones outside ASCII unknown.
@@ -45,6 +48,10 @@ internal static class RipgrepJsonParser {
     /// <param name="onMalformedLine">
     /// Told why a line was skipped, for the log: it isn't JSON, or not a match as ripgrep writes them.
     /// </param>
+    /// <param name="onSummary">
+    /// Told of ripgrep's summary, its last message. It writes none when it refuses the search, as for a bad regular
+    /// expression, and one when it only couldn't read some files: its exit code is the same for both.
+    /// </param>
     /// <param name="cancellationToken">Stops the reading.</param>
     /// <returns>
     /// The matches of one of ripgrep's messages at a time, so a file comes once for each line of it that has matches.
@@ -52,6 +59,7 @@ internal static class RipgrepJsonParser {
     public static async IAsyncEnumerable<SearchFileResult> ParseAsync(
         Stream output,
         Action<JsonException> onMalformedLine,
+        Action? onSummary = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(output);
@@ -61,7 +69,7 @@ internal static class RipgrepJsonParser {
         while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line) {
             SearchFileResult? result = null;
             try {
-                result = ParseLine(line);
+                result = ParseLine(line, onSummary);
             } catch (JsonException exception) {
                 onMalformedLine(exception);
             }
@@ -73,18 +81,29 @@ internal static class RipgrepJsonParser {
     }
 
     /// <summary>Reads one line of ripgrep's output.</summary>
-    /// <returns>Its matches, or null when it's a message of another type than <c>match</c>.</returns>
+    /// <returns>
+    /// Its matches, their path without the <c>./</c> of a search in the current folder, or null when it's a message of
+    /// another type than <c>match</c>.
+    /// </returns>
     /// <exception cref="JsonException">The line isn't JSON, or not a match as ripgrep writes them.</exception>
-    private static SearchFileResult? ParseLine(string line) {
+    private static SearchFileResult? ParseLine(string line, Action? onSummary) {
         var message = JsonSerializer.Deserialize(line, RipgrepJsonContext.Default.RipgrepMessage)
             ?? throw new JsonException("A null in place of a message.");
         if (message.Type != RipgrepMessage.MatchType) {
+            if (message.Type == RipgrepMessage.SummaryType) {
+                onSummary?.Invoke();
+            }
+
             return null;
         }
 
         var match = message.Data?.Deserialize(RipgrepJsonContext.Default.RipgrepMatch)
             ?? throw new JsonException("A match without its data.");
         var path = match.Path.Text ?? Encoding.UTF8.GetString(BytesOf(match.Path));
+        if (path.StartsWith(CurrentFolder, StringComparison.Ordinal)) {
+            path = path[CurrentFolder.Length..];
+        }
+
         var lines = match.Lines.Text ?? SingleByte.GetString(BytesOf(match.Lines));
         RipgrepLineCursor cursor = new(lines, isSingleByte: match.Lines.Text is null);
         var submatches = match.Submatches;

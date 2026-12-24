@@ -80,7 +80,7 @@ public sealed class RipgrepJsonParserTests {
         using MemoryStream stream = new(output);
         List<SearchFileResult> results = [];
         List<JsonException> skipped = malformed ?? [];
-        await foreach (var result in RipgrepJsonParser.ParseAsync(stream, skipped.Add, Token)) {
+        await foreach (var result in RipgrepJsonParser.ParseAsync(stream, skipped.Add, cancellationToken: Token)) {
             results.Add(result);
         }
 
@@ -176,6 +176,30 @@ public sealed class RipgrepJsonParserTests {
     }
 
     [Theory]
+    [InlineData("""{"type":"end","data":{}}""", 0)]
+    [InlineData("""{"type":"summary","data":{}}""", 1)]
+    public async Task TellsOfTheSummary(string line, int count) {
+        using MemoryStream stream = new(Encoding.UTF8.GetBytes(line));
+        var summaries = 0;
+
+        await foreach (var _ in RipgrepJsonParser.ParseAsync(stream, _ => { }, () => summaries++, Token)) { }
+
+        summaries.Should().Be(count);
+    }
+
+    [Fact]
+    public async Task TakesTheCurrentFolderOffThePath() {
+        var separator = Path.DirectorySeparatorChar;
+        var path = JsonSerializer.Serialize($".{separator}src{separator}.a.txt");
+
+        var results = await ParseAsync(Encoding.UTF8.GetBytes(
+            MatchMessage($$"""{"text":{{path}}}""", """{"text":"red"}""", "1", """{"start":0,"end":3}""")
+        ));
+
+        results.Should().ContainSingle().Which.Path.Should().Be($"src{separator}.a.txt");
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("rg: not JSON")]
     [InlineData("null")]
@@ -267,7 +291,7 @@ public sealed class RipgrepJsonParserTests {
         using MemoryStream stream = new(Encoding.UTF8.GetBytes(message + message));
 
         var read = async () => {
-            await foreach (var _ in RipgrepJsonParser.ParseAsync(stream, _ => { }, source.Token)) {
+            await foreach (var _ in RipgrepJsonParser.ParseAsync(stream, _ => { }, cancellationToken: source.Token)) {
                 await source.CancelAsync();
             }
         };

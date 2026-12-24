@@ -14,7 +14,10 @@ public sealed record SearchQuery(string Text) {
     /// </summary>
     public bool IsRegularExpression { get; init; }
 
-    /// <summary>The patterns of the only files to search, as <c>*.cs</c>; empty for every file.</summary>
+    /// <summary>
+    /// The patterns of the only files to search, as <c>*.cs</c> or <c>src/**</c>; empty for every file. A pattern that
+    /// starts with <c>!</c> leaves its files out.
+    /// </summary>
     public IReadOnlyList<string> Include { get; init; } = [];
 
     /// <summary>The patterns of the files not to search, beside the ones the settings exclude.</summary>
