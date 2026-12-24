@@ -211,23 +211,36 @@ the bottom pane, and ships `rg.exe` in that installer.
   message records ripgrep's JSON needs, one per file under `Search/Ripgrep/`
 - Create: `tests/Stilion.Engine.Tests/Search/RipgrepJsonParserTests.cs`, sample outputs under
   `tests/Stilion.Engine.Tests/Search/Samples/`
+- ➕ Create: `src/Stilion.Engine/Search/RipgrepLineCursor.cs` (from byte offsets to the editor's lines and columns),
+  `tests/Stilion.Engine.Tests/Search/RipgrepSample.cs`, `TestRipgrep.cs` (runs the pinned `rg` in a test)
 
 #### Steps
-- [ ] `SearchQuery`: text, match case, whole word, regular expression, include and exclude patterns.
+- [x] `SearchQuery`: text, match case, whole word, regular expression, include and exclude patterns.
   `SearchMatch`: the path, the 1-based line, the 1-based column and the length in UTF-16 code units
   (what the editor counts), and the line's text for the preview. `SearchFileResult`: a path and its
   matches. `SearchBatch`: the files and matches since the last batch. `SearchSummary`: results, files,
-  whether it stopped at the limit, elapsed time.
-- [ ] `RipgrepJsonParser`: reads `rg --json` line by line through `RipgrepJsonContext` (System.Text.Json
+  whether it stopped at the limit, elapsed time. ➕ `SearchBatch` holds the summary, null in every batch but the last
+  (Task 4).
+- [x] `RipgrepJsonParser`: reads `rg --json` line by line through `RipgrepJsonContext` (System.Text.Json
   source generation), keeps `match` messages, turns each submatch's byte offsets into UTF-16 columns
   on the line's UTF-8 bytes, decodes `{"bytes": ...}` paths and lines (base64) as UTF-8 with
   replacement, and strips the line's ending from the preview.
-- [ ] Record real outputs with the pinned `rg` into the samples: plain text, several matches on one
+  ➕ `ParseAsync(Stream, Action<JsonException>, CancellationToken)`: the Engine has no log, so the caller logs a malformed
+  line. A preview holds at most 250 characters: ripgrep's JSON gives a long line whole (see Task 3), so the parser cuts it
+  around the match, with "…" at each cut end. The columns stay the whole line's.
+  ➕ A line that isn't valid UTF-8 is read as one character a byte, those outside ASCII as U+FFFD, not as UTF-8 with
+  replacement: the editor opens such a file in a legacy encoding, and only so are the columns its own.
+  ➕ A `\r` alone ends a line in the editor and not in ripgrep: the parser counts those on the lines with a match. A match
+  that spans lines is on its first line, each line break counting for one character. ripgrep writes an empty match at the
+  end of a file with no line break there as a match without submatches, and it's kept.
+- [x] Record real outputs with the pinned `rg` into the samples: plain text, several matches on one
   line, emoji before a match, CRLF files, a UTF-16 file, a file name that isn't valid UTF-8 (Linux
-  only; write the sample by hand on Windows), a line longer than the preview limit.
-- [ ] tests: every sample gives the expected matches, columns and previews; an unknown message type is
+  only; write the sample by hand on Windows), a line longer than the preview limit. ➕ Also UTF-8 and UTF-16 with a byte
+  order mark, Windows-1251, `\r` line endings, matches that span lines and empty ones; the file name's sample was
+  recorded on Linux. A second test runs each search again with the pinned `rg`, so a newer ripgrep is checked too.
+- [x] tests: every sample gives the expected matches, columns and previews; an unknown message type is
   ignored; a malformed line is logged and skipped, not fatal
-- [ ] validation commands pass
+- [x] validation commands pass
 
 ### Task 3: Run ripgrep, stream, cancel and stop at the limit
 
@@ -239,9 +252,13 @@ the bottom pane, and ships `rg.exe` in that installer.
 - [ ] `RipgrepArguments`: builds the argument list from a query and the excludes: `--json`,
   `--fixed-strings` unless it's a regular expression, `--case-sensitive` or `--ignore-case`,
   `--word-regexp`, `--hidden`, `--glob` for each include and `--glob !` for each exclude and `.git`,
-  `--max-columns` with `--max-columns-preview` for long lines, then `--` and the query, so a query
-  starting with `-` isn't taken for an option. Arguments go through `ProcessStartInfo.ArgumentList`,
-  never a joined string.
+  then `--` and the query, so a query starting with `-` isn't taken for an option. Arguments go through
+  `ProcessStartInfo.ArgumentList`, never a joined string.
+  ➕ Not `--max-columns` nor `--max-columns-preview`: with `--json`, ripgrep 16.0.0 ignores both and writes the whole line,
+  so the parser cuts the preview (Task 2).
+  ➕ `--crlf`: without it, `$` finds nothing at the end of a CRLF line, and `.*` takes the `\r` in. `--no-config`, or the
+  user's own ripgrep settings would change the search. A folder to search, `.` (the results' paths then start with
+  `./`, or `.\` on Windows): with none, `rg` may read its standard input instead, and wait for it without end.
 - [ ] `RipgrepSearcher.SearchAsync(root, query, excludes, cancellationToken)`: an
   `IAsyncEnumerable<SearchBatch>`, a batch every 50 ms or 200 matches, whichever comes first, then
   the summary. Canceling kills the process tree. At 20,000 results it stops reading, kills the
@@ -362,6 +379,9 @@ The bottom pane this task used to add came with Phase 2.
 - [ ] Columns and lengths are UTF-16, as the editor's are; the line goes through `LineMap`, so word wrap
   doesn't matter. A match whose file is open with unsaved changes opens at the same line and column,
   clamped to the line's length, and the pane's note from the Decisions shows.
+  ➕ ripgrep can't tell the editor's place in two rare kinds of file: one that mixes a `\r` alone with other line endings
+  (each on an earlier line may make a match's line number too low by one), and one in an East Asian legacy encoding
+  (columns). So both the line and the column are clamped in every file, not only one with unsaved changes.
 - [ ] tests: Enter opens and selects (selection start and length in the editor); F4 and Shift+F4 walk the
   results and wrap; a match with emoji before it selects the right characters; with word wrap on, the
   right line

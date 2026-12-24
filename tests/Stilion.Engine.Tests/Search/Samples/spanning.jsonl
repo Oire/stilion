@@ -1,0 +1,5 @@
+{"type":"begin","data":{"path":{"text":"spanning.txt"}}}
+{"type":"match","data":{"path":{"text":"spanning.txt"},"lines":{"text":"one red\r\nblue\r\n"},"line_number":1,"absolute_offset":0,"submatches":[{"match":{"text":"red\r\nblue"},"start":4,"end":13}]}}
+{"type":"match","data":{"path":{"text":"spanning.txt"},"lines":{"text":"red\r\nblue\r\n"},"line_number":3,"absolute_offset":15,"submatches":[{"match":{"text":"red\r\nblue"},"start":0,"end":9}]}}
+{"type":"end","data":{"path":{"text":"spanning.txt"},"binary_offset":null,"stats":{"elapsed":{"secs":0,"nanos":33600,"human":"0.000034s"},"searches":1,"searches_with_match":1,"bytes_searched":26,"bytes_printed":451,"matched_lines":4,"matches":2}}}
+{"data":{"elapsed_total":{"human":"0.002273s","nanos":2272900,"secs":0},"stats":{"bytes_printed":451,"bytes_searched":26,"elapsed":{"human":"0.000034s","nanos":33600,"secs":0},"matched_lines":4,"matches":2,"searches":1,"searches_with_match":1}},"type":"summary"}

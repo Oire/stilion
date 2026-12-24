@@ -1,0 +1,4 @@
+{"type":"begin","data":{"path":{"text":"cr.txt"}}}
+{"type":"match","data":{"path":{"text":"cr.txt"},"lines":{"text":"one\rred two\rthe red\rand red\r"},"line_number":1,"absolute_offset":0,"submatches":[{"match":{"text":"red"},"start":4,"end":7},{"match":{"text":"red"},"start":16,"end":19},{"match":{"text":"red"},"start":24,"end":27}]}}
+{"type":"end","data":{"path":{"text":"cr.txt"},"binary_offset":null,"stats":{"elapsed":{"secs":0,"nanos":27700,"human":"0.000028s"},"searches":1,"searches_with_match":1,"bytes_searched":28,"bytes_printed":338,"matched_lines":1,"matches":3}}}
+{"data":{"elapsed_total":{"human":"0.001866s","nanos":1866400,"secs":0},"stats":{"bytes_printed":338,"bytes_searched":28,"elapsed":{"human":"0.000028s","nanos":27700,"secs":0},"matched_lines":1,"matches":3,"searches":1,"searches_with_match":1}},"type":"summary"}

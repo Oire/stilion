@@ -1,0 +1,4 @@
+{"type":"begin","data":{"path":{"text":"emoji.txt"}}}
+{"type":"match","data":{"path":{"text":"emoji.txt"},"lines":{"text":"x 😀😀 é 😀 red\n"},"line_number":1,"absolute_offset":0,"submatches":[{"match":{"text":"😀 red"},"start":14,"end":22}]}}
+{"type":"end","data":{"path":{"text":"emoji.txt"},"binary_offset":null,"stats":{"elapsed":{"secs":0,"nanos":26400,"human":"0.000026s"},"searches":1,"searches_with_match":1,"bytes_searched":23,"bytes_printed":253,"matched_lines":1,"matches":1}}}
+{"data":{"elapsed_total":{"human":"0.001829s","nanos":1829000,"secs":0},"stats":{"bytes_printed":253,"bytes_searched":23,"elapsed":{"human":"0.000026s","nanos":26400,"secs":0},"matched_lines":1,"matches":1,"searches":1,"searches_with_match":1}},"type":"summary"}

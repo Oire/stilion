@@ -1,0 +1,4 @@
+{"type":"begin","data":{"path":{"text":"several.txt"}}}
+{"type":"match","data":{"path":{"text":"several.txt"},"lines":{"text":"\tred, Red, red\n"},"line_number":1,"absolute_offset":0,"submatches":[{"match":{"text":"red"},"start":1,"end":4},{"match":{"text":"red"},"start":11,"end":14}]}}
+{"type":"end","data":{"path":{"text":"several.txt"},"binary_offset":null,"stats":{"elapsed":{"secs":0,"nanos":28600,"human":"0.000029s"},"searches":1,"searches_with_match":1,"bytes_searched":15,"bytes_printed":288,"matched_lines":1,"matches":2}}}
+{"data":{"elapsed_total":{"human":"0.001972s","nanos":1971900,"secs":0},"stats":{"bytes_printed":288,"bytes_searched":15,"elapsed":{"human":"0.000029s","nanos":28600,"secs":0},"matched_lines":1,"matches":2,"searches":1,"searches_with_match":1}},"type":"summary"}

@@ -1,0 +1,5 @@
+{"type":"begin","data":{"path":{"text":"utf8-bom.txt"}}}
+{"type":"match","data":{"path":{"text":"utf8-bom.txt"},"lines":{"text":"red\n"},"line_number":1,"absolute_offset":0,"submatches":[{"match":{"text":"red"},"start":0,"end":3}]}}
+{"type":"match","data":{"path":{"text":"utf8-bom.txt"},"lines":{"text":"not red\n"},"line_number":2,"absolute_offset":4,"submatches":[{"match":{"text":"red"},"start":4,"end":7}]}}
+{"type":"end","data":{"path":{"text":"utf8-bom.txt"},"binary_offset":null,"stats":{"elapsed":{"secs":0,"nanos":32700,"human":"0.000033s"},"searches":1,"searches_with_match":1,"bytes_searched":12,"bytes_printed":413,"matched_lines":2,"matches":2}}}
+{"data":{"elapsed_total":{"human":"0.002022s","nanos":2022000,"secs":0},"stats":{"bytes_printed":413,"bytes_searched":12,"elapsed":{"human":"0.000033s","nanos":32700,"secs":0},"matched_lines":2,"matches":2,"searches":1,"searches_with_match":1}},"type":"summary"}

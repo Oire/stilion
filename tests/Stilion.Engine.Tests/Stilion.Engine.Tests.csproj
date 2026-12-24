@@ -35,6 +35,8 @@
 
   <ItemGroup>
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- What ripgrep wrote, recorded for RipgrepJsonParserTests. -->
+    <Content Include="Search\Samples\*.jsonl" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
