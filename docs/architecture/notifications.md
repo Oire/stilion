@@ -95,7 +95,9 @@ window, what gives its first control the focus (F6 lands there), and what makes 
 - Another search, another folder, hiding the panel and closing the window stop the search under way.
 - **Opening a match** (Enter in the tree, F4 and Shift+F4 from anywhere) goes through `MainWindow.OpenFileAsync`, as every
   file does, and `SearchController.FindRange` takes the match to the nearest place the text has now. The screen reader
-  reads the selection in the editor; nothing is announced beside it but going on from the other end.
+  reads the editor as the focus comes to it, or to another tab. In the editor that has the focus already only the selection
+  changes, so the match's line is announced, by Find Next's own code and words (`FindReplaceController.AnnounceMatch`),
+  after "Wrapped to the first result." in the same announcement. `IsMatchAnnouncedFromEditor` turns both off.
 - **Never select an item of a tree that hasn't the focus** when that must be silent: Windows' tree raises
   `EVENT_OBJECT_FOCUS` for the item it selects, wherever the focus is, even in an invisible or frozen tree. `SearchPane.Select`
   highlights the match (`SetItemDropHighlight`, which raises nothing) and selects it as the tree takes the focus.

@@ -518,17 +518,17 @@ msgstr "Aucun résultat de recherche."
 
 #. TRANSLATORS: Shown and said after "{0} results in {1}.", of a search in the open folder's files: the
 #. search read the files as they are on disk.
-#: Search/SearchController.cs:282
+#: Search/SearchController.cs:305
 msgid "Unsaved changes may have moved results."
 msgstr "Des modifications non enregistrées ont pu déplacer des résultats."
 
-#: Search/SearchController.cs:298
+#: Search/SearchController.cs:321
 msgid "No results."
 msgstr "Aucun résultat."
 
 #. TRANSLATORS: Takes the place of {1} in "{0} results in {1}." and "Stopped at {0} results in {1}.": write it in the
 #. form it has there, with a preposition that is joined to the number. {0} is how many files.
-#: Search/SearchController.cs:304
+#: Search/SearchController.cs:327
 #, csharp-format
 msgctxt "search results"
 msgid "{0} file"
@@ -538,14 +538,14 @@ msgstr[1] "{0} fichiers"
 
 #. TRANSLATORS: Said once a search found the most results it gives, so there may be more: {0} is that number,
 #. 20,000, and {1} is "{0} files", translated with its own plurals.
-#: Search/SearchController.cs:314
+#: Search/SearchController.cs:337
 #, csharp-format
 msgid "Stopped at {0} results in {1}."
 msgstr "La recherche s’est arrêtée à {0} résultats dans {1}."
 
 #. TRANSLATORS: Said once a search has ended: {0} is how many matches it found, and {1} is "{0} files",
 #. translated with its own plurals.
-#: Search/SearchController.cs:317
+#: Search/SearchController.cs:340
 #, csharp-format
 msgid "{0} result in {1}."
 msgid_plural "{0} results in {1}."
@@ -1342,17 +1342,17 @@ msgstr "Les détails sont dans le journal."
 msgid "All files"
 msgstr "Tous les fichiers"
 
-#: Ui/FindReplaceController.cs:132
+#: Ui/FindReplaceController.cs:133
 msgid "Replaced. No more matches."
 msgstr "Remplacé. Plus aucune occurrence."
 
 #. TRANSLATORS: Said before the next match's line, or a problem, once Replace has replaced the selection.
-#: Ui/FindReplaceController.cs:137
+#: Ui/FindReplaceController.cs:138
 msgid "Replaced."
 msgstr "Remplacé."
 
 #. TRANSLATORS: {0} is how many matches Replace All replaced.
-#: Ui/FindReplaceController.cs:175
+#: Ui/FindReplaceController.cs:176
 #, csharp-format
 msgid "Replaced {0} match."
 msgid_plural "Replaced {0} matches."
@@ -1360,58 +1360,58 @@ msgstr[0] "{0} occurrence remplacée."
 msgstr[1] "{0} occurrences remplacées."
 
 #. TRANSLATORS: Said, and shown in the dialog, when the Find field is empty.
-#: Ui/FindReplaceController.cs:188
+#: Ui/FindReplaceController.cs:189
 msgid "Type what to find."
 msgstr "Tapez le texte à rechercher."
 
-#: Ui/FindReplaceController.cs:189
+#: Ui/FindReplaceController.cs:190
 msgid "The search took too long and was stopped."
 msgstr "La recherche prenait trop de temps et a été arrêtée."
 
 #. TRANSLATORS: {0} is where in the regular expression the problem is, counted from 1; {1} is a sentence
 #. that says what the problem is, such as "An opening parenthesis is never closed."
-#: Ui/FindReplaceController.cs:193
+#: Ui/FindReplaceController.cs:194
 #, csharp-format
 msgid "The regular expression has a problem at character {0}. {1}"
 msgstr "L’expression régulière contient une erreur au caractère {0}. {1}"
 
 #. TRANSLATORS: {0} is a sentence that says what the problem is, such as "It refers to a group that isn't
 #. there."
-#: Ui/FindReplaceController.cs:196
+#: Ui/FindReplaceController.cs:197
 #, csharp-format
 msgid "The regular expression has a problem. {0}"
 msgstr "L’expression régulière contient une erreur. {0}"
 
 #. TRANSLATORS: {0} is the number of a line with nothing on it but spaces or tabs.
-#: Ui/FindReplaceController.cs:209 Ui/Panes/SearchPane.cs:485
+#: Ui/FindReplaceController.cs:210 Ui/Panes/SearchPane.cs:485
 #, csharp-format
 msgid "Line {0}, blank."
 msgstr "Ligne {0}, vide."
 
 #. TRANSLATORS: {0} is the number of the line a match was found on, {1} the line's text.
-#: Ui/FindReplaceController.cs:219 Ui/Panes/SearchPane.cs:487
+#: Ui/FindReplaceController.cs:220 Ui/Panes/SearchPane.cs:487
 #, csharp-format
 msgid "Line {0}: {1}"
 msgstr "Ligne {0} : {1}"
 
-#: Ui/FindReplaceController.cs:227
+#: Ui/FindReplaceController.cs:228
 msgid "An opening parenthesis is never closed."
 msgstr "Une parenthèse ouverte n’est jamais fermée."
 
-#: Ui/FindReplaceController.cs:228
+#: Ui/FindReplaceController.cs:229
 msgid "A closing parenthesis was never opened."
 msgstr "Une parenthèse est fermée sans avoir été ouverte."
 
-#: Ui/FindReplaceController.cs:229
+#: Ui/FindReplaceController.cs:230
 msgid "An opening square bracket is never closed."
 msgstr "Un crochet ouvert n’est jamais fermé."
 
 #. TRANSLATORS: In a regular expression, a repeat sign says how many times what is before it may come.
-#: Ui/FindReplaceController.cs:231
+#: Ui/FindReplaceController.cs:232
 msgid "A repeat sign, such as * or +, has nothing before it to repeat."
 msgstr "Il n’y a rien à répéter avant un signe de répétition, comme * ou +."
 
-#: Ui/FindReplaceController.cs:232
+#: Ui/FindReplaceController.cs:233
 msgid ""
 "Two repeat signs follow each other. Put the part with the first one in "
 "parentheses."
@@ -1420,72 +1420,72 @@ msgstr ""
 "contient le premier."
 
 #. TRANSLATORS: Said after "The regular expression has a problem."; "it" is the regular expression.
-#: Ui/FindReplaceController.cs:234
+#: Ui/FindReplaceController.cs:235
 msgid "It ends with a backslash that has nothing after it to escape."
 msgstr ""
 "L’expression se termine par une barre oblique inverse que rien ne suit."
 
 #. TRANSLATORS: Said after "The regular expression has a problem."; "it" is the regular expression.
-#: Ui/FindReplaceController.cs:237
+#: Ui/FindReplaceController.cs:238
 msgid "It refers to a group that isn't there."
 msgstr "L’expression fait référence à un groupe qui n’existe pas."
 
-#: Ui/FindReplaceController.cs:238
+#: Ui/FindReplaceController.cs:239
 msgid "A range in square brackets goes backwards, such as z-a."
 msgstr "Un intervalle entre crochets est à l’envers, comme z-a."
 
-#: Ui/FindReplaceController.cs:239
+#: Ui/FindReplaceController.cs:240
 msgid "A repeat count in braces goes backwards, such as {3,1}."
 msgstr "Un nombre de répétitions entre accolades est à l’envers, comme {3,1}."
 
-#: Ui/FindReplaceController.cs:240
+#: Ui/FindReplaceController.cs:241
 msgid "A backslash comes before a character it can't escape."
 msgstr ""
 "Une barre oblique inverse précède un caractère avec lequel elle n’a pas de "
 "sens."
 
 #. TRANSLATORS: The question mark after the opening parenthesis of a group in a regular expression.
-#: Ui/FindReplaceController.cs:242
+#: Ui/FindReplaceController.cs:243
 msgid "A group that starts with a question mark isn't of a kind .NET knows."
 msgstr ""
 "Un groupe qui commence par un point d’interrogation est d’un type que .NET "
 "ne connaît pas."
 
-#: Ui/FindReplaceController.cs:244
+#: Ui/FindReplaceController.cs:245
 msgid "A Unicode category, such as the L in \\p{L}, isn't one .NET knows."
 msgstr "Une catégorie Unicode, comme le L de \\p{L}, n’est pas connue de .NET."
 
 #. TRANSLATORS: Said after "The regular expression has a problem."; "it" is the regular expression.
-#: Ui/FindReplaceController.cs:246
+#: Ui/FindReplaceController.cs:247
 msgid "It can't be read."
 msgstr "L’expression est illisible."
 
 #. TRANSLATORS: {0} is what the user searched for.
-#: Ui/FindReplaceController.cs:252
+#: Ui/FindReplaceController.cs:253
 #, csharp-format
 msgid "Can't find {0}."
 msgstr "Impossible de trouver {0}."
 
 #. TRANSLATORS: The search passed the end of the file and went on from its start.
-#: Ui/FindReplaceController.cs:361
+#: Ui/FindReplaceController.cs:362
 msgid "Wrapped to the top."
 msgstr "Reprise depuis le début."
 
 #. TRANSLATORS: A search backwards passed the start of the file and went on from its end.
-#: Ui/FindReplaceController.cs:363
+#: Ui/FindReplaceController.cs:364
 msgid "Wrapped to the bottom."
 msgstr "Reprise depuis la fin."
 
-#: Ui/FindReplaceController.cs:389
+#: Ui/FindReplaceController.cs:401
 msgid "No file is open."
 msgstr "Aucun fichier n’est ouvert."
 
-#: Ui/FindReplaceController.cs:410
+#: Ui/FindReplaceController.cs:422
 msgid "The file is read-only, so nothing was replaced."
 msgstr "Le fichier est en lecture seule : rien n’a été remplacé."
 
 #. TRANSLATORS: Two sentences said one after the other, such as "Replaced." and "Line 12: x = 1".
-#: Ui/FindReplaceController.cs:440 Ui/Panes/SearchPane.cs:336
+#: Ui/FindReplaceController.cs:452 Ui/Panes/SearchPane.cs:336
 #, csharp-format
 msgctxt "two sentences"
 msgid "{0} {1}"

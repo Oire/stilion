@@ -455,6 +455,9 @@ The bottom pane this task used to add came with Phase 2.
   it starts: a match opens itself, and from a file it's its first match, or, backwards, the one before.
   ➕ Windows' tree tells screen readers that the item it selects has the focus, wherever the focus is. So the match is only
   highlighted in the tree, silently, and selected as the tree takes the focus.
+  ➕ In the editor that has the focus already, only the selection changes, so the match's line is announced as Find Next
+  announces it, by the same code, the wrap message before it in one announcement. Nothing is when the focus moves or the tab
+  changes: the screen reader reads the editor by itself.
   ➕ A match whose file is still being read doesn't open once the user went on to another match, search or tab.
 - [x] Columns and lengths are UTF-16, as the editor's are; the line goes through `LineMap`, so word wrap
   doesn't matter. A match whose file is open with unsaved changes opens at the same line and column,

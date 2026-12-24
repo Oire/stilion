@@ -193,8 +193,13 @@ internal sealed class SearchController {
     /// in the editor, which has the focus then, and in the tree. When the user went on before the file was read, to
     /// another match, another search or another tab, it doesn't open.
     /// </summary>
+    /// <remarks>
+    /// The screen reader reads the editor as the focus comes to it, or to another tab. In the editor that has the focus
+    /// already, only the selection changes, as with Find Next, so the match's line is announced as Find Next does
+    /// (<see cref="FindReplaceController.AnnounceMatch"/>).
+    /// </remarks>
     /// <param name="node">The match.</param>
-    /// <param name="message">What to say once it's there; null for nothing: the screen reader reads the selection itself.</param>
+    /// <param name="message">What to say once it's there, before its line if that is announced; null for nothing.</param>
     internal async Task OpenAsync(SearchResultNode node, string? message = null) {
         ArgumentNullException.ThrowIfNull(node);
         if (searched is not { } workspace || node.Match is not { } match) {
@@ -208,10 +213,20 @@ internal sealed class SearchController {
         // It was about the match before.
         window.ShowMessage(String.Empty);
         var tab = window.Tabs.Current;
+        var wasFocused = tab?.Editor.HasFocus == true;
         var page = await window.OpenFileAsync(
             workspace,
             workspace.Combine(workspace.Root, match.Path),
-            IsWanted
+            () => {
+                if (!IsWanted()) {
+                    // Its tab may be closed by now.
+                    return false;
+                }
+
+                // The focus may have moved while the file was read.
+                wasFocused = tab?.Editor.HasFocus == true;
+                return true;
+            }
         );
         if (opening != openings || !window.IsOpen) {
             return;
@@ -231,13 +246,21 @@ internal sealed class SearchController {
             settled = node;
         }
 
+        if (message is not null) {
+            window.ShowMessage(message);
+        }
+
         if (page is not null) {
             var (start, end) = FindRange(page, match);
             page.Select(start, end);
+            if (wasFocused && ReferenceEquals(page, tab) && window.FindReplace.IsMatchAnnouncedFromEditor) {
+                window.FindReplace.AnnounceMatch(page, start, message);
+                return;
+            }
         }
 
         if (message is not null) {
-            window.Say(message);
+            window.Announcer.Announce(message, AnnouncementPriority.Medium);
         }
 
         bool IsWanted() => opening == openings && ReferenceEquals(window.Tabs.Current, tab);

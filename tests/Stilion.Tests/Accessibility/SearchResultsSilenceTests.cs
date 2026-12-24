@@ -324,7 +324,6 @@ public sealed class SearchResultsSilenceTests {
                     }
 
                     search.Pane.Selected!.Name.Should().Be("b.cs");
-                    search.Announcer.Messages.Should().BeEmpty();
                 },
                 folder
             );

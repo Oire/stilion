@@ -19,6 +19,7 @@ namespace Oire.Stilion.Tests.Search;
 public sealed class SearchResultOpeningTests {
     private const string First = "Wrapped to the first result.";
     private const string Last = "Wrapped to the last result.";
+    private const string SecondLine = "Line 2: red and red";
     private const string None = "No search results.";
     private const string Note = "Unsaved changes may have moved results.";
 
@@ -154,8 +155,9 @@ public sealed class SearchResultOpeningTests {
         foreach (var place in places) {
             await KeyPresser.Post(editor().NativeHandle, KeyPresser.F4, () => IsAt(place));
             search.Pane.Selected!.Match.Should().NotBeNull();
-            search.Announcer.Messages.Should().BeEmpty();
         }
+
+        search.Announcer.Clear();
 
         await KeyPresser.Post(editor().NativeHandle, KeyPresser.F4, () => IsAt(places[0]));
         search.Announcer.Messages.Should().Equal(First);
@@ -167,7 +169,8 @@ public sealed class SearchResultOpeningTests {
             search.Window.GetStatusText(StatusBarField.Message).Should().Be(place == places[^1] ? Last : String.Empty);
         }
 
-        search.Announcer.Messages.Should().Equal(Last);
+        // The last one is in another tab, and so are the ones before it, but for the first two, in one file.
+        search.Announcer.Messages.Should().Equal(Last, SecondLine);
         search.Window.Tabs.Count.Should().Be(3);
 
         bool IsAt((string Name, int Start) place) =>
@@ -216,12 +219,105 @@ public sealed class SearchResultOpeningTests {
         search.Announcer.Messages.Should().Equal(None);
     });
 
+    // As Find Next does: only the selection changes, which a screen reader may leave unread.
+    [Fact]
+    public Task InTheEditorThatHasTheFocusTheLineIsSaidAsFindNextSaysIt() => WithResults(async search => {
+        await Next(search);
+        search.Announcer.Announced.Should().Equal([(SecondLine, AnnouncementPriority.Medium)], "the blank tab took the file");
+        search.Announcer.Clear();
+        await Next(search);
+        search.Announcer.Messages.Should().Equal(SecondLine);
+        search.Announcer.Clear();
+        await Previous(search);
+        search.Announcer.Messages.Should().Equal(SecondLine);
+
+        // Find Next's own words, and its own switch.
+        search.Announcer.Clear();
+        search.Window.FindReplace.ShowFind();
+        search.Window.FindReplace.Dialog!.FindField.ChangeValue("red");
+        search.Window.FindReplace.Dialog.Hide();
+        search.Window.Tabs.FocusCurrent();
+        search.Window.FindReplace.FindNext();
+        search.Announcer.Messages.Should().Equal(SecondLine);
+        search.Announcer.Clear();
+        search.Window.FindReplace.IsMatchAnnouncedFromEditor = false;
+        await Next(search);
+        Shown(search).Should().Be(("a.cs", "red", 14));
+        search.Announcer.Messages.Should().BeEmpty();
+    });
+
+    // The screen reader reads the editor the focus comes to.
+    [Fact]
+    public Task InAnotherTabOrFromAnotherPaneTheLineIsntSaid() => WithResults(async search => {
+        await Next(search);
+        await Next(search);
+        search.Announcer.Clear();
+        await Next(search);
+        Shown(search).Name.Should().Be("b.cs");
+        search.Announcer.Messages.Should().BeEmpty("it's in another tab");
+
+        await Previous(search);
+        search.Announcer.Clear();
+        foreach (var from in (Window[])[search.Tree, search.Pane.QueryField!]) {
+            // In the tab that is current already.
+            from.SetFocus();
+            await Previous(search);
+            search.Window.Editor.HasFocus.Should().BeTrue();
+            from.SetFocus();
+            await Next(search);
+            Shown(search).Should().Be(("a.cs", "red", 14));
+        }
+
+        search.Announcer.Messages.Should().BeEmpty();
+    });
+
+    // Where the focus is as the file opens counts, not where it was as it was asked for.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task TheFocusThatMovesWhileTheFileIsReadCounts(bool leaves) => WithResults(async search => {
+        var editor = search.Window.Editor;
+        var reading = Hold(search, "a.cs");
+        (leaves ? editor : (Window)search.Tree).SetFocus();
+        var opening = Next(search);
+
+        (leaves ? search.Tree : (Window)editor).SetFocus();
+        reading.SetResult();
+        await opening;
+
+        editor.HasFocus.Should().BeTrue();
+        search.Announcer.Messages.Should().Equal(leaves ? [] : [SecondLine]);
+    });
+
+    [Fact]
+    public Task WrappingInTheSameFileIsSaidBeforeTheLineInOneAnnouncement() => WithFolder(Files, async search => {
+        await Search(search, [Found[0]]);
+        await Next(search);
+        await Next(search);
+        search.Announcer.Clear();
+
+        await Next(search);
+        search.Announcer.Messages.Should().Equal($"{First} {SecondLine}");
+        search.Window.GetStatusText(StatusBarField.Message).Should().Be(First);
+
+        search.Announcer.Clear();
+        await Previous(search);
+        search.Announcer.Messages.Should().Equal($"{Last} {SecondLine}");
+        search.Window.GetStatusText(StatusBarField.Message).Should().Be(Last);
+
+        // Alone, as the focus moves.
+        search.Announcer.Clear();
+        search.Pane.QueryField!.SetFocus();
+        await Next(search);
+        search.Announcer.Messages.Should().Equal(First);
+    });
+
     [Fact]
     public Task WithNothingOpenedShiftF4StartsAtTheLastResult() => WithResults(async search => {
         await Previous(search);
 
         Shown(search).Name.Should().Be("c.cs");
-        search.Announcer.Messages.Should().BeEmpty();
+        search.Announcer.Messages.Should().Equal(["Line 3: var red = 1;"], "it's not said that it wrapped");
     });
 
     // What the user chose in the tree since the last one opened.
@@ -247,7 +343,7 @@ public sealed class SearchResultOpeningTests {
         search.Tree.SelectItem(a.Item!.Value);
         await Previous(search);
         Shown(search).Name.Should().Be("c.cs");
-        search.Announcer.Messages.Should().Equal(Last);
+        search.Announcer.Messages[^1].Should().Be(Last);
     });
 
     [Fact]
@@ -264,7 +360,7 @@ public sealed class SearchResultOpeningTests {
         await Next(search);
 
         Shown(search).Name.Should().Be("c.cs");
-        search.Announcer.Messages.Should().BeEmpty();
+        search.Announcer.Messages.Should().BeEmpty("from the field, then in another tab");
         run.End(2, 2);
         await search.WaitForEnd();
 
@@ -272,7 +368,7 @@ public sealed class SearchResultOpeningTests {
         await Search(search, Found);
         await Next(search);
         Shown(search).Should().Be(("a.cs", "red", 6));
-        search.Announcer.Messages.Should().BeEmpty();
+        search.Announcer.Messages.Should().BeEmpty("nothing wrapped, and it's in another tab");
     });
 
     [Fact]
@@ -357,6 +453,23 @@ public sealed class SearchResultOpeningTests {
         search.Workspace.BeforeRead = null;
         await Next(search);
         Shown(search).Name.Should().Be("b.cs");
+    });
+
+    [Fact]
+    public Task TheTabClosedMeanwhileOpensNothingAndFailsNothing() => WithResults(async search => {
+        var tabs = search.Window.Tabs;
+        var other = tabs.AddUntitled();
+        var closed = tabs.AddUntitled();
+        var reading = Hold(search, "a.cs");
+        var opening = Next(search);
+
+        (await tabs.CloseAsync(closed)).Should().BeTrue();
+        await Gui.WaitUntil(() => closed.IsDisposed);
+        reading.SetResult();
+        await opening;
+
+        tabs.Current.Should().BeSameAs(other);
+        search.Window.Page.Document.Path.Should().BeNull();
     });
 
     [Fact]
@@ -472,6 +585,7 @@ public sealed class SearchResultOpeningTests {
     public Task UnsavedChangesInAFileFoundAreShownOnThePage() => WithResults(async search => {
         await Next(search);
         NoteShown().Should().BeEmpty();
+        search.Announcer.Clear();
 
         search.Window.Editor.WriteText("\n");
         search.Status.Should().Be($"4 results in 3 files. {Note}");

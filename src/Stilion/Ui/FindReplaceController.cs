@@ -74,8 +74,9 @@ internal sealed class FindReplaceController {
 
     /// <summary>
     /// Whether a match found from the editor, the dialog closed or not focused, is announced as one
-    /// found from the dialog is. On until the check by ear finds JAWS and NVDA read the new selection
-    /// on their own (Task 19's manual check).
+    /// found from the dialog is; and so whether Next Search Result announces one in the editor that has the focus
+    /// already (<see cref="Search.SearchController"/>). On until the check by ear finds JAWS and NVDA read the new
+    /// selection on their own (Task 19's manual check).
     /// </summary>
     internal bool IsMatchAnnouncedFromEditor { get; set; } = true;
 
@@ -365,11 +366,22 @@ internal sealed class FindReplaceController {
         ShowMessage(shown ?? String.Empty);
         Dialog?.ShowMessage(shown ?? String.Empty);
         if (IsMatchAnnouncedFromEditor || IsFocusInDialog()) {
-            var lines = page.Lines;
-            var line = lines.GetLine(match.Start);
-            var lineText = page.GetText(lines.GetLineStart(line), lines.GetLineLength(line));
-            announcer.Announce(Join(shown, DescribeLine(line, lineText)), AnnouncementPriority.Medium);
+            AnnounceMatch(page, match.Start, shown);
         }
+    }
+
+    /// <summary>
+    /// Announces the line of the match at <paramref name="start"/> in <paramref name="page"/>, after
+    /// <paramref name="prefix"/>, such as that the search wrapped, in one announcement, so neither cuts the other off.
+    /// Next Search Result does it too, so both say a match in the same words.
+    /// </summary>
+    internal void AnnounceMatch(EditorPage page, int start, string? prefix) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        var lines = page.Lines;
+        var line = lines.GetLine(start);
+        var lineText = page.GetText(lines.GetLineStart(line), lines.GetLineLength(line));
+        announcer.Announce(Join(prefix, DescribeLine(line, lineText)), AnnouncementPriority.Medium);
     }
 
     /// <summary>Whether the focus is in the dialog, shown, where the screen reader doesn't read the editor.</summary>
