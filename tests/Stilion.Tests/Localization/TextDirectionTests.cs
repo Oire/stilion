@@ -60,7 +60,7 @@ public sealed class TextDirectionTests {
                 FindDialog find => [find.FindField, find.ReplaceField],
                 GoToLineDialog goTo => [goTo.Field],
                 NameDialog names => [names.Field],
-                LanguageDialog language => [language.Filter],
+                FilterListDialog list => [list.Filter],
                 SettingsDialog settings => [settings.Files.Excludes],
                 _ => [],
             };

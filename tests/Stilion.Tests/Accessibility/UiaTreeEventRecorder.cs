@@ -4,8 +4,8 @@ using WxKit;
 namespace Oire.Stilion.Tests.Accessibility;
 
 /// <summary>
-/// Records the UI Automation events a screen reader speaks for a tree: the focus coming to it or to an item, an item
-/// selected, and a new name. UI Automation makes them of the tree's WinEvents, in a client's process.
+/// Records the UI Automation events a screen reader speaks for a tree or a list: the focus coming to it or to an item, an
+/// item selected, and a new name. UI Automation makes them of the control's WinEvents, in a client's process.
 /// </summary>
 /// <remarks>Create it and dispose of it off the GUI thread, as <see cref="UiaEventRecorder"/>.</remarks>
 internal sealed class UiaTreeEventRecorder: IDisposable {

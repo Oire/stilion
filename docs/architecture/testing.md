@@ -17,8 +17,8 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   clipboard, and a new test class that uses it goes in the script's `clipboard` part.
   - Windows takes that station to have no screen: a window is shown but never visible
     (`IsWindowVisible`) nor drawn, and controls have no visual styles. Ask `NativeMethods.IsShown` in a test.
-  - Two things need more: a tree takes a new name only from a visible field, and RichEdit tells of its
-    scroll bar only on a visible window. Classes that check them are in the `visible` part, on a hidden desktop
+  - Three things need more: a tree takes a new name only from a visible field, RichEdit tells of its
+    scroll bar only on a visible window, and so does a list box of an item selected from code. Classes that check them are in the `visible` part, on a hidden desktop
     beside the user's, whose clipboard is the user's. A class goes there only when it fails without, and never
     one that uses the clipboard.
   - CI runs everything on an ordinary desktop (`dotnet test`), drawn and with visual styles. `-OnDesktop`
@@ -99,7 +99,7 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   (`UiaProviderBlocker.Dispose`), so a deaf recorder can't make silence pass. With the provider
   refused, the managed client hears nothing from UI Automation's proxy, typing included, so only
   the WinEvent recorder has a control there (`docs/spikes/coloring.md`). A tree has `UiaTreeEventRecorder`, which hears
-  the focus, the selection and new names of its items.
+  the focus, the selection and new names of its items, or a list's.
 - **Languages.** A test in another language opens an `InterfaceLanguageScope` before its first window, which
   puts English back after the last. `SampleCatalogs` hold small catalogs of the tests' own, one of them in
   Hebrew, for what must work whatever the real catalogs say. `WindowCatalog` makes every menu and window, the side bar and

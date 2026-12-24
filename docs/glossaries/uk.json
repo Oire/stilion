@@ -537,6 +537,12 @@
       "notes": "VS Code's word. 5 збігів"
     },
     {
+      "term": "match, of a filter",
+      "translation": "збіг",
+      "context": "An item of a list that fits what is typed in the filter box over it, such as a file or a command",
+      "notes": "The same word as a match's in the text: «5 збігів»"
+    },
+    {
       "term": "match case, whole word",
       "translation": "враховувати регістр, лише цілі слова",
       "context": "Two of Find's check boxes",

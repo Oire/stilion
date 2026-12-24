@@ -155,7 +155,7 @@ msgid "{0} (deleted)"
 msgstr "{0} (удалён)"
 
 #. TRANSLATORS: What the status bar and the list of languages say of a file in no programming language.
-#: Documents/Document.cs:116 Ui/Dialogs/LanguageDialog.cs:267
+#: Documents/Document.cs:116 Ui/Dialogs/LanguageDialog.cs:202
 #: Ui/EditorPage.cs:470 Ui/EditorPage.cs:476
 msgid "Plain Text"
 msgstr "Простой текст"
@@ -841,6 +841,20 @@ msgstr "UTF-8 с BOM"
 msgid "{0}, {1}"
 msgstr "{0}, {1}"
 
+#. TRANSLATORS: {0} is how many files, commands or others the text typed in a list's filter box matches.
+#: Ui/Dialogs/FilterListDialog.cs:285
+#, csharp-format
+msgid "{0} match."
+msgid_plural "{0} matches."
+msgstr[0] "{0} совпадение."
+msgstr[1] "{0} совпадения."
+msgstr[2] "{0} совпадений."
+
+#. TRANSLATORS: Said when no file, command or other item matches the text typed in a list's filter box.
+#: Ui/Dialogs/FilterListDialog.cs:290
+msgid "No matches."
+msgstr "Нет совпадений."
+
 #. TRANSLATORS: The dialog's title.
 #: Ui/Dialogs/FindDialog.cs:46 Ui/Dialogs/FindDialog.cs:209
 msgid "Find"
@@ -925,36 +939,32 @@ msgid "Line {0} has columns 1 to {1}."
 msgstr "В строке {0} можно указать столбец от 1 до {1}."
 
 #. TRANSLATORS: The dialog's title. In this dialog a language is a programming language, such as C#.
-#: Ui/Dialogs/LanguageDialog.cs:55
+#: Ui/Dialogs/LanguageDialog.cs:50
 msgid "Change Language"
 msgstr "Изменить язык программирования"
 
 #. TRANSLATORS: The field over the list: only the languages with this text in their names are listed.
-#: Ui/Dialogs/LanguageDialog.cs:67
+#: Ui/Dialogs/LanguageDialog.cs:52
 msgid "&Filter:"
 msgstr "&Фильтр:"
 
 #. TRANSLATORS: A programming language, such as C#.
-#: Ui/Dialogs/LanguageDialog.cs:72
+#: Ui/Dialogs/LanguageDialog.cs:54
 msgid "&Language:"
 msgstr "&Язык:"
 
 #. TRANSLATORS: A programming language, such as C#.
-#: Ui/Dialogs/LanguageDialog.cs:75
+#: Ui/Dialogs/LanguageDialog.cs:56
 msgid "Language"
 msgstr "Язык"
 
-#: Ui/Dialogs/LanguageDialog.cs:84 Ui/Dialogs/QuestionButtons.cs:44
+#: Ui/Dialogs/LanguageDialog.cs:57 Ui/Dialogs/QuestionButtons.cs:44
 msgid "&Remove"
 msgstr "&Удалить"
 
-#: Ui/Dialogs/LanguageDialog.cs:213 Ui/Dialogs/LanguageDialog.cs:228
-msgid "No language matches the filter."
-msgstr "Под фильтр не подходит ни один язык."
-
 #. TRANSLATORS: {0} is how many programming languages the filter leaves in the list, {1} the name of the
 #. selected one.
-#: Ui/Dialogs/LanguageDialog.cs:227
+#: Ui/Dialogs/LanguageDialog.cs:157
 #, csharp-format
 msgid "{0} language. {1} selected."
 msgid_plural "{0} languages. {1} selected."
@@ -962,26 +972,30 @@ msgstr[0] "{0} язык. Выбрано: {1}."
 msgstr[1] "{0} языка. Выбрано: {1}."
 msgstr[2] "{0} языков. Выбрано: {1}."
 
+#: Ui/Dialogs/LanguageDialog.cs:161
+msgid "No language matches the filter."
+msgstr "Под фильтр не подходит ни один язык."
+
 #. TRANSLATORS: {0} is a programming language that the user imported.
-#: Ui/Dialogs/LanguageDialog.cs:269
+#: Ui/Dialogs/LanguageDialog.cs:204
 #, csharp-format
 msgid "{0} (imported)"
 msgstr "{0} (импортирован)"
 
 #. TRANSLATORS: {0} is a programming language, or several with commas between them.
-#: Ui/Dialogs/LanguageDialog.cs:297
+#: Ui/Dialogs/LanguageDialog.cs:232
 #, csharp-format
 msgid "Remove {0}? Stilion will delete the imported files."
 msgstr "Удалить {0}? Импортированные файлы тоже будут удалены."
 
 #. TRANSLATORS: {0} is a programming language, or several; {1} is a sentence that says why.
-#: Ui/Dialogs/LanguageDialog.cs:310
+#: Ui/Dialogs/LanguageDialog.cs:245
 #, csharp-format
 msgid "Stilion couldn't remove {0}. {1}"
 msgstr "Не удалось удалить {0}. {1}"
 
 #. TRANSLATORS: {0} is a programming language, or several with commas between them.
-#: Ui/Dialogs/LanguageDialog.cs:323
+#: Ui/Dialogs/LanguageDialog.cs:258
 #, csharp-format
 msgid "Removed {0}."
 msgstr "Удалено: {0}."

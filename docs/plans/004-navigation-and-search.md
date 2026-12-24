@@ -137,6 +137,7 @@ the bottom pane, and ships `rg.exe` in that installer.
   Down in the filter box moves the focus into the list, where the screen reader reads the items
   natively; typing a character in the list puts the focus back in the box with that character; Enter
   in either chooses the selected item; Escape closes. Never an announcement per item.
+  ➕ Change Language keeps the keys Phase 1 gave it (Task 8).
 - ➕ **The search pane's regular expressions are ripgrep's syntax** (Rust's `regex` crate), beside
   the Find dialog's .NET syntax, which Phase 1 built; the README's "Regular expressions" section
   already says the two differ.
@@ -479,22 +480,39 @@ The bottom pane this task used to add came with Phase 2.
 - Create: `src/Stilion/Ui/Dialogs/FilterListDialog.cs`, `src/Stilion/Ui/Dialogs/FilterListItem.cs`
 - Modify: `src/Stilion/Ui/Dialogs/LanguageDialog.cs` (built on the new dialog)
 - Create: `tests/Stilion.Engine.Tests/Text/FuzzyMatcherTests.cs`, `tests/Stilion.Tests/Ui/Dialogs/FilterListDialogTests.cs`
+- ➕ Create: `src/Stilion.Engine/Text/FuzzyScorer.cs`, `src/Stilion/Ui/Dialogs/FilterListLabels.cs`,
+  `tests/Stilion.Tests/Accessibility/FilterListSilenceTests.cs`
+- ➕ Modify: `src/Stilion/Utils/Constants/EditStyle.cs`, `scripts/Test-App.ps1`, `docs/architecture/testing.md`, the
+  catalogs and glossaries; `WindowCatalog.cs`, `TextDirectionTests.cs`, `RightToLeftNamesTests.cs`
 
 #### Steps
-- [ ] `FuzzyMatcher.Match(pattern, candidate)`: the pattern's characters in order, case-insensitive,
+- [x] `FuzzyMatcher.Match(pattern, candidate)`: the pattern's characters in order, case-insensitive,
   scoring consecutive characters, word and path-segment starts, camel-case humps, and matches in the
   file name over matches in the folders; returns the score and the matched ranges, or none. Fast
   enough to rank 50,000 paths in under 50 ms (a test with a generous bound, as CI is slower).
-- [ ] `FilterListDialog`: the behavior in the Decisions; items with a primary text, a secondary text
+  ➕ `FuzzyMatcher.Rank` ranks many: 5 to 23 ms for 50,000 paths in a Release build, once warm. Spaces typed are left out,
+  and `/` and `\` are the same.
+- [x] `FilterListDialog`: the behavior in the Decisions; items with a primary text, a secondary text
   (a path, a shortcut) and a tag; the list shows both texts, so the screen reader reads both; the
   filter re-ranks as the user types, keeping the first item selected; after typing settles for 300 ms
   it announces the count once ("12 matches."), low priority, never per keystroke. Sized with
   `FromDip`, centered on its parent.
-- [ ] `LanguageDialog` becomes a `FilterListDialog`. ➕ It keeps its list reading left to right in Hebrew ("C#").
-- [ ] tests: fuzzy ranking cases (file name beats folder, word starts beat the middle, exact beats
+  ➕ The list has the first 1,000 matches, and the number said is of all of them. More than 2,000 items are filtered away
+  from the GUI thread, and Enter and Down have the filter as it is then applied first.
+  ➕ Items that come later (`SetItems`) are silent. While the user is in the list, only rows after its last one are added;
+  other changes wait until they are back in the filter box, and an item they went to stays selected.
+  ➕ Backspace in the list goes back to the box too. An emoji typed there doesn't get into the box, only the focus does:
+  WxKit gives half of it.
+  ➕ Windows' list box, like its tree, tells screen readers that the row it selects has the focus, wherever the focus is,
+  unless it's hidden, so its style says it is while the first item is selected.
+- [x] `LanguageDialog` becomes a `FilterListDialog`. ➕ It keeps its list reading left to right in Hebrew ("C#").
+  ➕ It keeps what else it did: Up and Down in the box move the selection, said, with the focus in the box; a letter typed
+  in the list goes to a language that starts with it; names and ids that hold the filter are listed in their own order; the
+  selected language stays selected while it's listed; the pause is 400 ms, and what's said names the selected language.
+- [x] tests: fuzzy ranking cases (file name beats folder, word starts beat the middle, exact beats
   fuzzy, no match); the dialog's MSAA names; Down moves into the list; typing in the list returns to
   the box with the character; Enter and Escape; the count announced once after a burst of typing
-- [ ] validation commands pass
+- [x] validation commands pass
 
 ### Task 9: Quick Open
 

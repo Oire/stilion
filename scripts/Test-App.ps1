@@ -37,8 +37,9 @@ $parts = [ordered]@{
     coloring = "Coloring.ColoringControllerTests", "Coloring.ColoringLeavesEditingAloneTests",
         "Coloring.UiaProviderBlockerTests", "Coloring.ViewportTests", "Accessibility.ColoringSilenceTests"
     # Only what fails where no window is visible, and never a class that uses the clipboard: it would be the
-    # user's. A tree takes no new name from a field that isn't visible, and a scroll bar tells no change.
-    visible = "Ui.Panes.ExplorerPaneTests", "Editing.SidewaysScrollerTests"
+    # user's. A tree takes no new name from a field that isn't visible, a scroll bar tells no change, and a list box
+    # doesn't tell of an item selected from code.
+    visible = "Ui.Panes.ExplorerPaneTests", "Editing.SidewaysScrollerTests", "Accessibility.FilterListSilenceTests"
 }
 
 if (-not $NoBuild) {

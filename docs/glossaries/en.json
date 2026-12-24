@@ -506,6 +506,10 @@
       "context": "A place where the text was found"
     },
     {
+      "term": "match, of a filter",
+      "context": "An item of a list that fits what is typed in the filter box over it, such as a file or a command"
+    },
+    {
       "term": "wrapped to the top, wrapped to the bottom",
       "context": "A search went past the end or the start of the file and went on from the other side"
     },

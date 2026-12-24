@@ -655,6 +655,12 @@
       "notes": "Feminine; from Notepad++, and from VS Code's commands on the selection. VS Code's find box says correspondance"
     },
     {
+      "term": "match, of a filter",
+      "translation": "résultat",
+      "context": "An item of a list that fits what is typed in the filter box over it, such as a file or a command",
+      "notes": "Not an occurrence, which is of a text: « 3 résultats »"
+    },
+    {
       "term": "go to line",
       "translation": "atteindre la ligne",
       "avoid": [

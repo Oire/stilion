@@ -447,6 +447,12 @@
       "notes": "Feminine; plural התאמות. Match case is התאמת רישיות, from Word's התאם רישיות"
     },
     {
+      "term": "match, of a filter",
+      "translation": "התאמה",
+      "context": "An item of a list that fits what is typed in the filter box over it, such as a file or a command",
+      "notes": "The same word as a match's in the text; plural התאמות"
+    },
+    {
       "term": "wrapped to the top, wrapped to the bottom",
       "translation": "החיפוש המשיך מתחילת הקובץ, החיפוש המשיך מסוף הקובץ",
       "context": "A search went past the end or the start of the file and went on from the other side",

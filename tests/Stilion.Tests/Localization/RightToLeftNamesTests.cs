@@ -171,6 +171,32 @@ public sealed class RightToLeftNamesTests: IDisposable {
         }
     });
 
+    // Commands with their shortcuts read right to left; files and their folders are bare, and read left to right.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task AListWithAFilterShowsBothTextsWhole(bool isLeftToRight) => Gui.Run(() => {
+        using InterfaceLanguageScope scope = new("he");
+        Frame parent = new(null, nameof(RightToLeftNamesTests));
+        try {
+            using FilterListDialog dialog = new(
+                parent,
+                new FilterListLabels("a", "&b", "&c", "c"),
+                [new FilterListItem("הגדרות", "Ctrl+,"), new FilterListItem(".gitignore", ".github")],
+                new CapturingAnnouncer(),
+                isLeftToRight: isLeftToRight
+            );
+
+            dialog.List.Items.Should().Equal(isLeftToRight
+                ? ["הגדרות, Ctrl+,", ".gitignore, .github"]
+                : [$"הגדרות, Ctrl+,{Mark}", $".gitignore, {Mark}.github"]);
+            var style = NativeMethods.GetWindowLongPtr(dialog.List.NativeHandle, EditStyle.GwlExStyle) & EditStyle.WsExRtlReading;
+            (style != 0).Should().Be(isLeftToRight);
+        } finally {
+            parent.Destroy();
+        }
+    });
+
     // Windows takes a menu item with no mnemonic by its first character, which a mark would be.
     [Fact]
     public Task AMenuItemIsStillTakenByItsFirstCharacter() => Gui.Run(() => {
