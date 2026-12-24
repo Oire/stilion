@@ -48,6 +48,11 @@ internal static class WindowCatalog {
             "a.txt",
             new CapturingAnnouncer()
         )),
+        ("Command Palette", static parent => new CommandPaletteDialog(
+            parent,
+            [new AppCommand { Id = CommandId.Save, Menu = CommandMenu.File, Group = 0, Label = _("&Save"), Run = static () => { } }],
+            new CapturingAnnouncer()
+        )),
         ("Encoding", static parent => new EncodingDialog(parent, _("Save with Encoding"), EncodingDialog.ChoicesFor(true), null)),
         ("Update", static parent => new UpdateDialog(
             parent,

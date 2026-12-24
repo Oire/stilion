@@ -560,7 +560,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <summary>What Edit's commands work on: the field with the focus, or else the current editor; null for neither.</summary>
     private TextCtrl? EditedText => FocusedField ?? Tabs.Current?.Editor;
 
-    /// <summary>The window's commands, which its menus are built from.</summary>
+    /// <summary>The window's commands, which its menus are built from, and which the command palette lists.</summary>
     internal CommandCatalog Commands { get; }
 
     /// <summary>What the window announces through: prism's screen reader, or else its live region.</summary>
@@ -582,6 +582,12 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// it, since the dialog waits for the user.
     /// </summary>
     internal Func<CodeLanguage?, LanguageChoice?> ChooseLanguage { get; set; }
+
+    /// <summary>
+    /// Shows the command palette, and gives what closed it, <see cref="StandardId.Ok"/> once a command was chosen; tests
+    /// replace it, since the dialog waits for the user.
+    /// </summary>
+    internal Func<CommandPaletteDialog, int> ShowPaletteDialog { get; set; } = static dialog => dialog.ShowModal();
 
     /// <summary>
     /// Reads what Windows shows, light, dark or high contrast, and its window colors
@@ -1668,7 +1674,18 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Shortcut = "Ctrl+K N",
             Run = () => ShowNotifications(null),
         });
-        // Moving between the panes comes first, as VS Code's F6 and Shift+F6.
+        Commands.Add(new AppCommand {
+            Id = CommandId.CommandPalette,
+            Menu = CommandMenu.View,
+            // First, as VS Code's View menu has it.
+            Group = -3,
+            // TRANSLATORS: Opens a list of every command of the menus, to find one by its name and run it.
+            Label = _("Co&mmand Palette..."),
+            // VS Code's; its other one, F1, is kept for Help, User Manual.
+            Shortcut = "Ctrl+Shift+P",
+            Run = ShowCommandPalette,
+        });
+        // Moving between the panes comes next, as VS Code's F6 and Shift+F6.
         Commands.Add(new AppCommand {
             Id = CommandId.NextPane,
             Menu = CommandMenu.View,
@@ -2255,6 +2272,46 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         }
 
         Tabs.FocusCurrent();
+    }
+
+    /// <summary>
+    /// View, Command Palette: lists the commands that can be done now (<see cref="CommandPaletteDialog"/>), gives the focus
+    /// back to what had it, and then runs the command chosen, as its menu item would there.
+    /// </summary>
+    /// <remarks>
+    /// What can be done depends on where the focus is, as Edit's commands do, so the commands are asked before the dialog
+    /// takes it, and the one chosen again once it's back. The explorer's commands act on the item selected in its tree, so
+    /// they're listed only from there: from the editor, "Explorer: Delete" would delete a file the user isn't on.
+    /// </remarks>
+    private void ShowCommandPalette() {
+        var focused = FindFocusToGiveBack();
+        if (PaneNavigator.IsRenameField(FindFocus())) {
+            // The field goes as the dialog opens, and what is run then runs from the tree: so it is asked from there.
+            focused!.SetFocus();
+        }
+
+        var isInExplorer = ReferenceEquals(Navigator.Current?.Window, Explorer);
+        CommandId? chosen;
+        using (CommandPaletteDialog dialog = new(
+            this,
+            [
+                .. Commands.ListEnabled().Where(command =>
+                    command.Id != CommandId.CommandPalette && (isInExplorer || command.Menu != CommandMenu.Explorer)),
+            ],
+            Announcer
+        )) {
+            chosen = ShowPaletteDialog(dialog) == StandardId.Ok ? dialog.Chosen : null;
+        }
+
+        if (!IsOpen) {
+            return;
+        }
+
+        FocusAgain(focused);
+        if (chosen is { } id) {
+            Commands.NoteUsed(id);
+            Commands.Run(id);
+        }
     }
 
     /// <summary>

@@ -6,7 +6,7 @@ namespace Oire.Stilion.Ui.Commands;
 /// <summary>
 /// One command of the <see cref="CommandCatalog"/>: what its menu item says and where it goes, its
 /// shortcut, what it does, and whether it can be done now. Menus are built from these
-/// (<see cref="MenuBuilder"/>), and Phase 3's command palette lists them.
+/// (<see cref="MenuBuilder"/>), and the command palette lists them (<see cref="Dialogs.CommandPaletteDialog"/>).
 /// </summary>
 internal sealed record AppCommand {
     /// <summary>The command's id, which its menu item sends.</summary>

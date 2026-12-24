@@ -230,6 +230,12 @@
       "context": "Something Stilion does, on a menu or by its shortcut"
     },
     {
+      "term": "command palette",
+      "translation": "палітра команд",
+      "context": "The dialog that lists every command of the menus, to find one by its name and run it",
+      "notes": "Feminine. VS Code's word, translated"
+    },
+    {
       "term": "shortcut",
       "translation": "сполучення клавіш",
       "context": "The keys of a command, such as Ctrl+S",

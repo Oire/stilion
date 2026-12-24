@@ -227,6 +227,12 @@
       "notes": "Feminine"
     },
     {
+      "term": "command palette",
+      "translation": "פלטת הפקודות",
+      "context": "The dialog that lists every command of the menus, to find one by its name and run it",
+      "notes": "Feminine. Not לוח, which is the clipboard"
+    },
+    {
       "term": "action",
       "translation": "פעולה",
       "context": "What a notification offers to do about it, on a button",

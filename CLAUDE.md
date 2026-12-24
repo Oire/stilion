@@ -74,7 +74,7 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   so Tab reaches them: wxWidgets leaves a read-only single-line field out of Tab's order otherwise.
 - **Keyboard alternatives:** every mouse interaction has a keyboard equivalent. No exceptions.
 - **Commands and menus:** every command is an `AppCommand` in the window's `CommandCatalog`, added
-  once it works, and the menus are built from it (`MenuBuilder`). Every menu and item has a
+  once it works, and the menus are built from it (`MenuBuilder`); the command palette lists it. Every menu and item has a
   mnemonic and shows its shortcut. The catalog and the builder refuse a label without a mnemonic,
   an id or a shortcut taken twice, a menu holding a single item, Ctrl+Alt with a letter (AltGr on
   Polish and other layouts) or with an arrow (graphics drivers rotate the screen with it, NVDA and

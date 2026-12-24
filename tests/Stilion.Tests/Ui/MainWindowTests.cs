@@ -205,11 +205,12 @@ public sealed class MainWindowTests: IDisposable {
 
     // Word Wrap waited on the Edit menu until Change Language gave View a second command.
     [Fact]
-    public Task PutsThePanesWordWrapAndTheLanguageCommandsOnTheViewMenu() => WithWindow(window => {
+    public Task PutsThePaletteThePanesWordWrapAndTheLanguageCommandsOnTheViewMenu() => WithWindow(window => {
         var view = window.MenuBar!.Menus[2];
 
         var items = view.Items.Where(item => !item.IsSeparator).ToList();
-        items.Take(13).Select(item => item.Id).Should().Equal(
+        items.Take(14).Select(item => item.Id).Should().Equal(
+            (int)CommandId.CommandPalette,
             (int)CommandId.NextPane,
             (int)CommandId.PreviousPane,
             (int)CommandId.Explorer,
@@ -224,11 +225,11 @@ public sealed class MainWindowTests: IDisposable {
             (int)CommandId.ChangeLanguage,
             (int)CommandId.ImportLanguage
         );
-        items.Should().HaveCount(14);
-        items[13].SubMenu.Should().BeSameAs(window.ThemeMenu.Submenu, "View, Theme comes last");
-        view.Items.Select(item => item.IsSeparator).Take(12).Should().Equal(
-            [false, false, true, false, false, false, false, false, false, false, false, true],
-            "moving between the panes, then the explorer, the panel, their sizes and the panel's pages, each a group of its own"
+        items.Should().HaveCount(15);
+        items[14].SubMenu.Should().BeSameAs(window.ThemeMenu.Submenu, "View, Theme comes last");
+        view.Items.Select(item => item.IsSeparator).Take(14).Should().Equal(
+            [false, true, false, false, true, false, false, false, false, false, false, false, false, true],
+            "the command palette, moving between the panes, then the explorer, the panel, their sizes and the panel's pages, each a group of its own"
         );
         window.MenuBar!.Menus[1].Items.Select(item => item.Id).Should().NotContain((int)CommandId.WordWrap);
     });
@@ -336,6 +337,7 @@ public sealed class MainWindowTests: IDisposable {
             [CommandId.ShorterPanel] = "Ctrl+K Down",
             [CommandId.WordWrap] = "Alt+Z",
             [CommandId.ChangeLanguage] = "Ctrl+K M",
+            [CommandId.CommandPalette] = "Ctrl+Shift+P",
             [CommandId.GoToFile] = "Ctrl+P",
             [CommandId.GoToLine] = "Ctrl+G",
             [CommandId.NextSearchResult] = "F4",

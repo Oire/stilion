@@ -236,6 +236,10 @@
       "context": "Something Stilion does, on a menu or by its shortcut"
     },
     {
+      "term": "command palette",
+      "context": "The dialog that lists every command of the menus, to find one by its name and run it"
+    },
+    {
       "term": "action",
       "context": "What a notification offers to do about it, on a button"
     },

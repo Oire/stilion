@@ -60,6 +60,30 @@ public sealed class CommandCatalogTests {
     }
 
     [Fact]
+    public void ListsWhatCanBeDoneAsTheMenusHaveItAfterWhatWasUsedLast() {
+        CommandCatalog catalog = new();
+        var canCut = false;
+        catalog.Add(Command(CommandId.About, "&About") with { Menu = CommandMenu.Help });
+        catalog.Add(Command(CommandId.Exit, "E&xit") with { Group = 9 });
+        catalog.Add(Command(CommandId.Cut, "Cu&t", isEnabled: () => canCut) with { Menu = CommandMenu.Edit });
+        catalog.Add(Command(CommandId.Open));
+        catalog.Add(Command(CommandId.New, "&New"));
+        IEnumerable<CommandId> Ids() => catalog.ListEnabled().Select(static command => command.Id);
+
+        Ids().Should().Equal(CommandId.Open, CommandId.New, CommandId.Exit, CommandId.About);
+
+        catalog.NoteUsed(CommandId.About);
+        catalog.NoteUsed(CommandId.Cut);
+        catalog.NoteUsed(CommandId.New);
+        catalog.NoteUsed(CommandId.About);
+        catalog.Run(CommandId.Exit);
+        Ids().Should().Equal(CommandId.About, CommandId.New, CommandId.Open, CommandId.Exit);
+
+        canCut = true;
+        Ids().Should().Equal(CommandId.About, CommandId.New, CommandId.Cut, CommandId.Open, CommandId.Exit);
+    }
+
+    [Fact]
     public void DoesWhatACommandDoesWhenRefusedWhenItCantBeDone() {
         CommandCatalog catalog = new();
         var runs = 0;

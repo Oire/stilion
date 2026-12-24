@@ -47,7 +47,7 @@ the bottom pane, and ships `rg.exe` in that installer.
 - [x] Enter on a match, or F4 and Shift+F4 from anywhere, open the match with it selected
 - [x] Ctrl+P opens Quick Open, which finds files by fuzzy name, respecting `.gitignore` and the exclude
   settings, and opens one at a line with `name:line`
-- [ ] Ctrl+Shift+P opens the command palette, which lists every enabled command with its shortcut and
+- [x] Ctrl+Shift+P opens the command palette, which lists every enabled command with its shortcut and
   runs the one chosen
 - [ ] the first search result arrives in under 200 ms in a 10,000-file project, in the published
   build's measurements
@@ -557,17 +557,28 @@ The bottom pane this task used to add came with Phase 2.
 - Create: `src/Stilion/Ui/Dialogs/CommandPaletteDialog.cs`
 - Modify: `src/Stilion/Ui/Commands/CommandCatalog.cs` (recently used commands)
 - Create: `tests/Stilion.Tests/Ui/Dialogs/CommandPaletteDialogTests.cs`
+- ➕ Modify: `MainWindow.cs` (what is listed, and running the one chosen), `CommandId.cs`, `MenuText.cs` (`NameOf`), the
+  catalogs and glossaries; `WindowCatalog.cs`, `TextDirectionTests.cs`, `MainWindowTests.cs`, `CommandCatalogTests.cs`
+- ➕ Create: `tests/Stilion.Tests/Ui/Commands/MenuTextTests.cs`
 
 #### Steps
-- [ ] View, Command Palette (Ctrl+Shift+P only; F1 stays free for Help, User Manual, in Phase 7): a
+- [x] View, Command Palette (Ctrl+Shift+P only; F1 stays free for Help, User Manual, in Phase 7): a
   `FilterListDialog` labeled "Command" and "Commands", listing every command enabled right now as "Menu: Label" ("File: Save
   As") with its shortcut as the secondary text; recently used first with an empty filter.
-- [ ] Choosing a command closes the dialog, returns the focus to where it was, then runs the command,
+  ➕ Without the three dots of "Save As...", and with the keys' names in the interface language. After the recently used,
+  the order of the menus.
+  ➕ What is enabled is asked where the focus was, before the palette takes it: Edit's commands work on the field with the
+  focus. The explorer's commands ("Explorer: Rename") are listed only when it was in the explorer: from the editor, they
+  would act on a file the user isn't on.
+  ➕ Recently used counts what was chosen in the palette, not in a menu or by a shortcut, and is kept as long as the window
+  is open.
+- [x] Choosing a command closes the dialog, returns the focus to where it was, then runs the command,
   so a command that opens a dialog or moves the focus starts from the right place.
-- [ ] The palette doesn't list itself.
-- [ ] tests: every enabled catalog command is listed with its shortcut; disabled ones aren't; running
+  ➕ It is asked again there whether it can be done, and says why when it no longer can.
+- [x] The palette doesn't list itself.
+- [x] tests: every enabled catalog command is listed with its shortcut; disabled ones aren't; running
   one from the palette has the same effect as its menu item; recently used order
-- [ ] validation commands pass
+- [x] validation commands pass
 
 ### Task 11: Measure search against its budget
 

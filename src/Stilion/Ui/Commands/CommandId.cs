@@ -153,6 +153,11 @@ internal enum CommandId {
     /// <summary>The explorer's Delete: the selected item, to the Recycle Bin, asking first unless the user turned that off.</summary>
     DeleteItem,
 
+    /// <summary>
+    /// View, Command Palette (Ctrl+Shift+P): lists the commands that can be done now, and runs the one chosen.
+    /// </summary>
+    CommandPalette,
+
     /// <summary>View, Next Pane (F6): the focus to the next pane shown: the explorer, the editor or the bottom pane.</summary>
     NextPane,
 

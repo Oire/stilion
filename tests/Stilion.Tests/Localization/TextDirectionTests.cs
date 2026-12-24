@@ -60,6 +60,8 @@ public sealed class TextDirectionTests {
                 FindDialog find => [find.FindField, find.ReplaceField],
                 GoToLineDialog goTo => [goTo.Field],
                 NameDialog names => [names.Field],
+                // The names of commands are in Hebrew.
+                CommandPaletteDialog => [],
                 FilterListDialog list => [list.Filter],
                 SettingsDialog settings => [settings.Files.Excludes],
                 _ => [],
@@ -81,11 +83,16 @@ public sealed class TextDirectionTests {
     public Task AnyOtherFieldIsRightToLeftInHebrew() => Gui.Run(() => {
         using var scope = ScopeOf("he");
 
+        var palettes = 0;
         WindowCatalog.WithDialogs((_, dialog) => {
             if (dialog is UpdateDialog update) {
                 IsLeftToRight(update.Notes).Should().BeFalse("the release notes are in Hebrew");
+            } else if (dialog is CommandPaletteDialog palette) {
+                IsLeftToRight(palette.Filter).Should().BeFalse("the names of commands are in Hebrew");
+                palettes++;
             }
         });
+        palettes.Should().Be(1);
     });
 
     [Theory]
