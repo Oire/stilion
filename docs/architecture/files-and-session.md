@@ -21,8 +21,8 @@ these files.
   `%LOCALAPPDATA%\Oire\Stilion`. Help, Open Settings
   Folder and Open Log Folder open them. The settings, the session and imported themes are written
   through a temporary file in the same folder and a rename (`SafeFileWriter`); a settings or session file that doesn't parse
-  is set aside with `.bad` and logged, and the app starts with the defaults or nothing to restore. A check run (`--smoke`, `--measure-coloring`) and a copy run apart
-  (`--instance <name>`) keep everything under `%TEMP%` (`AppFolders.ForCheckRun`), never in the
+  is set aside with `.bad` and logged, and the app starts with the defaults or nothing to restore. A check run
+  (`--smoke`, `--measure-coloring`, `--measure-search`) and a copy run apart (`--instance <name>`) keep everything under `%TEMP%` (`AppFolders.ForCheckRun`), never in the
   user's folders. Tests use a folder of their run's own (`TestFolders`), never the check runs'.
 - **Downloaded tools** (`ToolDownloader`, `AppFolders.GetToolFolder`) are in `tools\<tool>\<version>`, at the version
   `src/Stilion/Tools/tools.json` pins, which `stilion.exe` embeds. Only the user's own action downloads one, over HTTPS,

@@ -324,7 +324,7 @@ build isn't signed, so Windows says that its publisher is unknown. The
 [installer's own README](installer/README.md) says the rest: what it installs, silent installs, and how to
 test it.
 
-### Measuring startup and coloring
+### Measuring startup, coloring and search
 
 ```
 ./scripts/Measure-Performance.ps1
@@ -336,11 +336,13 @@ first run cold), with a session of several tabs and a folder to restore, and as 
 handing a file to the one running; each copy runs apart from the Stilion in use, with its settings
 and session in a temporary folder. Then coloring: the published build runs with
 `--measure-coloring` on a 5,000-line sample in each language, against the lines in view colored
-within 300 ms of opening and a keystroke colored in under 16 ms at the 95th percentile. The numbers
-go to `artifacts/startup.json` and `artifacts/measurements.json`. It takes about ten minutes, with
-windows opening, closing and taking the focus. Add `-NoPublish` to measure the build already in
-`artifacts/publish`, or `-StartupOnly` to skip coloring. The numbers depend on the machine, so CI
-doesn't run it.
+within 300 ms of opening and a keystroke colored in under 16 ms at the 95th percentile. Search comes
+last: the published build runs with `--measure-search`, which searches a sample project of 10,000 files
+in the temporary folder, against the first result within 200 ms. The numbers go to
+`artifacts/startup.json`, `artifacts/measurements.json` and `artifacts/search.json`. It takes about ten
+minutes, with windows opening, closing and taking the focus. Add `-NoPublish` to measure the build
+already in `artifacts/publish`, or `-StartupOnly` to skip coloring and search. The numbers depend on
+the machine, so CI doesn't run it.
 
 ## Contributing
 

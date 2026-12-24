@@ -1,8 +1,5 @@
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using System.Text.Json;
-using Microsoft.Win32;
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Coloring.Tom;
 using Oire.Stilion.Services;
@@ -145,15 +142,11 @@ internal static class ColoringMeasurer {
 
         return new ColoringMeasurements(
             measuredAt,
-            GetProcessorName(),
-            $"Windows {Environment.OSVersion.Version}",
-            RuntimeInformation.FrameworkDescription,
-            IsNativeAot: !RuntimeFeature.IsDynamicCodeSupported,
-#if DEBUG
-            IsDebugBuild: true,
-#else
-            IsDebugBuild: false,
-#endif
+            RunEnvironment.Processor,
+            RunEnvironment.Windows,
+            RunEnvironment.Runtime,
+            RunEnvironment.IsNativeAot,
+            RunEnvironment.IsDebugBuild,
             options.LineCount,
             samples
         );
@@ -533,10 +526,4 @@ internal static class ColoringMeasurer {
     /// </summary>
     internal static string WithoutBlockComments(string text) =>
         text.Replace("/*", "//", StringComparison.Ordinal).Replace("*/", "//", StringComparison.Ordinal);
-
-    /// <summary>The processor's name, as Windows keeps it in the registry.</summary>
-    private static string GetProcessorName() {
-        using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
-        return (key?.GetValue("ProcessorNameString") as string)?.Trim() ?? "unknown";
-    }
 }

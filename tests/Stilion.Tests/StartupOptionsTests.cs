@@ -156,7 +156,7 @@ public sealed class StartupOptionsTests: IDisposable {
     public void NothingOpensTheWindow() {
         var options = StartupOptions.Parse([]);
 
-        options.Should().BeEquivalentTo(new StartupOptions(IsSmoke: false, IsMeasuringColoring: false, OutputPath: null));
+        options.Should().BeEquivalentTo(new StartupOptions(false, false, false, OutputPath: null));
         options.IsCheckRun.Should().BeFalse();
         options.Paths.Should().BeEmpty();
         options.InstanceName.Should().BeNull();
@@ -174,8 +174,16 @@ public sealed class StartupOptionsTests: IDisposable {
     [Fact]
     public void ReadsTheMeasurementsAndTheirFileInAnyOrder() {
         StartupOptions.Parse(["--measure-coloring", "--out", "a.json"])
-            .Should().BeEquivalentTo(new StartupOptions(IsSmoke: false, IsMeasuringColoring: true, OutputPath: "a.json"));
+            .Should().BeEquivalentTo(new StartupOptions(false, IsMeasuringColoring: true, false, OutputPath: "a.json"));
         StartupOptions.Parse(["--out", "a.json", "--measure-coloring"]).OutputPath.Should().Be("a.json");
+    }
+
+    [Fact]
+    public void ReadsTheSearchMeasurementsAsACheckRun() {
+        var options = StartupOptions.Parse(["--measure-search", "--out", "a.json"]);
+
+        options.Should().BeEquivalentTo(new StartupOptions(false, false, IsMeasuringSearch: true, OutputPath: "a.json"));
+        options.IsCheckRun.Should().BeTrue("it never claims the instance, nor touches the user's files");
     }
 
     [Fact]
@@ -248,7 +256,7 @@ public sealed class StartupOptionsTests: IDisposable {
         int runResult,
         int expected
     ) {
-        StartupOptions options = new(isSmoke, IsMeasuringColoring: false, OutputPath: null);
+        StartupOptions options = new(isSmoke, false, false, OutputPath: null);
 
         options.GetExitCode(loopResult, runResult).Should().Be(expected);
     }

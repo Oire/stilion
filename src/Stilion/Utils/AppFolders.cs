@@ -36,8 +36,8 @@ internal sealed class AppFolders {
     );
 
     /// <summary>
-    /// The folders of a check run (<c>--smoke</c>, <c>--measure-coloring</c>), both under the
-    /// temporary folder the run already writes its failure to, so a check never touches the user's
+    /// The folders of a check run (<c>--smoke</c>, <c>--measure-coloring</c>, <c>--measure-search</c>), both under
+    /// the temporary folder the run already writes its failure to, so a check never touches the user's
     /// files.
     /// </summary>
     public static AppFolders ForCheckRun() => new(Path.GetTempPath(), Path.GetTempPath());

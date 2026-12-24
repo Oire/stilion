@@ -8,11 +8,17 @@ namespace Oire.Stilion;
 /// <summary>What the command line asks the app to do.</summary>
 /// <param name="IsSmoke"><see cref="CommandLine.Smoke"/>: run the smoke check and exit.</param>
 /// <param name="IsMeasuringColoring"><see cref="CommandLine.MeasureColoring"/>: measure coloring and exit.</param>
+/// <param name="IsMeasuringSearch"><see cref="CommandLine.MeasureSearch"/>: measure search and exit.</param>
 /// <param name="OutputPath">
 /// The file after <see cref="CommandLine.Out"/>; null when there's no <see cref="CommandLine.Out"/>,
 /// or nothing after it.
 /// </param>
-internal sealed partial record StartupOptions(bool IsSmoke, bool IsMeasuringColoring, string? OutputPath) {
+internal sealed partial record StartupOptions(
+    bool IsSmoke,
+    bool IsMeasuringColoring,
+    bool IsMeasuringSearch,
+    string? OutputPath
+) {
     /// <summary>
     /// The folders and files to open, as typed: every argument that isn't an option, nor the value of
     /// one, in order. <see cref="Resolve"/> finds what each is.
@@ -29,7 +35,7 @@ internal sealed partial record StartupOptions(bool IsSmoke, bool IsMeasuringColo
     public bool IsVersion { get; init; }
 
     /// <summary>Whether the app runs a check and exits with its result, rather than opening the window.</summary>
-    public bool IsCheckRun => IsSmoke || IsMeasuringColoring;
+    public bool IsCheckRun => IsSmoke || IsMeasuringColoring || IsMeasuringSearch;
 
     /// <summary>
     /// Whether the copy runs apart from the Stilion in use (<see cref="CommandLine.Instance"/>), its
@@ -71,6 +77,7 @@ internal sealed partial record StartupOptions(bool IsSmoke, bool IsMeasuringColo
         return new StartupOptions(
             args.Contains(CommandLine.Smoke, StringComparer.Ordinal),
             args.Contains(CommandLine.MeasureColoring, StringComparer.Ordinal),
+            args.Contains(CommandLine.MeasureSearch, StringComparer.Ordinal),
             outputPath
         ) {
             Paths = paths,

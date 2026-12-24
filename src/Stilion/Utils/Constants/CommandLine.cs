@@ -21,7 +21,15 @@ internal static class CommandLine {
     /// </summary>
     public const string MeasureColoring = "--measure-coloring";
 
-    /// <summary>Followed by the file <see cref="MeasureColoring"/> writes its measurements to.</summary>
+    /// <summary>
+    /// Measures search (see <c>SearchMeasurer</c>), with no window, writes the measurements as JSON to the file after
+    /// <see cref="Out"/>, and exits.
+    /// </summary>
+    public const string MeasureSearch = "--measure-search";
+
+    /// <summary>
+    /// Followed by the file <see cref="MeasureColoring"/> or <see cref="MeasureSearch"/> writes its measurements to.
+    /// </summary>
     public const string Out = "--out";
 
     /// <summary>
@@ -29,6 +37,11 @@ internal static class CommandLine {
     /// failure to.
     /// </summary>
     public const string MeasureColoringFailureFileName = $"{App.CommandName}-measure-coloring.txt";
+
+    /// <summary>
+    /// The file in the temporary folder a failed <see cref="MeasureSearch"/> run writes its failure to.
+    /// </summary>
+    public const string MeasureSearchFailureFileName = $"{App.CommandName}-measure-search.txt";
 
     /// <summary>
     /// Prints the version to the terminal, file or pipe the command was typed in, and exits. The

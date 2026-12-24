@@ -1,4 +1,3 @@
-using System.Text.Json;
 using AwesomeAssertions;
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Measuring;
@@ -55,10 +54,7 @@ public sealed class ColoringMeasurerTests: IDisposable {
         exitCode.Should().Be(ExitCode.Success, File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : "");
         File.Exists(FailureFile).Should().BeFalse();
         var json = await File.ReadAllTextAsync(output, TestContext.Current.CancellationToken);
-        using (var document = JsonDocument.Parse(json)) {
-            ShouldBeFilled(document.RootElement, "measurements");
-        }
-
+        MeasurementsJson.ShouldBeFilled(json);
         var measurements = ColoringMeasurer.FromJson(json);
         ColoringMeasurer.ToJson(measurements).Should().Be(json, "the JSON round-trips through MeasurementsJsonContext");
         measurements.IsNativeAot.Should().BeFalse("the tests run under the JIT");
@@ -300,38 +296,5 @@ public sealed class ColoringMeasurerTests: IDisposable {
         Percentiles.Of([7]).Should().Be(new Percentiles(7, 7, 7));
         Percentiles.Of([1, 2, 3]).Should().Be(new Percentiles(2, 3, 3));
         ((Action)(() => Percentiles.Of([]))).Should().Throw<ArgumentException>();
-    }
-
-    /// <summary>
-    /// Every value in <paramref name="element"/> is there: no null, no empty text or list, no
-    /// negative number.
-    /// </summary>
-    private static void ShouldBeFilled(JsonElement element, string path) {
-        switch (element.ValueKind) {
-            case JsonValueKind.Object:
-                element.EnumerateObject().Should().NotBeEmpty(path);
-                foreach (var property in element.EnumerateObject()) {
-                    ShouldBeFilled(property.Value, $"{path}.{property.Name}");
-                }
-
-                break;
-            case JsonValueKind.Array:
-                element.GetArrayLength().Should().BePositive(path);
-                foreach (var item in element.EnumerateArray()) {
-                    ShouldBeFilled(item, $"{path}[]");
-                }
-
-                break;
-            case JsonValueKind.String:
-                element.GetString().Should().NotBeNullOrWhiteSpace(path);
-                break;
-            case JsonValueKind.Number:
-                element.GetDouble().Should().BeGreaterThanOrEqualTo(0, path);
-                break;
-            case JsonValueKind.True or JsonValueKind.False:
-                break;
-            default:
-                throw new InvalidOperationException($"{path} is {element.ValueKind}.");
-        }
     }
 }

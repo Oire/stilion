@@ -313,9 +313,9 @@ Before a change is done, these pass:
   `./installer/Test-Installer.ps1`, which really installs on the computer, only once its user has agreed
 
 `./scripts/Measure-Performance.ps1` measures startup (the window appearing, with an empty session,
-a session of several tabs, and a second copy handing over) and coloring against the budgets on the
+a session of several tabs, and a second copy handing over), coloring and search against the budgets on the
 published build; it isn't in CI, since the numbers depend on the machine. Run it, with JAWS running,
-after a change that may make startup or coloring slower, and say how busy the machine was.
+after a change that may make one of them slower, and say how busy the machine was.
 
 ## Public repository
 

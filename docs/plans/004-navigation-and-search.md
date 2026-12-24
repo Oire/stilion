@@ -587,18 +587,26 @@ The bottom pane this task used to add came with Phase 2.
 - Modify: `src/Stilion/StartupOptions.cs`, `src/Stilion/Program.cs`, `MeasurementsJsonContext.cs`,
   `scripts/Measure-Performance.ps1`, `src/Stilion/Utils/Constants/CommandLine.cs`
 - Create: `tests/Stilion.Tests/Measuring/SearchMeasurerTests.cs`
+- ➕ Create: `src/Stilion/Measuring/SearchKind.cs`, `SearchTimings.cs`, `RunEnvironment.cs` (the machine and the build,
+  shared with `ColoringMeasurer`), `tests/Stilion.Tests/Measuring/SampleProjectTests.cs`, `MeasurementsJson.cs`
+- ➕ Modify: `README.md`, `CLAUDE.md` and `docs/architecture/files-and-session.md`, where they name the measurements
 
 #### Steps
-- [ ] `SampleProject.Create(folder, fileCount)`: a deterministic project of `fileCount` source files in
+- [x] `SampleProject.Create(folder, fileCount)`: a deterministic project of `fileCount` source files in
   nested folders, built from `SampleSources`' four languages, with a `.gitignore` hiding one folder.
-- [ ] `SearchMeasurer`, reached with `--measure-search --out <file>`: in a 10,000-file sample project,
+  ➕ `fileCount` is what a search looks into; the hidden folder's files come on top. An empty `.git` folder makes ripgrep
+  follow the `.gitignore`, and the measurer fails when the hidden folder is searched all the same.
+- [x] `SearchMeasurer`, reached with `--measure-search --out <file>`: in a 10,000-file sample project,
   times from `SearchAsync`'s start to the first batch, and to the end, for a common word, a rare word,
   a regular expression and a case-sensitive whole word, 10 times each, the first cold; and the time to
   list the files for Quick Open.
-- [ ] `Measure-Performance.ps1` runs it after the coloring measurements, with the downloaded `rg`
+  ➕ It runs before the event loop, with no window. "Cold" is only the first run since the project was made: Windows
+  has just written the files, so they're still in memory. The rare word is in one file alone, the hardest case: its first
+  result may come only once most of the files were read.
+- [x] `Measure-Performance.ps1` runs it after the coloring measurements, with the downloaded `rg`
   (`STILION_RG`), and prints the first result against the 200 ms budget.
-- [ ] tests: a short run on a small sample project writes every field
-- [ ] validation commands pass (➕ `./scripts/Measure-Performance.ps1` itself waits for Task 13)
+- [x] tests: a short run on a small sample project writes every field
+- [x] validation commands pass (➕ `./scripts/Measure-Performance.ps1` itself waits for Task 13)
 
 ### Task 12: Update documentation
 
@@ -628,6 +636,8 @@ user says so.
 - [ ] `./scripts/Measure-Performance.ps1` with JAWS running: record the numbers beside Phase 1's (in
   `docs/spikes/coloring.md`, or in a new `docs/measurements.md` that takes Phase 1's numbers along, if that
   reads better), and say how busy the machine was
+  ➕ Search's rare word, in one file of the 10,000, is the case most likely to miss the 200 ms: opening every file, which
+  an antivirus program checks, takes most of its time. If it misses, ask the user whether the budget holds for it.
 - [ ] the silence tests on the real desktop (`./scripts/Test-App.ps1 -OnDesktop`)
 
 ## Technical details
