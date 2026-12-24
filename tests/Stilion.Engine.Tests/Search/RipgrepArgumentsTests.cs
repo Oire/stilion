@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Oire.Stilion.Engine.Search;
+using Oire.Stilion.Engine.Utils.Constants;
 
 namespace Oire.Stilion.Engine.Tests.Search;
 
@@ -10,7 +11,7 @@ public sealed class RipgrepArgumentsTests {
 
     [Fact]
     public void SearchesForPlainTextWithoutCaseByDefault() => ForSearch(new("red")).Should().Equal(
-        "--json", "--crlf", "--max-filesize", "100M", "--no-config", "--hidden", "--glob", "!.git", "--fixed-strings", "--ignore-case", "--", "red", "."
+        "--json", "--crlf", "--max-filesize", $"{FileLimit.MaximumMegabytes}M", "--no-config", "--hidden", "--glob", "!.git", "--fixed-strings", "--ignore-case", "--", "red", "."
     );
 
     [Fact]
@@ -24,7 +25,7 @@ public sealed class RipgrepArgumentsTests {
         };
 
         ForSearch(query, ["**/bin"]).Should().Equal(
-            "--json", "--crlf", "--max-filesize", "100M", "--no-config", "--hidden", "--glob", "!**/bin", "--glob", "!*.g.cs", "--glob", "!.git",
+            "--json", "--crlf", "--max-filesize", $"{FileLimit.MaximumMegabytes}M", "--no-config", "--hidden", "--glob", "!**/bin", "--glob", "!*.g.cs", "--glob", "!.git",
             "--case-sensitive", "--word-regexp",
             "--type-add", "stilion:*.cs", "--type-add", "stilion:*.txt", "--type", "stilion", "--", "r.d", "."
         );

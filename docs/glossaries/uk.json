@@ -632,6 +632,12 @@
       "translation": "Відкрити за допомогою Stilion",
       "context": "The command the installer can add to File Explorer's menu for files and folders",
       "notes": "Windows' own command is «Відкрити за допомогою»"
+    },
+    {
+      "term": "memory",
+      "translation": "пам'ять",
+      "context": "The computer's memory a program needs or that is free",
+      "notes": "Windows' word; «оперативна пам'ять» only where a disk could be meant"
     }
   ]
 }

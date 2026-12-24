@@ -382,6 +382,72 @@ internal sealed class EditorPage: Panel {
         UseLanguage(catalog.FindLanguage(fileName));
         // The control knows only \n, which keeps its positions and Value's in step.
         SetText(ToControlLineBreaks(text));
+        ShowAsOpened();
+        if (takeFocus) {
+            Editor.SetFocus();
+        }
+    }
+
+    /// <summary>
+    /// Does what <see cref="ShowText"/> does for a large text, in pieces, with the GUI thread free in between, so a dialog
+    /// can show how far it has come and be canceled, and the window goes on working. For a new page that isn't on a tab
+    /// yet (<see cref="EditorTabs.CreatePage"/>): until it ends, the text, the lines and the undo history are none's. The
+    /// focus stays where it is.
+    /// </summary>
+    /// <param name="text">The file's text; its line breaks may be <c>\r\n</c>, <c>\r</c> or <c>\n</c>.</param>
+    /// <param name="fileName">The file's name, which its language goes by, as in <see cref="ShowText"/>.</param>
+    /// <param name="turn">
+    /// About how long the GUI thread may be taken at once. Each time it's let go takes some 15 ms more, so a user who only
+    /// waits is served better by a longer one, and one who types meanwhile by a shorter one.
+    /// </param>
+    /// <param name="filled">Told what share of the text is in, from 0 to 1, after each turn; null to tell nobody.</param>
+    /// <param name="cancellationToken">Stops it, as closing the window must; the page is of no use then.</param>
+    /// <returns>Whether the editor holds the text as it is, its line breaks aside: RichEdit changes some characters.</returns>
+    internal async Task<bool> FillAsync(
+        string text,
+        string fileName,
+        TimeSpan turn,
+        Action<double>? filled,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(fileName);
+
+        if (Editor.LastPosition > 0) {
+            throw new InvalidOperationException("Only a new page's editor is filled in pieces.");
+        }
+
+        coloring?.Dispose();
+        coloring = null;
+        UseLanguage(catalog.FindLanguage(fileName));
+        var given = await Task.Run(() => ToControlLineBreaks(text), cancellationToken);
+        TextFiller filler = new(Editor, given, textFont, theme.DefaultForeground);
+        var started = Stopwatch.GetTimestamp();
+        while (!filler.IsDone) {
+            filler.PutNext();
+            if (Stopwatch.GetElapsedTime(started) >= turn) {
+                filled?.Invoke(filler.Share);
+                // Not a turn of the loop alone: what's posted comes before keys, painting and timers.
+                await Task.Delay(1, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                started = Stopwatch.GetTimestamp();
+            }
+        }
+
+        var held = filler.Finish();
+        await Task.Run(() => changes.Reset(held), cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        EditCount++;
+        SetTabStop();
+        ShowAsOpened();
+        return ReferenceEquals(held, given);
+    }
+
+    /// <summary>
+    /// Makes the text just put in a file's just opened: unmodified, with nothing to undo, the insertion point at the start,
+    /// and colored.
+    /// </summary>
+    private void ShowAsOpened() {
         Editor.EmptyUndoBuffer();
         // Nothing can come back in a font from before.
         hasFontChanged = false;
@@ -390,9 +456,6 @@ internal sealed class EditorPage: Panel {
         RememberSelection();
         canRedo = false;
         Restart();
-        if (takeFocus) {
-            Editor.SetFocus();
-        }
     }
 
     /// <summary>
@@ -486,15 +549,24 @@ internal sealed class EditorPage: Panel {
     internal void SetText(string text) {
         ArgumentNullException.ThrowIfNull(text);
 
-        Editor.ChangeValue(text);
+        var held = text;
+        if (text.Length == 0) {
+            Editor.ChangeValue(text);
+        } else {
+            TextFiller filler = new(Editor, text, textFont, theme.DefaultForeground);
+            while (!filler.IsDone) {
+                filler.PutNext();
+            }
+
+            held = filler.Finish();
+        }
+
         EditCount++;
-        changes.Reset(Editor.Value);
+        changes.Reset(held);
         RememberSelection();
         canRedo = Editor.CanRedo;
-        // New text comes in the control's own font, which isn't the editor's, and with RichEdit's own
-        // tab stop.
+        // New text comes with RichEdit's own tab stop.
         SetTabStop();
-        ApplyFont(0, Editor.LastPosition);
     }
 
     /// <summary>

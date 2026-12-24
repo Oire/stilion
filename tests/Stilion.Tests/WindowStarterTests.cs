@@ -132,6 +132,43 @@ public sealed class WindowStarterTests: IDisposable {
         });
     }
 
+    // Such a file takes many seconds: the next window and the command line don't wait for it, but the backups do.
+    [Fact]
+    public Task NothingWaitsForALargeFileOfTheSession() {
+        var large = WriteFile("large.sql", new string('x', 500));
+        var b = WriteFile("b.txt", "second\n");
+        WriteSession(large, b);
+
+        return WithStarter(async (starter, session, made, _) => {
+            starter.Start(null);
+            foreach (var window in made) {
+                window.Documents.UnaskedFileBytes = 100;
+                window.Documents.PiecewiseLength = 100;
+            }
+
+            var isLargeBack = false;
+            var isRestoring = false;
+            var noted = starter.Restored.ContinueWith(
+                _ => {
+                    isLargeBack = made[0].Tabs.Find(WorkspaceKind.Local, large) is not null;
+                    isRestoring = session.IsRestoring;
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.FromCurrentSynchronizationContext()
+            );
+            await noted.WaitAsync(Gui.Timeout);
+
+            made.Should().OnlyContain(window => window.IsShown);
+            made[1].Tabs.Find(WorkspaceKind.Local, b).Should().NotBeNull();
+            isLargeBack.Should().BeFalse();
+            isRestoring.Should().BeTrue("the large file's tab may have a backup");
+
+            await Gui.WaitUntil(() => !session.IsRestoring);
+            made[0].Page.Document.Path.Should().Be(large);
+        });
+    }
+
     [Fact]
     public Task WithNoSessionOpensOneWindowAndIsRestoredAtOnce() => WithStarter((starter, session, made, _) => {
         starter.Start(null);

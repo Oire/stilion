@@ -54,12 +54,12 @@ internal sealed class SearchedWorkspace(string root): IWorkspace {
     /// <summary>What reading a file waits for, given its name; null for nothing.</summary>
     public Func<string, Task>? BeforeRead { get; set; }
 
-    public async Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken) {
+    public async Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken, IProgress<long>? progress = null) {
         if (BeforeRead is { } wait) {
             await wait(inner.GetName(path));
         }
 
-        return await inner.ReadFileAsync(path, cancellationToken);
+        return await inner.ReadFileAsync(path, cancellationToken, progress);
     }
 
     public Task WriteFileAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) =>

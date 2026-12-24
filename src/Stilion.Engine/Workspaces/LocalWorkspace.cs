@@ -25,6 +25,9 @@ public sealed class LocalWorkspace: IWorkspace {
         TimeSpan.FromMilliseconds(400),
     ];
 
+    /// <summary>How many bytes are read at a time for whoever is told of the progress: 1 MB, a moment even over a network.</summary>
+    private const int ReadBlockLength = 1024 * 1024;
+
     /// <summary>How the temporary file a write goes through begins, so it can be told apart.</summary>
     private const string TemporaryFilePrefix = ".stilion-";
 
@@ -147,15 +150,73 @@ public sealed class LocalWorkspace: IWorkspace {
     }
 
     /// <inheritdoc/>
-    public async Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken) {
+    public async Task<byte[]> ReadFileAsync(
+        string path,
+        CancellationToken cancellationToken,
+        IProgress<long>? progress = null
+    ) {
         ArgumentException.ThrowIfNullOrEmpty(path);
 
         try {
             // Windows says "access denied" for a folder read as a file.
             ThrowIfFolder(path);
-            return await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+            return progress is null
+                ? await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false)
+                : await ReadInBlocksAsync(path, progress, cancellationToken).ConfigureAwait(false);
         } catch (Exception exception) when (IsFileSystemFailure(exception)) {
             throw Translate(path, exception);
+        }
+    }
+
+    /// <summary>
+    /// Reads the file a block at a time (<see cref="ReadBlockLength"/>), telling <paramref name="progress"/> after each. A
+    /// file that grows or shrinks meanwhile gives what it held as its end was reached.
+    /// </summary>
+    private static async Task<byte[]> ReadInBlocksAsync(
+        string path,
+        IProgress<long> progress,
+        CancellationToken cancellationToken
+    ) {
+        FileStream stream = new(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            // Read straight into the result.
+            bufferSize: 0,
+            FileOptions.Asynchronous | FileOptions.SequentialScan
+        );
+        await using (stream.ConfigureAwait(false)) {
+            if (stream.Length > Array.MaxLength) {
+                throw new IOException($"{path} is too large to be read whole.");
+            }
+
+            var content = GC.AllocateUninitializedArray<byte>((int)stream.Length);
+            var length = 0;
+            // Whether the file goes on past what it held when it was opened.
+            var beyond = new byte[1];
+            while (true) {
+                var isFull = length == content.Length;
+                var block = isFull ? beyond : content.AsMemory(length, Math.Min(ReadBlockLength, content.Length - length));
+                var read = await stream.ReadAsync(block, cancellationToken).ConfigureAwait(false);
+                if (read == 0) {
+                    break;
+                }
+
+                if (isFull) {
+                    Array.Resize(ref content, (int)Math.Min(Math.Max(content.Length * 2L, ReadBlockLength), Array.MaxLength));
+                    content[length] = beyond[0];
+                }
+
+                length += read;
+                progress.Report(length);
+            }
+
+            if (length < content.Length) {
+                Array.Resize(ref content, length);
+            }
+
+            return content;
         }
     }
 

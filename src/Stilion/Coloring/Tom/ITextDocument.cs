@@ -7,7 +7,8 @@ namespace Oire.Stilion.Coloring.Tom;
 /// <summary>
 /// TOM's <c>ITextDocument</c> (<c>tom.h</c>): a RichEdit control's document. Coloring goes through
 /// WxKit's <c>TextCtrl.SetStyles</c>; this stays for what WxKit doesn't offer: replacing a range
-/// without moving the selection (<see cref="TomDocument.Replace"/>).
+/// without moving the selection (<see cref="TomDocument.Replace"/>), and putting a long text in with none of it laid out
+/// meanwhile (<see cref="TomDocument.Freeze"/>).
 /// </summary>
 /// <remarks>
 /// The source generator builds the vtable in declaration order, so every method of <c>tom.h</c> is
@@ -65,11 +66,16 @@ internal partial interface ITextDocument {
     /// <summary>Slot 17, <c>Save</c>.</summary>
     void UnusedSave();
 
-    /// <summary>Slot 18, <c>Freeze</c>.</summary>
-    void UnusedFreeze();
+    /// <summary>
+    /// Slot 18, <c>Freeze</c>: the control neither lays out nor draws changes until <see cref="Unfreeze"/> has been called as
+    /// often.
+    /// </summary>
+    /// <returns>How many times it's frozen.</returns>
+    int Freeze();
 
-    /// <summary>Slot 19, <c>Unfreeze</c>.</summary>
-    void UnusedUnfreeze();
+    /// <summary>Slot 19, <c>Unfreeze</c>: takes back one <see cref="Freeze"/>.</summary>
+    /// <returns>How many are left.</returns>
+    int Unfreeze();
 
     /// <summary>Slot 20, <c>BeginEditCollection</c>.</summary>
     void UnusedBeginEditCollection();

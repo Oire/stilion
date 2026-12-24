@@ -24,6 +24,9 @@ internal sealed record QuestionButtons {
     /// <summary>A binary file: opens it anyway, or not.</summary>
     public static QuestionButtons Open => new(_("&Open"), _("Do&n't Open"));
 
+    /// <summary>A file so large that opening it takes long: opens it, or not.</summary>
+    public static QuestionButtons OpenLarge => new(_("&Open"), _("Cancel"));
+
     /// <summary>A modified file to read again in another encoding.</summary>
     public static QuestionButtons Reopen => new(_("&Reopen"), _("Do&n't Reopen"));
 

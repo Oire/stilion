@@ -484,6 +484,32 @@ public sealed class SearchResultOpeningTests {
         Shown(search).Name.Should().Be("b.cs");
     });
 
+    // Its focus comes back to the editor as the dialog closes, so the screen reader reads the match's line by itself, as in
+    // another tab.
+    [Fact]
+    public Task ASlowFileWhoseDialogShowsHasItsMatchSelectedAndNothingAnnounced() => WithResults(async search => {
+        var openings = search.Window.Documents.Openings;
+        openings.Delay = TimeSpan.FromMilliseconds(20);
+        search.Window.Editor.HasFocus.Should().BeTrue();
+        var reading = Hold(search, "a.cs");
+
+        var opening = Next(search);
+        await Gui.WaitUntil(() => openings.Shown?.Dialog is { IsModal: true });
+        openings.Shown!.Dialog!.CancelButton.HasFocus.Should().BeTrue();
+        search.Pane.Selected.Should().BeNull("the tree stays as it was until the file is open");
+        reading.SetResult();
+        await opening;
+
+        Shown(search).Should().Be(("a.cs", "red", 6));
+        search.Window.Editor.HasFocus.Should().BeTrue();
+        search.Pane.Selected.Should().BeSameAs(search.Pane.Files[0].Matches[0]);
+        search.Announcer.Messages.Should().BeEmpty();
+
+        // The next match of the same file is announced as ever.
+        await Next(search);
+        search.Announcer.Messages.Should().Equal(SecondLine);
+    });
+
     [Fact]
     public Task TheTabClosedMeanwhileOpensNothingAndFailsNothing() => WithResults(async search => {
         var tabs = search.Window.Tabs;

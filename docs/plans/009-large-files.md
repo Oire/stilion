@@ -60,6 +60,18 @@ follow the code, and mark the change with "➕".
 
 ### How it works before this phase
 
+➕ What Phase 3's last task built (`004-navigation-and-search.md`, Task 12a), checked on 2026-12-24:
+
+- The progress dialog is `OpeningDialog`, shown by `FileOpenings` and `FileOpening`, which work out the percentage; close it
+  with `CloseAsync` before anything else is shown (`docs/architecture/files-and-session.md`). Its bar can go without a
+  percentage. A scan that can tell how far it is needs only `Report`.
+- The warning is `DocumentService.MayBeThisLargeAsync`, `DescribeCost` and `OpeningCost`, `FileLimit.UnaskedMegabytes`,
+  `QuestionButtons.OpenLarge`, `DocumentService.ReloadLimitOf`, and the restore's part for large files
+  (`IsLargeAsync`, and what is about `large` in `MainWindow.RestoreAsync` and `WindowStarter`). These go with it.
+- `IWorkspace.ReadFileAsync` tells its progress now.
+- `TextFiller` puts a text into the editor in pieces, in its font from the start, at 80 to 100 ms a megabyte: what Task 1
+  should measure the swap of parts with. Before it, a megabyte of Russian took over a minute.
+
 - `IWorkspace` reads and writes whole files as one `byte[]` (`ReadFileAsync`, `WriteFileAsync`): no ranges, no
   streams, no progress. `LocalWorkspace` writes a temporary file beside the target, then replaces the target.
 - `DocumentService` opens (`OpenAsync`, `ReadAsync`), restores, reloads and saves (`WriteNowAsync`, which writes

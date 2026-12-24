@@ -74,6 +74,7 @@ internal static class WindowCatalog {
             var installing = dialog.InstallAsync();
             return installing.IsCompleted ? throw new InvalidOperationException("The download has ended.") : dialog;
         }),
+        ("Opening", static parent => new OpeningDialog(parent, "dump.sql", 40, new CapturingAnnouncer())),
         ("Settings, General", static parent => Settings(parent, 0)),
         ("Settings, Editor", static parent => Settings(parent, 1)),
         ("Settings, Appearance", static parent => Settings(parent, 2)),

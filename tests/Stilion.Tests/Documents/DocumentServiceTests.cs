@@ -357,34 +357,13 @@ public sealed class DocumentServiceTests: IDisposable {
         }, announcer);
     }
 
-    [Fact]
-    public Task SaysOpeningWhenAFileTakesLong() {
-        CapturingAnnouncer announcer = new();
-        return WithWindow(async window => {
-            window.Documents.OpeningNoticeDelay = TimeSpan.FromMilliseconds(50);
-            var path = WriteFile("slow.txt", "slow\n"u8.ToArray());
-            await using GatedWorkspace workspace = new(folder);
-
-            var opening = window.Documents.OpenAsync(workspace, path);
-            await Gui.WaitUntil(() => announcer.Messages.Count > 0);
-            announcer.Messages.Should().Equal("Opening slow.txt.");
-            window.GetStatusText(StatusBarField.Message).Should().Be("Opening slow.txt.");
-            window.Page.Document.IsUntitled.Should().BeTrue("the file is still being read");
-
-            workspace.Release();
-            (await opening).Should().NotBeNull();
-            window.Editor.Value.Should().Be("slow\n");
-            window.GetStatusText(StatusBarField.Message).Should().BeEmpty("the message was about opening");
-        }, announcer);
-    }
-
     // The user went on to something else before the file was read.
     [Fact]
     public Task SaysNothingOfAFileNoLongerWanted() {
         CapturingAnnouncer announcer = new();
         // An error would throw.
         return WithWindow(async window => {
-            window.Documents.OpeningNoticeDelay = TimeSpan.FromMilliseconds(1);
+            window.Documents.Openings.Delay = TimeSpan.FromMilliseconds(1);
             window.Documents.MaximumFileBytes = 16;
             await using GatedWorkspace workspace = new(folder);
             var asked = 0;

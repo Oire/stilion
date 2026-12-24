@@ -26,9 +26,9 @@ internal sealed class CountingWorkspace(IWorkspace inner): IWorkspace {
 
     public bool IsUnder(string path, string folder) => inner.IsUnder(path, folder);
 
-    public Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken) {
+    public Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken, IProgress<long>? progress = null) {
         Reads.Add(path);
-        return inner.ReadFileAsync(path, cancellationToken);
+        return inner.ReadFileAsync(path, cancellationToken, progress);
     }
 
     public Task WriteFileAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) =>

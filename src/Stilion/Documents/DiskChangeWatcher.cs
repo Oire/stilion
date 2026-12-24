@@ -358,7 +358,7 @@ internal sealed class DiskChangeWatcher: IDisposable {
             return;
         }
 
-        var maximum = documents.MaximumFileBytes;
+        var maximum = documents.ReloadLimitOf(document);
         var codePage = ReloadCodePage(document.Format);
         DiskRead? read;
         ContentFingerprint? known;

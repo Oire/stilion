@@ -15,6 +15,20 @@ these files.
   (`WindowsRecycleBin`). The Engine writes no log: what a search went on without, such as a file it couldn't read,
   reaches the app's through the callback `LocalWorkspace` is given. The app's own files, below, are local and use
   `File` directly.
+- **Opening a file** (`DocumentService.OpenAsync`). It's read and decoded off the GUI thread, then shown (`editor.md`).
+  - **Slow files.** Once it takes over a second, a dialog shows how far it has come (`FileOpenings`, `FileOpening`,
+    `OpeningDialog`), with Cancel, which works at every stage and leaves no tab. One percentage stands for reading and
+    showing, by how long each takes; while the file is decoded, and before anything arrives, there's none. Its title names the
+    file, so nothing else says it, and it says each quarter.
+  - **The dialog comes by itself, so nothing may take it for something the user did.** Auto save waits while it's shown, and
+    saves the document left only if the focus isn't back in it. Close it (`CloseAsync`) before any question, message or
+    change of focus: what awaits that goes on in the same turn as the window comes back. Ask `isWanted` before that,
+    while the dialog still has the focus: `SearchController` notes there whether the editor has it, and the screen reader
+    reads an editor the focus comes back to by itself.
+  - **Large files.** `FileLimit` has both limits: over 100 MB it asks first, with the time and the memory it takes
+    (`OpeningCost`) and how much is free when that is less; over the largest size that was tried, it says why it
+    doesn't open. A file already open that grows past 100 MB isn't loaded again by itself, unless the user agreed to
+    a size like that (`DocumentService.ReloadLimitOf`). Saving has no limit. `009-large-files.md` replaces all of this but the dialog.
 - **Where the app's files live** (`AppFolders`; the user's decision: what the user chose roams,
   what belongs to the machine stays): `settings.json` (`SettingsService`, System.Text.Json source
   generation), and the imported `themes\` and `grammars\`, in `%APPDATA%\Oire\Stilion`; `logs\` and
@@ -37,7 +51,11 @@ these files.
   (only Windows ending the session goes on regardless). A backup the restore can't read is never
   deleted in that run, and stays named for its tab while the tab is unchanged. A tab keeps its
   `Lossy` flag through the session. The window shows once its place, folder and current tab are back;
-  the other tabs come back behind it, never taking the focus.
+  the other tabs come back behind it, never taking the focus. A file over 100 MB comes back without a question, since the user
+  agreed to it, but last, after every window's other tabs, and neither the window nor the command line waits for it: were
+  it the current tab, the window shows with an empty untitled one, says what is opening, and goes to the file once it's
+  there, unless the user typed or went elsewhere. With too little memory free it stays closed, which is said, unless it
+  has unsaved changes.
 - **The command line and the single instance.** `Program.Main` claims WxKit's `SingleInstance`
   before anything else; a copy started later hands over its current folder and paths
   (`CommandLineRouter.CreateMessage`) and exits once the first's GUI thread took them. The instance is

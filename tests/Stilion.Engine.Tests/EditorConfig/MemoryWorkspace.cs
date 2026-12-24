@@ -60,7 +60,7 @@ internal sealed class MemoryWorkspace: IWorkspace {
 
     public bool IsUnder(string path, string folder) => throw new NotSupportedException();
 
-    public Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken) {
+    public Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken, IProgress<long>? progress = null) {
         cancellationToken.ThrowIfCancellationRequested();
         Reads.Add(path);
         if (unreadable.Contains(path)) {

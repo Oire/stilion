@@ -871,6 +871,209 @@ public sealed class SessionServiceTests: IDisposable {
         );
     }
 
+    /// <summary>
+    /// Restores <paramref name="state"/> in a window that asks before it opens a file over 100 bytes, calling
+    /// <paramref name="shown"/> as the window is shown and <paramref name="beforeLarge"/> once all but the larger files are back.
+    /// </summary>
+    private Task WithLargeFiles(
+        SessionState state,
+        Action<MainWindow> shown,
+        Action<MainWindow, SessionService> beforeLarge,
+        Action<MainWindow, CapturingAnnouncer> after
+    ) => Gui.Run(async () => {
+        CapturingAnnouncer announcer = new();
+        var session = CreateSession();
+        // It fails on a question.
+        var window = CreateWindow(announcer);
+        window.Documents.UnaskedFileBytes = 100;
+        window.Documents.PiecewiseLength = 100;
+        try {
+            session.IsRestoring = true;
+            session.Attach(window);
+            session.ExpectRestore(window, state.Windows[0]);
+            await window.RestoreAsync(state.Windows[0], () => shown(window), () => {
+                beforeLarge(window, session);
+                return Task.CompletedTask;
+            });
+            after(window, announcer);
+        } finally {
+            session.IsRestoring = false;
+            window.Destroy();
+            session.Dispose();
+        }
+    });
+
+    private static string[] NamesOf(MainWindow window) => [.. window.Tabs.Pages.Select(page => page.DocumentName)];
+
+    // The user agreed to its size once. Neither the window nor the other tabs wait for it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ALargeFileComesBackLastWithoutAQuestion(bool isTyping) {
+        var a = WriteFile("a.txt", "first\n");
+        var large = WriteFile("large.sql", new string('x', 500));
+        var c = WriteFile("c.txt", "third\n");
+        SessionState state = new() {
+            Windows = [
+                new WindowState {
+                    Tabs = [
+                        new TabState { Path = a },
+                        new TabState { Path = large, SelectionStart = 300, SelectionLength = 5 },
+                        new TabState { Path = c },
+                    ],
+                    ActiveTab = 1,
+                    RecentlyUsed = [1, 2, 0],
+                },
+            ],
+        };
+        var shownCount = 0;
+
+        return WithLargeFiles(
+            state,
+            window => {
+                shownCount++;
+                NamesOf(window).Should().Equal(["Untitled 1"], "the window shows at once");
+            },
+            (window, _) => {
+                NamesOf(window).Should().Equal("a.txt", "c.txt", "Untitled 1");
+                window.Page.DocumentName.Should().Be("Untitled 1");
+                window.Page.Editor.HasFocus.Should().BeTrue();
+                if (isTyping) {
+                    window.Page.Editor.WriteText("mine");
+                }
+            },
+            (window, announcer) => {
+                shownCount.Should().Be(1);
+                announcer.Messages.Should().Equal("Opening large.sql.");
+                window.GetStatusText(StatusBarField.Message).Should().BeEmpty();
+                if (isTyping) {
+                    NamesOf(window).Should().Equal("a.txt", "large.sql", "c.txt", "Untitled 1");
+                    window.Page.Text.Should().Be("mine", "it isn't taken away, nor left");
+                } else {
+                    NamesOf(window).Should().Equal("a.txt", "large.sql", "c.txt");
+                    window.Page.DocumentName.Should().Be("large.sql", "it was the current one, and the user waited in the blank tab");
+                    window.Page.Editor.HasFocus.Should().BeTrue();
+                }
+
+                var page = window.Tabs.Pages[1];
+                page.Text.Should().Be(new string('x', 500));
+                page.Editor.SelectionStart.Should().Be(300);
+                page.Editor.IsModified.Should().BeFalse();
+            }
+        );
+    }
+
+    [Fact]
+    public Task ALargeFileThatWasntCurrentComesBackBehindSilently() {
+        var a = WriteFile("a.txt", "first\n");
+        var large = WriteFile("large.sql", new string('x', 500));
+        SessionState state = new() {
+            Windows = [new WindowState { Tabs = [new TabState { Path = large }, new TabState { Path = a }], ActiveTab = 1 }],
+        };
+
+        return WithLargeFiles(
+            state,
+            window => NamesOf(window).Should().Equal("a.txt"),
+            (window, _) => NamesOf(window).Should().Equal("a.txt"),
+            (window, announcer) => {
+                NamesOf(window).Should().Equal("large.sql", "a.txt");
+                window.Page.DocumentName.Should().Be("a.txt");
+                window.Page.Editor.HasFocus.Should().BeTrue();
+                announcer.Messages.Should().BeEmpty();
+            }
+        );
+    }
+
+    [Fact]
+    public Task ExitingBeforeALargeFileIsBackKeepsItAndWhatWasTypedMeanwhile() {
+        var large = WriteFile("large.sql", new string('x', 500));
+        SessionState state = new() { Windows = [new WindowState { Tabs = [new TabState { Path = large }], ActiveTab = 0 }] };
+
+        return WithLargeFiles(
+            state,
+            static _ => { },
+            (window, session) => {
+                window.Page.Editor.WriteText("mine");
+                session.WriteNow().Should().BeTrue();
+
+                var kept = ReadSession().Windows.Should().ContainSingle().Subject;
+                kept.Tabs.Select(tab => tab.Path ?? tab.UntitledName).Should().Equal(large, "Untitled 1");
+                File.ReadAllText(Path.Combine(BackupsFolder, kept.Tabs[1].Backup!)).Should().Be("mine");
+            },
+            static (_, _) => { }
+        );
+    }
+
+    // Nobody is there to ask, so a file alone is left closed; unsaved changes come back whatever they cost.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task WithTooLittleMemoryALargeFileStaysClosedUnlessItHasUnsavedChanges(bool hasBackup) {
+        var large = WriteFile("large.sql", new string('x', 500));
+        SessionState state = new() {
+            Windows = [
+                new WindowState {
+                    Tabs = [new TabState { Path = large, Backup = hasBackup ? "w-large.txt" : null, DiskContent = ContentFingerprint.Of(File.ReadAllBytes(large)) }],
+                    ActiveTab = 0,
+                },
+            ],
+        };
+        WriteSession(state, ("w-large.txt", new string('y', 600)));
+
+        return WithLargeFiles(
+            state,
+            window => window.Documents.ReadFreeMemory = static () => 1,
+            static (_, _) => { },
+            (window, announcer) => {
+                if (hasBackup) {
+                    window.Page.Text.Should().Be(new string('y', 600));
+                    window.Page.Document.IsModified.Should().BeTrue();
+                } else {
+                    NamesOf(window).Should().Equal("Untitled 1");
+                    announcer.Messages[^1].Should().StartWith("Stilion couldn't reopen ")
+                        .And.EndWith("large.sql: it's too large, or too little memory is free.");
+                }
+            }
+        );
+    }
+
+    // It takes a while to come back, and the user may open the file itself first: the changes aren't lost.
+    [Fact]
+    public Task ALargeFileOpenedBeforeItsUnsavedChangesAreBackKeepsThemForLater() {
+        var large = WriteFile("large.sql", new string('x', 500));
+        SessionState state = new() {
+            Windows = [new WindowState { Tabs = [new TabState { Path = large, Backup = "w-large.txt" }], ActiveTab = 0 }],
+        };
+        WriteSession(state, ("w-large.txt", new string('y', 600)));
+
+        return Gui.Run(async () => {
+            var session = CreateSession();
+            CapturingAnnouncer announcer = new();
+            var window = CreateWindow(announcer);
+            window.Documents.UnaskedFileBytes = 100;
+            window.Documents.Ask = static _ => true;
+            try {
+                var loaded = session.Load()!;
+                session.Attach(window);
+                await window.RestoreAsync(loaded.Windows[0], static () => { }, async () => {
+                    await window.OpenAsync(large);
+                    window.Page.GoToPosition(7);
+                });
+
+                window.Page.Text.Should().Be(new string('x', 500));
+                window.Page.Editor.InsertionPoint.Should().Be(7, "the user is at work there");
+                window.Tabs.Count.Should().Be(1);
+                announcer.Messages[^1].Should().Be("Stilion couldn't read the unsaved changes to large.sql. It will try again next time it starts.");
+                session.WriteNow().Should().BeTrue();
+                ReadSession().Windows[0].Tabs[0].Backup.Should().Be("w-large.txt");
+                File.ReadAllText(Path.Combine(BackupsFolder, "w-large.txt")).Should().Be(new string('y', 600));
+            } finally {
+                window.Destroy();
+                session.Dispose();
+            }
+        });
+    }
+
     // Alt+F4 on the window just shown, while the tabs behind its current one still come back: the
     // session written keeps them, at their places, with their backups.
     [Fact]

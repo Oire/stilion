@@ -96,6 +96,63 @@ public sealed class LocalWorkspaceTests: IAsyncDisposable {
         Directory.GetFiles(root).Should().Equal([path], "the temporary file is renamed, not left behind");
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(1024 * 1024)]
+    [InlineData((3 * 1024 * 1024) + 17)]
+    public async Task TellsHowMuchOfAFileItHasRead(int length) {
+        var path = Path.Combine(root, "large.bin");
+        var content = new byte[length];
+        new Random(length).NextBytes(content);
+        await File.WriteAllBytesAsync(path, content, Token);
+        ReadCounter progress = new();
+
+        var read = await workspace.ReadFileAsync(path, Token, progress);
+
+        read.AsSpan().SequenceEqual(content).Should().BeTrue();
+        progress.Counts.Should().BeInAscendingOrder().And.OnlyHaveUniqueItems();
+        progress.Counts.LastOrDefault().Should().Be(length);
+        progress.Counts.Count.Should().BeGreaterThanOrEqualTo(length / (1024 * 1024), "it's told as the file is read, not at the end");
+    }
+
+    [Fact]
+    public async Task StopsReadingWhenItsCanceled() {
+        var path = Path.Combine(root, "large.bin");
+        await File.WriteAllBytesAsync(path, new byte[4 * 1024 * 1024], Token);
+        using CancellationTokenSource canceling = new();
+        ReadCounter progress = new() { Counted = _ => canceling.Cancel() };
+
+        var read = () => workspace.ReadFileAsync(path, canceling.Token, progress);
+
+        await read.Should().ThrowAsync<OperationCanceledException>();
+        progress.Counts.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task SaysWhyAFileCannotBeReadToldOfOrNot() {
+        ReadCounter progress = new();
+
+        var missing = () => workspace.ReadFileAsync(Path.Combine(root, "missing.txt"), Token, progress);
+        var folder = () => workspace.ReadFileAsync(root, Token, progress);
+
+        (await missing.Should().ThrowAsync<WorkspaceException>()).Which.Error.Should().Be(WorkspaceError.NotFound);
+        (await folder.Should().ThrowAsync<WorkspaceException>()).Which.Error.Should().Be(WorkspaceError.Other);
+        progress.Counts.Should().BeEmpty();
+    }
+
+    // Linux gives the files of /proc no size, though they hold text.
+    [Fact]
+    public async Task ReadsAFileLongerThanItsSizeSays() {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux has such files.");
+        ReadCounter progress = new();
+
+        var read = await workspace.ReadFileAsync("/proc/self/status", Token, progress);
+
+        System.Text.Encoding.UTF8.GetString(read).Should().StartWith("Name:").And.EndWith("\n");
+        progress.Counts[^1].Should().Be(read.Length);
+    }
+
     [Fact]
     public async Task WritesOverAFileThatIsThere() {
         var path = Path.Combine(root, "old.txt");

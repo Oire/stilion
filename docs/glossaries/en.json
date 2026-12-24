@@ -660,6 +660,13 @@
         "Edit with Stilion"
       ],
       "context": "The command the installer can add to File Explorer's menu for files and folders"
+    },
+    {
+      "term": "memory",
+      "avoid": [
+        "RAM"
+      ],
+      "context": "The computer's memory, RAM, a program needs or that is free; never a disk's"
     }
   ]
 }

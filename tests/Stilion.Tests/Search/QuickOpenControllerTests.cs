@@ -364,7 +364,7 @@ public sealed class QuickOpenControllerTests: IDisposable {
     /// <summary>
     /// Chooses a.cs, runs <paramref name="goOn"/> while it's still being read, then lets the reading end.
     /// </summary>
-    private async Task GoOnWhileReading(MainWindow window, Func<SearchedWorkspace, Task> goOn) {
+    private async Task GoOnWhileReading(MainWindow window, Func<SearchedWorkspace, Task> goOn, string chosen = "a.cs") {
         TaskCompletionSource reading = new();
         TaskCompletionSource gate = new();
         SearchedWorkspace workspace = new(project) {
@@ -381,7 +381,7 @@ public sealed class QuickOpenControllerTests: IDisposable {
             await Gui.WaitUntil(() => workspace.Lists.Count == 1);
             workspace.Lists[0].End("a.cs", "b.cs");
             await WaitForFiles(window);
-            dialog.Filter.Value = "a.cs";
+            dialog.Filter.Value = chosen;
             ButtonClicker.Click(dialog, dialog.OkButton);
         });
         await reading.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -390,6 +390,18 @@ public sealed class QuickOpenControllerTests: IDisposable {
         gate.SetResult();
         await opening;
     }
+
+    [Fact]
+    public Task ASlowFileWhoseDialogShowsOpensAtItsLine() => WithWindow(async (window, _) => {
+        var openings = window.Documents.Openings;
+        openings.Delay = TimeSpan.FromMilliseconds(20);
+
+        await GoOnWhileReading(window, _ => Gui.WaitUntil(() => openings.Shown?.Dialog is { IsModal: true }), "a.cs:2");
+
+        window.Page.DocumentName.Should().Be("a.cs");
+        window.Page.Lines.GetLine(window.Editor.InsertionPoint).Should().Be(1);
+        window.Editor.HasFocus.Should().BeTrue();
+    });
 
     [Fact]
     public Task AFileOfTheOldFolderStillBeingReadDoesNotOpen() => WithWindow(async (window, _) => {

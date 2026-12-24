@@ -23,8 +23,8 @@ workspace's machine.
   - `.` as the folder: with none, ripgrep may read its standard input, and wait for ever.
   - `--crlf`, or `$` finds nothing at the end of a CRLF line.
   - No `--max-columns`: ripgrep 16.0.0 ignores it with `--json`, so `RipgrepJsonParser` cuts the preview.
-  - `--max-filesize`, the largest size the editor opens (`FileLimit`), for a search alone: Quick Open lists larger files, and
-    the editor says why one doesn't open.
+  - `--max-filesize`, the largest size the editor opens (`FileLimit.MaximumMegabytes`), those it asks about first included, for a
+    search alone: Quick Open lists larger files, and the editor says why one doesn't open.
 - **One line may have millions of matches**, as minified files do, in one JSON message far larger than the file.
   `RipgrepLineReader` never holds more of them than the 20,000 a search gives.
 - **ripgrep reads UTF-8, and UTF-16 with a byte order mark.** In a file with a legacy encoding it finds ASCII text alone,

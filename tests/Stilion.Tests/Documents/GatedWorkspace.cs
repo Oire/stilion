@@ -25,11 +25,17 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
     /// <summary>How many reads have started.</summary>
     public int ReadCount => Volatile.Read(ref readCount);
 
+    /// <summary>What the last read that tells how far it has come tells, for a test to say so itself; null before one.</summary>
+    public IProgress<long>? ReadProgress { get; private set; }
+
     /// <summary>How many writes have started.</summary>
     public int WriteCount => Volatile.Read(ref writeCount);
 
     /// <summary>The error every write fails with, or null to write.</summary>
     public WorkspaceError? WriteError { get; set; }
+
+    /// <summary>What every read fails with, once it's let go, or null to read.</summary>
+    public Exception? ReadFailure { get; set; }
 
     /// <summary>Makes every write to come wait for <see cref="ReleaseWrites"/>.</summary>
     public void HoldWrites() =>
@@ -95,10 +101,16 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
 
     public bool IsUnder(string path, string folder) => inner.IsUnder(path, folder);
 
-    public async Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken) {
+    public async Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken, IProgress<long>? progress = null) {
+        // Not the .editorconfig files', which are read in between.
+        ReadProgress = progress ?? ReadProgress;
         Interlocked.Increment(ref readCount);
         await gate.Task.WaitAsync(cancellationToken);
-        var bytes = await inner.ReadFileAsync(path, cancellationToken);
+        if (ReadFailure is { } failure) {
+            throw failure;
+        }
+
+        var bytes = await inner.ReadFileAsync(path, cancellationToken, progress);
         TaskCompletionSource? held;
         lock (readHoldLock) {
             held = String.Equals(heldPath, path, StringComparison.OrdinalIgnoreCase) ? readGate : null;

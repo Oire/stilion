@@ -678,20 +678,45 @@ after it, for every slow file.
 #### Files
 - Modify: `src/Stilion/Documents/DocumentService.cs`, `src/Stilion.Engine/Utils/Constants/FileLimit.cs`,
   `src/Stilion.Engine/Workspaces/IWorkspace.cs` and `LocalWorkspace.cs` (progress while reading), `src/Stilion/Ui/EditorPage.cs`
-- Create: `src/Stilion/Ui/Dialogs/ProgressDialog.cs` (or another name, if it clashes with WxKit's), and tests
+- ➕ Modify: `src/Stilion/Ui/EditorTabs.cs`, `MainWindow.cs`, `src/Stilion/WindowStarter.cs` and
+  `Services/Session/RestoreProgress.cs` (the session), `src/Stilion/Coloring/TextColorizer.cs`, `Coloring/Tom/`,
+  `Documents/DiskChangeWatcher.cs`, `Ui/Dialogs/QuestionButtons.cs`; the catalogs, the glossaries ("memory"), the README, the
+  changelog, `docs/architecture/` and `009-large-files.md`
+- Create: ➕ `src/Stilion/Ui/Dialogs/OpeningDialog.cs` (WxKit has a `ProgressDialog`), `src/Stilion/Documents/FileOpenings.cs`,
+  `FileOpening.cs`, `OpeningCost.cs` and `LoadedFile.cs`, `src/Stilion/Editing/TextFiller.cs`,
+  `src/Stilion/Interop/MemoryStatus.cs`, `src/Stilion/Utils/BackgroundWork.cs`, and tests
 
 #### Steps
-- [ ] a file over 100 MB asks before it opens: its size, about how long it takes and how much memory it needs, with
+- [x] ➕ measure where the time of an opening goes, first. 100 MB of ASCII, in a Release build with JAWS running: reading 0.04
+  seconds, decoding 0.08, the fingerprint 0.06, **putting the text into RichEdit 6.6**, reading it back 0.54, the change
+  tracker 0.16, the font 0.38, comparing 0.08, and 1.9 GB of memory at the most, a gigabyte of it for the font alone. A
+  legacy encoding takes 5.6 seconds to guess and decode.
+- [x] ➕ put the text in in pieces (`TextFiller`): in the same time as whole, with the GUI thread free in between, so there are
+  true percentages and Cancel works; 0.7 GB at the most for 100 MB. Silent on MSAA, tested. Found on the way and fixed: with
+  text of another script, setting the font afterwards took a time that grows with the square of the text, over a minute
+  for a megabyte of Russian; now it goes in with its font, in 0.1 seconds.
+- [x] a file over 100 MB asks before it opens: its size, about how long it takes and how much memory it needs, with
   Open and Cancel, Cancel by default and with Escape; it says so when the computer has too little free memory. Above
   the largest size that testing proves safe, it's refused in a sentence, as now
-- [ ] opening that takes over a second shows a dialog with a labeled progress bar, percentages where they can be known, else
+  ➕ The largest size is 120 MB, the largest that was opened, edited and saved (Release build, JAWS running): open in 9.5
+  seconds with 0.8 GB at the most, 5 to 10 ms a key, saved in 1.4 seconds with 1.3 GB. 150 MB opened in 12.7 seconds with 1 GB
+  and typed as well, but wasn't saved, since less than twice the memory that takes was free; 200 MB and more weren't tried
+  for the same reason. To raise it (`FileLimit.MaximumMegabytes`), measure first, with 15 times the file's size in
+  memory free.
+- [x] opening that takes over a second shows a dialog with a labeled progress bar, percentages where they can be known, else
   an indeterminate bar, and Cancel (Escape too), which stops the opening and leaves no tab. It's said once as it
   opens, then at each quarter; the focus is on Cancel, and goes to the file or back where it was
-- [ ] what accepts a file's size agrees: saving, reloading, the session, project search
-- [ ] the dialog doesn't trigger auto save on focus change, nor change what F4 and Quick Open say and do
-- [ ] tests: under and over a second, percentages and the indeterminate bar, canceling at each stage, a failure while it
+  ➕ Its title says it as it opens ("Opening dump.sql"), which screen readers read by themselves. There's no percentage
+  before the first bytes come and while the file is decoded. Reopen with Encoding has the dialog too.
+- [x] what accepts a file's size agrees: saving, reloading, the session, project search
+  ➕ Project search looks into files up to the largest size that opens. A file open already that grows past 100 MB is
+  loaded again by itself only if the user agreed to more than that. The session's files over 100 MB come back without a
+  question, last, after every window's other tabs, and nothing waits for them, nor the command line; with too little
+  memory free, one without unsaved changes stays closed, which is said.
+- [x] the dialog doesn't trigger auto save on focus change, nor change what F4 and Quick Open say and do
+- [x] tests: under and over a second, percentages and the indeterminate bar, canceling at each stage, a failure while it
   shows, the warning's words and choices, MSAA names and values, announcements; the size refused
-- [ ] validation commands pass
+- [x] validation commands pass
 
 ### ➕ Task 13: The checks that need the user's agreement
 

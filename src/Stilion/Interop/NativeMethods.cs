@@ -147,6 +147,15 @@ internal static partial class NativeMethods {
     );
 
     /// <summary>
+    /// <c>GlobalMemoryStatusEx</c> (<c>sysinfoapi.h</c>): how much of the computer's memory is in use and free. The
+    /// structure's size must be set first.
+    /// </summary>
+    [LibraryImport("kernel32.dll", EntryPoint = "GlobalMemoryStatusEx", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GlobalMemoryStatus(ref MemoryStatus status);
+
+    /// <summary>
     /// <c>GetModuleHandleExW</c> (<c>libloaderapi.h</c>): the library loaded under
     /// <paramref name="moduleName"/>, and what <paramref name="flags"/> (<see cref="ModuleHandleFlag"/>) does with it.
     /// </summary>

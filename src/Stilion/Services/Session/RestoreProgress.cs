@@ -25,8 +25,14 @@ internal sealed class RestoreProgress {
     /// <summary>The window as the session kept it.</summary>
     public WindowState State { get; }
 
-    /// <summary>Whether any tab has come back, or couldn't: the restore has begun on the tabs.</summary>
+    /// <summary>
+    /// Whether any tab has come back, or couldn't, or the window is shown without any (<see cref="Begin"/>): what it shows is
+    /// kept with the tabs still to come.
+    /// </summary>
     public bool HasStarted { get; private set; }
+
+    /// <summary>The window is shown, no tab being back yet: what the user does in it is kept from now on.</summary>
+    public void Begin() => HasStarted = true;
 
     /// <summary>
     /// The tab at <paramref name="index"/> is done: back on <paramref name="page"/>, or not coming

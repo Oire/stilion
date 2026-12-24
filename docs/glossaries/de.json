@@ -839,6 +839,15 @@
       "translation": "Mit Stilion öffnen",
       "context": "The command the installer can add to File Explorer's menu for files and folders",
       "notes": "As VS Code's „Mit Code öffnen“; Windows' own command is „Öffnen mit“"
+    },
+    {
+      "term": "memory",
+      "translation": "Arbeitsspeicher",
+      "avoid": [
+        "Speicher"
+      ],
+      "context": "The computer's memory a program needs or that is free",
+      "notes": "Windows' word, in Task Manager and Settings; „Speicher“ alone is also a disk's"
     }
   ]
 }

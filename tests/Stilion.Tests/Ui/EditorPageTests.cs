@@ -439,10 +439,9 @@ public sealed class EditorPageTests {
     public Task LeavesAFileWithNoGrammarInTheDefaultColor() => WithPage(page => {
         page.ShowText(Sample, ".cs");
         page.Theme = DarkPlus;
-        // Text put in with no coloring takes the format of the text it replaces, here a keyword's
-        // Dark+ color: the default color must be set, or some of it stays in that color.
+        // Text put in with no coloring doesn't take the format of the text it replaces, here a keyword's Dark+ color.
         page.SetText(Sample);
-        ShownColors(page, RunsOf(DarkPlus)).Should().Contain(color => color != DarkPlus.DefaultForeground);
+        ShownColors(page, RunsOf(DarkPlus)).Should().OnlyContain(color => color == DarkPlus.DefaultForeground);
 
         page.ShowText(Sample, ".unknown");
 

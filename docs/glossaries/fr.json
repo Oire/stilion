@@ -875,6 +875,12 @@
       "translation": "Ouvrir avec Stilion",
       "context": "The command the installer can add to File Explorer's menu for files and folders",
       "notes": "Windows' own command is « Ouvrir avec »"
+    },
+    {
+      "term": "memory",
+      "translation": "mémoire",
+      "context": "The computer's memory a program needs or that is free",
+      "notes": "Windows' word. « gigaoctets » in full, as mégaoctets"
     }
   ]
 }

@@ -636,6 +636,12 @@
       "translation": "פתיחה באמצעות Stilion",
       "context": "The command the installer can add to File Explorer's menu for files and folders",
       "notes": "A verbal noun, as Stilion's other commands, where Windows' own command has the imperative"
+    },
+    {
+      "term": "memory",
+      "translation": "זיכרון",
+      "context": "The computer's memory a program needs or that is free",
+      "notes": "Windows' word. גיגה-בייט in words, as מגה-בייט"
     }
   ]
 }

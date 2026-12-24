@@ -55,7 +55,13 @@ public interface IWorkspace: IAsyncDisposable {
     bool IsUnder(string path, string folder);
 
     /// <summary>Reads a whole file.</summary>
-    Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken);
+    /// <param name="path">The file.</param>
+    /// <param name="cancellationToken">Stops the reading.</param>
+    /// <param name="progress">
+    /// Told, on whatever thread reads, how many bytes have come so far, several times for a large file; null to tell
+    /// nobody. A workspace that can't know says nothing, and whoever shows it then has no percentage to show.
+    /// </param>
+    Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken, IProgress<long>? progress = null);
 
     /// <summary>
     /// Writes a whole file, creating it when it isn't there, so that it holds either its old content
@@ -107,7 +113,7 @@ public interface IWorkspace: IAsyncDisposable {
 
     /// <summary>
     /// Searches the workspace's files, as they are on its disk, but for those <c>.gitignore</c> and
-    /// <paramref name="excludes"/> hide, those too large to open (<see cref="FileLimit"/>), and
+    /// <paramref name="excludes"/> hide, those too large to open (<see cref="FileLimit.MaximumMegabytes"/>), and
     /// <c>.git</c>. Canceling, or leaving the batches before their end, stops the search. Without ripgrep on the workspace's machine it fails
     /// (<see cref="WorkspaceError.ToolMissing"/>).
     /// </summary>

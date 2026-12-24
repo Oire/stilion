@@ -266,7 +266,11 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         );
         // The setting is the default for each new tab, the first one included.
         Tabs.PageAdded += (_, page) => {
-            page.IsWordWrapped = this.settings.Current.Editor.WordWrap;
+            // One a large file was put into wraps already, as it should: changing it would lay all of it out again.
+            if (page.Editor.LastPosition == 0) {
+                page.IsWordWrapped = this.settings.Current.Editor.WordWrap;
+            }
+
             // Pages are added once the catalog is filled, from the first untitled one on.
             page.EditorContextMenu = new EditorContextMenu(page.Editor, Commands);
             page.ClipboardHandler.ShowInUse = () => ShowError(FailureMessages.ClipboardInUse);
@@ -276,6 +280,11 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         ChooseLanguage = current => LanguageDialog.Ask(this, catalog, current, Announcer, RemoveLanguage);
         UndoAnnouncer = new UndoAnnouncer(Announcer);
         Documents = new DocumentService(this, Tabs, Announcer, settings) { ShowMessage = ShowMessage };
+        Documents.Openings.GiveFocusBack = focused => {
+            if (IsOpen) {
+                FocusAgain(focused);
+            }
+        };
         Tabs.Save = Documents.SaveAsync;
         // The documents of the files the explorer renames or deletes follow them.
         Explorer.ItemRenamed = Documents.FollowRename;
@@ -296,11 +305,18 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         };
         // Files save themselves as the settings say, never while a question about one waits, nor while
         // the explorer moves files about, nor before a tab restored from its backup has had its file
-        // checked on disk, nor while the window asks whether to save its tabs before it closes.
+        // checked on disk, nor while the window asks whether to save its tabs before it closes, nor because the dialog
+        // of a file being opened, which came by itself, took the focus from the editor.
         AutoSaver = new AutoSaver(Tabs, Documents, settings, Notifications, this) {
             ShowMessage = ShowMessage,
             IsOnHold = page => isHoldingForClose || DiskWatcher.HasQuestion(page) || Explorer.IsMovingItems
-                || notCheckedYet.Contains(page),
+                || notCheckedYet.Contains(page) || Documents.Openings.Shown is not null,
+        };
+        // The save held back while that dialog had the focus, unless the user is back in the document.
+        Documents.Openings.DialogClosed += (_, focused) => {
+            if (IsOpen && Tabs.Pages.FirstOrDefault(page => ReferenceEquals(page.Editor, focused)) is { } left && !left.Editor.HasFocus) {
+                _ = AutoSaver.SaveOnFocusChangeAsync(left);
+            }
         };
         BoxSizer sizer = new(Orientation.Horizontal);
         sizer.Add(Splitter, new SizerFlags(1).Expand());
@@ -970,7 +986,12 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// in order, none made current nor given the focus. Null restores every tab first, as does a
     /// current tab that couldn't come back; it's then called after them.
     /// </param>
-    internal async Task RestoreAsync(WindowState state, Action? currentRestored = null) {
+    /// <param name="largeAfter">
+    /// What the files over <see cref="DocumentService.UnaskedFileBytes"/> wait for, once all else is back; null for nothing.
+    /// The user agreed to open them, so they come back without a question, but each takes many seconds, so neither the
+    /// window nor any other tab waits for one: were it the current tab, the window shows with its empty untitled one.
+    /// </param>
+    internal async Task RestoreAsync(WindowState state, Action? currentRestored = null, Func<Task>? largeAfter = null) {
         ArgumentNullException.ThrowIfNull(state);
 
         if (state.Geometry is { } text && WindowGeometry.TryParse(text, out var geometry) && geometry is not null) {
@@ -983,6 +1004,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
         RestoreBottomPane(state);
         List<string> missing = [];
+        List<string> tooLarge = [];
         List<string> unread = [];
         if (state.Folder is { } folderPath) {
             var (workspace, isThere) = await FindFolderAsync(folderPath);
@@ -1009,6 +1031,10 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         List<EditorPage> fromBackups = [];
         // Told each tab done, so the session written meanwhile keeps those not back yet.
         var progress = Session?.RestoreProgressOf(this);
+        // The tabs of files so large that they come back last.
+        List<int> large = [];
+        var activeIndex = state.ActiveTab >= 0 && state.ActiveTab < restored.Length ? state.ActiveTab : -1;
+        var isShown = false;
 
         // Restores the tab at index: behind the current one, at its place among the tabs back so far,
         // once the window is shown; otherwise current, after the others or in the spare's place.
@@ -1018,7 +1044,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             // There, but held by another program or barred: the tab comes back without it, and it's kept.
             var unreadBackup = backup is null && tab.Backup is { } named && Session?.HasBackup(named) == true ? named : null;
             int? behindAt = isBehind ? restored.Take(index).OfType<EditorPage>().Distinct().Count() : null;
-            var page = await Documents.RestoreAsync(
+            var (page, isAnothers) = await Documents.RestoreAsync(
                 isBehind ? null : spare,
                 tab.Path is { } path ? WorkspaceOf(path) : null,
                 tab,
@@ -1027,6 +1053,12 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             );
             if (IsDisposed) {
                 return false;
+            }
+
+            if (backup is not null && (page is null || (isAnothers && !restored.Contains(page)))) {
+                // Read, but there was too little memory to show it, or the user opened the file itself meanwhile.
+                unreadBackup = tab.Backup;
+                backup = null;
             }
 
             if (unreadBackup is not null) {
@@ -1040,7 +1072,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             }
 
             if (page is null) {
-                missing.Add(tab.Path ?? tab.UntitledName ?? String.Empty);
+                (large.Contains(index) ? tooLarge : missing).Add(tab.Path ?? tab.UntitledName ?? String.Empty);
                 progress?.Restored(index, null);
                 return true;
             }
@@ -1066,17 +1098,69 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 }
             }
 
-            RestoreLanguage(page, tab.Language);
-            page.RestoreView(tab.SelectionStart, tab.SelectionLength, tab.FirstVisibleLine);
+            if (!isAnothers) {
+                RestoreLanguage(page, tab.Language);
+                page.RestoreView(tab.SelectionStart, tab.SelectionLength, tab.FirstVisibleLine);
+            }
+
             progress?.Restored(index, page);
             return true;
         }
 
+        // Restores the tabs of large files, behind the current one once the window is shown.
+        async Task<bool> RestoreLargeAsync() {
+            if (largeAfter is not null) {
+                if (!isShown) {
+                    isShown = true;
+                    currentRestored?.Invoke();
+                }
+
+                await largeAfter();
+            }
+
+            foreach (var index in large) {
+                if (IsDisposed) {
+                    return false;
+                }
+
+                // TRANSLATORS: {0} is a file's name. Said when a file takes a while to open.
+                var opening = _("Opening {0}.", Path.GetFileName(state.Tabs[index].Path!));
+                if (index == activeIndex) {
+                    // The user expects it, and finds an empty tab.
+                    Documents.Tell(opening);
+                } else {
+                    ShowMessage(opening);
+                }
+
+                if (!await RestoreTabAsync(index, isBehind: isShown)) {
+                    return false;
+                }
+
+                if (GetStatusText(StatusBarField.Message) == opening) {
+                    ShowMessage(String.Empty);
+                }
+            }
+
+            return true;
+        }
+
+        async Task<bool> IsLargeAsync(int index) => state.Tabs[index].Path is { } path
+            && await Documents.IsLargeAsync(WorkspaceOf(path), path);
+
         // The current tab first, alone, when the window is to be shown with it: the others, each a
         // file read and colored, would keep the window from appearing a quarter of a second each.
-        var activeIndex = state.ActiveTab >= 0 && state.ActiveTab < restored.Length ? state.ActiveTab : -1;
-        var isShown = false;
-        if (currentRestored is not null && activeIndex >= 0) {
+        if (activeIndex >= 0 && await IsLargeAsync(activeIndex)) {
+            large.Add(activeIndex);
+        }
+
+        if (currentRestored is not null && large.Count > 0 && !IsDisposed) {
+            // What the user types in the untitled tab meanwhile is kept with the tabs not back yet.
+            progress?.Begin();
+            ShowTitle();
+            ShowStatus();
+            isShown = true;
+            currentRestored();
+        } else if (currentRestored is not null && activeIndex >= 0) {
             if (!await RestoreTabAsync(activeIndex, isBehind: false)) {
                 return;
             }
@@ -1097,19 +1181,22 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         }
 
         for (var index = 0; index < state.Tabs.Count; index++) {
-            if (isShown && index == activeIndex) {
+            if (large.Contains(index) || (isShown && index == activeIndex)) {
                 continue;
             }
 
-            if (!await RestoreTabAsync(index, isBehind: isShown)) {
+            if (index != activeIndex && await IsLargeAsync(index)) {
+                large.Add(index);
+                continue;
+            }
+
+            if (IsDisposed || !await RestoreTabAsync(index, isBehind: isShown)) {
                 return;
             }
         }
 
-        // The untitled tab the window opened with goes, unless no tab came back in its place; a window
-        // left with no tab comes back with none.
-        if (spare is not null && Tabs.Pages.Contains(spare) && (state.Tabs.Count == 0 || restored.Any(page => page is not null))) {
-            Tabs.CloseKeepingFocus(spare);
+        if (large.Count > 0 && !await RestoreLargeAsync()) {
+            return;
         }
 
         // Once shown, the current tab is the user's to change.
@@ -1117,7 +1204,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Tabs.Select(active);
         }
 
+        // Before the untitled tab goes, whose place the one used last then takes.
         Tabs.RestoreRecentlyUsed(state.RecentlyUsed.Select(index => restored[index]).OfType<EditorPage>());
+        // The untitled tab the window opened with goes, unless no tab came back in its place, or the user typed in it; a
+        // window left with no tab comes back with none.
+        if (spare is not null && Tabs.Pages.Contains(spare) && DocumentService.IsUntouched(spare)
+            && (state.Tabs.Count == 0 || restored.Any(page => page is not null))) {
+            Tabs.CloseKeepingFocus(spare);
+        }
+
         Session?.FinishRestore(this);
         ShowTitle();
         ShowStatus();
@@ -1128,6 +1223,16 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 "Stilion couldn't reopen {0}: they aren't there anymore.",
                 missing.Count,
                 RightToLeftText.Join(missing)
+            ));
+        }
+
+        if (tooLarge.Count > 0) {
+            // TRANSLATORS: {0} is a file's name, or several with commas between them; the plural counts them.
+            Documents.Tell(_n(
+                "Stilion couldn't reopen {0}: it's too large, or too little memory is free.",
+                "Stilion couldn't reopen {0}: they're too large, or too little memory is free.",
+                tooLarge.Count,
+                RightToLeftText.Join(tooLarge)
             ));
         }
 

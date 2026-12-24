@@ -198,8 +198,42 @@ internal sealed class EditorTabs: Panel {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, pages.Count);
 
-        var untitledName = NextUntitledName();
-        EditorPage page = new(Book, catalog, theme) { UntitledName = untitledName, TextFont = textFont };
+        return Insert(index, new EditorPage(Book, catalog, theme) { UntitledName = NextUntitledName(), TextFont = textFont });
+    }
+
+    /// <summary>
+    /// Makes a page that is on no tab, hidden, as large as the current one: a large text is put into it before it's shown
+    /// (<see cref="EditorPage.FillAsync"/>). The caller puts it on a tab (<see cref="Insert(Int32, EditorPage)"/>,
+    /// <see cref="Replace"/>), or destroys it.
+    /// </summary>
+    internal EditorPage CreatePage() {
+        EditorPage page = new(Book, catalog, theme) { UntitledName = NextUntitledName(), TextFont = textFont };
+        page.Hide();
+        // Lines that wrap are laid out for this width, and would all be again for another.
+        page.Size = current?.Size ?? Book.ClientSize;
+        page.Layout();
+        return page;
+    }
+
+    /// <summary>
+    /// Puts <paramref name="page"/>, which <see cref="CreatePage"/> made, on a tab at <paramref name="index"/>, as
+    /// <see cref="Insert(Int32)"/> does a new one.
+    /// </summary>
+    internal EditorPage Insert(int index, EditorPage page) {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, pages.Count);
+        ArgumentNullException.ThrowIfNull(page);
+
+        // They may have changed since it was made.
+        if (!ReferenceEquals(page.Theme, theme)) {
+            page.Theme = theme;
+        }
+
+        page.TextFont = textFont;
+        if (page.Document.IsUntitled && pages.Any(other => other.Document.IsUntitled && other.UntitledName == page.UntitledName)) {
+            page.UntitledName = NextUntitledName();
+        }
+
         page.Edited += OnPageEdited;
         pages.Insert(index, page);
         labels[page] = LabelOf(page);
@@ -213,6 +247,20 @@ internal sealed class EditorTabs: Panel {
         PageAdded?.Invoke(this, page);
         PagesChanged?.Invoke(this, EventArgs.Empty);
         return page;
+    }
+
+    /// <summary>
+    /// Puts <paramref name="page"/>, which <see cref="CreatePage"/> made, in the place of <paramref name="replaced"/>, which
+    /// closes without asking, and makes it current, with the focus in its editor.
+    /// </summary>
+    internal void Replace(EditorPage replaced, EditorPage page) {
+        var index = IndexOf(replaced);
+        // The two are never both seen.
+        using (Book.Freeze()) {
+            Insert(index, page);
+            Select(page);
+            Remove(replaced, moveFocus: false);
+        }
     }
 
     /// <summary>Makes <paramref name="page"/> current, shows its tab, and gives its editor the focus.</summary>

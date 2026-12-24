@@ -41,8 +41,8 @@ internal sealed class ListingWorkspace(string root): IWorkspace {
 
     public bool IsUnder(string path, string folder) => inner.IsUnder(path, folder);
 
-    public Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken) =>
-        inner.ReadFileAsync(path, cancellationToken);
+    public Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken, IProgress<long>? progress = null) =>
+        inner.ReadFileAsync(path, cancellationToken, progress);
 
     public Task WriteFileAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) =>
         inner.WriteFileAsync(path, content, cancellationToken);
