@@ -147,6 +147,23 @@ the bottom pane, and ships `rg.exe` in that installer.
   with a single item, and chords of more than two keystrokes (two-keystroke chords, such as Ctrl+K
   then a key, go through `ChordHandler`).
 
+### ➕ Waiting upstream
+
+As Phase 1's plan keeps it (`completed/002-local-editor-core.md`, "Waiting upstream"): each gap this phase found, the
+workaround, and what goes when the fix lands.
+
+- **A tree takes the focus as it's emptied**, wxWidgets/wxWidgets#15556 (open since 2013), with a fix proposed in
+  wxWidgets/wxWidgets#27624 (posted 2026-12-24). `DeleteAllItems` on a tree with a hidden root, with an item after the
+  selected one, gives the tree the focus while another control has it. Until a release of WxKit carries the fix,
+  `SearchPane.ClearAsync` takes the selection off first (`Unselect`). That goes then before `DeleteAllItems`; the
+  neighbors `DeleteItem` selects, which a screen reader reads, are another matter. The explorer's tree, whose root shows,
+  doesn't take the focus (tried on 2026-12-24 with the root, a folder, and a file in the middle and at the end selected).
+- **The character typed, in a key event**, trypsynth/wxkit#71 (posted 2026-12-24): `KeyEventArgs` gives no character.
+  On Windows `RawKeyCode` holds the right one in the BMP, and only the second half of one outside it, such as an emoji.
+  WxKit 0.2.0, out that day, doesn't have it, so the pinned version stays. Until a release does, a character outside the
+  BMP typed in the list of a `FilterListDialog` only takes the focus to the filter box. Then `HandleListCharacter` takes
+  the character from there rather than from `RawKeyCode`, and types it.
+
 ## Development approach
 
 - One task at a time; the validation commands pass before the next task starts.
@@ -615,21 +632,28 @@ The bottom pane this task used to add came with Phase 2.
 
 ### Task 12: Update documentation
 
+#### Files
+- ➕ Create: `docs/architecture/search.md`
+- ➕ Modify: `README.md`, `CHANGELOG.md`, `CLAUDE.md`, `docs/architecture/files-and-session.md` and `notifications.md` (what was
+  about search there moved), `docs/plans/000-master-plan.md`, `005-language-servers.md` and `006-agent-and-wsl.md`;
+  comments in `SearchPane.cs` and `FilterListDialog.cs`
+
 #### Steps
-- [ ] README: the search pane, Quick Open and the command palette with their shortcuts;
+- [x] README: the search pane, Quick Open and the command palette with their shortcuts;
   `./scripts/Get-Ripgrep.ps1` under building and testing; ➕ the "Regular expressions" section's
   note on Find in files ("which comes later") now in the present, linking ripgrep's syntax; ➕ "What is still to
   come", and the panel's section, which says it has one page; the Go menu is there since Task 7. `CHANGELOG.md`, `[Unreleased]`.
-- [ ] `docs/architecture/search.md`, new and listed in CLAUDE.md's "Where the details are": ripgrep
+- [x] `docs/architecture/search.md`, new and listed in CLAUDE.md's "Where the details are": ripgrep
   (where it's found, `Get-Ripgrep.ps1` for tests, tests never skip without it); ➕ `tools.json`,
   `Update-Tools.ps1` and the weekly pull requests; `ToolDownloader` (downloads only on the user's
   action, checked, never beside `stilion.exe`); `FilterListDialog` for every filter-and-list dialog;
   the bottom pane's pages; search results never move the focus.
   ➕ `docs/architecture/files-and-session.md` has the `tools` folder and the download since Task 5: what is about
-  search there moves to the new file.
-- [ ] Tick Phase 3 in `docs/plans/000-master-plan.md`, and change later phases if this one changed
-  them.
-- [ ] validation commands pass
+  search there moves to the new file. ➕ So does the search page, from `notifications.md`.
+- [x] ➕ This plan's "Waiting upstream" section.
+- [x] Tick Phase 3 in `docs/plans/000-master-plan.md`, and change later phases if this one changed
+  them. ➕ Its numbers and the installer's test are still Task 13's, so this plan stays in `docs/plans/` until then.
+- [x] validation commands pass
 
 ### ➕ Task 13: The checks that need the user's agreement
 

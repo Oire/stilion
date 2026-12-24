@@ -16,6 +16,9 @@ Stilion is in early development. **There is nothing to download before version 1
 - Light and dark themes, and Windows' high contrast. Stilion follows Windows, or keeps the theme you pick,
   and imports VS Code themes.
 - Find and replace in the open file, with regular expressions if you like.
+- [Search in all the files of a folder](#searching-in-a-folders-files), which shows its results as it finds them.
+- [Quick Open](#quick-open), which opens a file when you type a few letters of its name, and the
+  [command palette](#the-command-palette), which does the same for commands.
 - Undo and Redo that say what they changed, through your screen reader.
 - `.editorconfig` files, many text encodings, and Windows, Linux and classic Mac line endings.
 - Tabs and unsaved changes that come back when you start Stilion again.
@@ -28,7 +31,6 @@ Stilion is in early development. **There is nothing to download before version 1
 
 ## What is still to come
 
-- Searching in all the files of a folder.
 - Completion, errors and other help from language servers.
 - Working on files inside WSL and over SSH.
 - A user manual, and version 1 itself: the first installer to download.
@@ -85,6 +87,10 @@ dotnet run --project src/Stilion
 
 To make one `stilion.exe` you can keep and run on its own, see [Publishing](#publishing).
 
+Stilion searches files with ripgrep, a program of its own. The installer puts it beside Stilion; for a build of
+yours, get it once with `./scripts/Get-Ripgrep.ps1`, in PowerShell 7. It downloads the version Stilion is tested with into
+`artifacts/tools`, where Stilion finds it. Without it, Stilion offers to download it the first time you search.
+
 If Stilion is already running, a build you start hands its command line to it and exits. To run a
 build apart from it, with its settings and session in a temporary folder, add `--instance`:
 `dotnet run --project src/Stilion -- --instance dev`.
@@ -114,6 +120,7 @@ build apart from it, with its settings and session in a temporary folder, add `-
   lines.
 - Finds and replaces plain text or regular expressions in a dialog that stays open, and goes to a
   line.
+- Searches the files of the open folder with [ripgrep](https://github.com/BurntSushi/ripgrep), up to 20,000 results.
 - Says what Undo and Redo changed, through your screen reader.
 - Wraps long lines if you like; line numbers always count the file's own lines.
 - Saves files automatically if you turn that on, after a delay or when you leave the editor.
@@ -161,12 +168,14 @@ Edit menu:
 
 View menu:
 
+- Command Palette: Ctrl+Shift+P
 - Explorer: Ctrl+Shift+E
 - Wider Side Bar: Ctrl+K Right Arrow
 - Narrower Side Bar: Ctrl+K Left Arrow
 - Panel: Ctrl+J. It shows or hides the panel under the editor.
 - Taller Panel: Ctrl+K Up Arrow
 - Shorter Panel: Ctrl+K Down Arrow
+- Search: Ctrl+Shift+F. It searches in the files of the open folder.
 - Notifications: Ctrl+K N. It shows what Stilion told you, newest first, in the panel. In the list, Enter does
   the first thing a notification offers, and Delete dismisses it.
 - Next Pane: F6
@@ -178,6 +187,7 @@ View menu:
 
 Go menu:
 
+- Go to File: Ctrl+P. This is Quick Open.
 - Go to Line: Ctrl+G
 - Next Search Result: F4
 - Previous Search Result: Shift+F4
@@ -196,10 +206,66 @@ The explorer's own commands are on its context menu (Shift+F10 or the Applicatio
 New Folder, Reveal in File Explorer, Copy Path, Copy Relative Path, Rename (F2) and Delete (the
 Delete key). The editor's context menu holds Undo, Redo, Cut, Copy, Paste, Delete and Select All.
 
+### Searching in a folder's files
+
+Open a folder, then press Ctrl+Shift+F. The Search page of the panel opens, with these fields:
+
+- Search for: the text to find. If you selected text on one line in the editor, it is there already.
+- Match case, Whole word and Regular expression: check boxes, off at first. Regular expressions are
+  [ripgrep's](#regular-expressions).
+- Files to include: leave it empty to search every file.
+- Files to exclude: the files to leave out, besides those your settings leave out.
+
+Press Enter in any field to start. Results come into the Results list as they are found, and nothing moves while you
+read them. Your screen reader says how many there are at the end, such as "12 results in 3 files." Searching for
+something else stops the search under way, and a search stops at 20,000 results.
+
+The results are a tree: a file, with its folder and its number of results, then the lines found in it.
+
+- On a file, Enter or Right Arrow opens its list of lines.
+- On a line, Enter goes to that place in the editor, with the text found selected.
+- F4 goes to the next result and Shift+F4 to the one before, from anywhere in the window.
+- Escape goes back to the editor.
+
+**File patterns** are separated by commas. A few examples:
+
+- `*.cs` is every C# file. `*.cs, *.md` is every C# and Markdown file, and so is `*.{cs,md}`.
+- `src/` is everything in folders called `src`.
+- `src/**/*.cs` is the C# files in the `src` folder of the folder you opened, and in the folders inside it.
+
+**What isn't searched:** the files your exclude settings hide, the `.git` folder, and binary files. In a Git repository, the
+files `.gitignore` hides aren't searched either. In a folder that isn't in one, `.gitignore` doesn't count for searching or
+for Quick Open, though the explorer still follows it; a file named `.ignore`, written the same way, counts everywhere.
+
+The search reads the files on disk. When one of them is open with changes you haven't saved, the page says that they may
+have moved results.
+
+### Quick Open
+
+Press Ctrl+P and type a few letters of a file's name, in their order. `mwin` finds `MainWindow.cs`. Letters of its folders
+count too. The best match comes first, and Enter opens it. Before you type, the files you used last are at the top, so
+Ctrl+P and Enter go back to the file you were in before.
+
+- `name:12` opens the file at line 12, and `name:12:5` at column 5 of that line.
+- `:12` alone goes to line 12 of the file you're in.
+
+Down Arrow goes from the field into the list, where your screen reader reads each file and its folder. Type there to go back
+to the field and add to what you typed. When you pause, your screen reader says how many files match. With no folder open,
+the list has your open and recent files.
+
+### The command palette
+
+Press Ctrl+Shift+P to find any command by its name, without knowing its menu or its shortcut. Each command is listed with
+its menu, its submenu if it is in one, and its shortcut, such as "File: Save As, Ctrl+Shift+S" or "File: Line Endings: LF
+(Linux and macOS)". Type a few letters and press Enter to run it.
+
+It lists only what you can do now, from where you are: to find the explorer's own commands, such as Rename, open it
+from the explorer. The commands you chose last come first. The keys are the same as in Quick Open.
+
 ### The panel and notifications
 
 The panel is the part of the window under the editor. It is hidden at first: Ctrl+J shows and hides it, F6 goes
-to it once it's shown, and Escape goes back to the editor. For now it has one page, Notifications.
+to it once it's shown, and Escape goes back to the editor. It has two pages, Search and Notifications.
 
 A notification is something you may want to act on later, such as a new version, or a file that couldn't be
 saved automatically. Your screen reader says it once, the status bar shows how many there are, and nothing moves
@@ -237,15 +303,21 @@ The installer puts `stilion` on your `PATH`, for cmd.exe, PowerShell and Git Bas
 - The session and the backups of unsaved tabs: `%LOCALAPPDATA%\Oire\Stilion\session`, which stays
   on this computer.
 - An update it is about to install, and when it last looked for one: `%LOCALAPPDATA%\Oire\Stilion\updates`.
+- ripgrep, if you had Stilion download it: `%LOCALAPPDATA%\Oire\Stilion\tools`.
 
-### Regular expressions in Find and Replace
+### Regular expressions
+
+Stilion has two kinds, which are nearly the same.
 
 The Find and Replace dialog (Ctrl+F, Ctrl+H) searches the open file's text with .NET's regular
 expressions ([the syntax](https://learn.microsoft.com/dotnet/standard/base-types/regular-expression-language-quick-reference)),
 `^` and `$` matching at each line's start and end. A replacement takes `$1` and `${name}` for the
 match's groups and `$$` for a dollar sign. A search that runs longer than a second is stopped.
-Find in files, which comes later, will search the files on disk with ripgrep, whose syntax differs
-from .NET's in a few details.
+
+The Search page (Ctrl+Shift+F) has ripgrep's regular expressions
+([the syntax](https://docs.rs/regex/latest/regex/#syntax)). Most of what you know from .NET works there too, but
+lookahead, lookbehind and backreferences such as `\1` don't. An expression finds text on one line at a time. When there is a
+mistake in it, the page shows what ripgrep says is wrong, in English.
 
 ## Working on the code
 
@@ -258,11 +330,15 @@ Besides what [Building Stilion](#building-stilion) lists, you need:
 ### Testing
 
 ```
+./scripts/Get-Ripgrep.ps1
 ./scripts/Test-App.ps1
 dotnet test --project tests/Stilion.Engine.Tests
 dotnet format Stilion.slnx --verify-no-changes
 ./scripts/Check-Catalogs.ps1
 ```
+
+`Get-Ripgrep.ps1` is needed once, and again when the version in `src/Stilion/Tools/tools.json` changes: the tests
+that search fail without it.
 
 Many of the app's tests open windows and some use the clipboard, so `Test-App.ps1` runs them on hidden
 desktops with a clipboard of their own, where they don't disturb you. Don't run them with `dotnet test` unless

@@ -31,6 +31,19 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 strings and catalogs, letters, right to left, the tests' parts) is listed in Phase 3's plan
 (`004-navigation-and-search.md`, or its copy in `completed/`) and holds here too.
 
+➕ **What Phase 3 left for this one**, checked on 2026-12-24 (`docs/architecture/search.md` has the rules):
+
+- The commands go on the Go menu (`CommandMenu.Go`), whose letters taken so far are F, G, N and P in English; D, G, N and
+  V in German; F, G, P and S in French; Й, П, С and Ф in Russian; Й, Н, П and Ф in Ukrainian; ב, ל, מ and ק in Hebrew. The
+  letters of the panel's pages and of the notifications' buttons count too.
+- `FilterListDialog` is made to be derived from: its items are `FilterListItem`s, its texts `FilterListLabels`, and
+  `isLeftToRight` is for names and code. Go to Symbol's items keep the document's order until something is typed; then the
+  best match comes first, unless `FindMatches` is overridden, as in `LanguageDialog`.
+- F4 and Shift+F4 are `SearchController.GoAsync`, over `SearchPane.FindMatch` and `SearchPane.Select`. Windows' tree tells
+  screen readers of an item selected from code wherever the focus is, so `Select` highlights it and selects it only once
+  the tree has the focus. The Problems and References pages need the same.
+- `ToolDownloader` and the installer take what `tools.json` pins. `ToolDownloader` extracts `.zip` and `.tar.gz` archives.
+
 ## Done when
 
 - [ ] Stilion bundles a server for every language it may redistribute one for (with its runtime when it
@@ -184,7 +197,10 @@ strings and catalogs, letters, right to left, the tests' parts) is listed in Pha
   `IAnnouncer`; completion items are spoken only while the list is open and the user moves in it.
   Background work (diagnostics arriving, semantic tokens, underlines) is silent.
 - **F4 and Shift+F4** walk the bottom pane's current result list, whichever of Search and References
-  was filled last (a small `IResultList` both pages implement).
+  was filled last (a small `IResultList` both pages implement). ➕ In the code they are `CommandId.NextSearchResult` and
+  `PreviousSearchResult`, "Next Search Result" and "Previous Search Result", and `SearchController.GoAsync` does the work:
+  its order, its wrapping, what it says and the file it no longer waits for go to what both pages share, and the commands'
+  names are chosen again then.
 
 ## Development approach
 
@@ -471,7 +487,8 @@ strings and catalogs, letters, right to left, the tests' parts) is listed in Pha
   `src/Stilion/Lsp/ProblemSoundPlayer.cs`, `src/Stilion/Sounds/problem.wav` (embedded)
 - Create: `src/Stilion/Services/Configuration/IntelliSenseSettings.cs` (with its first setting,
   `problemSound`)
-- Modify: `CommandCatalog.cs`, `src/Stilion/Ui/Panes/BottomPane.cs`, ➕
+- Modify: ➕ `src/Stilion/Ui/MainWindow.cs` (the commands, and the page, which `BottomPane.Add` takes: neither
+  `CommandCatalog.cs` nor `BottomPane.cs` changes for one), ➕
   `src/Stilion/Services/Configuration/AppSettings.cs` (the `intelliSense` section)
 - Create: `tests/Stilion.Tests/Ui/Panes/ProblemsPaneTests.cs`, `tests/Stilion.Tests/Lsp/ProblemNavigatorTests.cs`
 

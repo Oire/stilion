@@ -39,6 +39,10 @@ full.
 - `docs/architecture/notifications.md`: what is a notification, a dialog or an announcement, posting one, Windows
   notifications, the panel's pages. Read it before telling the user of something new, or touching
   `src/Stilion/Notifications/`, the panel or its pages.
+- `docs/architecture/search.md`: ripgrep and where it's found, the tools list and downloading a tool, the search page,
+  filter-and-list dialogs, Quick Open, the command palette. Read it before touching `src/Stilion.Engine/Search/`,
+  `src/Stilion/Search/`, `src/Stilion/Tools/`, `SearchPane` or `FilterListDialog`, or adding a dialog that filters a list,
+  a tool to download, or a command.
 - `docs/architecture/updates.md`: finding, checking and installing a new version, what is refused, and how Stilion
   and its installer wait for each other. Read it before touching `UpdateService` and the types beside it,
   `UpdateController`, `UpdateDialog`, or what `installer/stilion.iss` does for `/UPDATE`.

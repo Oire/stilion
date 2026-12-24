@@ -444,8 +444,8 @@ internal sealed class SearchPane: Panel {
         // Another call may be at it already: each takes what is left.
         while (leaving.Count > 0 && !Tree.IsDisposed) {
             using (Tree.Freeze()) {
-                // First: as the selected item goes, wxWidgets selects its neighbors one after the other, and gives the
-                // tree the focus, wherever that was.
+                // First: as the selected item goes, wxWidgets selects its neighbors one after the other, and
+                // DeleteAllItems gives the tree the focus, wherever that was (wxWidgets/wxWidgets#15556).
                 if (Tree.Selection is not null) {
                     Tree.Unselect();
                 }

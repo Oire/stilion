@@ -28,6 +28,19 @@ built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 the tests' parts) is listed in Phase 3's plan (`004-navigation-and-search.md`, or its copy in `completed/`) and holds
 here too: a remote path, in a field or a list, reads left to right in Hebrew.
 
+➕ **What Phase 3 left for this one**, checked on 2026-12-24 (`docs/architecture/search.md` has the rules):
+
+- `RipgrepLocator` looks beside the running program already, so the agent finds the `rg` uploaded beside it with no
+  `STILION_RG`, which stays for whoever wants another.
+- `SearchBatch` holds the summary itself, null in every batch but the last, which has no files. A refused query is a
+  `SearchException` and the rest a `WorkspaceException`, so both cross the wire. What a search went on without, such as a file
+  that couldn't be read, reaches the app's log through a callback of `LocalWorkspace`: the agent needs a notification for it.
+- `RipgrepSearcher` is told whether the files' names ignore letter case: not on Linux. `SearchPatterns.Read` is told whether
+  the folder is on Windows, where `\` in a pattern becomes `/`.
+- `WorkspaceError.ToolMissing` has the app offer ripgrep for Windows (`RipgrepController.TellMissing`), which is no help on a
+  remote: there the bootstrap uploads it again.
+- `ToolDownloader` takes the `win-x64` archive alone, and `Get-Ripgrep.ps1` every platform `tools.json` lists for ripgrep.
+
 ## Done when
 
 - [ ] the agent publishes for linux-x64, linux-arm64 and linux-musl-x64 (Native AOT, or self-contained
@@ -256,7 +269,7 @@ here too: a remote path, in a field or a list, reads left to right in Hebrew.
 - [ ] `SearchMethods`: `search/start` with a query and the excludes returns an id; batches go to the app
   as `search/batch` notifications and end with `search/end` (the summary); `search/cancel` stops it.
   `files/list` the same way for Quick Open. `rg` is the one beside the agent
-  (`~/.stilion/agent/<version>/rg`), found by `RipgrepLocator` through `STILION_RG`, which the host sets.
+  (`~/.stilion/agent/<version>/rg`), found by `RipgrepLocator` ➕ since it's beside the running program.
 - [ ] `ProcessMethods`: `process/start` (command, arguments, folder, environment) starts the process on
   this machine, opens the next free channel for its standard input and output, and answers with the
   channel and the process id; its standard error comes as `process/stderr` notifications; its exit as
@@ -398,8 +411,8 @@ here too: a remote path, in a field or a list, reads left to right in Hebrew.
   the commands differ.
 - [ ] ➕ For a server the catalog can download (Phase 4) that has a Linux build, the remote's missing
   server notification offers Download, as locally (asked on 2026-12-20): the app downloads the build for
-  the machine's kind (`uname -sm`) and checks it, as `ToolDownloader` does, then uploads it through the
-  connection, as the bootstrap uploads the agent, into `~/.stilion/servers/<language>/<version>/`, where
+  the machine's kind (`uname -sm`) and checks it, as `ToolDownloader` does (➕ which learns to take another platform's
+  archive), then uploads it through the connection, as the bootstrap uploads the agent, into `~/.stilion/servers/<language>/<version>/`, where
   the remote's server search looks after the user's command and before `PATH`. This works on a machine
   with no internet of its own. A server that comes with its language's tools keeps its install command
   to copy: Stilion never runs a package manager on the remote either, which may want `sudo`.
@@ -571,7 +584,8 @@ tests prove it.
 
 `Linux x86_64` with glibc: linux-x64, `rg` x86_64-unknown-linux-musl (static, runs anywhere). `Linux
 x86_64` with musl: linux-musl-x64, the same `rg`. `Linux aarch64`: linux-arm64, `rg`
-aarch64-unknown-linux-gnu (add it to `Get-Ripgrep.ps1`). Anything else isn't supported in v1.
+aarch64-unknown-linux-gnu (➕ add its archive to `src/Stilion/Tools/tools.json`, which `Get-Ripgrep.ps1` reads).
+Anything else isn't supported in v1.
 
 ## Post-completion
 

@@ -349,8 +349,8 @@ internal class FilterListDialog: Dialog {
         Filter.SetFocus();
         Filter.SetInsertionPointEnd();
         if (Char.IsSurrogate(character)) {
-            // An emoji, say: wxWidgets puts its two halves together, and WxKit gives the second alone. It can't be typed
-            // from the list, but the user is in the box now, where it can.
+            // An emoji, say: wxWidgets puts its two halves together, and WxKit gives the second alone (trypsynth/wxkit#71).
+            // It can't be typed from the list, but the user is in the box now, where it can.
         } else if (character != '\b') {
             Filter.AppendText(character.ToString());
         } else if (Filter.Value is { Length: > 0 } text) {

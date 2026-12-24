@@ -1,0 +1,150 @@
+# Search, Quick Open and the command palette
+
+Part of the repository's conventions: `CLAUDE.md` holds the rules that apply everywhere and the index of
+these files.
+
+Three ways to find things: the search page of the panel (Ctrl+Shift+F), Quick Open (Ctrl+P) and the command palette
+(Ctrl+Shift+P). The first two go through `IWorkspace` (`SearchAsync`, `ListFilesAsync`), and ripgrep does the work on the
+workspace's machine.
+
+## ripgrep
+
+`src/Stilion.Engine/Search` runs it, a process for each search or list: `RipgrepSearcher` through `RipgrepRunner`.
+
+- **Where it's found** (`RipgrepLocator`): the path in `STILION_RG`, then beside `stilion.exe`, where the installer puts
+  `rg.exe`, then the copy downloaded on request, then `artifacts/tools/ripgrep/<platform>/` in a folder above the program,
+  then `PATH`. Never in the root of a drive, nor in a folder of `PATH` that isn't a full path: anyone may put a file there.
+  It looks again at each search.
+- **Tests and development** use `./scripts/Get-Ripgrep.ps1`, run once and again when the pinned version moves. A test that
+  needs ripgrep fails without it, naming that script, and never skips.
+- **`RipgrepArguments` has the options, and the reason for each.** The ones easily broken:
+  - `--no-config`, or the user's own ripgrep settings would change the search.
+  - `.` as the folder: with none, ripgrep may read its standard input, and wait for ever.
+  - `--crlf`, or `$` finds nothing at the end of a CRLF line.
+  - No `--max-columns`: ripgrep 16.0.0 ignores it with `--json`, so `RipgrepJsonParser` cuts the preview.
+- **`.gitignore` counts only inside a Git repository**, which is ripgrep's own rule; `.ignore` counts everywhere. The
+  explorer reads `.gitignore` itself (`IgnoreRules`), repository or not. Both leave out what the exclude settings say, and
+  take hidden files in; a search never looks into `.git`, whatever the settings say.
+- **Include patterns never go through `--glob`**, which would bring back what `.gitignore` hides. `SearchIncludes` makes
+  a file type of them, and checks the paths of those with a folder in them itself.
+- An exclude of the settings that ripgrep can't read is left out and logged, as the explorer does. A bad pattern or
+  regular expression of the user's own stops the search (`SearchException`), and ripgrep's reason is shown after a
+  sentence of Stilion's.
+- **Lines and columns are the editor's**: `RipgrepJsonParser` turns byte offsets into UTF-16 columns, and counts a `\r`
+  alone as a line's end, as the editor does. ripgrep reads the file on disk, so the text may have changed: a match is taken
+  to the nearest place there is (`SearchController.FindRange`).
+- A search stops at 20,000 results. Canceling, or leaving the results before their end, kills the process.
+
+## The tools list
+
+`src/Stilion/Tools/tools.json` pins each tool Stilion or its build downloads: the version, and the address, size and
+SHA-256 of each platform's archive. `scripts/Tools.psm1` explains its fields. `stilion.exe` embeds it, and
+`Get-Ripgrep.ps1` and CI read it, so a version is never written anywhere else, but for `THIRD-PARTY-NOTICES.md`.
+
+- `./scripts/Update-Tools.ps1` moves a tool to its latest stable release. The `tool-updates.yml` workflow runs it every
+  week and opens a pull request for each tool that moved; it never merges. CI runs on that pull request once someone with write
+  access presses "Approve workflows to run". Closing it refuses that version; `heldBack`, with the reason, keeps a tool
+  where it is.
+- When ripgrep moves, `THIRD-PARTY-NOTICES.md` gets the new version, and the libraries of its `Cargo.lock`. The Engine's
+  tests search again with the new version and compare it with the outputs recorded in `Search/Samples`.
+
+## Downloading a tool
+
+`ToolDownloader` puts one in `tools\<tool>\<version>` (`AppFolders.GetToolFolder`), never beside `stilion.exe`.
+
+- **Only the user's own action downloads one**, over HTTPS, at the version `tools.json` pins. Nothing of an archive is
+  extracted before its size and SHA-256 were checked.
+- It's made in a temporary folder beside its place and renamed, so half a tool is never found and two copies of Stilion
+  don't meet; then the tool's other versions go, except one in use.
+- Every window shares one `RipgrepController`. A search or a list of files that ends in `WorkspaceError.ToolMissing` calls
+  its `TellMissing`, which posts the notification with the download, and one that worked calls `NoteFound`. `TellMissing` always
+  says something, so announce nothing beside it.
+
+## The search page
+
+`SearchPane` has the fields and the tree of results, `SearchController` runs the search and says how it ended, once. It's a
+page of the panel; `notifications.md` has the rules for those.
+
+- **Results never move the focus or the selection.** Filling the tree is silent, wherever the focus is: items are only
+  added at the end, in the order ripgrep found them, and stay where they are. `SearchResultsSilenceTests` listen on MSAA
+  and UI Automation.
+- **Take the selection off before emptying a tree** (`TreeCtrl.Unselect`). As the selected item goes, wxWidgets selects its
+  neighbors one after the other, which a screen reader reads, and `DeleteAllItems` gives the tree the focus, wherever that
+  was (wxWidgets/wxWidgets#15556).
+- A new name of the item the user is on is read at once, so a file's new count waits until they leave it.
+- **The first match comes at once**, often alone, and the others in batches (`SearchBatcher`), so a file's count may grow.
+- **Many results come and go in parts**, so the window takes keys in between: each batch is shown before the next is
+  asked for, and at most 500 files leave the tree at a time. Windows needs longer for each root of a tree the more there
+  are: 20,000 files with one result each take over two seconds to go, 4,000 a fifth of a second.
+- Another search, another folder, hiding the panel and closing the window stop the search under way.
+- Commas come between patterns, but for those in braces (`*.{cs,ts}`). In a local folder, `\` is taken for `/`
+  (`SearchPatterns`).
+- **Opening a match** (Enter in the tree, F4 and Shift+F4 from anywhere) goes through `MainWindow.OpenFileAsync`, as every
+  file does. The screen reader reads the editor as the focus comes to it, or to another tab. In the editor that has the
+  focus already only the selection changes, so the match's line is announced, by Find Next's own code and words
+  (`FindReplaceController.AnnounceMatch`), after "Wrapped to the first result." in the same announcement.
+  `IsMatchAnnouncedFromEditor` turns both off.
+- **Never select an item of a tree that hasn't the focus** when that must be silent: Windows' tree raises
+  `EVENT_OBJECT_FOCUS` for the item it selects, wherever the focus is, even in an invisible or frozen tree. `SearchPane.Select`
+  highlights the match (`SetItemDropHighlight`, which raises nothing) and selects it once the tree has the focus.
+- A file still being read when the user goes on to another match, search or tab doesn't open over it (`isWanted` of
+  `DocumentService.OpenAsync`).
+- The page says when a file in the results is open with unsaved changes (`SearchController.ShowNote`), since the search
+  read it on disk; it's said with how the search ended, when it's so already then.
+
+## Filter-and-list dialogs
+
+`FilterListDialog` is a filter box over a list. Every dialog of that kind derives from it, so they all have the same keys:
+Quick Open, the command palette and Change Language.
+
+- The focus starts in the box, and the first match is selected. Down, or Tab, goes into the list, where the screen reader
+  reads the items by itself; a character typed there, or Backspace, goes back to the box with it. Enter in either chooses
+  the selected item, and Escape cancels.
+- **Nothing is announced for an item, nor for each key.** How many match is said once typing pauses.
+- **The first match is selected silently.** Windows' list box raises `EVENT_OBJECT_FOCUS` for a row selected from code,
+  wherever the focus is, unless the list is hidden: `SelectRow` takes `WS_VISIBLE` off its style meanwhile.
+  `FilterListSilenceTests` listen.
+- The list has the first 1,000 matches. More than 2,000 items are filtered away from the GUI thread, so `FindMatches`
+  reads nothing of the dialog's.
+- Items that come later (`SetItems`) are silent, and change nothing above the row of a user who is in the list. The list
+  given must not change after.
+- A character outside the BMP, such as an emoji, can't be typed from the list, only in the box: WxKit gives half of it
+  (trypsynth/wxkit#71).
+- `FuzzyMatcher`, in the Engine, finds and ranks: the letters in order, better at the start of a word or a folder and in a
+  file's name. `FilterListItem.SearchedText` is what it looks in, and has no right-to-left mark in it.
+- A dialog of names or code is left to right (`isLeftToRight`); the command palette, whose names are translated, isn't.
+
+## Quick Open
+
+- **Its files** (`QuickOpenController`, `ProjectFileList`) are those ripgrep lists (`ListFilesAsync`), so they agree
+  with what a search finds. Never add a file to the list, or take one off, for a change the watch tells of: only ripgrep
+  knows what its ignore rules hide. It lists them again, in the background, each time Quick Open opens and, while that
+  is open, half a second after a batch of changes; the old list stays until the new one is whole. So an overflowed
+  watch, a renamed folder and a changed `.gitignore` need nothing of their own, and a build costs nothing while Quick Open
+  is closed. Another folder and other excludes empty the list at once.
+- First come the files opened lately: the open ones, wherever they are and ignored or not, since choosing one only goes to
+  its tab, then those of Open Recent, the current file last. With a folder open, only its own recent files are there,
+  never another folder's, and only those ripgrep lists. When it can't list any, those still on the disk are there, and the
+  user hears why the others aren't, once each time.
+- `QuickOpenQuery` reads `name:line:column`, and `:line` alone for the current file. What Enter does is always what is
+  listed.
+- A dialog open while the window's folder changes closes, and a file still being read then doesn't open.
+
+## The command palette
+
+- It lists the catalog's commands that can be done (`CommandCatalog.ListEnabled`), so a new command is there by itself, as
+  its menu and its name, with its shortcut. **A command in a submenu has that one's name too**, "File: Line Endings: LF
+  (Linux and macOS)", from `AppCommand.Submenu`: set it as well for a command whose item another class puts in place, as
+  `ThemeMenu` does.
+- **What can be done is asked where the focus was**, before the dialog takes it, since Edit's commands work on the field with
+  the focus. The command runs once the dialog is gone and the focus is back, and is asked again there.
+- The explorer's commands act on the item selected in its tree, so they are listed only when the focus was in the explorer.
+- Those chosen in the palette come first the next time, for as long as the window is open. What a menu or a shortcut runs
+  doesn't count.
+
+## Measuring
+
+`stilion --measure-search` times searches in a sample project of 10,000 files (`SearchMeasurer`), and
+`Measure-Performance.ps1` runs it against the budget: the first result within 200 ms. A word in one file of them all is the
+hardest case, since most of its time goes into opening every file, which an antivirus program checks. Measure before
+changing how ripgrep is started: more threads, and mapping the files into memory, were tried and didn't help.
