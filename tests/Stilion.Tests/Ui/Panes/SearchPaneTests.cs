@@ -251,7 +251,10 @@ public sealed class SearchPaneTests {
         foreach (var control in controls) {
             control.SetFocus();
             control.HasFocus.Should().BeTrue();
-            ids.Should().OnlyContain(id => !commands.Find(id)!.CanRun);
+            // Copy alone, of the result Windows selects as the tree takes the focus; the palette lists what can be done.
+            CommandId[] expected = ReferenceEquals(control, search.Tree) ? [CommandId.Copy] : [];
+            ids.Where(id => commands.Find(id)!.CanRun).Should().Equal(expected);
+            commands.ListEnabled().Select(static command => command.Id).Intersect(ids).Should().Equal(expected);
         }
 
         // The shortcut itself.

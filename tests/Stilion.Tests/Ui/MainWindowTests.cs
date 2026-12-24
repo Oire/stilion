@@ -127,7 +127,8 @@ public sealed class MainWindowTests: IDisposable {
 
     // Through the accelerators and the chord handler: Windows opens and closes a shortcut's menu, and drops
     // the command of an item disabled then, so running the command directly would prove nothing. The
-    // explorer's F2 and Delete are the tree's own keys (ExplorerPaneTests).
+    // explorer's F2 and Delete are the tree's own keys (ExplorerPaneTests). Copy says why only in the search results
+    // (SearchResultCopyTests): in a text with nothing selected it's silent, as everywhere in Windows.
     [Fact]
     public Task EveryShortcutOfACommandThatCantBeDoneSaysWhyOnce() => Gui.Run(async () => {
         CapturingAnnouncer announcer = new();
@@ -135,7 +136,8 @@ public sealed class MainWindowTests: IDisposable {
         try {
             MainWindowBuilder.ShowInBackground(window);
             var commands = window.Commands.Commands
-                .Where(command => command is { Refused: not null, Shortcut: not null } && command.Menu != CommandMenu.Explorer)
+                .Where(command => command is { Refused: not null, Shortcut: not null, Id: not CommandId.Copy }
+                    && command.Menu != CommandMenu.Explorer)
                 .ToList();
             commands.Select(command => command.Id).Should().Contain([CommandId.Undo, CommandId.Redo, CommandId.Explorer]);
             foreach (var command in commands) {

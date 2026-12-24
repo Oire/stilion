@@ -559,10 +559,14 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <summary>
     /// What Edit's commands work on: the field with the focus, or the current editor when the focus is in it, or in no
     /// pane; null for neither. With the focus on anything else in another pane, such as a search's results, nothing: the
-    /// editor's text, with a result selected in it, would change unseen.
+    /// editor's text, with a result selected in it, would change unseen. Copy alone does work on those results
+    /// (<see cref="IsInResults"/>).
     /// </summary>
     private TextCtrl? EditedText =>
         Navigator.Current is { } pane && !ReferenceEquals(pane.Window, Tabs) ? FocusedField : Tabs.Current?.Editor;
+
+    /// <summary>Whether the focus is in the tree of a search's results, whose selected item Copy copies.</summary>
+    private bool IsInResults => SearchPane.Tree?.HasFocus == true;
 
     /// <summary>The window's commands, which its menus are built from, and which the command palette lists.</summary>
     internal CommandCatalog Commands { get; }
@@ -1521,8 +1525,20 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Group = 1,
             Label = _("&Copy"),
             Shortcut = "Ctrl+C",
-            Run = () => EditedText?.Copy(),
-            IsEnabled = () => EditedText?.CanCopy == true,
+            Run = async () => {
+                if (IsInResults) {
+                    await Search.CopyAsync();
+                } else {
+                    EditedText?.Copy();
+                }
+            },
+            IsEnabled = () => IsInResults ? SearchPane.Selected is not null : EditedText?.CanCopy == true,
+            Refused = () => {
+                // In a text, Copy with nothing selected does nothing, as everywhere in Windows.
+                if (IsInResults) {
+                    Search.RefuseCopy();
+                }
+            },
         });
         Commands.Add(new AppCommand {
             Id = CommandId.Paste,

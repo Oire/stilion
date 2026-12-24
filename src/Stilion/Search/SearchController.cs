@@ -1,5 +1,7 @@
 using System.Globalization;
+using Oire.Stilion.Documents;
 using Oire.Stilion.Engine.Search;
+using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Panes;
@@ -13,7 +15,8 @@ namespace Oire.Stilion.Search;
 /// Searches the files of a main window's open folder for what its <see cref="SearchPane"/> asks, through the
 /// folder's <see cref="IWorkspace"/>, and has the page show the results as they come. How it ended, or why it didn't
 /// run, is said once and shown on the page; nothing is said before that. It also opens the matches: the one asked for in
-/// the tree, and the next or previous one from anywhere in the window (<see cref="GoAsync"/>).
+/// the tree, and the next or previous one from anywhere in the window (<see cref="GoAsync"/>); and copies the one selected
+/// in the tree (<see cref="CopyAsync"/>).
 /// </summary>
 /// <remarks>
 /// The search runs in the background. Each batch goes to the GUI thread, and the next is asked for only once it's shown,
@@ -43,6 +46,9 @@ internal sealed class SearchController {
 
     /// <summary>How many matches were asked for, so a file that took its time knows that the user went on.</summary>
     private int openings;
+
+    /// <summary>How many times a result was copied, so a line that took its time doesn't replace the one copied after it.</summary>
+    private int copies;
 
     /// <summary>Searches <paramref name="window"/>'s folder whenever <paramref name="pane"/>, its search page, asks.</summary>
     public SearchController(MainWindow window, SearchPane pane) {
@@ -293,11 +299,107 @@ internal sealed class SearchController {
         var line = lines.GetLine(start);
         var lineStart = lines.GetLineStart(line);
         var lineLength = lines.GetLineLength(line);
-        var found = match.Preview.AsSpan();
-        found = found.StartsWith(SearchMatch.Ellipsis) ? found[SearchMatch.Ellipsis.Length..] : found;
-        found = found.EndsWith(SearchMatch.Ellipsis) ? found[..^SearchMatch.Ellipsis.Length] : found;
-        var isAsFound = page.GetText(lineStart, lineLength).AsSpan().Contains(found, StringComparison.Ordinal);
+        var isAsFound = match.IsOn(page.GetText(lineStart, lineLength), page.Document.Format.CodePage);
         return (start, Math.Min(start + match.Length, isAsFound ? lines.Length : lineStart + lineLength));
+    }
+
+    /// <summary>
+    /// Edit, Copy from the tree: puts the selected match's whole line, or the selected file's full path, on the clipboard,
+    /// and says so, since a screen reader reads nothing by itself as a tree's item is copied.
+    /// </summary>
+    /// <remarks>
+    /// The line is the one the search found, which the tree shows, even if the file changed since. Only for one the
+    /// tree doesn't show whole, or with characters ripgrep couldn't read, is it read again: from the file's tab or, when
+    /// there's none or its line is another, from the disk. When it's on neither, the user is told.
+    /// </remarks>
+    internal async Task CopyAsync() {
+        if (searched is not { } workspace || pane.Selected is not { } node) {
+            return;
+        }
+
+        var copy = ++copies;
+        var path = workspace.Combine(workspace.Root, node.Path);
+        if (node.Match is not { } match) {
+            PutOnClipboard(path, Sentences.CopiedPath(node.Name));
+            return;
+        }
+
+        var line = match.IsPreviewExact ? match.Preview : FindLineInTab(workspace, path, match);
+        if (line is null) {
+            var token = window.DisposedToken;
+            WorkspaceError? failure = null;
+            try {
+                line = await Task.Run(() => ReadLineAsync(workspace, path, match, token), token);
+            } catch (OperationCanceledException) {
+                return;
+            } catch (WorkspaceException error) {
+                logger.Warning(error, "Unable to read {Path} to copy a line of it", path);
+                failure = error.Error;
+            }
+
+            if (copy != copies || !window.IsOpen) {
+                return;
+            }
+
+            if (line is null) {
+                window.ShowError(failure is { } reason
+                    ? DocumentService.OpenFailureMessage(node.Name, reason)
+                    // TRANSLATORS: {0} is the number of a line, {1} a file's name. Said when a line found by a search was to
+                    // be copied, and the file has another one there now.
+                    : _("Line {0} of {1} has changed since the search.", match.Line, node.Name));
+                return;
+            }
+        }
+
+        // TRANSLATORS: Said once a line that a search found is on the clipboard: {0} is its number.
+        PutOnClipboard(line, _("Copied line {0}.", match.Line));
+    }
+
+    /// <summary>Says why there's nothing to copy in the tree.</summary>
+    internal void RefuseCopy() {
+        if (pane.Files.Count == 0) {
+            RefuseNoResults();
+        } else {
+            // TRANSLATORS: Said for Copy in the results of a search: result is a match found, or a file it's in.
+            window.Announcer.Announce(_("No result is selected."), AnnouncementPriority.Medium);
+        }
+    }
+
+    private void PutOnClipboard(string text, string message) {
+        if (SystemClipboard.TrySetText(text)) {
+            window.Announcer.Announce(message, AnnouncementPriority.Medium);
+        } else {
+            window.ShowError(FailureMessages.ClipboardInUse);
+        }
+    }
+
+    /// <summary>The line of <paramref name="match"/> in its file's tab; null when it isn't open, or has another line there.</summary>
+    private string? FindLineInTab(IWorkspace workspace, string path, SearchMatch match) {
+        if (window.Tabs.Find(workspace.Kind, path) is not { } page || match.Line > page.Lines.LineCount) {
+            return null;
+        }
+
+        var lines = page.Lines;
+        var line = page.GetText(lines.GetLineStart(match.Line - 1), lines.GetLineLength(match.Line - 1));
+        return match.IsOn(line, page.Document.Format.CodePage) ? line : null;
+    }
+
+    /// <summary>The line of <paramref name="match"/> in its file on the disk; null when it has another line there.</summary>
+    private static async Task<string?> ReadLineAsync(
+        IWorkspace workspace,
+        string path,
+        SearchMatch match,
+        CancellationToken cancellationToken
+    ) {
+        var bytes = await workspace.ReadFileAsync(path, cancellationToken).ConfigureAwait(false);
+        var file = TextFileDecoder.Decode(bytes);
+        LineMap lines = new(file.Text);
+        if (match.Line > lines.LineCount) {
+            return null;
+        }
+
+        var line = file.Text.Substring(lines.GetLineStart(match.Line - 1), lines.GetLineLength(match.Line - 1));
+        return match.IsOn(line, file.Format.CodePage) ? line : null;
     }
 
     /// <summary>

@@ -119,7 +119,10 @@ public sealed class RipgrepJsonParserTests {
         results.Should().OnlyContain(result => result.Path == sample.FileName);
         results.SelectMany(result => result.Matches).Should().Equal(
             sample.Matches.Select(match =>
-                new SearchMatch(sample.FileName, match.Line, match.Column, match.Length, match.Preview)
+                new SearchMatch(sample.FileName, match.Line, match.Column, match.Length, match.Preview) {
+                    // Cut, or in a legacy encoding.
+                    IsPreviewExact = !match.Preview.AsSpan().ContainsAny('…', '\uFFFD'),
+                }
             )
         );
     }
@@ -271,6 +274,31 @@ public sealed class RipgrepJsonParserTests {
         preview.Should().StartWith("…😀").And.EndWith("😀…").And.Contain("😀ared😀");
         preview.EnumerateRunes().Should().NotContain(Rune.ReplacementChar);
     }
+
+    [Theory]
+    [InlineData(250, "\r\n", true)]
+    [InlineData(250, "", true)]
+    [InlineData(251, "\n", false)]
+    [InlineData(2000, "\n", false)]
+    public async Task SaysWhetherThePreviewIsTheWholeLine(int length, string lineBreak, bool expected) {
+        var message = MatchMessage("red" + new string('a', length - 3) + lineBreak, (0, 3));
+
+        var results = await ParseAsync(Encoding.UTF8.GetBytes(message));
+
+        results.Single().Matches.Single().IsPreviewExact.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("a red line", true, "a red line", true)]
+    [InlineData("a red line", true, "a blue line", false)]
+    [InlineData("…red li…", false, "a red line", true)]
+    [InlineData("…red li…", false, "a line", false)]
+    // As ripgrep gives Windows-1251: a character it can't read for each byte.
+    [InlineData("\uFFFD\uFFFD\uFFFD red", false, "мир red", true)]
+    [InlineData("\uFFFD\uFFFD\uFFFD red", false, "мы red", false)]
+    [InlineData("", true, "", true)]
+    public void KnowsItsLineAgain(string preview, bool isExact, string line, bool expected) =>
+        new SearchMatch("a.txt", 1, 1, 3, preview) { IsPreviewExact = isExact }.IsOn(line, 1251).Should().Be(expected);
 
     [Fact]
     public async Task ReadsThousandsOfMatchesOnOneLine() {

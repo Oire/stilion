@@ -483,7 +483,10 @@ The bottom pane this task used to add came with Phase 2.
   ➕ In the editor that has the focus already, only the selection changes, so the match's line is announced as Find Next
   announces it, by the same code, the wrap message before it in one announcement. Nothing is when the focus moves or the tab
   changes: the screen reader reads the editor by itself.
-  ➕ A match whose file is still being read doesn't open once the user went on to another match, search or tab.
+  ➕ A match whose file is still being read doesn't open once the user went on to another match, file, line, search or tab.
+- [x] ➕ Edit, Copy (Ctrl+C) in the tree copies the selected result, the user's decision (2026-12-24): a match's whole
+  line, or a file's full path, and says "Copied line 12." or "Copied the path of a.cs." Cut and Paste do nothing there. A line
+  the tree cuts, or can't show right, is read again from the file as it's copied, and one that changed since says so.
 - [x] Columns and lengths are UTF-16, as the editor's are; the line goes through `LineMap`, so word wrap
   doesn't matter. A match whose file is open with unsaved changes opens at the same line and column,
   clamped to the line's length, and the pane's note from the Decisions shows.

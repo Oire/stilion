@@ -15,4 +15,25 @@ namespace Oire.Stilion.Engine.Search;
 public sealed record SearchMatch(string Path, int Line, int Column, int Length, string Preview) {
     /// <summary>What stands at each end of a <see cref="Preview"/> where the line was cut.</summary>
     public const string Ellipsis = "…";
+
+    /// <summary>
+    /// Whether <see cref="Preview"/> is the line just as the file had it: false when it was cut, or when the file is in a
+    /// legacy encoding, in which only ASCII characters are known.
+    /// </summary>
+    public bool IsPreviewExact { get; init; } = true;
+
+    /// <summary>
+    /// Whether <paramref name="line"/>, a line read from the file now, has what <see cref="Preview"/> shows of the match's.
+    /// </summary>
+    /// <param name="line">The line, without its line break.</param>
+    /// <param name="codePage">The encoding the file was read with.</param>
+    public bool IsOn(string line, int codePage) {
+        ArgumentNullException.ThrowIfNull(line);
+
+        var shown = Preview.AsSpan();
+        shown = shown.StartsWith(Ellipsis) ? shown[Ellipsis.Length..] : shown;
+        shown = shown.EndsWith(Ellipsis) ? shown[..^Ellipsis.Length] : shown;
+        return line.AsSpan().Contains(shown, StringComparison.Ordinal)
+            || (!IsPreviewExact && RipgrepJsonParser.ReadAsLegacy(line, codePage).AsSpan().Contains(shown, StringComparison.Ordinal));
+    }
 }

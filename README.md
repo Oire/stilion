@@ -225,6 +225,7 @@ The results are a tree: a file, with its folder and its number of results, then 
 
 - On a file, Enter or Right Arrow opens its list of lines.
 - On a line, Enter goes to that place in the editor, with the text found selected.
+- Ctrl+C copies the whole line you are on or, on a file, its full path.
 - F4 goes to the next result and Shift+F4 to the one before, from anywhere in the window.
 - Escape goes back to the editor.
 

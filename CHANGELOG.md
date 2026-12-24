@@ -34,7 +34,7 @@ JAWS or NVDA, and just as well by sight.
 ### Finding things
 
 - Search in all the files of a folder with Ctrl+Shift+F, with regular expressions if you like, and only in the files you
-  want. Results come as they are found, and F4 goes from one to the next.
+  want. Results come as they are found, F4 goes from one to the next, and Ctrl+C copies the line of one.
 - Open a file by typing a few letters of its name after Ctrl+P. Add a line number, as in `main.cs:12`, to go to that line.
 - Find any command by its name with Ctrl+Shift+P.
 - Searching uses ripgrep, which the installer includes. If it's missing, Stilion offers to download it, and downloads

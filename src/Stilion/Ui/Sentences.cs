@@ -9,6 +9,11 @@ internal static class Sentences {
         // TRANSLATORS: Two sentences said one after the other, such as "Replaced." and "Line 12: x = 1".
         _p("two sentences", "{0} {1}", first, second);
 
+    /// <summary>Said once the full path of the file or folder <paramref name="name"/> is on the clipboard.</summary>
+    public static string CopiedPath(string name) =>
+        // TRANSLATORS: {0} is the name of a file or a folder.
+        _("Copied the path of {0}.", name);
+
     /// <summary>
     /// "Line 12: " and the line a match is on, without its indentation; or that there's nothing on it.
     /// </summary>

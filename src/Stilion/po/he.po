@@ -454,29 +454,29 @@ msgstr "טקסט ריק"
 
 #. TRANSLATORS: Shown on the search page when the user hid it before the search had ended, and said after "The panel
 #. is hidden."
-#: Search/SearchController.cs:66
+#: Search/SearchController.cs:72
 msgid "The search was stopped."
 msgstr "החיפוש הופסק."
 
 #. TRANSLATORS: Name the menu and the command, "Open &Folder...", as you translated them.
-#: Search/SearchController.cs:78 Ui/MainWindow.cs:1596
+#: Search/SearchController.cs:84 Ui/MainWindow.cs:1633
 msgid "No folder is open. To open one, use Open Folder on the File menu."
 msgstr ""
 "אין תיקייה פתוחה. כדי לפתוח תיקייה, אפשר להשתמש בפקודה \"פתיחת תיקייה\" "
 "בתפריט \"קובץ\"."
 
 #. TRANSLATORS: Said, and shown on the search page, when the field for what to search for is empty.
-#: Search/SearchController.cs:85
+#: Search/SearchController.cs:91
 msgid "Type what to search for."
 msgstr "יש להקליד טקסט לחיפוש."
 
 #. TRANSLATORS: Shown on the search page until the search has ended.
-#: Search/SearchController.cs:96
+#: Search/SearchController.cs:102
 msgid "Searching..."
 msgstr "מתבצע חיפוש..."
 
 #. TRANSLATORS: {0} is what the search program says is wrong, in English, such as "unclosed group".
-#: Search/SearchController.cs:115
+#: Search/SearchController.cs:121
 #, csharp-format
 msgid ""
 "There's a mistake in the regular expression or in a file pattern. Ripgrep "
@@ -484,33 +484,51 @@ msgid ""
 msgstr "יש שגיאה בביטוי הרגולרי או בתבנית של קבצים. הודעת ripgrep: {0}"
 
 #. TRANSLATORS: Next Search Result passed the last result and went on from the first.
-#: Search/SearchController.cs:189
+#: Search/SearchController.cs:195
 msgid "Wrapped to the first result."
 msgstr "המעבר המשיך מהתוצאה הראשונה."
 
 #. TRANSLATORS: Previous Search Result passed the first result and went on from the last.
-#: Search/SearchController.cs:191
+#: Search/SearchController.cs:197
 msgid "Wrapped to the last result."
 msgstr "המעבר המשיך מהתוצאה האחרונה."
 
 #. TRANSLATORS: Said for Next Search Result or Previous Search Result.
-#: Search/SearchController.cs:197
+#: Search/SearchController.cs:203
 msgid "No search results."
 msgstr "אין תוצאות חיפוש."
 
+#. TRANSLATORS: {0} is the number of a line, {1} a file's name. Said when a line found by a search was to
+#. be copied, and the file has another one there now.
+#: Search/SearchController.cs:349
+#, csharp-format
+msgid "Line {0} of {1} has changed since the search."
+msgstr "שורה {0} בקובץ {1} השתנתה מאז החיפוש."
+
+#. TRANSLATORS: Said once a line that a search found is on the clipboard: {0} is its number.
+#: Search/SearchController.cs:355
+#, csharp-format
+msgid "Copied line {0}."
+msgstr "שורה {0} הועתקה."
+
+#. TRANSLATORS: Said for Copy in the results of a search: result is a match found, or a file it's in.
+#: Search/SearchController.cs:364
+msgid "No result is selected."
+msgstr "לא נבחרה תוצאה."
+
 #. TRANSLATORS: Shown and said after "{0} results in {1}.", of a search in the open folder's files: the
 #. search read the files as they are on disk.
-#: Search/SearchController.cs:316
+#: Search/SearchController.cs:422
 msgid "Unsaved changes may have moved results."
 msgstr "ייתכן ששינויים שלא נשמרו הזיזו תוצאות."
 
-#: Search/SearchController.cs:332
+#: Search/SearchController.cs:438
 msgid "No results."
 msgstr "אין תוצאות."
 
 #. TRANSLATORS: Takes the place of {1} in "{0} results in {1}." and "Stopped at {0} results in {1}.": write it in the
 #. form it has there, with a preposition that is joined to the number. {0} is how many files.
-#: Search/SearchController.cs:338
+#: Search/SearchController.cs:444
 #, csharp-format
 msgctxt "search results"
 msgid "{0} file"
@@ -520,14 +538,14 @@ msgstr[1] "ב-{0} קבצים"
 
 #. TRANSLATORS: Said once a search found the most results it gives, so there may be more: {0} is that number,
 #. 20,000, and {1} is "{0} files", translated with its own plurals.
-#: Search/SearchController.cs:348
+#: Search/SearchController.cs:454
 #, csharp-format
 msgid "Stopped at {0} results in {1}."
 msgstr "החיפוש נעצר אחרי {0} תוצאות {1}."
 
 #. TRANSLATORS: Said once a search has ended: {0} is how many matches it found, and {1} is "{0} files",
 #. translated with its own plurals.
-#: Search/SearchController.cs:351
+#: Search/SearchController.cs:457
 #, csharp-format
 msgid "{0} result in {1}."
 msgid_plural "{0} results in {1}."
@@ -884,7 +902,7 @@ msgstr "&ביטוי רגולרי"
 msgid "&Find Next"
 msgstr "ח&יפוש הבא"
 
-#: Ui/Dialogs/FindDialog.cs:64 Ui/MainWindow.cs:1555
+#: Ui/Dialogs/FindDialog.cs:64 Ui/MainWindow.cs:1592
 msgid "Find Pre&vious"
 msgstr "חיפוש ה&קודם"
 
@@ -915,23 +933,23 @@ msgstr "מעבר לשורה"
 msgid "&Line number, 1 to {0}:"
 msgstr "&מספר שורה, מ-1 עד {0}:"
 
-#: Ui/Dialogs/GoToLineDialog.cs:157
+#: Ui/Dialogs/GoToLineDialog.cs:164
 msgid "Type a line number."
 msgstr "יש להקליד מספר שורה."
 
 #. TRANSLATORS: 12:5 is typed so in every language.
-#: Ui/Dialogs/GoToLineDialog.cs:163
+#: Ui/Dialogs/GoToLineDialog.cs:170
 msgid "Type a line number, such as 12, or a line and a column, such as 12:5."
 msgstr "יש להקליד מספר שורה, כמו 12, או שורה ועמודה, כמו 12:5."
 
 #. TRANSLATORS: {0} is the line typed, {1} how many lines the file has.
-#: Ui/Dialogs/GoToLineDialog.cs:171
+#: Ui/Dialogs/GoToLineDialog.cs:178
 #, csharp-format
 msgid "There's no line {0}. Type a number from 1 to {1}."
 msgstr "אין שורה {0}. יש להקליד מספר מ-1 עד {1}."
 
 #. TRANSLATORS: {0} is the line, {1} its last column: one past its last character.
-#: Ui/Dialogs/GoToLineDialog.cs:185
+#: Ui/Dialogs/GoToLineDialog.cs:192
 #, csharp-format
 msgid "Line {0} has columns 1 to {1}."
 msgstr "בשורה {0} יש עמודות מ-1 עד {1}."
@@ -1028,7 +1046,7 @@ msgid "Do&n't Reopen"
 msgstr "&לא לפתוח מחדש"
 
 #: Ui/Dialogs/QuestionButtons.cs:31 Ui/Dialogs/QuestionButtons.cs:37
-#: Ui/MainWindow.cs:1346
+#: Ui/MainWindow.cs:1371
 msgid "&Save"
 msgstr "&שמירה"
 
@@ -1037,7 +1055,7 @@ msgstr "&שמירה"
 msgid "Do&n't Save"
 msgstr "&לא לשמור"
 
-#: Ui/Dialogs/QuestionButtons.cs:34 Ui/MainWindow.cs:1359
+#: Ui/Dialogs/QuestionButtons.cs:34 Ui/MainWindow.cs:1384
 msgid "Save &As..."
 msgstr "שמירה &בשם..."
 
@@ -1096,7 +1114,7 @@ msgstr "קבצים"
 msgid "Line {0} of {1}."
 msgstr "שורה {0} בקובץ {1}."
 
-#: Ui/Dialogs/QuickOpenDialog.cs:124 Ui/FindReplaceController.cs:379
+#: Ui/Dialogs/QuickOpenDialog.cs:124 Ui/FindReplaceController.cs:385
 msgid "No file is open."
 msgstr "אין קובץ פתוח."
 
@@ -1263,7 +1281,7 @@ msgid "Search needs ripgrep, which wasn't found."
 msgstr "לחיפוש נדרשת התוכנה ripgrep, שלא נמצאה."
 
 #. TRANSLATORS: {0} is the folder's path.
-#: Ui/FailureMessages.cs:40 Ui/MainWindow.cs:749
+#: Ui/FailureMessages.cs:40 Ui/MainWindow.cs:774
 #, csharp-format
 msgid "The folder {0} isn't there anymore."
 msgstr "התיקייה {0} כבר לא נמצאת במקומה."
@@ -1377,17 +1395,17 @@ msgstr "הפרטים נמצאים ביומן."
 msgid "All files"
 msgstr "כל הקבצים"
 
-#: Ui/FindReplaceController.cs:133
+#: Ui/FindReplaceController.cs:138
 msgid "Replaced. No more matches."
 msgstr "הוחלף. אין עוד התאמות."
 
 #. TRANSLATORS: Said before the next match's line, or a problem, once Replace has replaced the selection.
-#: Ui/FindReplaceController.cs:138
+#: Ui/FindReplaceController.cs:143
 msgid "Replaced."
 msgstr "הוחלף."
 
 #. TRANSLATORS: {0} is how many matches Replace All replaced.
-#: Ui/FindReplaceController.cs:176
+#: Ui/FindReplaceController.cs:181
 #, csharp-format
 msgid "Replaced {0} match."
 msgid_plural "Replaced {0} matches."
@@ -1395,46 +1413,46 @@ msgstr[0] "הוחלפה התאמה {0}."
 msgstr[1] "הוחלפו {0} התאמות."
 
 #. TRANSLATORS: Said, and shown in the dialog, when the Find field is empty.
-#: Ui/FindReplaceController.cs:189
+#: Ui/FindReplaceController.cs:194
 msgid "Type what to find."
 msgstr "יש להקליד טקסט לחיפוש."
 
-#: Ui/FindReplaceController.cs:190
+#: Ui/FindReplaceController.cs:195
 msgid "The search took too long and was stopped."
 msgstr "החיפוש נמשך זמן רב מדי והופסק."
 
 #. TRANSLATORS: {0} is where in the regular expression the problem is, counted from 1; {1} is a sentence
 #. that says what the problem is, such as "An opening parenthesis is never closed."
-#: Ui/FindReplaceController.cs:194
+#: Ui/FindReplaceController.cs:199
 #, csharp-format
 msgid "The regular expression has a problem at character {0}. {1}"
 msgstr "יש בעיה בביטוי הרגולרי, בתו {0}. {1}"
 
 #. TRANSLATORS: {0} is a sentence that says what the problem is, such as "It refers to a group that isn't
 #. there."
-#: Ui/FindReplaceController.cs:197
+#: Ui/FindReplaceController.cs:202
 #, csharp-format
 msgid "The regular expression has a problem. {0}"
 msgstr "יש בעיה בביטוי הרגולרי. {0}"
 
-#: Ui/FindReplaceController.cs:206
+#: Ui/FindReplaceController.cs:211
 msgid "An opening parenthesis is never closed."
 msgstr "סוגריים עגולים נפתחו ולא נסגרו."
 
-#: Ui/FindReplaceController.cs:207
+#: Ui/FindReplaceController.cs:212
 msgid "A closing parenthesis was never opened."
 msgstr "סוגריים עגולים נסגרו אבל לא נפתחו."
 
-#: Ui/FindReplaceController.cs:208
+#: Ui/FindReplaceController.cs:213
 msgid "An opening square bracket is never closed."
 msgstr "סוגריים מרובעים נפתחו ולא נסגרו."
 
 #. TRANSLATORS: In a regular expression, a repeat sign says how many times what is before it may come.
-#: Ui/FindReplaceController.cs:210
+#: Ui/FindReplaceController.cs:215
 msgid "A repeat sign, such as * or +, has nothing before it to repeat."
 msgstr "לפני סימן חזרה, כמו * או +, אין על מה לחזור."
 
-#: Ui/FindReplaceController.cs:211
+#: Ui/FindReplaceController.cs:216
 msgid ""
 "Two repeat signs follow each other. Put the part with the first one in "
 "parentheses."
@@ -1443,58 +1461,58 @@ msgstr ""
 "הראשון."
 
 #. TRANSLATORS: Said after "The regular expression has a problem."; "it" is the regular expression.
-#: Ui/FindReplaceController.cs:213
+#: Ui/FindReplaceController.cs:218
 msgid "It ends with a backslash that has nothing after it to escape."
 msgstr "הביטוי מסתיים בלוכסן הפוך, ואין אחריו תו."
 
 #. TRANSLATORS: Said after "The regular expression has a problem."; "it" is the regular expression.
-#: Ui/FindReplaceController.cs:216
+#: Ui/FindReplaceController.cs:221
 msgid "It refers to a group that isn't there."
 msgstr "הביטוי מפנה לקבוצה שלא נמצאת בו."
 
-#: Ui/FindReplaceController.cs:217
+#: Ui/FindReplaceController.cs:222
 msgid "A range in square brackets goes backwards, such as z-a."
 msgstr "טווח בסוגריים מרובעים כתוב בסדר הפוך, כמו z-a."
 
-#: Ui/FindReplaceController.cs:218
+#: Ui/FindReplaceController.cs:223
 msgid "A repeat count in braces goes backwards, such as {3,1}."
 msgstr "מספר החזרות בסוגריים מסולסלים כתוב בסדר הפוך, כמו {3,1}."
 
-#: Ui/FindReplaceController.cs:219
+#: Ui/FindReplaceController.cs:224
 msgid "A backslash comes before a character it can't escape."
 msgstr "לוכסן הפוך בא לפני תו שלא יכול לבוא אחריו."
 
 #. TRANSLATORS: The question mark after the opening parenthesis of a group in a regular expression.
-#: Ui/FindReplaceController.cs:221
+#: Ui/FindReplaceController.cs:226
 msgid "A group that starts with a question mark isn't of a kind .NET knows."
 msgstr "קבוצה שמתחילה בסימן שאלה היא מסוג שאינו מוכר ב-‎.NET."
 
-#: Ui/FindReplaceController.cs:223
+#: Ui/FindReplaceController.cs:228
 msgid "A Unicode category, such as the L in \\p{L}, isn't one .NET knows."
 msgstr "קטגוריית Unicode, כמו L בתוך ‎\\p{L}, אינה מוכרת ב-‎.NET."
 
 #. TRANSLATORS: Said after "The regular expression has a problem."; "it" is the regular expression.
-#: Ui/FindReplaceController.cs:225
+#: Ui/FindReplaceController.cs:230
 msgid "It can't be read."
 msgstr "לא ניתן לקרוא את הביטוי."
 
 #. TRANSLATORS: {0} is what the user searched for.
-#: Ui/FindReplaceController.cs:231
+#: Ui/FindReplaceController.cs:236
 #, csharp-format
 msgid "Can't find {0}."
 msgstr "לא נמצא: {0}."
 
 #. TRANSLATORS: The search passed the end of the file and went on from its start.
-#: Ui/FindReplaceController.cs:340
+#: Ui/FindReplaceController.cs:346
 msgid "Wrapped to the top."
 msgstr "החיפוש המשיך מתחילת הקובץ."
 
 #. TRANSLATORS: A search backwards passed the start of the file and went on from its end.
-#: Ui/FindReplaceController.cs:342
+#: Ui/FindReplaceController.cs:348
 msgid "Wrapped to the bottom."
 msgstr "החיפוש המשיך מסוף הקובץ."
 
-#: Ui/FindReplaceController.cs:400
+#: Ui/FindReplaceController.cs:406
 msgid "The file is read-only, so nothing was replaced."
 msgstr "הקובץ הוא לקריאה בלבד, ולכן דבר לא הוחלף."
 
@@ -1505,7 +1523,7 @@ msgid "Code page {0}"
 msgstr "דף קוד {0}"
 
 #. TRANSLATORS: {0} is a file's name, or several with commas between them; the plural counts them.
-#: Ui/MainWindow.cs:1101
+#: Ui/MainWindow.cs:1126
 #, csharp-format
 msgid "Stilion couldn't reopen {0}: it isn't there anymore."
 msgid_plural "Stilion couldn't reopen {0}: they aren't there anymore."
@@ -1513,7 +1531,7 @@ msgstr[0] "Stilion לא הצליח לפתוח מחדש את {0}: הקובץ כב
 msgstr[1] "Stilion לא הצליח לפתוח מחדש את {0}: הקבצים כבר לא נמצאים במקומם."
 
 #. TRANSLATORS: {0} is a file's name, or several with commas between them. "It" is Stilion.
-#: Ui/MainWindow.cs:1111
+#: Ui/MainWindow.cs:1136
 #, csharp-format
 msgid ""
 "Stilion couldn't read the unsaved changes to {0}. It will try again next "
@@ -1523,387 +1541,387 @@ msgstr ""
 
 #. TRANSLATORS: The window's title: {0} is a file's name, or the folder's when no file is open, {1}
 #. Stilion.
-#: Ui/MainWindow.cs:1271 Ui/MainWindow.cs:2713
+#: Ui/MainWindow.cs:1296 Ui/MainWindow.cs:2754
 #, csharp-format
 msgid "{0} - {1}"
 msgstr "{0} - {1}"
 
 #. TRANSLATORS: The window's title: {0} is a file's name, {1} the open folder's, {2} Stilion.
-#: Ui/MainWindow.cs:1273
+#: Ui/MainWindow.cs:1298
 #, csharp-format
 msgid "{0} - {1} - {2}"
 msgstr "{0} - {1} - {2}"
 
 #. TRANSLATORS: In the About box.
-#: Ui/MainWindow.cs:1285
+#: Ui/MainWindow.cs:1310
 msgid "A light, fast, accessible code editor."
 msgstr "עורך קוד קל, מהיר ונגיש."
 
 #. TRANSLATORS: In the About box. The license's name stays in English.
-#: Ui/MainWindow.cs:1287
+#: Ui/MainWindow.cs:1312
 msgid "Licensed under the Apache License, Version 2.0."
 msgstr "מופץ ברישיון Apache License, Version 2.0."
 
 #. TRANSLATORS: Makes a new file, in a new tab.
-#: Ui/MainWindow.cs:1301
+#: Ui/MainWindow.cs:1326
 msgid "&New"
 msgstr "&חדש"
 
-#: Ui/MainWindow.cs:1309
+#: Ui/MainWindow.cs:1334
 msgid "&Open..."
 msgstr "&פתיחה..."
 
-#: Ui/MainWindow.cs:1317
+#: Ui/MainWindow.cs:1342
 msgid "Open &Folder..."
 msgstr "פתיחת &תיקייה..."
 
 #. TRANSLATORS: Opens a menu of the files and folders opened most recently.
-#: Ui/MainWindow.cs:1327
+#: Ui/MainWindow.cs:1352
 msgid "Open Recen&t..."
 msgstr "פתיחת פריטים &אחרונים..."
 
-#: Ui/MainWindow.cs:1332
+#: Ui/MainWindow.cs:1357
 msgid "No folder or file was opened recently."
 msgstr "לא נפתחו לאחרונה תיקיות או קבצים."
 
-#: Ui/MainWindow.cs:1338
+#: Ui/MainWindow.cs:1363
 msgid "New Win&dow"
 msgstr "חל&ון חדש"
 
-#: Ui/MainWindow.cs:1372
+#: Ui/MainWindow.cs:1397
 msgid "Save A&ll"
 msgstr "שמירת ה&כול"
 
 #. TRANSLATORS: Reads the file again from the disk, in another encoding.
-#: Ui/MainWindow.cs:1383
+#: Ui/MainWindow.cs:1408
 msgid "&Reopen with Encoding..."
 msgstr "פתיחה &מחדש בקידוד אחר..."
 
-#: Ui/MainWindow.cs:1395
+#: Ui/MainWindow.cs:1420
 msgid "Save &with Encoding..."
 msgstr "שמירה ב&קידוד אחר..."
 
 #. TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
-#: Ui/MainWindow.cs:1404
+#: Ui/MainWindow.cs:1429
 msgid "&LF (Linux and macOS)"
 msgstr "LF (Linux &ו-macOS)"
 
 #. TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
-#: Ui/MainWindow.cs:1406
+#: Ui/MainWindow.cs:1431
 msgid "&CRLF (Windows)"
 msgstr "CRLF (&של Windows)"
 
 #. TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
-#: Ui/MainWindow.cs:1408
+#: Ui/MainWindow.cs:1433
 msgid "C&R (classic Mac OS)"
 msgstr "CR (Mac OS ה&קלאסית)"
 
-#: Ui/MainWindow.cs:1413
+#: Ui/MainWindow.cs:1438
 msgid "&Close Tab"
 msgstr "&סגירת הכרטיסייה"
 
-#: Ui/MainWindow.cs:1426
+#: Ui/MainWindow.cs:1451
 msgid "Close W&indow"
 msgstr "סגירת הח&לון"
 
-#: Ui/MainWindow.cs:1437
+#: Ui/MainWindow.cs:1462
 msgid "Settin&gs..."
 msgstr "&הגדרות..."
 
-#: Ui/MainWindow.cs:1446
+#: Ui/MainWindow.cs:1471
 msgid "E&xit"
 msgstr "&יציאה"
 
-#: Ui/MainWindow.cs:1463
+#: Ui/MainWindow.cs:1488
 msgid "&Undo"
 msgstr "&ביטול"
 
-#: Ui/MainWindow.cs:1480
+#: Ui/MainWindow.cs:1505
 msgid "&Redo"
 msgstr "בי&צוע חוזר"
 
-#: Ui/MainWindow.cs:1492
+#: Ui/MainWindow.cs:1517
 msgid "Cu&t"
 msgstr "&גזירה"
 
-#: Ui/MainWindow.cs:1501
+#: Ui/MainWindow.cs:1526
 msgid "&Copy"
 msgstr "ה&עתקה"
 
-#: Ui/MainWindow.cs:1510
+#: Ui/MainWindow.cs:1547
 msgid "&Paste"
 msgstr "ה&דבקה"
 
-#: Ui/MainWindow.cs:1520 Ui/MainWindow.cs:1951
+#: Ui/MainWindow.cs:1557 Ui/MainWindow.cs:1988
 msgid "&Delete"
 msgstr "&מחיקה"
 
-#: Ui/MainWindow.cs:1537
+#: Ui/MainWindow.cs:1574
 msgid "&Find..."
 msgstr "&חיפוש..."
 
-#: Ui/MainWindow.cs:1546
+#: Ui/MainWindow.cs:1583
 msgid "Find &Next"
 msgstr "ח&יפוש הבא"
 
-#: Ui/MainWindow.cs:1564
+#: Ui/MainWindow.cs:1601
 msgid "R&eplace..."
 msgstr "&החלפה..."
 
-#: Ui/MainWindow.cs:1573
+#: Ui/MainWindow.cs:1610
 msgid "Select &All"
 msgstr "בחירת ה&כול"
 
 #. TRANSLATORS: Shows or hides the explorer, the tree of the open folder's files. Not Windows' File
 #. Explorer.
-#: Ui/MainWindow.cs:1587
+#: Ui/MainWindow.cs:1624
 msgid "&Explorer"
 msgstr "&סייר"
 
 #. TRANSLATORS: The side bar is the part of the window on the left that holds the explorer.
-#: Ui/MainWindow.cs:1608
+#: Ui/MainWindow.cs:1645
 msgid "Wi&der Side Bar"
 msgstr "ה&רחבת סרגל הצד"
 
-#: Ui/MainWindow.cs:1610
+#: Ui/MainWindow.cs:1647
 msgid "The side bar can't get any wider."
 msgstr "לא ניתן להרחיב עוד את סרגל הצד."
 
-#: Ui/MainWindow.cs:1618
+#: Ui/MainWindow.cs:1655
 msgid "&Narrower Side Bar"
 msgstr "הצרת סרגל ה&צד"
 
-#: Ui/MainWindow.cs:1620
+#: Ui/MainWindow.cs:1657
 msgid "The side bar can't get any narrower."
 msgstr "לא ניתן להצר עוד את סרגל הצד."
 
 #. TRANSLATORS: Shows or hides the panel, the part of the window under the editor.
-#: Ui/MainWindow.cs:1629
+#: Ui/MainWindow.cs:1666
 msgid "P&anel"
 msgstr "&פאנל"
 
-#: Ui/MainWindow.cs:1642
+#: Ui/MainWindow.cs:1679
 msgid "Talle&r Panel"
 msgstr "&הגבהת הפאנל"
 
-#: Ui/MainWindow.cs:1644
+#: Ui/MainWindow.cs:1681
 msgid "The panel can't get any taller."
 msgstr "לא ניתן להגביה עוד את הפאנל."
 
-#: Ui/MainWindow.cs:1652
+#: Ui/MainWindow.cs:1689
 msgid "&Shorter Panel"
 msgstr "ה&נמכת הפאנל"
 
-#: Ui/MainWindow.cs:1654
+#: Ui/MainWindow.cs:1691
 msgid "The panel can't get any shorter."
 msgstr "לא ניתן להנמיך עוד את הפאנל."
 
 #. TRANSLATORS: Shows the page of the panel where all the files of the open folder are searched: a noun.
-#: Ui/MainWindow.cs:1663
+#: Ui/MainWindow.cs:1700
 msgid "Sear&ch"
 msgstr "&חיפוש"
 
 #. TRANSLATORS: Shows the list of notifications, in the panel.
-#: Ui/MainWindow.cs:1673
+#: Ui/MainWindow.cs:1710
 msgid "N&otifications"
 msgstr "ה&ודעות"
 
 #. TRANSLATORS: Opens a list of every command of the menus, to find one by its name and run it.
-#: Ui/MainWindow.cs:1684
+#: Ui/MainWindow.cs:1721
 msgid "Co&mmand Palette..."
 msgstr "פ&לטת הפקודות..."
 
 #. TRANSLATORS: Moves the focus to the next part of the window: the explorer, the editor or the panel.
-#: Ui/MainWindow.cs:1695
+#: Ui/MainWindow.cs:1732
 msgid "Ne&xt Pane"
 msgstr "החלונית ה&באה"
 
 #. TRANSLATORS: Moves the focus to the part of the window before this one.
-#: Ui/MainWindow.cs:1704
+#: Ui/MainWindow.cs:1741
 msgid "&Previous Pane"
 msgstr "החלונית ה&קודמת"
 
-#: Ui/MainWindow.cs:1714
+#: Ui/MainWindow.cs:1751
 msgid "&Word Wrap"
 msgstr "&גלישת מילים"
 
 #. TRANSLATORS: The programming language the open file is colored as.
-#: Ui/MainWindow.cs:1726
+#: Ui/MainWindow.cs:1763
 msgid "Change &Language..."
 msgstr "&שינוי שפה..."
 
 #. TRANSLATORS: Adds a programming language from a VS Code extension.
-#: Ui/MainWindow.cs:1738
+#: Ui/MainWindow.cs:1775
 msgid "&Import Language..."
 msgstr "&ייבוא שפה..."
 
 #. TRANSLATORS: On the Theme menu: a light or a dark theme, whichever Windows uses.
-#: Ui/MainWindow.cs:1748
+#: Ui/MainWindow.cs:1785
 msgid "&Follow Windows"
 msgstr "&לפי Windows"
 
 #. TRANSLATORS: Adds a color theme from a file.
-#: Ui/MainWindow.cs:1761 Ui/SettingsPages/AppearanceSettingsPage.cs:70
+#: Ui/MainWindow.cs:1798 Ui/SettingsPages/AppearanceSettingsPage.cs:70
 msgid "&Import Theme..."
 msgstr "&ייבוא ערכת נושא..."
 
 #. TRANSLATORS: Finds a file of the open folder by part of its name, and opens it.
-#: Ui/MainWindow.cs:1773
+#: Ui/MainWindow.cs:1810
 msgid "Go to &File..."
 msgstr "&מעבר לקובץ..."
 
-#: Ui/MainWindow.cs:1782
+#: Ui/MainWindow.cs:1819
 msgid "&Go to Line..."
 msgstr "מעבר &לשורה..."
 
 #. TRANSLATORS: Opens the file of the next result of the search in the open folder's files, at that result.
-#: Ui/MainWindow.cs:1792
+#: Ui/MainWindow.cs:1829
 msgid "&Next Search Result"
 msgstr "תוצאת החיפוש ה&באה"
 
-#: Ui/MainWindow.cs:1803
+#: Ui/MainWindow.cs:1840
 msgid "&Previous Search Result"
 msgstr "תוצאת החיפוש ה&קודמת"
 
-#: Ui/MainWindow.cs:1813
+#: Ui/MainWindow.cs:1850
 msgid "&Next Tab"
 msgstr "&הכרטיסייה הבאה"
 
-#: Ui/MainWindow.cs:1822
+#: Ui/MainWindow.cs:1859
 msgid "&Previous Tab"
 msgstr "הכרטיסייה ה&קודמת"
 
-#: Ui/MainWindow.cs:1832
+#: Ui/MainWindow.cs:1869
 msgid "Open &Settings Folder"
 msgstr "&פתיחת תיקיית ההגדרות"
 
-#: Ui/MainWindow.cs:1839
+#: Ui/MainWindow.cs:1876
 msgid "Open &Log Folder"
 msgstr "פתיחת &תיקיית היומן"
 
-#: Ui/MainWindow.cs:1846
+#: Ui/MainWindow.cs:1883
 msgid "Check for &Updates"
 msgstr "&בדיקת עדכונים"
 
-#: Ui/MainWindow.cs:1853
+#: Ui/MainWindow.cs:1890
 msgid "This copy of Stilion doesn't look for updates."
 msgstr "עותק זה של Stilion לא בודק אם יש עדכונים."
 
-#: Ui/MainWindow.cs:1859
+#: Ui/MainWindow.cs:1896
 msgid "&About Stilion"
 msgstr "&אודות Stilion"
 
-#: Ui/MainWindow.cs:1873
+#: Ui/MainWindow.cs:1910
 msgid "New &File..."
 msgstr "&קובץ חדש..."
 
-#: Ui/MainWindow.cs:1885
+#: Ui/MainWindow.cs:1922
 msgid "New F&older..."
 msgstr "&תיקייה חדשה..."
 
 #. TRANSLATORS: Shows the file or folder in Windows' File Explorer: use the name Windows gives it.
-#: Ui/MainWindow.cs:1898
+#: Ui/MainWindow.cs:1935
 msgid "&Reveal in File Explorer"
 msgstr "הצגה &בסייר הקבצים"
 
-#: Ui/MainWindow.cs:1911
+#: Ui/MainWindow.cs:1948
 msgid "Copy &Path"
 msgstr "&העתקת הנתיב"
 
 #. TRANSLATORS: The path from the open folder, rather than the whole path.
-#: Ui/MainWindow.cs:1924
+#: Ui/MainWindow.cs:1961
 msgid "Copy Relati&ve Path"
 msgstr "העתקת הנתיב ה&יחסי"
 
-#: Ui/MainWindow.cs:1936
+#: Ui/MainWindow.cs:1973
 msgid "Re&name"
 msgstr "&שינוי שם"
 
 #. TRANSLATORS: The submenu of the kinds of line endings: LF, CRLF and CR.
-#: Ui/MainWindow.cs:1973
+#: Ui/MainWindow.cs:2010
 msgid "Line &Endings"
 msgstr "סוף שו&רה"
 
-#: Ui/MainWindow.cs:1996
+#: Ui/MainWindow.cs:2033
 msgid "Word wrap on."
 msgstr "גלישת מילים פועלת."
 
-#: Ui/MainWindow.cs:1996
+#: Ui/MainWindow.cs:2033
 msgid "Word wrap off."
 msgstr "גלישת מילים כבויה."
 
 #. TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between
 #. them.
 #. TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between them.
-#: Ui/MainWindow.cs:2085 Ui/MainWindow.cs:2158
+#: Ui/MainWindow.cs:2122 Ui/MainWindow.cs:2195
 #: Ui/SettingsPages/AppearanceSettingsPage.cs:161
 #, csharp-format
 msgid "Imported {0}."
 msgstr "יובא: {0}."
 
 #. TRANSLATORS: {0} is a sentence that says why.
-#: Ui/MainWindow.cs:2092 Ui/SettingsPages/AppearanceSettingsPage.cs:168
+#: Ui/MainWindow.cs:2129 Ui/SettingsPages/AppearanceSettingsPage.cs:168
 #, csharp-format
 msgid "Stilion couldn't import the theme. {0}"
 msgstr "Stilion לא הצליח לייבא את ערכת הנושא. {0}"
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a file.
-#: Ui/MainWindow.cs:2136
+#: Ui/MainWindow.cs:2173
 msgid "Import Theme"
 msgstr "ייבוא ערכת נושא"
 
 #. TRANSLATORS: A kind of file, in the dialog that chooses one.
-#: Ui/MainWindow.cs:2138
+#: Ui/MainWindow.cs:2175
 msgid "VS Code themes"
 msgstr "ערכות נושא של VS Code"
 
 #. TRANSLATORS: A programming language; {0} is a sentence that says why.
-#: Ui/MainWindow.cs:2165
+#: Ui/MainWindow.cs:2202
 #, csharp-format
 msgid "Stilion couldn't import the language. {0}"
 msgstr "Stilion לא הצליח לייבא את השפה. {0}"
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a file. A programming language.
-#: Ui/MainWindow.cs:2244
+#: Ui/MainWindow.cs:2281
 msgid "Import Language"
 msgstr "ייבוא שפה"
 
 #. TRANSLATORS: A kind of file, in the dialog that chooses one.
-#: Ui/MainWindow.cs:2246
+#: Ui/MainWindow.cs:2283
 msgid "VS Code extensions"
 msgstr "הרחבות של VS Code"
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a folder.
-#: Ui/MainWindow.cs:2362
+#: Ui/MainWindow.cs:2403
 msgid "Open Folder"
 msgstr "פתיחת תיקייה"
 
 #. TRANSLATORS: {0} is the file's path.
-#: Ui/MainWindow.cs:2420
+#: Ui/MainWindow.cs:2461
 #, csharp-format
 msgid "The file {0} isn't there anymore."
 msgstr "הקובץ {0} כבר לא נמצא במקומו."
 
-#: Ui/MainWindow.cs:2465
+#: Ui/MainWindow.cs:2506
 msgid "The explorer is hidden."
 msgstr "הסייר מוסתר."
 
 #. TRANSLATORS: {0} is a number, the side bar's share of the window's width.
-#: Ui/MainWindow.cs:2479
+#: Ui/MainWindow.cs:2520
 #, csharp-format
 msgid "The side bar takes {0}% of the window."
 msgstr "סרגל הצד תופס {0}% מהחלון."
 
-#: Ui/MainWindow.cs:2485
+#: Ui/MainWindow.cs:2526
 msgid "The side bar is hidden."
 msgstr "סרגל הצד מוסתר."
 
-#: Ui/MainWindow.cs:2501 Ui/MainWindow.cs:2638
+#: Ui/MainWindow.cs:2542 Ui/MainWindow.cs:2679
 msgid "The panel is hidden."
 msgstr "הפאנל מוסתר."
 
 #. TRANSLATORS: On the status bar; {0} is how many notifications there are.
-#: Ui/MainWindow.cs:2584
+#: Ui/MainWindow.cs:2625
 #, csharp-format
 msgid "{0} notification"
 msgid_plural "{0} notifications"
@@ -1911,30 +1929,30 @@ msgstr[0] "הודעה {0}"
 msgstr[1] "{0} הודעות"
 
 #. TRANSLATORS: {0} is a number, the panel's share of the window's height.
-#: Ui/MainWindow.cs:2632
+#: Ui/MainWindow.cs:2673
 #, csharp-format
 msgid "The panel takes {0}% of the window."
 msgstr "הפאנל תופס {0}% מהחלון."
 
 #. TRANSLATORS: The title of Windows' dialog for opening a file.
-#: Ui/MainWindow.cs:2669
+#: Ui/MainWindow.cs:2710
 msgid "Open"
 msgstr "פתיחה"
 
 #. TRANSLATORS: {0} is a sentence that says why.
-#: Ui/MainWindow.cs:2695
+#: Ui/MainWindow.cs:2736
 #, csharp-format
 msgid "Stilion couldn't create the folder. {0}"
 msgstr "Stilion לא הצליח ליצור את התיקייה. {0}"
 
 #. TRANSLATORS: {0} is the folder's path.
-#: Ui/MainWindow.cs:2702
+#: Ui/MainWindow.cs:2743
 #, csharp-format
 msgid "Windows couldn't open the folder {0}."
 msgstr "Windows לא הצליחה לפתוח את התיקייה {0}."
 
 #. TRANSLATORS: On the status bar: where the insertion point is.
-#: Ui/MainWindow.cs:2763
+#: Ui/MainWindow.cs:2804
 #, csharp-format
 msgid "Line {0}, column {1}"
 msgstr "שורה {0}, עמודה {1}"
@@ -2002,12 +2020,6 @@ msgstr "קובץ חדש.txt"
 #, csharp-format
 msgid "Copied the relative path of {0}."
 msgstr "הנתיב היחסי של {0} הועתק."
-
-#. TRANSLATORS: {0} is the name of a file or a folder.
-#: Ui/Panes/ExplorerPane.cs:614
-#, csharp-format
-msgid "Copied the path of {0}."
-msgstr "הנתיב של {0} הועתק."
 
 #. TRANSLATORS: {0} is the name of a file or a folder. Use the name Windows gives File Explorer.
 #: Ui/Panes/ExplorerPane.cs:631
@@ -2224,14 +2236,20 @@ msgctxt "two sentences"
 msgid "{0} {1}"
 msgstr "{0} {1}"
 
+#. TRANSLATORS: {0} is the name of a file or a folder.
+#: Ui/Sentences.cs:15
+#, csharp-format
+msgid "Copied the path of {0}."
+msgstr "הנתיב של {0} הועתק."
+
 #. TRANSLATORS: {0} is the number of a line with nothing on it but spaces or tabs.
-#: Ui/Sentences.cs:24
+#: Ui/Sentences.cs:29
 #, csharp-format
 msgid "Line {0}, blank."
 msgstr "שורה {0}, ריקה."
 
 #. TRANSLATORS: {0} is the number of the line a match was found on, {1} the line's text.
-#: Ui/Sentences.cs:34
+#: Ui/Sentences.cs:39
 #, csharp-format
 msgid "Line {0}: {1}"
 msgstr "שורה {0}: {1}"
@@ -2311,8 +2329,7 @@ msgstr "לא ניתן לצבוע קבצים של {0} מגה-בייט. יש לה�
 #: Ui/SettingsPages/FilesSettingsPage.cs:26
 msgid ""
 "&Hide from the explorer and searches, one pattern per line, such as **/bin:"
-msgstr ""
-"הסתרה בסייר ובחיפושים, &תבנית אחת בכל שורה, כמו ‎**/bin:"
+msgstr "הסתרה בסייר ובחיפושים, &תבנית אחת בכל שורה, כמו ‎**/bin:"
 
 #: Ui/SettingsPages/FilesSettingsPage.cs:35
 msgid "As&k before moving files and folders to the Recycle Bin"

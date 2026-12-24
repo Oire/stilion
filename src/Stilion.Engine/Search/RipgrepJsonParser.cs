@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Oire.Stilion.Engine.Search.Ripgrep;
+using Oire.Stilion.Engine.Text;
 
 namespace Oire.Stilion.Engine.Search;
 
@@ -38,6 +39,13 @@ internal static class RipgrepJsonParser {
         EncoderFallback.ExceptionFallback,
         new DecoderReplacementFallback("\uFFFD")
     );
+
+    /// <summary>
+    /// <paramref name="line"/>, of a file in the encoding <paramref name="codePage"/>, as a match has it when ripgrep
+    /// gives its bytes, those outside ASCII unknown.
+    /// </summary>
+    public static string ReadAsLegacy(string line, int codePage) =>
+        SingleByte.GetString(CodePageEncodings.Get(codePage).GetBytes(line));
 
     /// <summary>Reads the matches as ripgrep writes them.</summary>
     /// <param name="output">ripgrep's standard output, which stays open.</param>
@@ -122,7 +130,10 @@ internal static class RipgrepJsonParser {
             }
 
             var length = cursor.Position - position;
-            matches.Add(new(path, lineNumber, column, length, CutPreview(lines, lineStart, index, length)));
+            var preview = CutPreview(lines, lineStart, index, length, out var isWhole);
+            matches.Add(new(path, lineNumber, column, length, preview) {
+                IsPreviewExact = isWhole && match.Lines.Text is not null,
+            });
             last = end;
         }
 
@@ -138,7 +149,12 @@ internal static class RipgrepJsonParser {
     /// ellipsis at each end that was cut. It never looks further than that: a minified file is one line of megabytes,
     /// with thousands of matches.
     /// </summary>
-    private static string CutPreview(string text, int lineStart, int matchStart, int matchLength) {
+    /// <param name="text">What ripgrep gave, which may be several lines.</param>
+    /// <param name="lineStart">Where the line starts in it.</param>
+    /// <param name="matchStart">Where the match does.</param>
+    /// <param name="matchLength">How long the match is.</param>
+    /// <param name="isWhole">Whether nothing was cut.</param>
+    private static string CutPreview(string text, int lineStart, int matchStart, int matchLength, out bool isWhole) {
         var showsFromStart =
             matchStart - lineStart + Math.Min(matchLength, PreviewLimit - PreviewLead) <= PreviewLimit;
         var start = showsFromStart ? lineStart : matchStart - PreviewLead;
@@ -158,6 +174,7 @@ internal static class RipgrepJsonParser {
             end--;
         }
 
+        isWhole = showsFromStart && !isCut;
         return String.Concat(
             showsFromStart ? String.Empty : SearchMatch.Ellipsis,
             text.AsSpan(start, end - start),
