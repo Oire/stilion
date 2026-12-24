@@ -22,6 +22,10 @@ public sealed class SearchIncludesTests {
     [InlineData("a[!", "a[!")]
     [InlineData("a{b.cs", "a{b.cs")]
     [InlineData("ab}.cs", "ab}.cs")]
+    [InlineData("[z-a].cs", "[z-a].cs")]
+    [InlineData(" src/[!9-0]*.cs", "src/[!9-0]*.cs")]
+    [InlineData("[z-a]/b.cs", "[z-a]/b.cs")]
+    [InlineData("[z-a]/", "[z-a]/")]
     public void GivesRipgrepAGlobForTheName(string pattern, string expected) =>
         new SearchIncludes([pattern], ignoreCase: false).NameGlobs.Should().Equal(expected);
 
@@ -47,6 +51,7 @@ public sealed class SearchIncludesTests {
     [InlineData("{src,lib/x}/*.cs", "lib/x/a.cs", true)]
     [InlineData("[ab].cs", "src/b.cs", true)]
     [InlineData("[ab].cs", "c.cs", false)]
+    [InlineData("[_a].cs", "_.cs", true)]
     public void KeepsTheFilesOfThePattern(string pattern, string path, bool isKept) =>
         new SearchIncludes([pattern], ignoreCase: false)
             .Matches(path.Replace('/', Path.DirectorySeparatorChar))

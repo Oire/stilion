@@ -65,6 +65,9 @@ public sealed partial class EditorConfigGlob {
     /// <summary>The section's name, as the file has it.</summary>
     public string Pattern { get; }
 
+    /// <summary>Whether the glob makes a valid pattern; one that doesn't, such as <c>[z-a]</c>, matches nothing.</summary>
+    public bool IsValid => regex is not null;
+
     /// <summary>
     /// Whether the glob matches <paramref name="relativePath"/>, a file's path relative to the folder
     /// of the glob's <c>.editorconfig</c>, its parts separated by <c>/</c>.
@@ -222,12 +225,13 @@ public sealed partial class EditorConfigGlob {
                 character = glob[++position];
             }
 
-            if (Char.IsLetterOrDigit(character) || (character == '-' && !isEscaped)) {
-                // A dash makes a range, as in [a-z].
-                result.Append(character);
-            } else {
-                result.Append('\\').Append(character);
+            // Only these say something in a set of a regular expression, which refuses a backslash before others, such as
+            // "_". A dash makes a range, as in [a-z].
+            if (character is '\\' or '[' or ']' or '^' || (character == '-' && isEscaped)) {
+                result.Append('\\');
             }
+
+            result.Append(character);
         }
 
         result.Append(']');

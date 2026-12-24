@@ -39,9 +39,6 @@ internal sealed class QuickOpenController: IDisposable {
     /// <summary>Whether the user was told why the folder's files aren't in the open dialog.</summary>
     private bool isTold;
 
-    /// <summary>How many files were chosen, so one that took its time to be read knows that the user went on.</summary>
-    private int openings;
-
     /// <summary>Finds files for <paramref name="window"/>, in the folder <see cref="Files"/> follows.</summary>
     public QuickOpenController(MainWindow window) {
         ArgumentNullException.ThrowIfNull(window);
@@ -91,7 +88,10 @@ internal sealed class QuickOpenController: IDisposable {
             );
             dialog = shown;
             // Before the dialog closes: the screen reader reads the editor's line as the focus comes back to it.
-            shown.ItemChosen += (_, _) => GoInCurrent(shown.Chosen, page);
+            shown.ItemChosen += (_, _) => {
+                window.NotePlaceChosen();
+                GoInCurrent(shown.Chosen, page);
+            };
             foreach (var path in recent) {
                 CheckRecent(path, shown);
             }
@@ -126,10 +126,10 @@ internal sealed class QuickOpenController: IDisposable {
 
     /// <summary>
     /// Opens <paramref name="file"/> as every file opens, or goes to its tab, and to the line of <paramref name="choice"/>.
-    /// When the user went on before it was read, to another file, tab or folder, it doesn't open.
+    /// When the user went on before it was read, to another file, line, match, tab or folder, it doesn't open.
     /// </summary>
     private async Task OpenAsync(QuickOpenFile file, QuickOpenChoice choice, EditorPage? current) {
-        var opening = ++openings;
+        var place = window.NotePlaceChosen();
         var folder = Files.Workspace;
         // It may be another by now, as when the command line opened a file.
         var tab = window.Tabs.Current;
@@ -137,7 +137,7 @@ internal sealed class QuickOpenController: IDisposable {
         var page = await window.OpenFileAsync(
             file.Workspace ?? window.WorkspaceOf(file.Path),
             file.Path,
-            () => opening == openings
+            () => place == window.PlacesChosen
                 && window.IsOpen
                 && ReferenceEquals(window.Tabs.Current, tab)
                 && ReferenceEquals(Files.Workspace, folder)

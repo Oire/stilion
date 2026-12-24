@@ -110,13 +110,20 @@ internal sealed class GoToLineDialog: Dialog {
     /// Asks for a line of <paramref name="page"/>'s text over <paramref name="parent"/>, and moves
     /// the page's caret there (<see cref="EditorPage.GoToPosition"/>) before the dialog closes.
     /// </summary>
+    /// <param name="parent">The window the dialog is over.</param>
+    /// <param name="page">The page whose caret moves.</param>
+    /// <param name="announcer">Says what's wrong with what was typed.</param>
+    /// <param name="going">Run just before the caret moves; null for nothing.</param>
     /// <returns>Whether the caret moved; false when the user canceled.</returns>
-    public static bool Ask(Window parent, EditorPage page, IAnnouncer announcer) {
+    public static bool Ask(Window parent, EditorPage page, IAnnouncer announcer, Action? going = null) {
         ArgumentNullException.ThrowIfNull(page);
 
         var lines = page.Lines;
         var currentLine = lines.GetLine(Math.Clamp(page.Editor.InsertionPoint, 0, lines.Length)) + 1;
-        using GoToLineDialog dialog = new(parent, lines, currentLine, announcer, page.GoToPosition);
+        using GoToLineDialog dialog = new(parent, lines, currentLine, announcer, position => {
+            going?.Invoke();
+            page.GoToPosition(position);
+        });
         return dialog.ShowModal() == StandardId.Ok;
     }
 

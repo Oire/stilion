@@ -37,7 +37,9 @@ workspace's machine.
   has nothing like it, so it gets only the patterns after the last `!`, and the files it finds are held to all of them. It
   then looks into the folders the first ones exclude too, which takes longer.
 - **Include patterns never go through `--glob`**, which would bring back what `.gitignore` hides. `SearchIncludes` makes
-  a file type of them, and checks the paths of those with a folder in them itself.
+  a file type of them, and checks the paths of those with a folder in them itself. One that isn't valid, such as `[z-a]`,
+  goes to ripgrep as it was typed, which says what's wrong with it: it matches nothing here, so the search would only seem
+  to have no results.
 - An exclude of the settings that ripgrep can't read is left out and logged, as the explorer does. A bad pattern or
   regular expression of the user's own stops the search (`SearchException`), and ripgrep's reason is shown after a
   sentence of Stilion's.
@@ -103,8 +105,9 @@ page of the panel; `notifications.md` has the rules for those.
 - **Never select an item of a tree that hasn't the focus** when that must be silent: Windows' tree raises
   `EVENT_OBJECT_FOCUS` for the item it selects, wherever the focus is, even in an invisible or frozen tree. `SearchPane.Select`
   highlights the match (`SetItemDropHighlight`, which raises nothing) and selects it once the tree has the focus.
-- A file still being read when the user goes on to another match, search or tab doesn't open over it (`isWanted` of
-  `DocumentService.OpenAsync`).
+- A file still being read when the user goes on to another match, file, line, search or tab doesn't open over it (`isWanted`
+  of `DocumentService.OpenAsync`). The tab may be the same one all along, so whatever takes the user to a place they chose, a
+  new command too, calls `MainWindow.NotePlaceChosen` before the caret moves.
 - The page says when a file in the results is open with unsaved changes (`SearchController.ShowNote`), since the search
   read it on disk; it's said with how the search ended, when it's so already then.
 

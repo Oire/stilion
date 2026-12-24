@@ -73,6 +73,11 @@ internal sealed class FindReplaceController {
     internal Action<string> ShowMessage { get; set; } = _ => { };
 
     /// <summary>
+    /// Told that the user goes to a match, before it's selected; the window sets it, and it does nothing until then.
+    /// </summary>
+    internal Action NoteMatchChosen { get; set; } = static () => { };
+
+    /// <summary>
     /// Whether a match found from the editor, the dialog closed or not focused, is announced as one
     /// found from the dialog is; and so whether Next Search Result announces one in the editor that has the focus
     /// already (<see cref="Search.SearchController"/>). On until the check by ear finds JAWS and NVDA read the new
@@ -333,6 +338,7 @@ internal sealed class FindReplaceController {
             return;
         }
 
+        NoteMatchChosen();
         page.Select(match.Start, match.End);
         var wrapped = !result.IsWrapped ? null
             : forward

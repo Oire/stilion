@@ -432,6 +432,123 @@ public sealed class QuickOpenControllerTests: IDisposable {
         window.Editor.HasFocus.Should().BeTrue();
     });
 
+    // In the tab that is current all along.
+    [Fact]
+    public Task AFileStillBeingReadDoesNotComeOverALineChosenInTheCurrentOne() => WithWindow(async (window, _) => {
+        await window.OpenAsync(Full("project/b.cs"));
+
+        await GoOnWhileReading(window, workspace => Open(window, async dialog => {
+            await Gui.WaitUntil(() => workspace.Lists.Count == 2);
+            workspace.Lists[1].End("a.cs", "b.cs");
+            dialog.Filter.Value = ":5";
+            ButtonClicker.Click(dialog, dialog.OkButton);
+        }));
+
+        ShouldBeAloneAt(window, 5);
+    });
+
+    [Theory]
+    [InlineData(KeyPresser.Return, true)]
+    [InlineData(KeyPresser.Escape, false)]
+    public Task AFileStillBeingReadDoesNotComeOverGoToLineUnlessCanceled(int key, bool goes) => WithWindow(async (window, _) => {
+        var page = (await window.OpenAsync(Full("project/b.cs")))!;
+
+        await GoOnWhileReading(window, async _ => {
+            // The line filled in.
+            page.GoToPosition(page.PositionOf(6, 2));
+            var closing = DialogCloser.PressWhenShown(key, TimeSpan.FromSeconds(5), "Go to Line", null);
+            window.Commands.Run(CommandId.GoToLine).Should().BeTrue();
+            (await closing).Should().BeTrue();
+        });
+
+        if (goes) {
+            ShouldBeAloneAt(window, 7);
+        } else {
+            window.Page.DocumentName.Should().Be("a.cs", "the user stayed where they were");
+        }
+    });
+
+    // The file read opens meanwhile, behind the dialog.
+    [Fact]
+    public Task GoToLineComesBackToTheFileItWasAskedIn() => WithWindow(async (window, _) => {
+        var page = (await window.OpenAsync(Full("project/b.cs")))!;
+        page.GoToPosition(page.PositionOf(6, 2));
+        var other = Full("project/a.cs");
+        Task<EditorPage?>? opening = null;
+        var closing = DialogCloser.PressWhenShown(KeyPresser.Return, TimeSpan.FromSeconds(5), "Go to Line", null, _ => {
+            Application.Post(() => opening = window.OpenAsync(other));
+            SpinWait.SpinUntil(() => opening?.IsCompleted == true, TimeSpan.FromSeconds(5));
+        });
+
+        window.Commands.Run(CommandId.GoToLine).Should().BeTrue();
+        (await closing).Should().BeTrue();
+
+        opening!.IsCompletedSuccessfully.Should().BeTrue();
+        window.Tabs.Count.Should().Be(2);
+        Place(window).Should().Be(("b.cs", 7, 1));
+        window.Editor.HasFocus.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task AFileStillBeingReadDoesNotComeOverTheCurrentOneOpenedAgain() => WithWindow(async (window, _) => {
+        await window.OpenAsync(Full("project/b.cs"));
+
+        // As the explorer, File, Open and the command line do.
+        await GoOnWhileReading(window, async _ => await window.OpenAsync(Full("project/b.cs")));
+
+        ShouldBeAloneAt(window, 1);
+    });
+
+    [Fact]
+    public Task AFileStillBeingReadDoesNotComeOverAMatchFindGoesTo() => WithWindow(async (window, _) => {
+        await window.OpenAsync(Full("project/b.cs"));
+        window.FindReplace.ShowFind();
+        window.FindReplace.Dialog!.FindField.ChangeValue("b 9");
+        window.FindReplace.Dialog.Hide();
+
+        await GoOnWhileReading(window, _ => {
+            window.Commands.Run(CommandId.FindNext).Should().BeTrue();
+            return Task.CompletedTask;
+        });
+
+        window.Page.DocumentName.Should().Be("b.cs");
+        window.Editor.SelectionLength.Should().Be(3);
+        window.Tabs.Count.Should().Be(1);
+    });
+
+    // The match's file takes the blank tab's place, so the tab stays the same one.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task AFileStillBeingReadDoesNotComeOverASearchResult(bool isOpen) => WithWindow(async (window, _) => {
+        if (isOpen) {
+            await window.OpenAsync(Full("project/b.cs"));
+        }
+
+        await GoOnWhileReading(window, async workspace => {
+            window.Search.FindWorkspace = () => workspace;
+            window.Commands.Run(CommandId.Search);
+            window.SearchPane.QueryField!.ChangeValue("b 3");
+            var searching = window.Search.SearchAsync();
+            await Gui.WaitUntil(() => workspace.Runs.Count == 1);
+            workspace.Runs[0].Find([new("b.cs", [new SearchMatch("b.cs", 3, 1, 3, "b 3")])]);
+            workspace.Runs[0].End(1, 1);
+            await searching;
+            await window.Search.GoAsync(forward: true);
+        });
+
+        window.Page.GetText(window.Editor.SelectionStart, window.Editor.SelectionLength).Should().Be("b 3");
+        window.Tabs.Count.Should().Be(1);
+        window.Editor.HasFocus.Should().BeTrue();
+    });
+
+    /// <summary>b.cs is the only file open, its caret at the start of <paramref name="line"/>, and has the focus.</summary>
+    private static void ShouldBeAloneAt(MainWindow window, int line) {
+        Place(window).Should().Be(("b.cs", line, 1));
+        window.Tabs.Count.Should().Be(1);
+        window.Editor.HasFocus.Should().BeTrue();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -548,6 +548,17 @@ public sealed class RipgrepSearcherTests: IDisposable {
         problems.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("[z-a].cs")]
+    [InlineData("[z-a]/b.cs")]
+    [InlineData("src/[z-a]/")]
+    public async Task SaysThatARangeOfAnIncludeIsInReverseOrder(string pattern) {
+        Write("a.cs");
+
+        (await FailAsync(new("red") { Include = ["*.cs", pattern] }))
+            .Should().Be($"error parsing glob '{pattern}': invalid range; 'z' > 'a'");
+    }
+
     [Fact]
     public async Task FailsWhenRipgrepOrTheFolderIsNotThere() {
         RipgrepSearcher searcher = new(Path.Combine(root, "no-rg"), ignoreCase: false, problems.Add);

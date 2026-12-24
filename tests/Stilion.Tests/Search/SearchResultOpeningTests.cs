@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Search;
 using Oire.Stilion.Tests.Ui;
+using Oire.Stilion.Tests.Ui.Dialogs;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Panes;
@@ -449,6 +450,34 @@ public sealed class SearchResultOpeningTests {
         search.Window.Tabs.Current.Should().BeSameAs(other);
         other.Editor.HasFocus.Should().BeTrue();
         search.Window.Tabs.Count.Should().Be(2);
+
+        search.Workspace.BeforeRead = null;
+        await Next(search);
+        Shown(search).Name.Should().Be("b.cs");
+    });
+
+    // In the tab that is current all along.
+    [Fact]
+    public Task ALineChosenMeanwhileInTheCurrentFileKeepsItAndTheMatchComesNextTime() => WithResults(async search => {
+        await Next(search);
+        await Next(search);
+        var reading = Hold(search, "b.cs");
+
+        var opening = Next(search);
+        search.Window.QuickOpen.ShowDialog = static dialog => {
+            dialog.Initializing += (_, _) => Application.Post(() => {
+                dialog.Filter.Value = ":1";
+                ButtonClicker.Click(dialog, dialog.OkButton);
+            });
+            return dialog.ShowModal();
+        };
+        await search.Window.QuickOpen.ShowAsync();
+        reading.SetResult();
+        await opening;
+
+        Shown(search).Should().Be(("a.cs", "", 0));
+        search.Window.Tabs.Count.Should().Be(1);
+        search.Window.Editor.HasFocus.Should().BeTrue();
 
         search.Workspace.BeforeRead = null;
         await Next(search);

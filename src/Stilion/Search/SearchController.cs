@@ -199,7 +199,7 @@ internal sealed class SearchController {
     /// <summary>
     /// Opens the file of <paramref name="node"/>, a match, as every file opens, or goes to its tab, and selects the match
     /// in the editor, which has the focus then, and in the tree. When the user went on before the file was read, to
-    /// another match, another search or another tab, it doesn't open.
+    /// another match, file, line, search or tab, it doesn't open.
     /// </summary>
     /// <remarks>
     /// The screen reader reads the editor as the focus comes to it, or to another tab. In the editor that has the focus
@@ -215,6 +215,7 @@ internal sealed class SearchController {
         }
 
         var opening = ++openings;
+        var place = window.NotePlaceChosen();
         var before = (current, settled);
         current = node;
         settled = pane.Selected;
@@ -241,7 +242,7 @@ internal sealed class SearchController {
         }
 
         if (page is null && !IsWanted()) {
-            // The user went to another tab: the next one asked for is this one again.
+            // The user went elsewhere: the next one asked for is this one again.
             (current, settled) = before;
             return;
         }
@@ -272,7 +273,10 @@ internal sealed class SearchController {
         }
 
         // First whether the window is there: nothing of it can be asked once it has gone.
-        bool IsWanted() => window.IsOpen && opening == openings && ReferenceEquals(window.Tabs.Current, tab);
+        bool IsWanted() => window.IsOpen
+            && opening == openings
+            && place == window.PlacesChosen
+            && ReferenceEquals(window.Tabs.Current, tab);
     }
 
     /// <summary>

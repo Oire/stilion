@@ -311,7 +311,10 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         Switcher.Watch(Tabs.Book);
         Switcher.Watch(Tabs.EmptyArea);
         Switcher.Watch(BottomPane);
-        FindReplace = new FindReplaceController(this, Tabs, Announcer) { ShowMessage = ShowMessage };
+        FindReplace = new FindReplaceController(this, Tabs, Announcer) {
+            ShowMessage = ShowMessage,
+            NoteMatchChosen = () => NotePlaceChosen(),
+        };
 
         AddCommands();
         MenuBuilder.Attach(this, Commands);
@@ -699,6 +702,16 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     }
 
     /// <summary>
+    /// How many places the user chose to go to in the window: a file, a line, a match. A file still being read when
+    /// it changes doesn't open over the place chosen after it, even one in the same tab.
+    /// </summary>
+    internal int PlacesChosen { get; private set; }
+
+    /// <summary>The user chose a place to go to: whatever takes them to one calls it, before the caret moves.</summary>
+    /// <returns><see cref="PlacesChosen"/>, for a file that takes its time to compare with once it's read.</returns>
+    internal int NotePlaceChosen() => ++PlacesChosen;
+
+    /// <summary>
     /// Opens a new, empty document for <paramref name="path"/>, a file not there yet, which saving
     /// creates (<see cref="DocumentService.OpenNewAsync"/>), through the open folder's workspace when
     /// it's in it, or switches to its tab when it's open. It isn't put on File, Open Recent, since
@@ -708,6 +721,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     internal async Task<EditorPage?> OpenNewFileAsync(string path) {
         ArgumentException.ThrowIfNullOrEmpty(path);
 
+        NotePlaceChosen();
         var fullPath = Path.GetFullPath(path);
         return await Documents.OpenNewAsync(WorkspaceOf(fullPath), fullPath);
     }
@@ -718,11 +732,18 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// </summary>
     /// <param name="workspace">The workspace the file is in.</param>
     /// <param name="path">The file, in the workspace's own path form.</param>
-    /// <param name="isWanted">Whether the user still waits for it, asked once it's read; null when they always do.</param>
+    /// <param name="isWanted">
+    /// Whether the user still waits for it, asked once it's read; null when they always do. Who gives it calls
+    /// <see cref="NotePlaceChosen"/> first, and compares.
+    /// </param>
     /// <returns>The file's page, or null when it didn't open.</returns>
     internal async Task<EditorPage?> OpenFileAsync(IWorkspace workspace, string path, Func<bool>? isWanted = null) {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentException.ThrowIfNullOrEmpty(path);
+
+        if (isWanted is null) {
+            NotePlaceChosen();
+        }
 
         var page = await Documents.OpenAsync(workspace, path, isWanted);
         // Only local paths can be opened again from the list.
@@ -2327,8 +2348,12 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             return;
         }
 
-        GoToLineDialog.Ask(this, page, Announcer);
-        Tabs.FocusCurrent();
+        // A file still being read may have come over the page while the dialog was open.
+        if (GoToLineDialog.Ask(this, page, Announcer, () => NotePlaceChosen()) && Tabs.Pages.Contains(page)) {
+            Tabs.Select(page);
+        } else {
+            Tabs.FocusCurrent();
+        }
     }
 
     /// <summary>Puts <paramref name="message"/> in the status bar's messages field; an empty one clears it.</summary>

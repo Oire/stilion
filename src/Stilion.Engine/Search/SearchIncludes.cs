@@ -28,14 +28,21 @@ internal sealed class SearchIncludes {
     public SearchIncludes(IEnumerable<string> patterns, bool ignoreCase) {
         ArgumentNullException.ThrowIfNull(patterns);
 
-        string[] files = [.. patterns.Where(pattern => !String.IsNullOrWhiteSpace(pattern)).Select(FilesOf)];
-        NameGlobs = [.. files.Select(pattern => WidenToName(pattern, ignoreCase)).Distinct()];
-        if (files.Any(pattern => pattern.AsSpan().ContainsAny(Widened))) {
-            globs = [.. files.Select(pattern => new EditorConfigGlob(pattern, ignoreCase))];
+        string[] typed = [.. patterns.Where(pattern => !String.IsNullOrWhiteSpace(pattern)).Select(pattern => pattern.Trim())];
+        EditorConfigGlob[] all = [.. typed.Select(pattern => new EditorConfigGlob(FilesOf(pattern), ignoreCase))];
+        // One that isn't valid, such as [z-a], matches nothing: ripgrep says what's wrong with it, wherever in it that is.
+        NameGlobs = [
+            .. all.Select((glob, index) => glob.IsValid ? WidenToName(glob.Pattern, ignoreCase) : typed[index]).Distinct(),
+        ];
+        if (all.Any(glob => glob.Pattern.AsSpan().ContainsAny(Widened))) {
+            globs = all;
         }
     }
 
-    /// <summary>Globs for the name of every file the patterns take, in ripgrep's syntax; none for every file.</summary>
+    /// <summary>
+    /// Globs for the name of every file the patterns take, in ripgrep's syntax; none for every file. A pattern that isn't
+    /// valid is there as it was typed, and ripgrep refuses it.
+    /// </summary>
     public IReadOnlyList<string> NameGlobs { get; }
 
     /// <summary>Whether the patterns take a file ripgrep found with <see cref="NameGlobs"/>.</summary>
@@ -53,13 +60,12 @@ internal sealed class SearchIncludes {
 
     /// <summary>The pattern of the files in a folder <c>name/</c> stands for; any other as it is.</summary>
     private static string FilesOf(string pattern) {
-        var trimmed = pattern.Trim();
-        if (!trimmed.EndsWith('/')) {
-            return trimmed;
+        if (!pattern.EndsWith('/')) {
+            return pattern;
         }
 
         // As in .gitignore, a slash at the end alone doesn't tie the pattern to the searched folder.
-        return trimmed.IndexOf('/') == trimmed.Length - 1 ? $"**/{trimmed}**" : trimmed + "**";
+        return pattern.IndexOf('/') == pattern.Length - 1 ? $"**/{pattern}**" : pattern + "**";
     }
 
     /// <summary>
