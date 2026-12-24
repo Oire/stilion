@@ -561,7 +561,7 @@
     {
       "term": "Go",
       "translation": "Перехід",
-      "context": "The menu of the commands that go to a line or to a result of a search",
+      "context": "The menu of the commands that go to a file, a line or a result of a search",
       "notes": "A noun, as «Редагування» and «Вигляд»"
     },
     {

@@ -61,6 +61,9 @@ internal class FilterListDialog: Dialog {
     /// <summary>Whether the user chose, or the dialog is going: the list stays as it is, with what they chose.</summary>
     private bool isDone;
 
+    /// <summary>What was said last of the filter as it is; null for nothing yet.</summary>
+    private string? saidResult;
+
     private IDelayTimer resultTimer = new DelayTimer();
 
     /// <summary>Creates the dialog over <paramref name="parent"/>, listing <paramref name="items"/> in their order.</summary>
@@ -133,6 +136,7 @@ internal class FilterListDialog: Dialog {
         };
         List.ItemDoubleClicked += (_, _) => {
             isDone = true;
+            ItemChosen?.Invoke(this, EventArgs.Empty);
             EndModal(StandardId.Ok);
         };
         resultTimer.Elapsed += OnResultTimerElapsed;
@@ -167,12 +171,19 @@ internal class FilterListDialog: Dialog {
             }
 
             isDone = true;
+            ItemChosen?.Invoke(this, EventArgs.Empty);
             e.Skip();
         };
         Fit();
         CenterOnParent();
         Filter.SetFocus();
     }
+
+    /// <summary>
+    /// Raised once the user chose <see cref="ChosenItem"/>, just before the dialog closes: for what must be done by the
+    /// time the window under it has the focus again, and the screen reader reads it.
+    /// </summary>
+    internal event EventHandler? ItemChosen;
 
     /// <summary>Raised when another item is, or may be, selected, by the user or as the list changed.</summary>
     protected event EventHandler? SelectedItemChanged;
@@ -267,6 +278,18 @@ internal class FilterListDialog: Dialog {
     }
 
     /// <summary>
+    /// Says how many items match once more, as soon as that's known, unless that is what was said last: for when items the
+    /// user was told to wait for have come. Nothing is said while they're in the list, reading it.
+    /// </summary>
+    protected void AnnounceResultAgain() {
+        if (!Filter.HasFocus || saidResult is null) {
+            return;
+        }
+
+        AnnounceResultOnceKnown();
+    }
+
+    /// <summary>
     /// Those of <paramref name="candidates"/> that match <paramref name="filter"/>, never blank, in the order to list them.
     /// </summary>
     /// <remarks>
@@ -347,6 +370,7 @@ internal class FilterListDialog: Dialog {
         isSelectionTheUsers = false;
         waiting = null;
         isResultDue = false;
+        saidResult = null;
         resultTimer.Start(ResultDelay);
         ApplyFilter(isRestarted: true);
     }
@@ -506,7 +530,9 @@ internal class FilterListDialog: Dialog {
     }
 
     /// <summary>Typing in the filter box paused: says how many items match, at once or as soon as that's known.</summary>
-    private void OnResultTimerElapsed(object? sender, EventArgs e) {
+    private void OnResultTimerElapsed(object? sender, EventArgs e) => AnnounceResultOnceKnown();
+
+    private void AnnounceResultOnceKnown() {
         if (isDone) {
             return;
         }
@@ -520,6 +546,10 @@ internal class FilterListDialog: Dialog {
 
     private void AnnounceResult() {
         isResultDue = false;
-        announcer.Announce(DescribeResult(), ResultPriority);
+        var result = DescribeResult();
+        if (!String.Equals(result, saidResult, StringComparison.Ordinal)) {
+            saidResult = result;
+            announcer.Announce(result, ResultPriority);
+        }
     }
 }

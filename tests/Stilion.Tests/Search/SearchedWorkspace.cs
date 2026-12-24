@@ -4,17 +4,31 @@ using Oire.Stilion.Engine.Workspaces;
 namespace Oire.Stilion.Tests.Search;
 
 /// <summary>
-/// A <see cref="LocalWorkspace"/> whose searches find what the test says, when it says so (<see cref="SearchRun"/>).
+/// A <see cref="LocalWorkspace"/> whose searches find what the test says, when it says so (<see cref="SearchRun"/>), and, if it
+/// asks for that, whose files are those it says (<see cref="FileListRun"/>).
 /// </summary>
 internal sealed class SearchedWorkspace(string root): IWorkspace {
     private readonly LocalWorkspace inner = new(root);
     private readonly List<SearchRun> runs = [];
+    private readonly List<FileListRun> lists = [];
 
     /// <summary>Every search asked for, in order.</summary>
     public IReadOnlyList<SearchRun> Runs {
         get {
             lock (runs) {
                 return [.. runs];
+            }
+        }
+    }
+
+    /// <summary>Whether the test gives the files listed (<see cref="Lists"/>), rather than ripgrep.</summary>
+    public bool GivesLists { get; init; }
+
+    /// <summary>Every listing asked for, in order, when the test gives them.</summary>
+    public IReadOnlyList<FileListRun> Lists {
+        get {
+            lock (runs) {
+                return [.. lists];
             }
         }
     }
@@ -87,7 +101,18 @@ internal sealed class SearchedWorkspace(string root): IWorkspace {
     public IAsyncEnumerable<IReadOnlyList<string>> ListFilesAsync(
         IReadOnlyList<string> excludes,
         CancellationToken cancellationToken
-    ) => inner.ListFilesAsync(excludes, cancellationToken);
+    ) {
+        if (!GivesLists) {
+            return inner.ListFilesAsync(excludes, cancellationToken);
+        }
+
+        FileListRun list = new(excludes, cancellationToken);
+        lock (runs) {
+            lists.Add(list);
+        }
+
+        return list.ReadAsync();
+    }
 
     public ValueTask DisposeAsync() => inner.DisposeAsync();
 }

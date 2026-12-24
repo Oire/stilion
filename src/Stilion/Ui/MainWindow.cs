@@ -251,6 +251,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             SearchPane.Build
         ));
         Search = new SearchController(this, SearchPane);
+        QuickOpen = new QuickOpenController(this);
         PanelSplitter.SetPanes(Tabs, BottomPane);
         Splitter.SetPanes(PanelSplitter, Explorer);
         NavigatedPane editorPane = new(Tabs, Tabs.FocusCurrent);
@@ -290,8 +291,10 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         // A save by hand asks before writing over a file changed on disk whose question waits, as in a
         // tab in the background that Save All or closing the window saves.
         Documents.HasDiskQuestion = DiskWatcher.HasQuestion;
-        Explorer.ChangesOnDisk = async (workspace, changes) =>
+        Explorer.ChangesOnDisk = async (workspace, changes) => {
+            QuickOpen.Files.NoteChanges(workspace);
             await DiskWatcher.ApplyChangesAsync(workspace, changes);
+        };
         // Files save themselves as the settings say, never while a question about one waits, nor while
         // the explorer moves files about, nor before a tab restored from its backup has had its file
         // checked on disk, nor while the window asks whether to save its tabs before it closes.
@@ -350,6 +353,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Notifications.Changed -= OnNotificationsChanged;
             Notifications.Remove(this);
             Search.Stop();
+            QuickOpen.Dispose();
             Recent.Dispose();
             AutoSaver.Dispose();
             DiskWatcher.Dispose();
@@ -443,6 +447,9 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
     /// <summary>Searches the open folder's files for what the search page asks.</summary>
     internal SearchController Search { get; }
+
+    /// <summary>Go, Go to File: finds a file by part of its name.</summary>
+    internal QuickOpenController QuickOpen { get; }
 
     /// <summary>
     /// Brings the window to the front, shown, restored if it's minimized, and made the foreground window
@@ -778,6 +785,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     private async Task ShowFolderAsync(LocalWorkspace workspace) {
         Search.Forget();
         Workspace = workspace;
+        QuickOpen.Files.Follow(workspace);
         ShowTitle();
         await Explorer.ShowFolderAsync(workspace, settings.Current.Files.Excludes);
         if (!IsDisposed && ReferenceEquals(Workspace, workspace)) {
@@ -1116,7 +1124,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// in it, or else a <see cref="LocalWorkspace"/> on its own folder. The document keeps it, to save
     /// through; a local workspace holds nothing to dispose.
     /// </summary>
-    private IWorkspace WorkspaceOf(string path) {
+    internal IWorkspace WorkspaceOf(string path) {
         var fullPath = Path.GetFullPath(path);
         return Workspace is { Kind: WorkspaceKind.Local } open && open.IsUnder(fullPath, open.Root)
             ? open
@@ -1738,6 +1746,16 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         });
 
         Commands.Add(new AppCommand {
+            Id = CommandId.GoToFile,
+            Menu = CommandMenu.Go,
+            Group = 0,
+            // TRANSLATORS: Finds a file of the open folder by part of its name, and opens it.
+            Label = _("Go to &File..."),
+            // VS Code's.
+            Shortcut = "Ctrl+P",
+            Run = async () => await QuickOpen.ShowAsync(),
+        });
+        Commands.Add(new AppCommand {
             Id = CommandId.GoToLine,
             Menu = CommandMenu.Go,
             Group = 0,
@@ -1992,6 +2010,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 Tabs.TextFont = EditorFont.From(settings.Current.Editor);
                 break;
             case SettingsSection.Files:
+                QuickOpen.Files.ApplyExcludes();
                 await Explorer.ApplyExcludesAsync(settings.Current.Files.Excludes);
                 break;
         }
@@ -2058,10 +2077,19 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     }
 
     /// <summary>
+    /// What has the focus, for <see cref="FocusAgain"/> once a dialog closes; the explorer's tree for its rename field,
+    /// which goes as it loses the focus.
+    /// </summary>
+    internal static Window? FindFocusToGiveBack() {
+        var focused = FindFocus();
+        return PaneNavigator.IsRenameField(focused) ? focused!.Parent : focused;
+    }
+
+    /// <summary>
     /// After a dialog: gives the focus back to <paramref name="focused"/>, which had it before, when
     /// it's still one of the window's own, or else to the current editor, or the empty area.
     /// </summary>
-    private void FocusAgain(Window? focused) {
+    internal void FocusAgain(Window? focused) {
         if (focused is { IsDisposed: false } && IsOwn(focused)) {
             focused.SetFocus();
         } else {
@@ -2326,16 +2354,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             return;
         }
 
-        LocalWorkspace workspace = new(Path.GetDirectoryName(path) ?? path);
-        WorkspaceFileInfo? info;
-        try {
-            info = await workspace.GetInfoAsync(path, CancellationToken.None);
-        } catch (WorkspaceException error) {
-            logger.Warning(error, "Unable to find the recent file {Path}", path);
-            info = null;
-        }
-
-        if (info is null || IgnoreRules.IsFolder(info.Kind)) {
+        if (!await IsFileThereAsync(path)) {
             Recent.Remove(path);
             // TRANSLATORS: {0} is the file's path.
             ShowError(_("The file {0} isn't there anymore.", path));
@@ -2343,6 +2362,19 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         }
 
         await OpenAsync(path);
+    }
+
+    /// <summary>Whether a file of this computer opened recently is there still, at <paramref name="path"/>, a full path.</summary>
+    internal async Task<bool> IsFileThereAsync(string path) {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        try {
+            var info = await WorkspaceOf(path).GetInfoAsync(path, CancellationToken.None);
+            return info is not null && !IgnoreRules.IsFolder(info.Kind);
+        } catch (WorkspaceException error) {
+            logger.Warning(error, "Unable to find the recent file {Path}", path);
+            return false;
+        }
     }
 
     /// <summary>

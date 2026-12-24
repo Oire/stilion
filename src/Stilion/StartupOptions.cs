@@ -192,7 +192,7 @@ internal sealed partial record StartupOptions(bool IsSmoke, bool IsMeasuringColo
     }
 
     /// <summary>A line or a column as typed, digits alone: at least 1, at most <see cref="Int32.MaxValue"/>.</summary>
-    private static int NumberOf(string digits) =>
+    internal static int NumberOf(string digits) =>
         Int32.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
             ? Math.Max(1, number)
             : Int32.MaxValue;

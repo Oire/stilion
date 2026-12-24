@@ -45,7 +45,7 @@ the bottom pane, and ships `rg.exe` in that installer.
   moving the focus or the tree's selection; a new search cancels the running one; results stop at
   20,000; the end is announced once as "N results in M files"
 - [x] Enter on a match, or F4 and Shift+F4 from anywhere, open the match with it selected
-- [ ] Ctrl+P opens Quick Open, which finds files by fuzzy name, respecting `.gitignore` and the exclude
+- [x] Ctrl+P opens Quick Open, which finds files by fuzzy name, respecting `.gitignore` and the exclude
   settings, and opens one at a line with `name:line`
 - [ ] Ctrl+Shift+P opens the command palette, which lists every enabled command with its shortcut and
   runs the one chosen
@@ -520,20 +520,36 @@ The bottom pane this task used to add came with Phase 2.
 - Create: `src/Stilion/Ui/Dialogs/QuickOpenDialog.cs`, `src/Stilion/Search/ProjectFileList.cs`
 - Modify: `CommandCatalog.cs`, `src/Stilion/Ui/MainWindow.cs`
 - Create: `tests/Stilion.Tests/Search/ProjectFileListTests.cs`, `tests/Stilion.Tests/Ui/Dialogs/QuickOpenDialogTests.cs`
+- ➕ Create: `src/Stilion/Search/QuickOpenController.cs` (what is listed, and what opens), `QuickOpenQuery.cs` (the name and
+  the line typed), `QuickOpenFile.cs`, `QuickOpenChoice.cs`; `tests/Stilion.Tests/Search/QuickOpenControllerTests.cs`,
+  `QuickOpenQueryTests.cs`, `FileListRun.cs`
+- ➕ Modify: `FilterListDialog.cs` (`ItemChosen`, and saying the number once more), the catalogs and glossaries,
+  `docs/architecture/files-and-session.md`; `SearchedWorkspace.cs`, `WindowCatalog.cs`, `MnemonicTests.cs`
 
 #### Steps
-- [ ] `ProjectFileList`: the window's files from `IWorkspace.ListFilesAsync`, loaded on the first Quick
+- [x] `ProjectFileList`: the window's files from `IWorkspace.ListFilesAsync`, loaded on the first Quick
   Open and kept up to date from the workspace watch (Phase 1's), reloaded when the excludes change.
   While it's loading, the dialog shows what it has and fills in.
-- [ ] Go, Go to File (Ctrl+P): a `FilterListDialog` labeled "File name" and "Files"; with an empty
+  ➕ The watch doesn't know what ripgrep ignores, so ripgrep lists the files again, in the background: each time Quick Open
+  opens, and half a second after a batch of changes while it's open. The list from before shows until then.
+  ➕ A number of matches said before the files are all there is said once more at the end, if it has changed; "No matches
+  so far. Stilion is still listing the files." when there's none yet.
+- [x] Go, Go to File (Ctrl+P): a `FilterListDialog` labeled "File name" and "Files"; with an empty
   filter, recently opened files first, then the rest; each item is the file name with its folder as
   the secondary text. Enter opens the file. `name:line` and `name:line:column` open at that line, as
   the command line does; `:line` alone goes to a line in the current file. ➕ Lines and columns are
   the text's, through `LineMap`, as Go to Line's are.
-- [ ] With no folder open, it lists the open and recent files only.
-- [ ] tests: the list loads and follows a file created on disk; excludes apply; recent files first;
+  ➕ Only numbers at the end are a place, and a colon with nothing after it yet is left out. For `:line` the list holds one
+  item, as "Program.cs:12", so Enter always does what is listed.
+  ➕ The recently opened are the open files, the one used last first, then Open Recent's that are still there, and the current
+  file after them, so Ctrl+P and Enter go back to the file before. With a folder open, Open Recent's files of other folders
+  aren't listed, nor its own that ripgrep ignores; an open file always is.
+  ➕ Without ripgrep, the open and recent files are listed, and `RipgrepController.TellMissing` tells the user, once each time
+  Quick Open opens.
+- [x] With no folder open, it lists the open and recent files only.
+- [x] tests: the list loads and follows a file created on disk; excludes apply; recent files first;
   `name:12` opens at line 12; `:5` moves in the current file
-- [ ] validation commands pass
+- [x] validation commands pass
 
 ### Task 10: The command palette
 

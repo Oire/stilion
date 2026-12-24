@@ -201,6 +201,12 @@ internal enum CommandId {
     /// <summary>Help, Check for Updates: shows a newer version of Stilion, or says that there's none.</summary>
     CheckForUpdates,
 
+    /// <summary>
+    /// Go, Go to File (Ctrl+P), which is Quick Open: finds a file by part of its name and opens it, at the line typed
+    /// after it.
+    /// </summary>
+    GoToFile,
+
     /// <summary>Go, Next Search Result (F4): the next match the search page's last search found, opened and selected.</summary>
     NextSearchResult,
 

@@ -40,12 +40,13 @@ internal static class WindowCatalog {
         ("Go to Line", static parent => new GoToLineDialog(parent, new LineMap("a\nb"), 1, new CapturingAnnouncer(), static _ => { })),
         ("New File", static parent => new NameDialog(parent, _("New File"), "a.txt", new CapturingAnnouncer(), static _ => null)),
         ("Change Language", static parent => new LanguageDialog(parent, Grammars.Languages, null, new CapturingAnnouncer())),
-        ("Go to File", static parent => new FilterListDialog(
+        ("Go to File", static parent => new QuickOpenDialog(
             parent,
-            new FilterListLabels("Go to File", "&File name:", "F&iles:", "Files"),
-            [new FilterListItem("a.txt", "src")],
-            new CapturingAnnouncer(),
-            isLeftToRight: true
+            null,
+            [new FilterListItem("a.txt", @"C:\src")],
+            isListing: false,
+            "a.txt",
+            new CapturingAnnouncer()
         )),
         ("Encoding", static parent => new EncodingDialog(parent, _("Save with Encoding"), EncodingDialog.ChoicesFor(true), null)),
         ("Update", static parent => new UpdateDialog(

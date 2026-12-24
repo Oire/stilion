@@ -31,6 +31,17 @@ these files.
   other versions go, except one in use. Every window shares one `RipgrepController`: a search or a list of files that
   ends in `WorkspaceError.ToolMissing` calls its `TellMissing`, which posts the notification with the download, and one
   that worked calls `NoteFound`.
+- **Quick Open's files** (`QuickOpenController`, `ProjectFileList`) are those ripgrep lists (`ListFilesAsync`), so they agree
+  with what a search finds. Never add a file to the list, or take one off, for a change the watch tells of: only ripgrep
+  knows what its ignore rules hide. It lists them again, in the background, each time Quick Open opens and, while that
+  is open, half a second after a batch of changes; the old list stays until the new one is whole. So an overflowed
+  watch, a renamed folder and a changed `.gitignore` need nothing of their own, and a build costs nothing while Quick Open
+  is closed. Another folder and other excludes empty the list at once.
+  - First come the files opened lately: the open ones, wherever they are and ignored or not, since choosing one only goes to
+    its tab, then those of Open Recent, the current file last. With a folder open, only its own recent files are there,
+    never another folder's, and only those ripgrep lists. When it can't list any, those still on the disk are there, and the
+    user hears why the others aren't, once each time.
+  - A dialog open while the window's folder changes closes, and a file still being read then doesn't open.
 - **Hot exit** (`SessionService`): exiting never asks. File, Exit, closing the last window and
   Windows ending the session back up every unsaved tab and write the session,
   which the next start restores, still unsaved; tabs changed since are backed up every 30 seconds in

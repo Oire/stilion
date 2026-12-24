@@ -77,8 +77,9 @@ public sealed partial class MnemonicTests {
         HashSet<Type> made = [];
         WindowCatalog.WithDialogs((_, dialog) => made.Add(dialog.GetType()));
 
-        typeof(MainWindow).Assembly.GetTypes().Where(static type => type.IsSubclassOf(typeof(Dialog)) && !type.IsAbstract)
-            .Should().BeSubsetOf(made);
+        var types = typeof(MainWindow).Assembly.GetTypes().Where(static type => type.IsSubclassOf(typeof(Dialog))).ToList();
+        // One that others are made from, such as FilterListDialog, has no labels of its own.
+        types.Where(type => !types.Exists(other => other.BaseType == type)).Should().BeSubsetOf(made);
     });
 
     /// <summary>A pattern for a label made from <paramref name="text"/>, anything in place of each placeholder.</summary>

@@ -336,6 +336,7 @@ public sealed class MainWindowTests: IDisposable {
             [CommandId.ShorterPanel] = "Ctrl+K Down",
             [CommandId.WordWrap] = "Alt+Z",
             [CommandId.ChangeLanguage] = "Ctrl+K M",
+            [CommandId.GoToFile] = "Ctrl+P",
             [CommandId.GoToLine] = "Ctrl+G",
             [CommandId.NextSearchResult] = "F4",
             [CommandId.PreviousSearchResult] = "Shift+F4",
@@ -454,7 +455,10 @@ public sealed class MainWindowTests: IDisposable {
     [Fact]
     public Task GoesToALineFromTheGoMenu() => WithWindow(async window => {
         window.MenuBar!.Menus[3].Items.Where(item => !item.IsSeparator).Select(item => item.Id)
-            .Should().Equal((int)CommandId.GoToLine, (int)CommandId.NextSearchResult, (int)CommandId.PreviousSearchResult);
+            .Should().Equal(
+                (int)CommandId.GoToFile, (int)CommandId.GoToLine, (int)CommandId.NextSearchResult, (int)CommandId.PreviousSearchResult
+            );
+        ItemOf(window, CommandId.GoToFile).Label.Should().Be("Go to &File...\tCtrl+P");
         ItemOf(window, CommandId.GoToLine).Label.Should().Be("&Go to Line...\tCtrl+G");
 
         window.ShowText(Sample, ".cs");
