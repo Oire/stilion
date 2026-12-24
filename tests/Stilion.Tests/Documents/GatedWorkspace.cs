@@ -34,8 +34,17 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
     /// <summary>The error every write fails with, or null to write.</summary>
     public WorkspaceError? WriteError { get; set; }
 
+    /// <summary>What every write fails with, other than <see cref="WriteError"/>, or null to write.</summary>
+    public Exception? WriteFailure { get; set; }
+
+    /// <summary>What each write waits for once the file is written, or null for nothing.</summary>
+    public Func<Task>? AfterWrite { get; set; }
+
     /// <summary>What every read fails with, once it's let go, or null to read.</summary>
     public Exception? ReadFailure { get; set; }
+
+    /// <summary>The name of the only file whose reads fail with <see cref="ReadFailure"/>, or null for every file.</summary>
+    public string? FailingFile { get; set; }
 
     /// <summary>Makes every write to come wait for <see cref="ReleaseWrites"/>.</summary>
     public void HoldWrites() =>
@@ -106,7 +115,7 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
         ReadProgress = progress ?? ReadProgress;
         Interlocked.Increment(ref readCount);
         await gate.Task.WaitAsync(cancellationToken);
-        if (ReadFailure is { } failure) {
+        if (ReadFailure is { } failure && (FailingFile is null || GetName(path) == FailingFile)) {
             throw failure;
         }
 
@@ -130,11 +139,18 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
             await held.Task.WaitAsync(cancellationToken);
         }
 
+        if (WriteFailure is { } failure) {
+            throw failure;
+        }
+
         if (WriteError is { } error) {
             throw new WorkspaceException(error, path, $"Writing {path} fails in this test.");
         }
 
         await inner.WriteFileAsync(path, content, cancellationToken);
+        if (AfterWrite is { } after) {
+            await after();
+        }
     }
 
     public Task<WorkspaceFileInfo?> GetInfoAsync(string path, CancellationToken cancellationToken) =>

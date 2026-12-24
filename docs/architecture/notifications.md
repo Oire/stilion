@@ -12,7 +12,8 @@ A notification is what the user may act on later rather than at once. The app ha
 - **A dialog** for a question that needs an answer now: save changes, delete a file, a file changed on disk while
   it's edited here.
 - **A notification** for what can wait, above all when there is something to do about it: an update, a tool or a
-  language server that is missing, a connection lost, a file auto save couldn't save.
+  language server that is missing, a connection lost, a file auto save couldn't save, a file changed on disk that
+  couldn't be loaded again.
 - **An announcement alone** (`IAnnouncer`) for the result of what the user just did, or why it can't be done. They
   are there to hear it, and it has nothing to come back to.
 - **The log alone** for what went wrong in the background and needs nothing from the user, such as a daily update check

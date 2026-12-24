@@ -86,6 +86,7 @@ internal static class WindowCatalog {
     /// </summary>
     private static IReadOnlyList<(string Name, Action<MainWindow> Post)> OtherNotifications { get; } = [
         ("Ripgrep missing", static window => window.RipgrepController.TellMissing(window)),
+        ("File not reloaded", static window => window.DiskWatcher.TellOutdated(window.Page, isTooLarge: true)),
         ("Ripgrep not downloaded", static window => window.RipgrepController.TellFailed(ToolDownloadError.Connection)),
     ];
 

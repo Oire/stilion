@@ -1207,6 +1207,98 @@ internal sealed class DocumentService {
     }
 
     /// <summary>
+    /// Loads <paramref name="page"/>'s file again because the user asked for it, after a change on disk that wasn't loaded by
+    /// itself: like <see cref="Reload"/>, but asking first whether to lose the document's changes, and, as opening it does,
+    /// before a file over <see cref="UnaskedFileBytes"/> (<see cref="MayBeThisLargeAsync"/>), and saying why it failed. Its
+    /// tab is then the current one, with the focus.
+    /// </summary>
+    /// <returns>Whether the document shows the file as it is on disk.</returns>
+    internal async Task<bool> ReloadAsync(EditorPage page) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        Hold(page);
+        try {
+            if (!await WaitForAutomaticWriteAsync(page)) {
+                return false;
+            }
+
+            // Nor does another save start until the text is in, whose end would mark the old text as saved.
+            await WaitForTurnAsync(page);
+            if (page.IsDisposed) {
+                return false;
+            }
+
+            var done = TakeTurn(page);
+            try {
+                return await ReloadInTurnAsync(page);
+            } finally {
+                EndWrite(page, done);
+            }
+        } finally {
+            Release(page);
+        }
+    }
+
+    /// <summary><see cref="ReloadAsync"/> once it has <paramref name="page"/>'s turn to write.</summary>
+    private async Task<bool> ReloadInTurnAsync(EditorPage page) {
+        var document = page.Document;
+        if (document.Workspace is not { } workspace || document.Path is not { } path || !MayLoseChanges()) {
+            return false;
+        }
+
+        var name = document.Name;
+        var (known, editsBefore) = (document.DiskContent, page.EditCount);
+        using var opening = Openings.Start(name, () => !page.IsDisposed);
+        if (await ReadAsync(opening, workspace, path, DiskChangeWatcher.ReloadCodePage(document.Format), known?.Length ?? 0)
+            is not { } read) {
+            return false;
+        }
+
+        await opening.CloseAsync();
+        if (page.IsDisposed || opening.IsCanceled) {
+            return false;
+        }
+
+        // Typed into while it was read: those changes would go too. The checks below come after the question, which may wait long.
+        if (page.EditCount != editsBefore && (!MayLoseChanges() || page.IsDisposed)) {
+            return false;
+        }
+
+        // Renamed, or saved elsewhere, meanwhile, or loaded again by itself once it could be.
+        if (!document.IsFile(workspace.Kind, path) || document.DiskContent != known) {
+            // TRANSLATORS: {0} is a file's name.
+            Tell(_("{0} changed while it was read, so it wasn't reopened. Try again.", name));
+            return false;
+        }
+
+        try {
+            Reload(page, read.File, read.Content);
+        } catch (OutOfMemoryException error) {
+            await TellOutOfMemoryAsync(opening, path, error);
+            return false;
+        }
+
+        tabs.Select(page);
+        FollowChangeSince(page, read);
+        return true;
+
+        // The question is about the document shown.
+        bool MayLoseChanges() {
+            if (!document.IsModified) {
+                return true;
+            }
+
+            tabs.Select(page);
+            return Ask(new Question(
+                // TRANSLATORS: {0} is a file's name. The buttons are Reload and Keep My Changes.
+                _("{0} changed on disk. Reload it and lose your changes?", document.Name),
+                QuestionButtons.Reload,
+                IsNoDefault: true
+            ));
+        }
+    }
+
+    /// <summary>
     /// After <paramref name="page"/>'s file was deleted on disk by another program: the tab stays, its
     /// text kept and marked modified, so closing it asks to save, and "(deleted)" after its name
     /// (<see cref="Document.IsDeletedFromDisk"/>) until it's saved or the file comes back.
@@ -1706,22 +1798,23 @@ internal sealed class DocumentService {
             return SaveOutcome.NotSaved;
         }
 
-        var original = page.Editor.Value;
         // Any edit from here on, even one undone, leaves the document modified once it's written, and
         // so does a line ending chosen meanwhile.
         var editsBefore = page.EditCount;
         var formatBefore = document.Format;
-        editorConfig ??= await ReadEditorConfigAsync(workspace, path);
-        if (page.IsDisposed) {
-            return SaveOutcome.NotSaved;
-        }
-
-        // The file gets the text tidied; the editor, once it's written, as one edit Undo takes back.
-        var tidied = tidies ? SaveTidier.Tidy(original, editorConfig) : null;
-        var text = tidied?.ApplyTo(original) ?? original;
+        TidiedText? tidied;
         ContentFingerprint written;
 
         try {
+            var original = page.Editor.Value;
+            editorConfig ??= await ReadEditorConfigAsync(workspace, path);
+            if (page.IsDisposed) {
+                return SaveOutcome.NotSaved;
+            }
+
+            // The file gets the text tidied; the editor, once it's written, as one edit Undo takes back.
+            tidied = tidies ? SaveTidier.Tidy(original, editorConfig) : null;
+            var text = tidied?.ApplyTo(original) ?? original;
             var bytes = await Task.Run(() => TextFileEncoder.TryEncodeExactly(text, format), token);
             if (bytes is null && isAutomatic) {
                 logger.Information("Not saving {Path} automatically: {CodePage} can't hold its text", path, format.CodePage);
@@ -1777,14 +1870,11 @@ internal sealed class DocumentService {
 
             return await SaveAsAsync(page, format) ? SaveOutcome.Saved : SaveOutcome.NotSaved;
         } catch (WorkspaceException error) {
-            logger.Warning(error, isAutomatic ? "Unable to save {Path} automatically" : "Unable to save {Path}", path);
-            var failure = SaveFailureMessage(name, error.Error);
-            if (isAutomatic) {
-                return SaveOutcome.Failed(failure);
-            }
-
-            ShowError(failure);
-            return SaveOutcome.NotSaved;
+            return Fail(error, SaveFailureMessage(name, error.Error));
+        } catch (OutOfMemoryException error) {
+            // A large file takes several times its size to save. The file is as it was: its new content goes in whole.
+            // TRANSLATORS: {0} is a file's name.
+            return Fail(error, _("Stilion couldn't save {0}: there isn't enough memory free.", name));
         } catch (OperationCanceledException) {
             return SaveOutcome.NotSaved;
         } finally {
@@ -1815,7 +1905,13 @@ internal sealed class DocumentService {
         // Unless the text changed while it was written, as it may meanwhile.
         var isUnchanged = page.EditCount == editsBefore;
         if (tidied is not null && isUnchanged) {
-            page.ApplyTidied(tidied);
+            try {
+                page.ApplyTidied(tidied);
+            } catch (OutOfMemoryException error) {
+                // The file has it all the same; the document stays modified, since it shows something else.
+                logger.Warning(error, "Unable to tidy the text of {Path} in the editor as in the file", path);
+                isUnchanged = false;
+            }
         }
 
         // The document takes the format written, but a line ending chosen while it was written, which
@@ -1845,6 +1941,17 @@ internal sealed class DocumentService {
             format.LineEnding
         );
         return SaveOutcome.Saved;
+
+        // Says why nothing was written, or, for an automatic save, gives it back.
+        SaveOutcome Fail(Exception error, string failure) {
+            logger.Warning(error, isAutomatic ? "Unable to save {Path} automatically" : "Unable to save {Path}", path);
+            if (isAutomatic) {
+                return SaveOutcome.Failed(failure);
+            }
+
+            ShowError(failure);
+            return SaveOutcome.NotSaved;
+        }
     }
 
     /// <summary>

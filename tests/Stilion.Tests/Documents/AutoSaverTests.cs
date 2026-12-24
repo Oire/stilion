@@ -454,6 +454,37 @@ public sealed class AutoSaverTests: IDisposable {
         );
     });
 
+    // As the .editorconfig files are read, as the file is compared with what the document knows, and as it's written.
+    [Theory]
+    [InlineData(".editorconfig")]
+    [InlineData("notes.txt")]
+    [InlineData(null)]
+    public Task ASaveOfItsOwnWithTooLittleMemoryIsToldAndTheTextStays(string? failingRead) => WithWindow(AutoSaveMode.AfterDelay, async context => {
+        var path = Write("notes.txt", "first\n");
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await context.Window.Documents.OpenAsync(workspace, path))!;
+        Type(page, "more ");
+        (workspace.FailingFile, workspace.ReadFailure) = (failingRead, failingRead is null ? null : new OutOfMemoryException());
+        workspace.WriteFailure = new OutOfMemoryException();
+
+        await FireAsync(context);
+
+        var failure = "Stilion couldn't save notes.txt: there isn't enough memory free.";
+        context.Announcer.Messages.Should().Equal(failure);
+        context.Message.Should().Be(failure);
+        context.Window.Notifications.For(context.Window).Should().ContainSingle().Which.Message.Should().Be(failure);
+        page.Document.IsModified.Should().BeTrue();
+        page.Text.Should().Be("more first\n");
+        File.ReadAllText(path).Should().Be("first\n");
+
+        (workspace.ReadFailure, workspace.WriteFailure) = (null, null);
+        Type(page, "and ");
+        await FireAsync(context);
+        File.ReadAllText(path).Should().Be("more and first\n");
+        context.Window.Notifications.For(context.Window).Should().BeEmpty();
+    });
+
     // The user chose to lose the text while its file, on a slow folder, was still being written.
     [Fact]
     public Task AFailureOfATabClosedMeanwhileIsntTold() => WithWindow(AutoSaveMode.AfterDelay, async context => {

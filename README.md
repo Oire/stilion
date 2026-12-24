@@ -106,7 +106,7 @@ build apart from it, with its settings and session in a temporary folder, add `-
   shown.
 - Opens files in tabs. Ctrl+Tab switches to the tab used last, or to the next one, as you choose in
   Settings, and says the file's name. A file another program changes reloads, or asks first when
-  you have unsaved changes in it.
+  you have unsaved changes in it. A notification tells you of one that can't reload, as when it has grown too large.
 - Reads and writes UTF-8, with or without a byte order mark, UTF-16, and legacy code pages, which it
   guesses for a file that isn't UTF-8; a file saved unchanged stays byte for byte the same. Mixed
   line endings become LF, and you're told. Binary files ask before they open, and files over the

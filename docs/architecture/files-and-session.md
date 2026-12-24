@@ -32,10 +32,14 @@ these files.
   - **A page may go while another dialog is open for it.** A file still being read opens behind it, in the place of an empty
     page, and Reopen with Encoding puts a new page in the old one's place. Whoever showed the dialog looks at
     `page.IsDisposed` before using its answer.
+  - **The memory may run out anywhere a whole text is held**: opening, saving, backing up, loading again. `Program` only logs
+    what an event handler throws, so whatever holds one catches `OutOfMemoryException` itself, for each file or tab on its
+    own, tells the user as for any other failure, and goes on with the others.
   - **Large files.** `FileLimit` has both limits: over 100 MB it asks first, with the time and the memory it takes
     (`OpeningCost`) and how much is free when that is less; over the largest size that was tried, it says why it
     doesn't open. A file already open that grows past 100 MB isn't loaded again by itself, unless the user agreed to
-    a size like that (`DocumentService.ReloadLimitOf`). Saving has no limit. `009-large-files.md` replaces all of this but the dialog.
+    a size like that (`DocumentService.ReloadLimitOf`); a notification says so ("Changes on disk", below). Saving has no
+    limit. `009-large-files.md` replaces all of this but the dialog.
 - **Where the app's files live** (`AppFolders`; the user's decision: what the user chose roams,
   what belongs to the machine stays): `settings.json` (`SettingsService`, System.Text.Json source
   generation), and the imported `themes\` and `grammars\`, in `%APPDATA%\Oire\Stilion`; `logs\` and
@@ -53,9 +57,10 @@ these files.
   session is written and every window stays open (`Handled`; wxWidgets would close them), so when
   another program refuses, Stilion goes on as it was; as it ends (`SessionEnded`), it's written
   again, with what was typed since. Closing a tab asks to save, and so does closing a window while another stays open,
-  since its session isn't kept. When a backup or `session.json` can't be written, or the session
+  since its session isn't kept. When a backup or `session.json` can't be written, too little memory included, or the session
   couldn't be read at startup, the last window and File, Exit ask instead, as without a session
-  (only Windows ending the session goes on regardless). **Unsaved text that doesn't come back is
+  (only Windows ending the session goes on regardless). A tab whose backup fails keeps the one before, and the other tabs
+  and `session.json` are written all the same. **Unsaved text that doesn't come back is
   never lost** (`SessionService.KeepForLater`): when its backup can't be read, the memory runs out, or a tab has its file
   already, no write of that run deletes the backup, and every session written has the tab as it was, in the place of a tab
   that shows the same file unchanged or after the others, so the next start tries again. The same goes for the tabs still to
@@ -97,4 +102,7 @@ these files.
   (`IWorkspace.ListAsync`) and follows its watch item by item: never rebuilding the tree nor moving
   the expansion, the selection or the focus, except a selected item gone, whose neighbor is said.
   `DiskChangeWatcher` reloads an open file changed on disk, silently, or asks when its tab has
-  unsaved changes, only once the tab is current and its window active.
+  unsaved changes, only once the tab is current and its window active. A file it can't load again, too large or with too
+  little memory free, leaves its tab with an older text, so a notification says it, once for each document
+  (`DiskChangeWatcher.TellOutdated`), until the document has its file's text again; its Reload
+  (`DocumentService.ReloadAsync`) asks what opening the file would.

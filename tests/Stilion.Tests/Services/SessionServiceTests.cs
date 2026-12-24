@@ -1772,6 +1772,120 @@ public sealed class SessionServiceTests: IDisposable {
         File.ReadAllText(path).Should().Be("first second", "the next write tries again");
     });
 
+    // One large tab mustn't keep the others from being backed up, now or later.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ATabThereIsTooLittleMemoryForKeepsItsBackupAndTheOthersGetTheirs(bool isAsItsTextIsTaken) =>
+        WithSession(async (session, window) => {
+            var timer = (ManualDelayTimer)session.Timer;
+            var large = window.Page;
+            large.Editor.WriteText("large");
+            await session.BackUpAsync();
+            var backup = Path.Combine(BackupsFolder, ReadSession().Windows[0].Tabs[0].Backup!);
+
+            large.Editor.WriteText(" more");
+            var small = window.Tabs.AddUntitled();
+            small.Editor.WriteText("small");
+            if (isAsItsTextIsTaken) {
+                session.BeforeCapture = page => {
+                    if (ReferenceEquals(page, large)) {
+                        throw new OutOfMemoryException();
+                    }
+                };
+            } else {
+                session.BeforeWrite = path => {
+                    if (path == backup) {
+                        throw new OutOfMemoryException();
+                    }
+                };
+            }
+
+            timer.Fire().Should().BeTrue();
+            timer.IsRunning.Should().BeTrue("the next backup comes all the same");
+            await Gui.WaitUntil(() => session.BackupsWritten == 2);
+            await session.BackUpAsync();
+
+            var tabs = ReadSession().Windows[0].Tabs;
+            tabs.Should().HaveCount(2);
+            tabs[0].Backup.Should().Be(Path.GetFileName(backup));
+            File.ReadAllText(backup).Should().Be("large", "the backup before stays");
+            File.ReadAllText(Path.Combine(BackupsFolder, tabs[1].Backup!)).Should().Be("small");
+            sink.Events.Should().Contain(item => item.Level == LogEventLevel.Error && item.Exception is OutOfMemoryException);
+
+            (session.BeforeCapture, session.BeforeWrite) = (null, null);
+            timer.Fire().Should().BeTrue();
+            await Gui.WaitUntil(() => session.BackupsWritten == 3);
+            File.ReadAllText(backup).Should().Be("large more", "it's tried again");
+        });
+
+    [Fact]
+    public Task TheTimerGoesOnWhateverABackupFailsWith() => WithSession((session, window) => {
+        var timer = (ManualDelayTimer)session.Timer;
+        window.Page.Editor.WriteText("typed");
+        session.BeforeCapture = _ => throw new InvalidOperationException();
+
+        FluentActions.Invoking(timer.Fire).Should().Throw<InvalidOperationException>();
+
+        timer.IsRunning.Should().BeTrue();
+        return Task.CompletedTask;
+    });
+
+    // Its text is nowhere but in the tab, so the window asks; what Windows ends can't, but the other tabs are kept.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ExitingWithTooLittleMemoryForATabAsksAndKeepsTheOthers(bool isAsItsTextIsTaken) => Gui.Run(async () => {
+        var session = CreateSession();
+        var window = CreateWindow();
+        try {
+            session.Attach(window);
+            var large = window.Page;
+            large.Editor.WriteText("large");
+            window.Tabs.AddUntitled().Editor.WriteText("small");
+            if (isAsItsTextIsTaken) {
+                session.BeforeCapture = page => {
+                    if (ReferenceEquals(page, large)) {
+                        throw new OutOfMemoryException();
+                    }
+                };
+            } else {
+                var isFirst = true;
+                session.BeforeWrite = path => {
+                    if (isFirst && path.EndsWith(SessionService.BackupExtension, StringComparison.Ordinal)) {
+                        isFirst = false;
+                        throw new OutOfMemoryException();
+                    }
+                };
+            }
+
+            var asked = 0;
+            window.AskToSaveWindow = _ => {
+                asked++;
+                return SaveChangesAnswer.Cancel;
+            };
+            window.Close();
+
+            await Gui.WaitUntil(() => asked == 1);
+            await FlushPosted();
+            window.IsDisposed.Should().BeFalse("Cancel keeps it open");
+            session.IsExiting.Should().BeFalse();
+            large.Text.Should().Be("large");
+            File.ReadAllText(Path.Combine(BackupsFolder, ReadSession().Windows[0].Tabs[1].Backup!)).Should().Be("small");
+
+            window.Tabs.AddUntitled().Editor.WriteText("typed since");
+            session.EndSession();
+            session.IsExiting.Should().BeTrue();
+            File.ReadAllText(Path.Combine(BackupsFolder, ReadSession().Windows[0].Tabs[2].Backup!)).Should().Be("typed since");
+        } finally {
+            if (!window.IsDisposed) {
+                window.Destroy();
+            }
+
+            session.Dispose();
+        }
+    });
+
     [Fact]
     public Task ACorruptSessionIsSetAsideLoggedAndTheAppStartsEmpty() => Gui.Run(() => {
         Directory.CreateDirectory(BackupsFolder);

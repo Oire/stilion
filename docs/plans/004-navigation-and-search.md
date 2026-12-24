@@ -710,7 +710,8 @@ after it, for every slow file.
   before the first bytes come and while the file is decoded. Reopen with Encoding has the dialog too.
 - [x] what accepts a file's size agrees: saving, reloading, the session, project search
   ➕ Project search looks into files up to the largest size that opens. A file open already that grows past 100 MB is
-  loaded again by itself only if the user agreed to more than that. The session's files over 100 MB come back without a
+  loaded again by itself only if the user agreed to more than that; else a notification says so, with Reload, as it does
+  when there's too little memory to load a file again. The session's files over 100 MB come back without a
   question, last, after every window's other tabs, and nothing waits for them, nor the command line; with too little
   memory free, one without unsaved changes stays closed, which is said.
 - [x] the dialog doesn't trigger auto save on focus change, nor change what F4 and Quick Open say and do

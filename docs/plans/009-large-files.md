@@ -66,7 +66,8 @@ follow the code, and mark the change with "➕".
   with `CloseAsync` before anything else is shown (`docs/architecture/files-and-session.md`). Its bar can go without a
   percentage. A scan that can tell how far it is needs only `Report`.
 - The warning is `DocumentService.MayBeThisLargeAsync`, `DescribeCost` and `OpeningCost`, `FileLimit.UnaskedMegabytes`,
-  `QuestionButtons.OpenLarge`, `DocumentService.ReloadLimitOf`, and the restore's part for large files
+  `QuestionButtons.OpenLarge`, `DocumentService.ReloadLimitOf` with the "too large" half of
+  `DiskChangeWatcher.TellOutdated`, and the restore's part for large files
   (`IsLargeAsync`, and what is about `large` in `MainWindow.RestoreAsync` and `WindowStarter`). These go with it.
 - `IWorkspace.ReadFileAsync` tells its progress now.
 - `TextFiller` puts a text into the editor in pieces, in its font from the start, at 80 to 100 ms a megabyte: what Task 1

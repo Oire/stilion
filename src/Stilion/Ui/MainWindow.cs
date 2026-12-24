@@ -293,7 +293,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         Explorer.ShowError = message => Documents.ShowError(message);
         // What the window must say or ask about a file changed on disk waits until it's the active
         // window, with no dialog of its own over it. The open folder's files follow its explorer's watch.
-        DiskWatcher = new DiskChangeWatcher(Tabs, Documents) { CanTellNow = () => IsActive };
+        DiskWatcher = new DiskChangeWatcher(Tabs, Documents, Notifications, this) { CanTellNow = () => IsActive };
         // An automatic save that found its file changed or gone wrote nothing: the user is told or asked.
         Documents.CheckOnDisk = page => DiskWatcher.CheckFilesAsync([page]);
         // A save by hand asks before writing over a file changed on disk whose question waits, as in a

@@ -21,7 +21,8 @@ namespace Oire.Stilion.Services;
 /// Every <see cref="BackupInterval"/> the session is written in the background: each tab changed
 /// since its last backup gets a new one, then <c>session.json</c>, then the backups the session no
 /// longer names (a tab saved or closed since) are deleted. The text is read on the GUI thread and
-/// written on a thread of its own, one write after the other, so typing never waits.
+/// written on a thread of its own, one write after the other, so typing never waits. A tab there's too
+/// little memory to back up, as a large one may be, keeps the backup before, and the others get theirs.
 /// </para>
 /// <para>
 /// Exiting writes it all at once, on the GUI thread, and writes nothing after: File, Exit
@@ -155,6 +156,14 @@ internal sealed class SessionService: IDisposable {
 
     /// <summary>How many backups were written, for tests to tell a backup written from one left alone.</summary>
     internal int BackupsWritten => Volatile.Read(ref backupsWritten);
+
+    /// <summary>Called before a page's text is taken for its backup, for tests to have it fail.</summary>
+    internal Action<EditorPage>? BeforeCapture { get; set; }
+
+    /// <summary>
+    /// Called before a file of the session is written, with its path, for tests to have it fail; on any thread.
+    /// </summary>
+    internal Action<string>? BeforeWrite { get; set; }
 
     /// <summary>
     /// What starts each backup after <see cref="BackupInterval"/>: WxKit's timer, or one tests fire
@@ -338,7 +347,7 @@ internal sealed class SessionService: IDisposable {
             return Task.CompletedTask;
         }
 
-        var (state, backups) = Capture();
+        var (state, backups, _) = Capture();
         var previous = writing;
         writing = Task.Run(async () => {
             await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
@@ -354,7 +363,7 @@ internal sealed class SessionService: IDisposable {
     /// <returns>
     /// Whether every backup and the session file were written, or were already as exiting wrote them;
     /// false when the session may not be written in this run (one that couldn't be read, or set
-    /// aside), or a file couldn't be written.
+    /// aside), a file couldn't be written, or there was too little memory for a tab's text.
     /// </returns>
     internal bool WriteNow() {
         if (isEnded) {
@@ -366,8 +375,8 @@ internal sealed class SessionService: IDisposable {
         }
 
         WaitForWriting();
-        var (state, backups) = Capture();
-        return Write(state, backups, deletesStale: !IsRestoring);
+        var (state, backups, isComplete) = Capture();
+        return Write(state, backups, deletesStale: !IsRestoring) && isComplete;
     }
 
     /// <summary>
@@ -542,9 +551,12 @@ internal sealed class SessionService: IDisposable {
 
     /// <summary>
     /// Takes the session as the windows show it now, on the GUI thread: each window's state, and the
-    /// text of each modified tab whose backup isn't up to date.
+    /// text of each modified tab whose backup isn't up to date. A tab there's too little memory for keeps
+    /// the backup before.
     /// </summary>
-    private (SessionState State, List<BackupText> Backups) Capture() {
+    /// <returns>The session, the backups to write, and whether every tab that needs one is among them.</returns>
+    private (SessionState State, List<BackupText> Backups, bool IsComplete) Capture() {
+        var isComplete = true;
         List<WindowState> states = [];
         List<MainWindow> captured = [];
         List<BackupText> backups = [];
@@ -573,7 +585,13 @@ internal sealed class SessionService: IDisposable {
                 }
 
                 if (!written.TryGetValue(name, out var editCount) || editCount != page.EditCount) {
-                    backups.Add(new BackupText(name, page.Text, page.EditCount));
+                    try {
+                        BeforeCapture?.Invoke(page);
+                        backups.Add(new BackupText(name, page.Text, page.EditCount));
+                    } catch (OutOfMemoryException error) {
+                        logger.Error(error, "Not backing up {Tab}: too little memory; its backup before stays", page.DocumentName);
+                        isComplete = false;
+                    }
                 }
 
                 return name;
@@ -586,7 +604,7 @@ internal sealed class SessionService: IDisposable {
         }
 
         AddKeptTabs(states, captured);
-        return (new SessionState { Windows = states }, backups);
+        return (new SessionState { Windows = states }, backups, isComplete);
     }
 
     /// <summary>
@@ -636,7 +654,7 @@ internal sealed class SessionService: IDisposable {
         var isEveryBackupWritten = true;
         foreach (var backup in backups) {
             var path = Path.Combine(BackupsFolder, backup.FileName);
-            if (WriteFile(path, BackupEncoding.GetBytes(backup.Text))) {
+            if (WriteFile(path, () => BackupEncoding.GetBytes(backup.Text))) {
                 lock (gate) {
                     writtenEditCounts[backup.FileName] = backup.EditCount;
                 }
@@ -647,7 +665,7 @@ internal sealed class SessionService: IDisposable {
             }
         }
 
-        if (!WriteFile(FilePath, JsonSerializer.SerializeToUtf8Bytes(state, SessionJsonContext.Readable.SessionState))) {
+        if (!WriteFile(FilePath, () => JsonSerializer.SerializeToUtf8Bytes(state, SessionJsonContext.Readable.SessionState))) {
             return false;
         }
 
@@ -683,15 +701,16 @@ internal sealed class SessionService: IDisposable {
     }
 
     /// <summary>
-    /// Writes <paramref name="bytes"/> to <paramref name="path"/> through a temporary file
-    /// (<see cref="SafeFileWriter"/>); a failure leaves the file before whole.
+    /// Writes what <paramref name="content"/> makes to <paramref name="path"/> through a temporary file
+    /// (<see cref="SafeFileWriter"/>); a failure, too little memory included, leaves the file before whole.
     /// </summary>
     /// <returns>Whether it was written; a failure is logged.</returns>
-    private bool WriteFile(string path, byte[] bytes) {
+    private bool WriteFile(string path, Func<byte[]> content) {
         try {
-            SafeFileWriter.Write(path, bytes, logger);
+            BeforeWrite?.Invoke(path);
+            SafeFileWriter.Write(path, content(), logger);
             return true;
-        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException or OutOfMemoryException) {
             logger.Error(error, "Couldn't write {Path}; the one before stays", path);
             return false;
         }
@@ -796,7 +815,11 @@ internal sealed class SessionService: IDisposable {
             return;
         }
 
-        _ = BackUpAsync();
-        timer.Start(BackupInterval);
+        try {
+            _ = BackUpAsync();
+        } finally {
+            // Whatever failed: the timer runs once, and nothing else would start it again.
+            timer.Start(BackupInterval);
+        }
     }
 }

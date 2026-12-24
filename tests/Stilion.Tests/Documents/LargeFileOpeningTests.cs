@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using Oire.Stilion.Documents;
 using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Engine.Workspaces;
+using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
 using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Tests.Ui;
@@ -527,6 +528,256 @@ public sealed class LargeFileOpeningTests: IDisposable {
 
         errors.Should().Equal("Stilion couldn't open dump.sql: there isn't enough memory free.");
         window.Tabs.Count.Should().Be(1);
+    });
+
+    // As the .editorconfig files are read, as the file is compared with what the document knows, and as it's written.
+    [Theory]
+    [InlineData(".editorconfig")]
+    [InlineData("dump.sql")]
+    [InlineData(null)]
+    public Task WhenTheMemoryRunsOutAsAFileIsSavedItsSaid(string? failingRead) => WithWindow(async (window, workspace) => {
+        workspace.Release();
+        var path = WriteFile("dump.sql", "text");
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        page.Editor.WriteText("more ");
+        (workspace.FailingFile, workspace.ReadFailure) = (failingRead, failingRead is null ? null : new OutOfMemoryException());
+        workspace.WriteFailure = new OutOfMemoryException();
+
+        (await window.Documents.SaveAsync(page)).Should().BeFalse();
+
+        errors.Should().Equal("Stilion couldn't save dump.sql: there isn't enough memory free.");
+        page.Document.IsModified.Should().BeTrue();
+        page.Document.WritingContent.Should().BeNull();
+        page.Text.Should().Be("more text");
+        File.ReadAllText(path).Should().Be("text");
+
+        (workspace.ReadFailure, workspace.WriteFailure) = (null, null);
+        (await window.Documents.SaveAsync(page)).Should().BeTrue("nothing of the save before is in the way");
+        File.ReadAllText(path).Should().Be("more text");
+    });
+
+    // The file has what was written, so nothing says it wasn't saved.
+    [Fact]
+    public Task WhenTheMemoryRunsOutOnceTheFileIsWrittenItsSaved() => WithWindow(async (window, workspace) => {
+        File.WriteAllText(Path.Combine(folder, ".editorconfig"), "root = true\n[*]\ninsert_final_newline = true\n");
+        workspace.Release();
+        var path = WriteFile("dump.sql", "text");
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        page.Editor.WriteText("more ");
+        page.BeforePiece = static () => throw new OutOfMemoryException();
+
+        (await window.Documents.SaveAsync(page)).Should().BeTrue();
+
+        File.ReadAllText(path).Should().Be("more text\n");
+        page.Document.IsModified.Should().BeTrue("the editor doesn't show the line break added");
+        page.BeforePiece = null;
+        // It knows what the file holds: neither the save nor the check on disk asks.
+        await window.DiskWatcher.CheckFilesAsync([page]);
+        (await window.Documents.SaveAsync(page)).Should().BeTrue();
+        page.Text.Should().Be("more text\n");
+        page.Document.IsModified.Should().BeFalse();
+        errors.Should().BeEmpty();
+    });
+
+    /// <summary>The one notification <paramref name="window"/> lists.</summary>
+    private static Notification NotificationOf(MainWindow window) =>
+        window.Notifications.For(window).Should().ContainSingle().Which;
+
+    private const string TooLarge = "small.log changed on disk, but it's too large to load again by itself, so its tab isn't up to date.";
+
+    // The tab would show an older text with nothing to say so.
+    [Fact]
+    public Task AFileGrownTooLargeToLoadByItselfIsToldOnceAndReloadLoadsIt() => WithWindow(async (window, _) => {
+        window.Documents.Openings.Delay = TimeSpan.FromSeconds(30);
+        window.Documents.UnaskedFileBytes = 100;
+        window.Documents.MaximumFileBytes = 1000;
+        window.Documents.ReadFreeMemory = static () => Int64.MaxValue;
+        var page = (await window.OpenAsync(WriteFile("small.log", "one\ntwo\n")))!;
+        page.GoToPosition(5);
+        var other = window.Tabs.AddUntitled();
+        var grown = "one\ntwo\n" + new string('b', 150);
+        WriteFile("small.log", grown);
+
+        await window.DiskWatcher.CheckFilesAsync([page]);
+
+        var notification = NotificationOf(window);
+        notification.Message.Should().Be(TooLarge);
+        notification.Window.Should().BeSameAs(window);
+        announcer.Messages.Should().Equal(TooLarge);
+        page.Text.Should().Be("one\ntwo\n");
+        window.Tabs.Current.Should().BeSameAs(other, "nothing moves");
+        other.Editor.HasFocus.Should().BeTrue();
+
+        grown += "more\n";
+        WriteFile("small.log", grown);
+        await window.DiskWatcher.CheckFilesAsync([page]);
+        announcer.Messages.Should().ContainSingle("a log that goes on growing is told of once");
+
+        // Its size is asked about, as when it opens.
+        Answer(window, false);
+        var action = notification.Actions.Should().ContainSingle().Which;
+        action.Label.Should().Be("&Reload");
+        action.Run();
+        await Gui.WaitUntil(() => asked.Count == 1 && !window.Documents.IsSaving(page));
+        asked.Should().ContainSingle().Which.Should().StartWith("small.log is 1 MB. Opening it takes about");
+        window.Notifications.Contains(notification).Should().BeTrue("the user may change their mind");
+        page.Text.Should().Be("one\ntwo\n");
+        window.Tabs.Current.Should().BeSameAs(other);
+
+        Answer(window, true);
+        action.Run();
+        await Gui.WaitUntil(() => page.Text == grown && !window.Documents.IsSaving(page));
+        page.Document.IsModified.Should().BeFalse();
+        window.Tabs.Current.Should().BeSameAs(page);
+        page.Editor.HasFocus.Should().BeTrue();
+        page.Editor.SelectionStart.Should().Be(5, "the caret stays where it was");
+        window.Notifications.For(window).Should().BeEmpty();
+
+        // The user agreed to its size: it's loaded by itself from now on.
+        grown += "and more\n";
+        WriteFile("small.log", grown);
+        await window.DiskWatcher.CheckFilesAsync([page]);
+        page.Text.Should().Be(grown);
+        errors.Should().BeEmpty();
+        announcer.Messages.Should().ContainSingle();
+    });
+
+    [Theory]
+    [InlineData("shrinks")]
+    [InlineData("is back as it was")]
+    [InlineData("is deleted")]
+    [InlineData("is saved over")]
+    [InlineData("is closed")]
+    public Task WhatWasToldOfAFileGrownTooLargeGoesOnceItIsntSo(string how) => WithWindow(async (window, _) => {
+        window.Documents.UnaskedFileBytes = 100;
+        window.DiskWatcher.CanTellNow = static () => true;
+        var path = WriteFile("small.log", "small\n");
+        var page = (await window.OpenAsync(path))!;
+        WriteFile("small.log", new string('b', 150));
+        await window.DiskWatcher.CheckFilesAsync([page]);
+        NotificationOf(window).Message.Should().Be(TooLarge);
+
+        switch (how) {
+            case "shrinks":
+                WriteFile("small.log", "smaller\n");
+                await window.DiskWatcher.CheckFilesAsync([page]);
+                page.Text.Should().Be("smaller\n");
+                break;
+            case "is back as it was":
+                WriteFile("small.log", "small\n");
+                await window.DiskWatcher.CheckFilesAsync([page]);
+                break;
+            case "is deleted":
+                File.Delete(path);
+                await window.DiskWatcher.CheckFilesAsync([page]);
+                page.Document.IsDeletedFromDisk.Should().BeTrue();
+                break;
+            case "is saved over":
+                page.Editor.WriteText("my ");
+                Answer(window, true);
+                (await window.Documents.SaveAsync(page)).Should().BeTrue();
+                asked.Should().ContainSingle();
+                break;
+            default:
+                (await window.Tabs.CloseAsync(page)).Should().BeTrue();
+                break;
+        }
+
+        window.Notifications.For(window).Should().BeEmpty();
+    });
+
+    // Saving has no limit, so what the document knows, or is writing, may be larger than what loads by itself.
+    [Fact]
+    public Task ASaveOverTheLimitIsNoChangeOnDisk() => WithWindow(async (window, workspace) => {
+        window.Documents.UnaskedFileBytes = 100;
+        window.Documents.MaximumFileBytes = 200;
+        workspace.Release();
+        var path = WriteFile("small.log", "small\n");
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        foreach (var length in (int[])[150, 300]) {
+            page.Editor.WriteText(new string('a', length));
+            // Checked while the file is there and the save hasn't ended.
+            workspace.AfterWrite = () => window.DiskWatcher.CheckFilesAsync([page]);
+            (await window.Documents.SaveAsync(page)).Should().BeTrue();
+            await window.DiskWatcher.CheckFilesAsync([page]);
+        }
+
+        window.Notifications.For(window).Should().BeEmpty();
+        announcer.Messages.Should().BeEmpty();
+        page.Document.IsModified.Should().BeFalse();
+    });
+
+    // Whether the memory runs out as the file is read or as its text goes in, the files after it are loaded.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task AFileThereIsTooLittleMemoryToLoadAgainIsToldAndTheOthersAreLoaded(bool isAsItIsRead) => WithWindow(async (window, workspace) => {
+        window.Documents.Openings.Delay = TimeSpan.FromSeconds(30);
+        workspace.Release();
+        var large = (await window.Documents.OpenAsync(workspace, WriteFile("large.log", "large\n")))!;
+        var small = (await window.Documents.OpenAsync(workspace, WriteFile("small.log", "small\n")))!;
+        WriteFile("large.log", "large, changed\n");
+        WriteFile("small.log", "small, changed\n");
+        if (isAsItIsRead) {
+            (workspace.FailingFile, workspace.ReadFailure) = ("large.log", new OutOfMemoryException());
+        } else {
+            large.BeforePiece = static () => throw new OutOfMemoryException();
+        }
+
+        await window.DiskWatcher.CheckFilesAsync([large, small]);
+
+        small.Text.Should().Be("small, changed\n");
+        large.Text.Should().Be("large\n");
+        var message = "large.log changed on disk, but there isn't enough memory to load it again, so its tab isn't up to date.";
+        var notification = NotificationOf(window);
+        notification.Message.Should().Be(message);
+        announcer.Messages.Should().Equal(message);
+
+        // There's too little still.
+        notification.Actions[0].Run();
+        await Gui.WaitUntil(() => errors.Count == 1 && !window.Documents.IsSaving(large));
+        errors.Should().Equal("Stilion couldn't open large.log: there isn't enough memory free.");
+        window.Notifications.Contains(notification).Should().BeTrue();
+
+        workspace.ReadFailure = null;
+        large.BeforePiece = null;
+        notification.Actions[0].Run();
+        await Gui.WaitUntil(() => large.Text == "large, changed\n");
+        window.Notifications.For(window).Should().BeEmpty();
+        large.Document.IsModified.Should().BeFalse();
+    });
+
+    // The question is gone by then: nothing else would say that Reload did nothing.
+    [Fact]
+    public Task WhenTheMemoryRunsOutAfterTheUserChoseReloadItsToldAndReloadAsksAgain() => WithWindow(async (window, _) => {
+        window.Documents.Openings.Delay = TimeSpan.FromSeconds(30);
+        window.DiskWatcher.CanTellNow = static () => true;
+        var page = (await window.OpenAsync(WriteFile("large.log", "large\n")))!;
+        page.Editor.WriteText("my ");
+        WriteFile("large.log", "large, changed\n");
+        page.BeforePiece = static () => throw new OutOfMemoryException();
+        Answer(window, true);
+
+        await window.DiskWatcher.CheckFilesAsync([page]);
+
+        var question = "large.log changed on disk. Reload it and lose your changes?";
+        asked.Should().Equal(question);
+        page.Text.Should().Be("my large\n");
+        page.Document.IsModified.Should().BeTrue();
+        var notification = NotificationOf(window);
+
+        page.BeforePiece = null;
+        Answer(window, false);
+        (await window.Documents.ReloadAsync(page)).Should().BeFalse();
+        page.Text.Should().Be("my large\n");
+        window.Notifications.Contains(notification).Should().BeTrue();
+
+        Answer(window, true);
+        (await window.Documents.ReloadAsync(page)).Should().BeTrue();
+        asked.Should().Equal(question, question, question);
+        page.Text.Should().Be("large, changed\n");
+        page.Document.IsModified.Should().BeFalse();
+        window.Notifications.For(window).Should().BeEmpty();
     });
 
     /// <summary>Has the memory run out as the second piece of any text goes in.</summary>

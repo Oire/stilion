@@ -28,7 +28,8 @@ JAWS or NVDA, and just as well by sight.
 
 - In the tree, create, rename and delete files and folders. What you delete goes to the Recycle Bin, and Stilion asks
   first unless you turn that off. Files that Git ignores aren't shown.
-- When another program changes an open file, Stilion loads it again. It asks first if you have unsaved changes in it.
+- When another program changes an open file, Stilion loads it again. It asks first if you have unsaved changes in it, and
+  tells you if it can't load the file, as when it has grown too large.
 - Stilion can save your files by itself, after a delay or when you leave the editor.
 - Closing Stilion never makes you decide what to save. Your windows, folders, tabs and unsaved changes are back the next
   time you start it. If it can't keep them, it asks you.

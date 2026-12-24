@@ -592,7 +592,7 @@ internal sealed class EditorPage: Panel {
 
     /// <summary>
     /// Called before each piece of a text goes in (<see cref="TextFiller"/>), and before a reloaded file's does
-    /// (<see cref="ReloadText"/>); null for nothing. Tests have it fail.
+    /// (<see cref="ReloadText"/>) or a tidied one's (<see cref="ApplyTidied"/>); null for nothing. Tests have it fail.
     /// </summary>
     internal Action? BeforePiece { get; set; }
 
@@ -720,6 +720,7 @@ internal sealed class EditorPage: Panel {
         var start = Editor.SelectionStart;
         var end = start + Editor.SelectionLength;
         var replacement = tidied.Replacement;
+        BeforePiece?.Invoke();
         ReplaceRange(replacement.Start, replacement.End, replacement.Text);
         var newStart = tidied.MapPosition(start);
         var newEnd = tidied.MapPosition(end);
