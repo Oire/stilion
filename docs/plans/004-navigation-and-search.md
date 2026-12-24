@@ -669,6 +669,30 @@ The bottom pane this task used to add came with Phase 2.
   them. ➕ Its numbers and the installer's test are still Task 13's, so this plan stays in `docs/plans/` until then.
 - [x] validation commands pass
 
+### ➕ Task 12a: Open files over 100 MB after a warning, and show progress when opening is slow
+
+The user's decision of 2026-12-24: refusing files over 100 MB isn't acceptable, since SQL dumps of 500 MB are ordinary.
+Phase 3a (`009-large-files.md`) opens them in parts; until then, this is a stopgap for them. The progress dialog stays
+after it, for every slow file.
+
+#### Files
+- Modify: `src/Stilion/Documents/DocumentService.cs`, `src/Stilion.Engine/Utils/Constants/FileLimit.cs`,
+  `src/Stilion.Engine/Workspaces/IWorkspace.cs` and `LocalWorkspace.cs` (progress while reading), `src/Stilion/Ui/EditorPage.cs`
+- Create: `src/Stilion/Ui/Dialogs/ProgressDialog.cs` (or another name, if it clashes with WxKit's), and tests
+
+#### Steps
+- [ ] a file over 100 MB asks before it opens: its size, about how long it takes and how much memory it needs, with
+  Open and Cancel, Cancel by default and with Escape; it says so when the computer has too little free memory. Above
+  the largest size that testing proves safe, it's refused in a sentence, as now
+- [ ] opening that takes over a second shows a dialog with a labeled progress bar, percentages where they can be known, else
+  an indeterminate bar, and Cancel (Escape too), which stops the opening and leaves no tab. It's said once as it
+  opens, then at each quarter; the focus is on Cancel, and goes to the file or back where it was
+- [ ] what accepts a file's size agrees: saving, reloading, the session, project search
+- [ ] the dialog doesn't trigger auto save on focus change, nor change what F4 and Quick Open say and do
+- [ ] tests: under and over a second, percentages and the indeterminate bar, canceling at each stage, a failure while it
+  shows, the warning's words and choices, MSAA names and values, announcements; the size refused
+- [ ] validation commands pass
+
 ### ➕ Task 13: The checks that need the user's agreement
 
 These install on the user's computer or open windows on their desktop, so they run once, together, when the
