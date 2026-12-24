@@ -734,6 +734,12 @@
       "notes": "Plural (Ondine)"
     },
     {
+      "term": "download",
+      "translation": "télécharger",
+      "context": "To copy an update or a tool, such as ripgrep, from a server; also the noun",
+      "notes": "The noun is « téléchargement »"
+    },
+    {
       "term": "installer",
       "translation": "programme d’installation",
       "avoid": [

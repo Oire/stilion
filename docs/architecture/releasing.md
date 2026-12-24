@@ -29,9 +29,12 @@ anywhere.
 own, and `installer/README.md` tells users. A file added goes into all three.
 
 - For every user, into `Program Files\Oire\Stilion`; for one, into `%LOCALAPPDATA%\Programs\Oire\Stilion`.
-- `stilion.exe`, `LICENSE` and `THIRD-PARTY-NOTICES.md`; `bin\stilion.cmd` and `bin\stilion`, whose folder goes on
-  `PATH`. The .NET runtime and wxWidgets are inside `stilion.exe`.
-- Later phases add, beside `stilion.exe`: `rg.exe` (Phase 3), `servers\` (Phase 4), `agent\` (Phase 5) and `manual\`
+- `stilion.exe`, `rg.exe`, `LICENSE` and `THIRD-PARTY-NOTICES.md`; `bin\stilion.cmd` and `bin\stilion`, whose folder
+  goes on `PATH`. The .NET runtime and wxWidgets are inside `stilion.exe`.
+- `rg.exe` is the ripgrep `src/Stilion/Tools/tools.json` pins: `Build-Installer.ps1` runs `Get-Ripgrep.ps1`, which checks
+  its archive's SHA-256. Stilion's own signature isn't put on it. A newer version's license and dependencies are
+  compared with `THIRD-PARTY-NOTICES.md`, which names the version.
+- Later phases add, beside `stilion.exe`: `servers\` (Phase 4), `agent\` (Phase 5) and `manual\`
   (Phase 7). Plan 003's "Installed layout" has their folders.
 - `Oire\Stilion.lnk` in the Start menu, with `App.AppUserModelId`, which Windows notifications need: its place is
   `App.ToastShortcutPath`. "Open with Stilion" in File Explorer's menu is in the registry.

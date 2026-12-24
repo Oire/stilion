@@ -4,6 +4,7 @@ using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Services;
 using Oire.Stilion.Tests.Services;
 using Oire.Stilion.Tests.Ui;
+using Oire.Stilion.Tools;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Dialogs;
@@ -66,6 +67,14 @@ internal static class WindowCatalog {
     ];
 
     /// <summary>
+    /// What posts each notification with actions, but the update's, which <see cref="WithMainWindow"/> posts.
+    /// </summary>
+    private static IReadOnlyList<(string Name, Action<MainWindow> Post)> OtherNotifications { get; } = [
+        ("Ripgrep missing", static window => window.RipgrepController.TellMissing(window)),
+        ("Ripgrep not downloaded", static window => window.RipgrepController.TellFailed(ToolDownloadError.Connection)),
+    ];
+
+    /// <summary>
     /// Runs <paramref name="body"/> with a main window, its side bar and its panel shown in it, and an update in the
     /// panel, so the controls of the Notifications page are there with the rest.
     /// </summary>
@@ -114,6 +123,15 @@ internal static class WindowCatalog {
             AddMenu(levels, "Editor's context menu", editor);
             using var notifications = window.NotificationsPane.BuildMenu();
             AddMenu(levels, "Notifications' context menu", notifications);
+            // The buttons of the other notifications, which take the place of the first one's.
+            foreach (var (name, post) in OtherNotifications) {
+                window.Notifications.Clear(window);
+                post(window);
+                var page = ReadControls(name, window);
+                levels.Add(new LabelLevel(name, [.. titles, .. page.Labels], [.. titles, .. page.Required]));
+                using var menu = window.NotificationsPane.BuildMenu();
+                AddMenu(levels, $"{name}, context menu", menu);
+            }
         });
         WithDialogs((name, dialog) => levels.Add(ReadControls(name, dialog)));
         levels.AddRange(Questions.Select(static question => new LabelLevel(

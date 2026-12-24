@@ -55,6 +55,7 @@ public sealed class InstallerScriptTests {
         .Select(line => (Source: Parameter(line, "Source"), Folder: Parameter(line, "DestDir")))
         .Should().BeEquivalentTo([
             (@"{#PublishFolder}\{#MyAppExeName}", "{app}"),
+            (@"..\artifacts\tools\ripgrep\win-x64\rg.exe", "{app}"),
             (@"bin\stilion.cmd", @"{app}\bin"),
             (@"bin\stilion", @"{app}\bin"),
             (@"..\LICENSE", "{app}"),

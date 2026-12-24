@@ -324,10 +324,11 @@ function Test-Scope($Scope) {
     Install-Stilion $Installer $Scope $folder "path,explorermenu"
 
     # Later phases add their files here.
-    $expected = "bin\stilion", "bin\stilion.cmd", "LICENSE", "stilion.exe", "THIRD-PARTY-NOTICES.md", "unins000.dat", "unins000.exe"
+    $expected = "bin\stilion", "bin\stilion.cmd", "LICENSE", "rg.exe", "stilion.exe", "THIRD-PARTY-NOTICES.md", "unins000.dat", "unins000.exe"
     $files = @((Get-FileHashes $folder).Keys)
     Confirm-That (-not (Compare-Object $expected $files)) "the installed files are $($files -join ', ')"
     Confirm-That ((Get-Item $executable).VersionInfo.FileVersion -eq $version) "stilion.exe is version $version"
+    Confirm-That ((Get-FileHash "$folder\rg.exe").Hash -eq (Get-FileHash $ripgrep).Hash) "rg.exe is the ripgrep that Get-Ripgrep.ps1 checked"
     Confirm-That (Test-IsOnPath $before (Read-Path $Scope) "$folder\bin") "bin is on PATH once, and PATH keeps its other entries and its type"
     Confirm-That (Test-SameValue $otherBefore (Read-Path $other)) "the other PATH ($($other.Name)) is untouched"
     Confirm-That ((Get-RegistryValue $Scope $uninstallKey "DisplayVersion") -eq $version) "Windows' list of installed apps has Stilion $version"
@@ -340,9 +341,9 @@ function Test-Scope($Scope) {
             (Get-RegistryValue $Scope "$key\command" "") -eq "`"$executable`" `"$argument`"") "File Explorer's menu has the command: $key"
     }
 
-    # On a desktop of its own, since it opens a window.
+    # On a desktop of its own, since it opens a window. With rg.exe beside stilion.exe, the check also searches with it.
     $exitCode = [DesktopRunner]::Run("StilionInstaller-$PID", "`"$executable`" --smoke", $work, $TimeoutSeconds * 1000)
-    Confirm-That ($exitCode -eq 0) "the installed stilion.exe passes its smoke check"
+    Confirm-That ($exitCode -eq 0) "the installed stilion.exe passes its smoke check, and finds the rg.exe beside it"
     $shells = [ordered]@{
         "cmd.exe" = "/d /s /c `"stilion --version`"", "/d /s /c `"stilion --version > version.txt & type version.txt`""
         "powershell.exe" = "-NoProfile -Command `"stilion --version`"", "-NoProfile -Command `"stilion --version > version.txt; Get-Content version.txt`""
@@ -421,6 +422,8 @@ if (-not $Installer) {
 }
 $Installer = (Resolve-Path $Installer).Path
 $version = (Get-Item $Installer).VersionInfo.FileVersion.Trim()
+$ripgrep = Join-Path $root "artifacts\tools\ripgrep\win-x64\rg.exe"
+if (-not (Test-Path $ripgrep)) { throw "There is no $ripgrep. Run ./installer/Build-Installer.ps1 first." }
 $installerHash = (Get-FileHash $Installer -Algorithm SHA256).Hash
 $null = Find-InnoSetup
 

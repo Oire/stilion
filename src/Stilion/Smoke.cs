@@ -3,9 +3,12 @@ using System.IO.Compression;
 using System.Text;
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Editing;
+using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Text;
+using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Services;
 using Oire.Stilion.Services.Configuration;
+using Oire.Stilion.Tools;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Utils;
@@ -31,8 +34,9 @@ namespace Oire.Stilion;
 /// settings chose and writes no session, that prism (Refractor) starts, that a Windows-1251 file is
 /// guessed and read, that the grammars Stilion carries load and color Kotlin,
 /// that VS Code themes and languages import, that a session with an unsaved tab is kept and
-/// restored, that a copy started later hands its command line to the running one, and that an update's
-/// signature and appcast are read, with no server asked, in whatever build runs it. The published build (Native AOT, if it's kept) is checked
+/// restored, that a copy started later hands its command line to the running one, that an update's
+/// signature and appcast are read, with no server asked, that the list of tools is read, and that the installed copy
+/// finds the ripgrep beside it and searches with it, in whatever build runs it. The published build (Native AOT, if it's kept) is checked
 /// this way, from a folder holding only the executable: it's what proves WxKit's native shim and its
 /// styling, the settings' and the session's generated serializers, prism, the legacy code pages and
 /// UTF.Unknown, the grammars embedded in the executable, the theme and zip readers, and grammars read
@@ -296,6 +300,16 @@ internal static class Smoke {
             updateFailure = $"The update check threw an exception: {ex}";
         }
 
+        string? toolFailure;
+        try {
+            // Waited for here: the windows of the checks before are gone, and once the event loop is idle with no window
+            // it ends, before the search does.
+            toolFailure = Task.Run(() => CheckToolsAsync(new RipgrepLocator(), AppContext.BaseDirectory)).GetAwaiter().GetResult();
+        } catch (Exception ex) {
+            // The embedded list, its generated reader or that of ripgrep's messages failing there throws here.
+            toolFailure = $"The tool check threw an exception: {ex}";
+        }
+
         string?[] failures = [
             failure,
             windowFailure,
@@ -307,6 +321,7 @@ internal static class Smoke {
             sessionFailure,
             handOverFailure,
             updateFailure,
+            toolFailure,
         ];
         if (failures.All(text => text is null)) {
             return ExitCode.Success;
@@ -347,6 +362,47 @@ internal static class Smoke {
         return item is { Version: "1.2.3.4", Description: "Deutsch", UpdateSize: 5, IsWindowsUpdate: true }
             ? null
             : $"The update check read the appcast as version {item?.Version}, notes {item?.Description}, size {item?.UpdateSize}.";
+    }
+
+    /// <summary>
+    /// Checks that the embedded list of tools is read, with what a download of ripgrep needs, which it doesn't start.
+    /// When there's a ripgrep in <paramref name="programFolder"/>, as the installer puts it there, checks too that
+    /// <paramref name="locator"/> finds that one and that a search with it finds a word in a file.
+    /// </summary>
+    /// <returns>What failed, or null.</returns>
+    internal static async Task<string?> CheckToolsAsync(RipgrepLocator locator, string programFolder) {
+        var ripgrep = ToolManifest.Embedded.GetTool(RipgrepController.ToolId);
+        if (ripgrep is not { Version.Length: > 0, Archives: [{ Size: > 0, Sha256.Length: 64 } archive, ..] }
+            || !UpdateSource.IsHttps(archive.Url)) {
+            return $"Tools: the list has {ripgrep}.";
+        }
+
+        var installed = Path.Combine(programFolder, "rg.exe");
+        if (!File.Exists(installed)) {
+            return null;
+        }
+
+        var found = locator.Locate().Path;
+        if (!String.Equals(found, installed, StringComparison.OrdinalIgnoreCase)) {
+            return $"Tools: ripgrep was found at {found}, not at {installed}.";
+        }
+
+        var root = Path.Combine(Path.GetTempPath(), $"{App.CommandName}-smoke-{Guid.NewGuid():N}");
+        try {
+            Directory.CreateDirectory(root);
+            await File.WriteAllTextAsync(Path.Combine(root, "smoke.txt"), "One line.\nThe smoke is here.\n");
+            await using LocalWorkspace workspace = new(root, ripgrep: locator);
+            List<SearchMatch> matches = [];
+            await foreach (var batch in workspace.SearchAsync(new SearchQuery("smoke"), [], CancellationToken.None)) {
+                matches.AddRange(batch.Files.SelectMany(static file => file.Matches));
+            }
+
+            return matches is [{ Line: 2, Column: 5 }]
+                ? null
+                : $"Tools: the search with {installed} found {matches.Count} matches: {String.Join(", ", matches)}.";
+        } finally {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     /// <summary>

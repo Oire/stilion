@@ -10,6 +10,7 @@ using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
 using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Services.Session;
+using Oire.Stilion.Tools;
 using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Dialogs;
 using Oire.Stilion.Ui.Panes;
@@ -122,15 +123,17 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <param name="updates">
     /// The app's updates; null for a copy that never looks for any, such as one run apart (<c>--instance</c>).
     /// </param>
+    /// <param name="ripgrep">What finds ripgrep, and downloads it when the user asks; one of the window's own when null.</param>
     public MainWindow(
         AppFolders folders,
         SettingsService settings,
         PrismAnnouncer prism,
         GrammarCatalog? grammars = null,
         NotificationCenter? notifications = null,
-        UpdateController? updates = null
+        UpdateController? updates = null,
+        RipgrepController? ripgrep = null
     )
-        : this(folders, settings, AnnouncerFor(prism), grammars, notifications, updates) { }
+        : this(folders, settings, AnnouncerFor(prism), grammars, notifications, updates, ripgrep) { }
 
     /// <summary>
     /// The app's announcer for a window, made of its live region: <paramref name="prism"/> first, and
@@ -171,7 +174,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <paramref name="createAnnouncer"/> makes of the window's live region, so tests capture the
     /// announcements, and coloring through <paramref name="grammars"/>, which the windows it opens
     /// share, or a catalog of its own when null (<see cref="CreateGrammars"/>), as with
-    /// <paramref name="notifications"/>. It never looks for updates when <paramref name="updates"/> is null.
+    /// <paramref name="notifications"/> and <paramref name="ripgrep"/>. It never looks for updates when
+    /// <paramref name="updates"/> is null.
     /// </summary>
     internal MainWindow(
         AppFolders folders,
@@ -179,7 +183,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         Func<LiveRegion, IAnnouncer> createAnnouncer,
         GrammarCatalog? grammars = null,
         NotificationCenter? notifications = null,
-        UpdateController? updates = null
+        UpdateController? updates = null,
+        RipgrepController? ripgrep = null
     )
         : base(null, App.Name) {
         ArgumentNullException.ThrowIfNull(folders);
@@ -225,6 +230,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         PanelSplitter.PaneShowing += (_, _) => BottomPane.BuildCurrent();
         Notifications = notifications ?? new NotificationCenter();
         Notifications.Add(this);
+        RipgrepController = ripgrep ?? new RipgrepController(new ToolDownloader(folders), Notifications);
+        Ripgrep = RipgrepController.Locator;
         NotificationsPane = new NotificationsPane(BottomPane, Notifications, this, Announcer);
         BottomPane.Add(new BottomPanePage(
             NotificationsPane.PageName,
@@ -440,11 +447,14 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// </summary>
     internal IRecycleBin RecycleBin { get; set; } = new WindowsRecycleBin();
 
+    /// <summary>What tells the user that ripgrep is missing, and downloads it when they ask, one for every window.</summary>
+    internal RipgrepController RipgrepController { get; }
+
     /// <summary>
-    /// Finds the ripgrep that searches each folder opened. It knows no downloaded copy, since Stilion
-    /// downloads none yet.
+    /// Finds the ripgrep that searches each folder opened, the copy <see cref="RipgrepController"/> downloads among
+    /// them.
     /// </summary>
-    internal RipgrepLocator Ripgrep { get; set; } = new();
+    internal RipgrepLocator Ripgrep { get; set; }
 
     /// <summary>The folders and files opened lately, which File, Open Recent lists.</summary>
     internal RecentHistory Recent { get; }
@@ -578,26 +588,25 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <summary>
     /// Gives a key to what takes it before the focused control has it, in this order: Ctrl+Tab's switcher, whose
     /// Escape stays where it was wherever the focus is; a chord; the Notifications page's own keys; Escape while
-    /// Check for Updates waits for its answer; and F6 and Escape between the panes. The window's <c>CharHook</c>
-    /// gives it every key.
+    /// Check for Updates waits for its answer or ripgrep downloads; and F6 and Escape between the panes. The window's
+    /// <c>CharHook</c> gives it every key.
     /// </summary>
     /// <returns>Whether one took it; one that wasn't taken goes on to the focused control.</returns>
     internal bool HandleKey(KeyCode key, KeyModifiers modifiers) =>
         Switcher.HandleKey(key)
         || Chords.HandleKey(key, modifiers)
         || NotificationsPane.HandleKey(key, modifiers)
-        || (key == KeyCode.Escape && modifiers == KeyModifiers.None && CancelUpdateCheck())
+        || (key == KeyCode.Escape && modifiers == KeyModifiers.None && CancelWait())
         || Navigator.HandleKey(key, modifiers);
 
     /// <summary>
-    /// Ends the check for updates the window waits for, wherever the focus is but in a field being edited, such as the
-    /// explorer's rename field, which Escape cancels.
+    /// Ends the check for updates or the download of ripgrep the window waits for, wherever the focus is but in a field
+    /// being edited, such as the explorer's rename field, which Escape cancels.
     /// </summary>
     /// <returns>Whether there was one to end.</returns>
-    private bool CancelUpdateCheck() =>
-        updates is not null
-        && (Window.FindFocus() is not TextCtrl || ReferenceEquals(Navigator.Current?.Window, Tabs))
-        && updates.CancelCheck(this);
+    private bool CancelWait() =>
+        (Window.FindFocus() is not TextCtrl || ReferenceEquals(Navigator.Current?.Window, Tabs))
+        && (updates?.CancelCheck(this) == true || RipgrepController.CancelDownload(this));
 
     /// <summary>What a field of the status bar shows.</summary>
     internal string GetStatusText(StatusBarField field) => StatusBar?.GetStatusText((int)field) ?? String.Empty;
@@ -2157,6 +2166,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         SetField(StatusBarField.Message, message);
     }
 
+    /// <summary>Says <paramref name="message"/>, and shows it on the status bar.</summary>
+    internal void Say(string message) {
+        ShowMessage(message);
+        Announcer.Announce(message, AnnouncementPriority.Medium);
+    }
+
+    /// <summary>Whether the window is there still, and isn't closing.</summary>
+    internal bool IsOpen => !IsDisposed && !IsBeingDeleted;
+
     /// <summary>File, Open Folder: asks for a folder and opens it in the explorer.</summary>
     private async Task ChooseAndOpenFolderAsync() {
         if (ChooseFolder() is { } folder) {
@@ -2248,7 +2266,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// shown with the focus in its editor.
     /// </summary>
     private void OpenNewWindow() {
-        MainWindow window = new(folders, settings, createAnnouncer, catalog, Notifications, updates) { ShowNewWindow = ShowNewWindow };
+        MainWindow window = new(folders, settings, createAnnouncer, catalog, Notifications, updates, RipgrepController) { ShowNewWindow = ShowNewWindow };
         Session?.Attach(window);
         WindowOpened?.Invoke(this, window);
         ShowNewWindow(window);

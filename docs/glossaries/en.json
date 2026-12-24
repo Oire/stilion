@@ -547,6 +547,14 @@
       "context": "A newer version, and installing it"
     },
     {
+      "term": "download",
+      "avoid": [
+        "get",
+        "fetch"
+      ],
+      "context": "To copy an update or a tool, such as ripgrep, from a server; also the noun"
+    },
+    {
       "term": "installer",
       "avoid": [
         "setup"

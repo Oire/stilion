@@ -330,33 +330,47 @@ The bottom pane this task used to add came with Phase 2.
 - Modify: `src/Stilion/Stilion.csproj` (`tools.json` embedded), `src/Stilion/Utils/AppFolders.cs` (the
   `tools` folder), `installer/stilion.iss`, `installer/Build-Installer.ps1`, `installer/Test-Installer.ps1`
 - Create: `tests/Stilion.Tests/Tools/ToolDownloaderTests.cs`
+- ➕ Create: `src/Stilion/Ui/RipgrepController.cs` (the notification, the download and how it ended, one for every window),
+  `src/Stilion/Tools/ToolDownloadException.cs`, `ToolDownloadError.cs`; `tests/Stilion.Tests/Ui/RipgrepControllerTests.cs`,
+  `tests/Stilion.Tests/Tools/ServedTool.cs`
+- ➕ Modify: `MainWindow.cs`, `SharedServices.cs`, `Program.cs`, `FailureMessages.cs`, `Smoke.cs`, the catalogs and
+  glossaries, `THIRD-PARTY-NOTICES.md`, `docs/architecture/`
 
 #### Steps
-- [ ] `ToolDownloader`: downloads a tool's archive for this platform from the embedded manifest to a
+- [x] `ToolDownloader`: downloads a tool's archive for this platform from the embedded manifest to a
   temporary file, checks its SHA-256 (a mismatch deletes it and says so), extracts it (zip, or tar.gz
   through `System.Formats.Tar`, both AOT-safe) into `%LOCALAPPDATA%\Oire\Stilion\tools\<tool>\<version>\`
   through a temporary folder and a rename, so a half-written tool is never found, and removes the
   tool's older versions there. It reports progress, can be canceled, and logs what it did.
   ➕ Phase 2's `UpdateDownloader` already downloads a file of a known size, over HTTPS alone, with progress, a limit on
   the server's silence and nothing said of the user: use it, and put each archive's size in the manifest.
-- [ ] ➕ `MainWindow.Ripgrep`, which every folder's workspace gets, knows no downloaded copy yet: give it a
+  ➕ The one folder an archive holds everything in is left out. Two copies of Stilion may download at once: each has a
+  temporary folder of its own, and one that finds the whole tool there already leaves it alone. An older version with a
+  file open stays; one that runs is moved into the temporary folder, which a download at least a day later deletes.
+- [x] ➕ `MainWindow.Ripgrep`, which every folder's workspace gets, knows no downloaded copy yet: give it a
   `RipgrepLocator` with `tools\ripgrep\<version>` in the local folder, the version being the embedded manifest's. The
   locator looks again at each search, so a copy downloaded meanwhile is found.
-- [ ] The missing-ripgrep notification's Download Ripgrep action runs it, with the progress on the status
+- [x] The missing-ripgrep notification's Download Ripgrep action runs it, with the progress on the status
   bar; when it's done, "Ripgrep is ready. Search again." is announced and the notification goes; a
   failure replaces the notification with one saying what went wrong in a sentence, with Try Again.
-- [ ] The installer ships `rg.exe` beside `stilion.exe`: `Build-Installer.ps1` runs `Get-Ripgrep.ps1`
+  ➕ `RipgrepController.TellMissing(window)` posts it, for the search pane (Task 6) and Quick Open (Task 9). While it's
+  listed, it isn't posted again, but the sentence is said, and during the download how far that is: a second search never
+  ends in silence. `NoteFound()`, after a search that worked, takes a notification that is no longer so away.
+  ➕ Escape in the window that shows the download stops it, as it does Check for Updates; the notification then stays.
+- [x] The installer ships `rg.exe` beside `stilion.exe`: `Build-Installer.ps1` runs `Get-Ripgrep.ps1`
   and takes `rg.exe` from `artifacts/tools/ripgrep/win-x64/`; `Test-Installer.ps1` checks it's
   installed and that the installed app finds it. The uninstaller's
   question about the settings, answered Yes, removes the downloaded tools with the rest of
   `%LOCALAPPDATA%\Oire\Stilion`, as it is now.
   ➕ The file goes into `[Files]` in `stilion.iss`, the list of installed files in `Test-Installer.ps1`, and
-  `installer/README.md`; `THIRD-PARTY-NOTICES.md` credits ripgrep.
-- [ ] tests: a download from a local test server (➕ the tests' `UpdateServer`, on the loopback address) checked and
+  `installer/README.md`; `THIRD-PARTY-NOTICES.md` credits ripgrep, the Rust libraries in it and PCRE2.
+  ➕ `--smoke` reads the embedded manifest, and when there is an `rg.exe` beside `stilion.exe`, checks that it's the one
+  found and searches with it: that is how `Test-Installer.ps1` checks the installed app.
+- [x] tests: a download from a local test server (➕ the tests' `UpdateServer`, on the loopback address) checked and
   extracted into a temporary tools folder; a checksum mismatch leaves nothing behind; canceling leaves
   nothing behind; older versions removed; the notification's action and its announcement; the locator
   finds the downloaded copy
-- [ ] validation commands pass, including `./installer/Build-Installer.ps1 -AllowDirty` (➕
+- [x] validation commands pass, including `./installer/Build-Installer.ps1 -AllowDirty` (➕
   `./installer/Test-Installer.ps1` waits for Task 13)
 
 ### Task 6: Build the search pane
@@ -386,7 +400,8 @@ The bottom pane this task used to add came with Phase 2.
 - [ ] When the search ends, announce once: "N results in M files.", "No results.", or "Stopped at
   20,000 results in M files."; a bad regular expression announces ripgrep's message and shows it beside
   the field (➕ after a sentence of Stilion's own in the interface language, since ripgrep writes in
-  English); a missing `rg` says the Decisions' message (➕ the notification from Task 5). While it runs,
+  English); a missing `rg` says the Decisions' message (➕ the notification from Task 5:
+  `RipgrepController.TellMissing`, on `WorkspaceError.ToolMissing`, and `NoteFound` once a search worked). While it runs,
   a line in the pane says "Searching..." (shown, not announced).
   ➕ ripgrep's message may be about a file pattern too ("error parsing glob '...': ..."), so Stilion's own sentence can't
   blame the regular expression whenever a search fails.
@@ -517,7 +532,8 @@ The bottom pane this task used to add came with Phase 2.
   `Update-Tools.ps1` and the weekly pull requests; `ToolDownloader` (downloads only on the user's
   action, checked, never beside `stilion.exe`); `FilterListDialog` for every filter-and-list dialog;
   the bottom pane's pages; search results never move the focus.
-  `docs/architecture/files-and-session.md`, "Where the app's files live": the `tools` folder.
+  ➕ `docs/architecture/files-and-session.md` has the `tools` folder and the download since Task 5: what is about
+  search there moves to the new file.
 - [ ] Tick Phase 3 in `docs/plans/000-master-plan.md`, and change later phases if this one changed
   them.
 - [ ] validation commands pass

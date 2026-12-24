@@ -96,6 +96,15 @@
       "notes": "Plural. From Ondine's glossary"
     },
     {
+      "term": "download",
+      "translation": "завантажити",
+      "avoid": [
+        "скачати"
+      ],
+      "context": "To copy an update or a tool, such as ripgrep, from a server; also the noun",
+      "notes": "The noun is «завантаження»"
+    },
+    {
       "term": "installer",
       "translation": "програма встановлення",
       "context": "The program that installs Stilion",

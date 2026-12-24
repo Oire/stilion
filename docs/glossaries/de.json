@@ -693,6 +693,16 @@
       "notes": "Plural; «bei den Versionshinweisen». Ondine's"
     },
     {
+      "term": "download",
+      "translation": "herunterladen",
+      "avoid": [
+        "downloaden",
+        "laden"
+      ],
+      "context": "To copy an update or a tool, such as ripgrep, from a server; also the noun",
+      "notes": "The noun is „Download“, masculine: „Der Download wurde abgebrochen.“"
+    },
+    {
       "term": "installer",
       "translation": "Setup",
       "avoid": [

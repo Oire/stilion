@@ -3,8 +3,9 @@ using System.Net;
 namespace Oire.Stilion.Services;
 
 /// <summary>
-/// Reads what an update needs from its server: small files whole, and the installer into a file. It reads only
-/// from addresses <see cref="UpdateSource.IsAllowed"/> takes, and never more than it was told to expect.
+/// Reads what Stilion downloads: what an update needs from its server, small files whole and the installer into a
+/// file, and the archives of tools (<see cref="Tools.ToolDownloader"/>). It reads only from the addresses it's allowed,
+/// and never more than it was told to expect.
 /// </summary>
 /// <remarks>
 /// A request is a plain GET of the address: no version, language, name, cookie or User-Agent goes with it.

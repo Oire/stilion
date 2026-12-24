@@ -221,7 +221,7 @@ internal static class Program {
     /// </summary>
     /// <param name="folders">The app's folders.</param>
     /// <param name="settings">The settings, which every window shares.</param>
-    /// <param name="shared">The notifications and the updates every window shares, disposed with the last window.</param>
+    /// <param name="shared">The notifications, the updates and the ripgrep every window shares, disposed with the last window.</param>
     /// <param name="session">What keeps the session; null when none is kept.</param>
     /// <param name="commandLine">
     /// This copy's command line as <see cref="CommandLineRouter.CreateMessage"/> makes it; null when it
@@ -243,7 +243,7 @@ internal static class Program {
         PrismAnnouncer prism = new();
         try {
             WindowStarter starter = new(
-                () => new MainWindow(folders, settings, prism, grammars, shared.Notifications, shared.Updates),
+                () => new MainWindow(folders, settings, prism, grammars, shared.Notifications, shared.Updates, shared.Ripgrep),
                 window => window.ShowWithEditorFocused(),
                 session,
                 () => {

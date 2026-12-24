@@ -86,14 +86,14 @@ internal sealed class UpdateController {
     public async Task CheckAsync(MainWindow window) {
         ArgumentNullException.ThrowIfNull(window);
 
-        if (asking is { } earlier && !ReferenceEquals(earlier, window) && IsOpen(earlier)
+        if (asking is { } earlier && !ReferenceEquals(earlier, window) && earlier.IsOpen
             && earlier.GetStatusText(StatusBarField.Message) == CheckingText) {
             // Its answer goes to the other window.
             earlier.ShowMessage(String.Empty);
         }
 
         asking = window;
-        Say(window, CheckingText);
+        window.Say(CheckingText);
         if (checking is not null) {
             return;
         }
@@ -120,7 +120,7 @@ internal sealed class UpdateController {
             return;
         }
 
-        var isOpen = IsOpen(window);
+        var isOpen = window.IsOpen;
         if (result.Update is { } update) {
             if (isOpen) {
                 window.ShowMessage(String.Empty);
@@ -137,8 +137,8 @@ internal sealed class UpdateController {
 
         // The user closed the window, but not Stilion, and still waits.
         var told = isOpen ? window : notifications.ActiveWindow as MainWindow;
-        if (told is not null && IsOpen(told)) {
-            Say(told, result.Outcome == UpdateCheckOutcome.UpToDate
+        if (told is not null && told.IsOpen) {
+            told.Say(result.Outcome == UpdateCheckOutcome.UpToDate
                 ? _("Stilion is up to date.")
                 : _("Stilion couldn't check for updates. Try again later."));
         }
@@ -159,7 +159,7 @@ internal sealed class UpdateController {
         checking = null;
         asking = null;
         current.Cancel();
-        Say(window, _("The check for updates was canceled."));
+        window.Say(_("The check for updates was canceled."));
         return true;
     }
 
@@ -188,7 +188,7 @@ internal sealed class UpdateController {
             _("The update to Stilion {0} wasn't installed.", attempt.Version.ToString()),
             // Where it is and its signature aren't kept: it's looked for again, then shown.
             async () => {
-                if (notifications.ActiveWindow is MainWindow window && IsOpen(window)) {
+                if (notifications.ActiveWindow is MainWindow window && window.IsOpen) {
                     await CheckAsync(window);
                 }
             },
@@ -271,8 +271,6 @@ internal sealed class UpdateController {
         // TRANSLATORS: Said and shown while Stilion asks the server for a new version; {0} is the Esc key.
         _("Checking for updates. Press {0} to cancel.", KeyNames.Show("Esc"));
 
-    private static bool IsOpen(MainWindow window) => !window.IsDisposed && !window.IsBeingDeleted;
-
     /// <summary>Posts a notification about <paramref name="version"/>, with Install and Skip This Version.</summary>
     private void Post(Version version, string message, Action install, NotificationSeverity severity) {
         Notification notification = new() {
@@ -305,11 +303,5 @@ internal sealed class UpdateController {
         if (notifications.ActiveWindow is MainWindow { IsDisposed: false } window) {
             Show(window, update);
         }
-    }
-
-    /// <summary>Says <paramref name="message"/>, and shows it on the status bar.</summary>
-    private static void Say(MainWindow window, string message) {
-        window.ShowMessage(message);
-        window.Announcer.Announce(message, AnnouncementPriority.Medium);
     }
 }

@@ -39,6 +39,8 @@ public sealed partial class MnemonicTests {
 
         WindowCatalog.ReadLevels().SelectMany(static level => level.FindProblems()).Should().BeEquivalentTo(
             "Main window: Ф is taken by &Файл and Зм&фнити",
+            "Ripgrep missing: Ф is taken by &Файл and Зм&фнити",
+            "Ripgrep not downloaded: Ф is taken by &Файл and Зм&фнити",
             "&Файл: N is taken by &New\tCtrl+N and Збереге&nня\tCtrl+S",
             "Find: Шукати далі has no mnemonic",
             "Replace: Шукати далі has no mnemonic",

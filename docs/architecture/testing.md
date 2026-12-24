@@ -70,8 +70,9 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   files and keys of the test's own, never `Build-Installer.ps1` itself, which could upload once there is a
   `deploy.json`, nor the repository's `keys/`. Those that need `netsparkle-generate-appcast` are skipped without it, as
   on CI.
-- **Updates.** No test starts an installer, nor asks a server but its own on this computer
-  (`docs/architecture/updates.md`).
+- **Updates and downloaded tools.** No test starts an installer, nor asks a server but its own on this computer
+  (`UpdateServer`; `docs/architecture/updates.md`). A window from `MainWindowBuilder` can download nothing: its
+  `RipgrepController` is refused every address.
 - **Keys through `CharHook`.** wxWidgets raises it for no key posted to a window but Escape, so a chord's keys
   and the Notifications page's Enter and Delete are given to `MainWindow.HandleKey`, which `CharHook` calls and which
   asks each handler in turn.

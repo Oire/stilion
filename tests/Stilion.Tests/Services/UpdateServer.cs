@@ -5,8 +5,8 @@ using System.Text;
 namespace Oire.Stilion.Tests.Services;
 
 /// <summary>
-/// A small HTTP server on this computer alone, the only one an update test ever asks: it answers with what the
-/// test put at each path, and keeps every request as it came, to the last header.
+/// A small HTTP server on this computer alone, the only one a test of updates or tools ever asks: it answers with what
+/// the test put at each path, and keeps every request as it came, to the last header.
 /// </summary>
 internal sealed class UpdateServer: IDisposable {
     private readonly TcpListener listener = new(IPAddress.Loopback, 0);
@@ -57,6 +57,13 @@ internal sealed class UpdateServer: IDisposable {
     /// </summary>
     public void Stall(string path, long size, byte[] part) =>
         Answer(path, "200 OK", $"Content-Length: {size}\r\n", part, isStalling: true);
+
+    /// <summary>
+    /// Puts at <paramref name="path"/> a file of <paramref name="size"/> bytes whose connection ends after
+    /// <paramref name="part"/>.
+    /// </summary>
+    public void PutCut(string path, long size, byte[] part) =>
+        Answer(path, "200 OK", $"Content-Length: {size}\r\n", part);
 
     /// <summary>
     /// Puts <paramref name="content"/> at <paramref name="path"/>, which comes <paramref name="size"/> bytes at a

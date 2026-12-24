@@ -97,6 +97,8 @@
     <!-- The grammars Stilion carries beyond TextMateSharp.Grammars's (Coloring/ExtraGrammars.cs),
          in stilion.exe, so nothing ships beside it. -->
     <EmbeddedResource Include="Coloring\Grammars\*.json" LogicalName="Grammars.%(Filename)%(Extension)" />
+    <!-- The tools Stilion downloads when the user asks (Tools/ToolDownloader.cs). -->
+    <EmbeddedResource Include="Tools\tools.json" LogicalName="tools.json" />
   </ItemGroup>
 
   <ItemGroup>

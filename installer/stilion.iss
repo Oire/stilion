@@ -88,6 +88,9 @@ Name: "explorermenu"; Description: "{cm:AddToExplorerMenu}"; Flags: unchecked
 [Files]
 ; stilion.exe is a Native AOT build, with the .NET runtime and wxWidgets in it, so Setup installs no runtime.
 Source: "{#PublishFolder}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+; ripgrep, which searches the files: the release tools.json pins, put there by scripts\Get-Ripgrep.ps1. The folder's
+; other file is that script's own mark. Its license is in THIRD-PARTY-NOTICES.md.
+Source: "..\artifacts\tools\ripgrep\win-x64\rg.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "bin\stilion.cmd"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "bin\stilion"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion

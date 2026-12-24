@@ -5,12 +5,13 @@ namespace Oire.Stilion.Utils;
 /// <summary>
 /// The folders Stilion keeps its files in: the settings folder, <c>%APPDATA%\Oire\Stilion</c>, which
 /// roams with the user, and the local folder, <c>%LOCALAPPDATA%\Oire\Stilion</c>, which stays on the
-/// machine. Each folder is created when it's first asked for.
+/// machine. Each folder is created when it's first asked for, but a tool's (<see cref="GetToolFolder"/>).
 /// </summary>
 internal sealed class AppFolders {
     private const string LogsFolderName = "logs";
     private const string SessionFolderName = "session";
     private const string UpdatesFolderName = "updates";
+    private const string ToolsFolderName = "tools";
     private const string ThemesFolderName = "themes";
     private const string GrammarsFolderName = "grammars";
 
@@ -58,6 +59,17 @@ internal sealed class AppFolders {
     /// this machine.
     /// </summary>
     public string Updates => Created(Path.Combine(localPath, UpdatesFolderName));
+
+    /// <summary>
+    /// The folder of one version of a tool Stilion downloads, such as <c>tools\ripgrep\16.0.0</c>, in the local folder:
+    /// it belongs to this machine. It isn't created: it's there once the tool is, whole.
+    /// </summary>
+    public string GetToolFolder(string tool, string version) {
+        ArgumentException.ThrowIfNullOrEmpty(tool);
+        ArgumentException.ThrowIfNullOrEmpty(version);
+
+        return Path.Combine(localPath, ToolsFolderName, tool, version);
+    }
 
     /// <summary>
     /// The themes the user imported, in the settings folder: like the settings, they are the user's

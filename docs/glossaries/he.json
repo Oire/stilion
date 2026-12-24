@@ -483,6 +483,12 @@
       "notes": "As in Ondine; plural עדכונים"
     },
     {
+      "term": "download",
+      "translation": "להוריד",
+      "context": "To copy an update or a tool, such as ripgrep, from a server; also the noun",
+      "notes": "The noun, on buttons too, is הורדה"
+    },
+    {
       "term": "installer",
       "translation": "תוכנית ההתקנה",
       "context": "The program that installs Stilion",

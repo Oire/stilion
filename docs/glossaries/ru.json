@@ -506,6 +506,15 @@
       "notes": "From Ondine. Plural; «на примечаниях к выпуску»"
     },
     {
+      "term": "download",
+      "translation": "загрузить",
+      "avoid": [
+        "скачать"
+      ],
+      "context": "To copy an update or a tool, such as ripgrep, from a server; also the noun",
+      "notes": "The noun is «загрузка»"
+    },
+    {
       "term": "installer",
       "translation": "программа установки",
       "context": "The program that installs Stilion",

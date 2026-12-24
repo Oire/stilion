@@ -45,6 +45,15 @@ public sealed class AppFoldersTests: IDisposable {
         folders.Grammars.Should().Be(Path.Combine(RoamingRoot, "Oire", "Stilion", "grammars"));
     }
 
+    // It's there only once the tool is, whole: a search looks for it.
+    [Fact]
+    public void KeepsEachToolsVersionInTheLocalFolderAndDoesntCreateIt() {
+        new AppFolders(RoamingRoot, LocalRoot).GetToolFolder("ripgrep", "16.0.0")
+            .Should().Be(Path.Combine(LocalRoot, "Oire", "Stilion", "tools", "ripgrep", "16.0.0"));
+
+        Directory.Exists(folder).Should().BeFalse();
+    }
+
     [Fact]
     public void CreatesNothingUntilAFolderIsAskedFor() {
         _ = new AppFolders(RoamingRoot, LocalRoot);

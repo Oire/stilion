@@ -27,7 +27,8 @@ machine: git ignores them.
 ./installer/Build-Installer.ps1
 ```
 
-This publishes `stilion.exe`, runs its smoke check on a hidden desktop, and compiles `stilion.iss` into
+This gets the ripgrep that ships with Stilion (`scripts/Get-Ripgrep.ps1`, which downloads it only when it isn't there
+already), publishes `stilion.exe`, runs its smoke check on a hidden desktop, and compiles `stilion.iss` into
 `installer/Output/stilion-v<version>-setup.exe`. The version comes from GitVersion. With uncommitted changes it
 stops, unless you add `-AllowDirty` for a trial build. `-NoPublish` takes the `stilion.exe` already in
 `artifacts/publish`. When there is a `signing.json`, `stilion.exe`, the installer and the uninstaller are signed;
@@ -43,12 +44,14 @@ before version 1. The steps of a release are in `docs/architecture/releasing.md`
 
 - For every user, into `Program Files\Oire\Stilion`, or for you alone, into
   `%LOCALAPPDATA%\Programs\Oire\Stilion`: Setup asks first.
-- `stilion.exe`, the `stilion` command in `bin`, the license and the third-party notices.
+- `stilion.exe`, `rg.exe` (ripgrep, which Stilion searches files with), the `stilion` command in `bin`, the license and
+  the third-party notices.
 - A shortcut in the Start menu, which Windows also needs to show Stilion's notifications.
 - The `stilion` command on `PATH`, unless you uncheck it, and "Open with Stilion" in File Explorer's menu, if you
   check it.
 
-The uninstaller asks whether to remove your settings too, and keeps them unless you say Yes.
+The uninstaller asks whether to remove your settings too, with everything Stilion keeps for you, such as a ripgrep it
+downloaded, and keeps them unless you say Yes.
 
 For a silent install, use Inno Setup's options: `/VERYSILENT /SUPPRESSMSGBOXES`, `/ALLUSERS` or `/CURRENTUSER`,
 `/MERGETASKS="path,explorermenu"`. A silent uninstall (`unins000.exe /VERYSILENT /SUPPRESSMSGBOXES`) keeps the

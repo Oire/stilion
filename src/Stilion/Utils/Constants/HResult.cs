@@ -35,6 +35,9 @@ internal static class HResult {
     /// </summary>
     public const int LockViolation = unchecked((int)0x80070021);
 
+    /// <summary><c>HRESULT_FROM_WIN32(ERROR_DISK_FULL)</c> (<c>winerror.h</c>).</summary>
+    public const int DiskFull = unchecked((int)0x80070070);
+
     /// <summary>
     /// <c>COPYENGINE_E_SHARING_VIOLATION_SRC</c> (<c>sherrors.h</c>): the shell's file operation met a
     /// sharing violation on the item it moves.

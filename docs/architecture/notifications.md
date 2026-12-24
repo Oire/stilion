@@ -30,6 +30,8 @@ A notification is what the user may act on later rather than at once. The app ha
 - **`Window`** is the window it concerns, which alone lists it, and it goes when that window closes. Leave it null for
   what concerns every window.
 - When what it says is no longer so, whoever posted it dismisses it: auto save's failure goes once the file is saved.
+- What the user asked for may fail again while its notification is there. It isn't posted a second time, but the sentence
+  is said again, so the command never ends in silence (`RipgrepController.TellMissing`).
 
 ## Told once
 

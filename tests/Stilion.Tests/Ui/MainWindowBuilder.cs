@@ -1,6 +1,7 @@
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
+using Oire.Stilion.Tools;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Utils;
 
@@ -30,7 +31,10 @@ internal static class MainWindowBuilder {
     ) {
         var captured = announcer ?? new CapturingAnnouncer();
         var shown = folders ?? TestFolders.ForRun();
-        return new MainWindow(shown, settings ?? new SettingsService(shown), _ => captured, grammars, notifications) {
+        var center = notifications ?? new NotificationCenter();
+        // Its download would be refused before it asks any server.
+        RipgrepController ripgrep = new(new ToolDownloader(shown, isAllowed: static _ => false), center);
+        return new MainWindow(shown, settings ?? new SettingsService(shown), _ => captured, grammars, center, ripgrep: ripgrep) {
             // Never the foreground.
             BringForward = static () => { },
         };

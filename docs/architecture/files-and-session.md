@@ -17,13 +17,20 @@ these files.
 - **Where the app's files live** (`AppFolders`; the user's decision: what the user chose roams,
   what belongs to the machine stays): `settings.json` (`SettingsService`, System.Text.Json source
   generation), and the imported `themes\` and `grammars\`, in `%APPDATA%\Oire\Stilion`; `logs\` and
-  `session\` (`session.json` and `backups\`), and `updates\` (`docs/architecture/updates.md`), in
+  `session\` (`session.json` and `backups\`), `updates\` (`docs/architecture/updates.md`), and `tools\`, in
   `%LOCALAPPDATA%\Oire\Stilion`. Help, Open Settings
   Folder and Open Log Folder open them. The settings, the session and imported themes are written
   through a temporary file in the same folder and a rename (`SafeFileWriter`); a settings or session file that doesn't parse
   is set aside with `.bad` and logged, and the app starts with the defaults or nothing to restore. A check run (`--smoke`, `--measure-coloring`) and a copy run apart
   (`--instance <name>`) keep everything under `%TEMP%` (`AppFolders.ForCheckRun`), never in the
   user's folders. Tests use a folder of their run's own (`TestFolders`), never the check runs'.
+- **Downloaded tools** (`ToolDownloader`, `AppFolders.GetToolFolder`) are in `tools\<tool>\<version>`, at the version
+  `src/Stilion/Tools/tools.json` pins, which `stilion.exe` embeds. Only the user's own action downloads one, over HTTPS,
+  and nothing of an archive is extracted before its size and SHA-256 were checked. It's made in a temporary folder
+  beside its place and renamed, so half a tool is never found and two copies of Stilion don't meet; then the tool's
+  other versions go, except one in use. Every window shares one `RipgrepController`: a search or a list of files that
+  ends in `WorkspaceError.ToolMissing` calls its `TellMissing`, which posts the notification with the download, and one
+  that worked calls `NoteFound`.
 - **Hot exit** (`SessionService`): exiting never asks. File, Exit, closing the last window and
   Windows ending the session back up every unsaved tab and write the session,
   which the next start restores, still unsaved; tabs changed since are backed up every 30 seconds in

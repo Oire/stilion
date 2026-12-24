@@ -1,4 +1,5 @@
 using Oire.Stilion.Engine.Workspaces;
+using Oire.Stilion.Tools;
 using Oire.Stilion.Utils.Constants;
 using static Oire.Stilion.Utils.Translation;
 
@@ -7,7 +8,8 @@ namespace Oire.Stilion.Ui;
 /// <summary>
 /// What the user is told, in one sentence, when a file or folder couldn't be changed: the messages
 /// the explorer and the documents share, built from a <see cref="WorkspaceError"/> and the item's name,
-/// why one of the app's own files couldn't be (<see cref="Reason"/>), and that the clipboard is in use.
+/// why one of the app's own files couldn't be (<see cref="Reason"/>), that the clipboard is in use, and that
+/// ripgrep is missing or couldn't be downloaded.
 /// </summary>
 internal static class FailureMessages {
     /// <summary>
@@ -28,6 +30,18 @@ internal static class FailureMessages {
     /// </summary>
     // TRANSLATORS: ripgrep is the name of the program that searches the files.
     public static string RipgrepMissing => _("Search needs ripgrep, which wasn't found.");
+
+    /// <summary>What the user is told when ripgrep couldn't be downloaded, for <paramref name="error"/>.</summary>
+    public static string DownloadRipgrep(ToolDownloadError error) => error switch {
+        // TRANSLATORS: ripgrep is the name of the program that searches the files.
+        ToolDownloadError.Connection => _("Stilion couldn't download ripgrep, because the connection to the server failed."),
+        // TRANSLATORS: ripgrep is the name of the program that searches the files.
+        ToolDownloadError.WrongFile => _("The file downloaded for ripgrep isn't the right one, so Stilion deleted it."),
+        // TRANSLATORS: ripgrep is the name of the program that searches the files.
+        ToolDownloadError.Disk => _("Stilion couldn't save ripgrep on the disk."),
+        // TRANSLATORS: ripgrep is the name of the program that searches the files.
+        _ => _("Stilion couldn't download ripgrep. The log has the details."),
+    };
 
     /// <summary>What the user is told when <paramref name="name"/> couldn't be renamed, for <paramref name="error"/>.</summary>
     public static string Rename(string name, WorkspaceError error) => error switch {

@@ -1,5 +1,6 @@
 # Builds Stilion's installer, installer/Output/stilion-v<version>-setup.exe: publishes stilion.exe with
-# ./scripts/Test-Publish.ps1, which also runs its smoke check, and compiles installer/stilion.iss with Inno Setup.
+# ./scripts/Test-Publish.ps1, which also runs its smoke check, gets the ripgrep that ships beside it with
+# ./scripts/Get-Ripgrep.ps1, and compiles installer/stilion.iss with Inno Setup.
 # Modeled on Ondine's (https://github.com/Oire/ondine). installer/README.md says what it needs.
 #
 #   ./installer/Build-Installer.ps1               from a clean working tree
@@ -111,6 +112,9 @@ function Assert-Signed([string]$Path) {
         throw "$(Split-Path $Path -Leaf) has no valid signature: $($signature.StatusMessage)"
     }
 }
+
+# Before publishing, since it may need the network. It downloads nothing when the pinned version is there already.
+& (Join-Path $root "scripts\Get-Ripgrep.ps1")
 
 if (-not $NoPublish) { & (Join-Path $root "scripts\Test-Publish.ps1") }
 if (-not (Test-Path $executable)) { throw "There is no $executable. Run this without -NoPublish." }
