@@ -16,7 +16,8 @@ internal sealed class SearchWindow {
     /// <summary>The size the window is shown at, in device-independent pixels.</summary>
     private static readonly Size WindowSize = new(900, 650);
 
-    private SearchWindow(SettingsService? settings) {
+    private SearchWindow(SettingsService? settings, string? folder) {
+        Workspace = new SearchedWorkspace(folder ?? @"C:\project");
         Window = MainWindowBuilder.Build(Announcer, settings: settings);
         Window.Notifications.IsAppActive = static () => true;
         Window.Search.FindWorkspace = () => Workspace;
@@ -26,7 +27,7 @@ internal sealed class SearchWindow {
 
     public MainWindow Window { get; }
 
-    public SearchedWorkspace Workspace { get; } = new(@"C:\project");
+    public SearchedWorkspace Workspace { get; }
 
     public SearchPane Pane => Window.SearchPane;
 
@@ -45,8 +46,11 @@ internal sealed class SearchWindow {
     public string Problem => Pane.Problem is { IsShown: true } problem ? problem.Label : String.Empty;
 
     /// <summary>Runs <paramref name="body"/> with the window, the focus in its editor, and destroys it.</summary>
-    public static Task Run(Func<SearchWindow, Task> body, SettingsService? settings = null) => Gui.Run(async () => {
-        SearchWindow search = new(settings);
+    /// <param name="body">The test.</param>
+    /// <param name="settings">The settings; the defaults when null.</param>
+    /// <param name="folder">The folder searched, whose files open; one that isn't there when null.</param>
+    public static Task Run(Func<SearchWindow, Task> body, SettingsService? settings = null, string? folder = null) => Gui.Run(async () => {
+        SearchWindow search = new(settings, folder);
         try {
             search.Window.Size = search.Window.FromDip(WindowSize);
             MainWindowBuilder.ShowInBackground(search.Window);
@@ -56,6 +60,8 @@ internal sealed class SearchWindow {
         } finally {
             if (!search.Window.IsDisposed) {
                 search.Window.Destroy();
+                // Its watch on the folder of a file it opened goes with it.
+                await Gui.WaitUntil(() => search.Window.IsDisposed);
             }
         }
     });

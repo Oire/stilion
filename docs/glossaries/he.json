@@ -453,6 +453,17 @@
       "notes": "Never גלישה, which is word wrap"
     },
     {
+      "term": "wrapped to the first result, wrapped to the last result",
+      "translation": "המעבר המשיך מהתוצאה הראשונה, המעבר המשיך מהתוצאה האחרונה",
+      "context": "Next Search Result went past the last result, or Previous Search Result past the first, and went on from the other end"
+    },
+    {
+      "term": "Go",
+      "translation": "מעבר",
+      "context": "The menu of the commands that go to a line or to a result of a search",
+      "notes": "A verbal noun, as in מעבר לשורה"
+    },
+    {
       "term": "regular expression",
       "translation": "ביטוי רגולרי",
       "context": "What is typed in Find with the check box checked",

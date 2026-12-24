@@ -366,12 +366,16 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 ShowTitle();
                 ShowStatus();
             }
+
+            Search.ShowNote();
         };
+        Tabs.PagesChanged += (_, _) => Search.ShowNote();
         Tabs.PageEdited += (sender, e) => {
             if (ReferenceEquals(sender, Tabs.Current)) {
                 ShowTitle();
             }
 
+            Search.ShowNote();
             // An undo or a redo Edit, Undo or Edit, Redo ran says what it changed; typing says nothing.
             UndoAnnouncer.Announce(e);
         };
@@ -698,12 +702,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// Opens the file <paramref name="path"/> of <paramref name="workspace"/> in a tab, with the focus
     /// in its editor (<see cref="DocumentService.OpenAsync"/>), and puts it first on File, Open Recent.
     /// </summary>
+    /// <param name="workspace">The workspace the file is in.</param>
+    /// <param name="path">The file, in the workspace's own path form.</param>
+    /// <param name="isWanted">Whether the user still waits for it, asked once it's read; null when they always do.</param>
     /// <returns>The file's page, or null when it didn't open.</returns>
-    internal async Task<EditorPage?> OpenFileAsync(IWorkspace workspace, string path) {
+    internal async Task<EditorPage?> OpenFileAsync(IWorkspace workspace, string path, Func<bool>? isWanted = null) {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentException.ThrowIfNullOrEmpty(path);
 
-        var page = await Documents.OpenAsync(workspace, path);
+        var page = await Documents.OpenAsync(workspace, path, isWanted);
         // Only local paths can be opened again from the list.
         if (page is not null && workspace.Kind == WorkspaceKind.Local && !IsDisposed) {
             Recent.AddFile(path);
@@ -1507,7 +1514,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             // What can be cut can be deleted: a selection, in an editor that isn't read-only.
             IsEnabled = () => EditedText?.CanCut == true,
         });
-        // Where Notepad has them, before Go to Line.
+        // Where Notepad has them.
         Commands.Add(new AppCommand {
             Id = CommandId.Find,
             Menu = CommandMenu.Edit,
@@ -1542,16 +1549,6 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Label = _("R&eplace..."),
             Shortcut = "Ctrl+H",
             Run = FindReplace.ShowReplace,
-            IsEnabled = () => Tabs.Current is not null,
-        });
-        Commands.Add(new AppCommand {
-            Id = CommandId.GoToLine,
-            // Go, Go to Line, once Phase 3 gives the Go menu more: no menu holds a single item.
-            Menu = CommandMenu.Edit,
-            Group = 2,
-            Label = _("&Go to Line..."),
-            Shortcut = "Ctrl+G",
-            Run = GoToLine,
             IsEnabled = () => Tabs.Current is not null,
         });
         Commands.Add(new AppCommand {
@@ -1740,6 +1737,37 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             IsEnabled = () => themes.CanImport,
         });
 
+        Commands.Add(new AppCommand {
+            Id = CommandId.GoToLine,
+            Menu = CommandMenu.Go,
+            Group = 0,
+            Label = _("&Go to Line..."),
+            Shortcut = "Ctrl+G",
+            Run = GoToLine,
+            IsEnabled = () => Tabs.Current is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.NextSearchResult,
+            Menu = CommandMenu.Go,
+            Group = 1,
+            // TRANSLATORS: Opens the file of the next result of the search in the open folder's files, at that result.
+            Label = _("&Next Search Result"),
+            // VS Code's.
+            Shortcut = "F4",
+            Run = async () => await Search.GoAsync(forward: true),
+            IsEnabled = () => SearchPane.Files.Count > 0,
+            Refused = Search.RefuseNoResults,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.PreviousSearchResult,
+            Menu = CommandMenu.Go,
+            Group = 1,
+            Label = _("&Previous Search Result"),
+            Shortcut = "Shift+F4",
+            Run = async () => await Search.GoAsync(forward: false),
+            IsEnabled = () => SearchPane.Files.Count > 0,
+            Refused = Search.RefuseNoResults,
+        });
         Commands.Add(new AppCommand {
             Id = CommandId.NextTab,
             Menu = CommandMenu.Window,

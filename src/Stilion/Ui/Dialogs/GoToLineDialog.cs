@@ -6,7 +6,7 @@ using static Oire.Stilion.Utils.Translation;
 namespace Oire.Stilion.Ui.Dialogs;
 
 /// <summary>
-/// Edit, Go to Line: asks for a line of the file, or a line and a column written <c>line:column</c>,
+/// Go, Go to Line: asks for a line of the file, or a line and a column written <c>line:column</c>,
 /// such as <c>12:5</c>, with the current line filled in and selected, and OK and Cancel. OK, or
 /// Enter, moves there and closes; a number out of range, or anything that isn't a number, keeps the
 /// dialog open and says why beside the field and through the screen reader. Escape cancels.

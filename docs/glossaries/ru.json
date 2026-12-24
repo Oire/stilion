@@ -459,6 +459,17 @@
       "context": "A search went past the end or the start of the file and went on from the other side"
     },
     {
+      "term": "wrapped to the first result, wrapped to the last result",
+      "translation": "продолжено с первого результата, продолжено с последнего результата",
+      "context": "Next Search Result went past the last result, or Previous Search Result past the first, and went on from the other end"
+    },
+    {
+      "term": "Go",
+      "translation": "Переход",
+      "context": "The menu of the commands that go to a line or to a result of a search",
+      "notes": "A noun, as «Правка» and «Вид»"
+    },
+    {
       "term": "regular expression",
       "translation": "регулярное выражение",
       "context": "What is typed in Find with the check box checked",

@@ -12,8 +12,8 @@ namespace Oire.Stilion.Ui.Panes;
 /// <summary>
 /// The Search page of the <see cref="BottomPane"/>: what to search the open folder's files for and in which of them,
 /// a Search button, which Enter in any field presses, and the results in a tree, a file to each root, its matches
-/// under it. It searches nothing itself: <see cref="SearchRequested"/> asks the <see cref="Search.SearchController"/>
-/// to.
+/// under it. It searches and opens nothing itself: <see cref="SearchRequested"/> and <see cref="OpenRequested"/> ask the
+/// <see cref="Search.SearchController"/> to.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -26,6 +26,11 @@ namespace Oire.Stilion.Ui.Panes;
 /// selection, and nothing of them is said. Files come in the order ripgrep found them, and stay where they are. A file's
 /// text has the count of its matches, which may still grow: while the user is on that file, the text waits until they
 /// leave it (<see cref="ShowCount"/>), since a screen reader says the new name of what has the focus.
+/// </para>
+/// <para>
+/// Nor is anything of the tree said when a match is opened from elsewhere in the window (<see cref="Select"/>). Windows
+/// tells screen readers that the selected item of a tree has the focus even while another control has it, so the match is
+/// only highlighted then, and selected as the user comes to the tree.
 /// </para>
 /// <para>Every member must be called on the GUI thread.</para>
 /// </remarks>
@@ -59,6 +64,15 @@ internal sealed class SearchPane: Panel {
     /// <summary>The file whose text waits for the user to leave it; null for none.</summary>
     private SearchResultNode? waiting;
 
+    /// <summary>The match highlighted in the tree, which is selected once the tree has the focus; null for none.</summary>
+    private SearchResultNode? highlighted;
+
+    /// <summary>What <see cref="Status"/> says of the search; empty for nothing.</summary>
+    private string status = String.Empty;
+
+    /// <summary>What <see cref="Status"/> says after that, of the results' places; empty for nothing.</summary>
+    private string note = String.Empty;
+
     /// <summary>What the fields hold, until they're made.</summary>
     private SearchState kept = new();
 
@@ -67,6 +81,9 @@ internal sealed class SearchPane: Panel {
 
     /// <summary>The user asked for a search: the Search button, or Enter in a field.</summary>
     internal event EventHandler? SearchRequested;
+
+    /// <summary>The user asked for a match, with Enter or a double click on it in the tree.</summary>
+    internal event EventHandler<SearchResultNode>? OpenRequested;
 
     /// <summary>What the page's tab says.</summary>
     internal static string PageTitle =>
@@ -118,7 +135,10 @@ internal sealed class SearchPane: Panel {
     /// <summary>Search.</summary>
     internal Button? SearchButton { get; private set; }
 
-    /// <summary>What the last search found, or that it's under way; hidden before the first one.</summary>
+    /// <summary>
+    /// What the last search found, or that it's under way, and what to know about the results' places; hidden before the
+    /// first search.
+    /// </summary>
     internal StaticText? Status { get; private set; }
 
     /// <summary>The results.</summary>
@@ -126,6 +146,13 @@ internal sealed class SearchPane: Panel {
 
     /// <summary>The files found, in the order the tree shows them, each with its matches: the results' order.</summary>
     internal IReadOnlyList<SearchResultNode> Files => files;
+
+    /// <summary>
+    /// The file or match the user finds selected as they come to the tree; null for none, and for one of an earlier search
+    /// on its way out.
+    /// </summary>
+    internal SearchResultNode? Selected =>
+        highlighted ?? (Tree?.Selection is { } item && Tree.GetItemData(item) is SearchResultNode node && IsListed(node) ? node : null);
 
     /// <summary>What the fields hold, which the session keeps, the page built or not.</summary>
     internal SearchState State {
@@ -195,7 +222,24 @@ internal sealed class SearchPane: Panel {
         };
         // Files' names and lines of code.
         TextDirection.ReadLeftToRight(tree);
-        tree.SelectionChanged += (_, _) => ShowWaitingCount();
+        tree.ItemActivated += (_, e) => {
+            if (e.Item is { } item) {
+                Activate(item);
+            }
+        };
+        tree.SelectionChanged += (_, _) => {
+            // Another item was selected, or this one is now.
+            TakeHighlightOff();
+            ShowWaitingCount();
+        };
+        tree.GotFocus += (_, e) => {
+            e.Skip();
+            // Before Windows says which item has the focus.
+            if (highlighted?.Item is { } item) {
+                TakeHighlightOff();
+                tree.SelectItem(item);
+            }
+        };
         tree.LostFocus += (_, e) => {
             e.Skip();
             ShowWaitingCount();
@@ -275,7 +319,79 @@ internal sealed class SearchPane: Panel {
     /// <summary>Shows <paramref name="message"/> beside the results' label; an empty one hides it.</summary>
     internal void ShowStatus(string message) {
         Build();
-        ShowText(Status, message);
+        status = message;
+        ShowText(Status, StatusText);
+    }
+
+    /// <summary>Shows <paramref name="message"/> after how the search goes, on the same line; an empty one takes it away.</summary>
+    internal void ShowNote(string message) {
+        Build();
+        note = message;
+        ShowText(Status, StatusText);
+    }
+
+    /// <summary>What the line above the results says: how the search goes, then the note, if there is one.</summary>
+    internal string StatusText => status.Length == 0 ? note
+        : note.Length == 0 ? status
+        : _p("two sentences", "{0} {1}", status, note);
+
+    /// <summary>Whether the file <paramref name="path"/>, from the folder searched, is among the files found.</summary>
+    internal bool HasFile(string path, StringComparison comparison) => files.Exists(file => String.Equals(file.Path, path, comparison));
+
+    /// <summary>
+    /// The match after <paramref name="from"/> in the results' order, or before it, and whether it's on the other side of
+    /// the results' end; null with no results. A file comes just before its matches; from null, it's the first match, or
+    /// the last.
+    /// </summary>
+    internal (SearchResultNode? Match, bool IsWrapped) FindMatch(SearchResultNode? from, bool forward) {
+        if (files.Count == 0) {
+            return (null, false);
+        }
+
+        if (from is null) {
+            return (EndOf(forward ? files[0] : files[^1], forward), false);
+        }
+
+        var step = forward ? 1 : -1;
+        var file = from.File ?? from;
+        var match = (from.File is null ? -1 : file.IndexOf(from)) + step;
+        if (match >= 0 && match < file.Matches.Count) {
+            return (file.Matches[match], false);
+        }
+
+        var next = files.IndexOf(file) + step;
+        return (EndOf(files[(next + files.Count) % files.Count], forward), next < 0 || next == files.Count);
+
+        static SearchResultNode EndOf(SearchResultNode file, bool forward) => forward ? file.Matches[0] : file.Matches[^1];
+    }
+
+    /// <summary>
+    /// Selects <paramref name="node"/>, a match, in the tree, its file expanded, if it's still there. The focus stays where
+    /// it is: elsewhere, the match is highlighted, silently, until the tree has it.
+    /// </summary>
+    internal void Select(SearchResultNode node) {
+        ArgumentNullException.ThrowIfNull(node);
+
+        if (Tree is null || !IsListed(node) || node.Item is not { } item) {
+            return;
+        }
+
+        TakeHighlightOff();
+        Tree.EnsureVisible(item);
+        if (Tree.HasFocus) {
+            Tree.SelectItem(item);
+        } else if (Tree.Selection != item) {
+            highlighted = node;
+            Tree.SetItemDropHighlight(item, true);
+        }
+    }
+
+    /// <summary>No match is highlighted anymore: one is selected, or the results go.</summary>
+    private void TakeHighlightOff() {
+        if (highlighted?.Item is { } item) {
+            highlighted = null;
+            Tree!.SetItemDropHighlight(item, false);
+        }
     }
 
     /// <summary>
@@ -324,6 +440,7 @@ internal sealed class SearchPane: Panel {
         files.Clear();
         filesByPath.Clear();
         waiting = null;
+        TakeHighlightOff();
         // Another call may be at it already: each takes what is left.
         while (leaving.Count > 0 && !Tree.IsDisposed) {
             using (Tree.Freeze()) {
@@ -378,6 +495,25 @@ internal sealed class SearchPane: Panel {
             // TRANSLATORS: A file in the results of a search: {0} is its name, {1} the folder it's in, {2} how many
             // matches it has.
             : _n("{0}, {1}, {2} result", "{0}, {1}, {2} results", count, node.Name, node.Folder, shown));
+    }
+
+    /// <summary>Whether <paramref name="node"/> is among the results, not of an earlier search.</summary>
+    private bool IsListed(SearchResultNode node) {
+        var file = node.File ?? node;
+        return filesByPath.TryGetValue(file.Path, out var listed) && ReferenceEquals(listed, file);
+    }
+
+    /// <summary>What Enter, or a double click, does: expands or collapses a file, and asks for a match to be opened.</summary>
+    private void Activate(TreeItemId item) {
+        if (Tree!.GetItemData(item) is not SearchResultNode node || !IsListed(node)) {
+            return;
+        }
+
+        if (node.Match is null) {
+            Tree.Toggle(item);
+        } else {
+            OpenRequested?.Invoke(this, node);
+        }
     }
 
     /// <summary>Gives <paramref name="file"/>'s item the count of its matches, once the user isn't on it.</summary>

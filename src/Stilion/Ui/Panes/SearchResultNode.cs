@@ -56,4 +56,7 @@ internal sealed class SearchResultNode {
         matches.Add(node);
         return node;
     }
+
+    /// <summary>Which of the file's matches <paramref name="match"/> is, counted from 0; -1 for none of them.</summary>
+    public int IndexOf(SearchResultNode match) => matches.IndexOf(match);
 }

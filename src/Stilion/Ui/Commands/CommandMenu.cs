@@ -14,6 +14,9 @@ internal enum CommandMenu {
     /// <summary>View.</summary>
     View,
 
+    /// <summary>Go.</summary>
+    Go,
+
     /// <summary>Window.</summary>
     Window,
 

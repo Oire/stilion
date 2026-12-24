@@ -44,7 +44,7 @@ the bottom pane, and ships `rg.exe` in that installer.
 - [x] results stream into a tree, files as roots with their counts and matches one level down, without
   moving the focus or the tree's selection; a new search cancels the running one; results stop at
   20,000; the end is announced once as "N results in M files"
-- [ ] Enter on a match, or F4 and Shift+F4 from anywhere, open the match with it selected
+- [x] Enter on a match, or F4 and Shift+F4 from anywhere, open the match with it selected
 - [ ] Ctrl+P opens Quick Open, which finds files by fuzzy name, respecting `.gitignore` and the exclude
   settings, and opens one at a line with `name:line`
 - [ ] Ctrl+Shift+P opens the command palette, which lists every enabled command with its shortcut and
@@ -435,28 +435,39 @@ The bottom pane this task used to add came with Phase 2.
 - Modify: `src/Stilion/Ui/Panes/SearchPane.cs`, `src/Stilion/Search/SearchController.cs`,
   `CommandCatalog.cs`, `src/Stilion/Ui/Commands/CommandMenu.cs`, `src/Stilion/Ui/MainWindow.cs` (Go to Line's menu)
 - Modify: `tests/Stilion.Tests/Ui/Panes/SearchPaneTests.cs`
+- ➕ Create: `tests/Stilion.Tests/Search/SearchResultOpeningTests.cs`
+- ➕ Modify: `src/Stilion/Documents/DocumentService.cs` (a file the user no longer waits for doesn't open),
+  `Ui/Panes/SearchResultNode.cs`, the catalogs and glossaries, `docs/architecture/notifications.md`, `README.md` (the
+  menus); `SearchResultsSilenceTests.cs`, `UiaTreeEventRecorder.cs`
 
 #### Steps
-- [ ] Enter on a match opens its file (or switches to its tab) and selects the match, the line scrolled
+- [x] Enter on a match opens its file (or switches to its tab) and selects the match, the line scrolled
   into view, the focus in the editor; Enter on a file root expands or collapses it. A double click does
   the same, for mouse users.
-- [ ] ➕ Add the Go menu (`CommandMenu.Go`, after View) and move Go to Line (Ctrl+G) onto it from
+- [x] ➕ Add the Go menu (`CommandMenu.Go`, after View) and move Go to Line (Ctrl+G) onto it from
   the Edit menu, as the Decisions say. The search page leaves it a letter in every language: G in English, G or Z in
   German, T or I in French (Atteindre), Х, Е or Д in Russian (Переход), Х or Й in Ukrainian (Перехід, Перейти), מ or ב in
-  Hebrew (מעבר). In French the notifications' buttons have T, I and R, so one of them moves.
-- [ ] Go, Next Search Result (F4) and Previous Search Result (Shift+F4), from anywhere in the window:
+  Hebrew (מעבר). In French the notifications' buttons have T, I and R, so one of them moves (➕ Clear All, "T&out effacer").
+- [x] Go, Next Search Result (F4) and Previous Search Result (Shift+F4), from anywhere in the window:
   open the next or previous match in results order, wrapping with "Wrapped to the first result.", and
   select it in the tree without taking the focus there. With no results, "No search results."
-- [ ] Columns and lengths are UTF-16, as the editor's are; the line goes through `LineMap`, so word wrap
+  ➕ Backwards it's "Wrapped to the last result." An item the user selected in the tree since the last match opened is where
+  it starts: a match opens itself, and from a file it's its first match, or, backwards, the one before.
+  ➕ Windows' tree tells screen readers that the item it selects has the focus, wherever the focus is. So the match is only
+  highlighted in the tree, silently, and selected as the tree takes the focus.
+  ➕ A match whose file is still being read doesn't open once the user went on to another match, search or tab.
+- [x] Columns and lengths are UTF-16, as the editor's are; the line goes through `LineMap`, so word wrap
   doesn't matter. A match whose file is open with unsaved changes opens at the same line and column,
   clamped to the line's length, and the pane's note from the Decisions shows.
+  ➕ "Unsaved changes may have moved results." It's said after the number of results when it's so as the
+  search ends; it shows and goes silently later.
   ➕ ripgrep can't tell the editor's place in two rare kinds of file: one that mixes a `\r` alone with other line endings
   (each on an earlier line may make a match's line number too low by one), and one in an East Asian legacy encoding
   (columns). So both the line and the column are clamped in every file, not only one with unsaved changes.
-- [ ] tests: Enter opens and selects (selection start and length in the editor); F4 and Shift+F4 walk the
+- [x] tests: Enter opens and selects (selection start and length in the editor); F4 and Shift+F4 walk the
   results and wrap; a match with emoji before it selects the right characters; with word wrap on, the
   right line
-- [ ] validation commands pass
+- [x] validation commands pass
 
 ### Task 8: Build the filter-and-list dialog and fuzzy matching
 
@@ -547,7 +558,7 @@ The bottom pane this task used to add came with Phase 2.
 - [ ] README: the search pane, Quick Open and the command palette with their shortcuts;
   `./scripts/Get-Ripgrep.ps1` under building and testing; ➕ the "Regular expressions" section's
   note on Find in files ("which comes later") now in the present, linking ripgrep's syntax; ➕ "What is still to
-  come", and the panel's section, which says it has one page. `CHANGELOG.md`, `[Unreleased]`.
+  come", and the panel's section, which says it has one page; the Go menu is there since Task 7. `CHANGELOG.md`, `[Unreleased]`.
 - [ ] `docs/architecture/search.md`, new and listed in CLAUDE.md's "Where the details are": ripgrep
   (where it's found, `Get-Ripgrep.ps1` for tests, tests never skip without it); ➕ `tools.json`,
   `Update-Tools.ps1` and the weekly pull requests; `ToolDownloader` (downloads only on the user's

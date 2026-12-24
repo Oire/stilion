@@ -12,7 +12,8 @@ namespace Oire.Stilion.Search;
 /// <summary>
 /// Searches the files of a main window's open folder for what its <see cref="SearchPane"/> asks, through the
 /// folder's <see cref="IWorkspace"/>, and has the page show the results as they come. How it ended, or why it didn't
-/// run, is said once and shown on the page; nothing is said before that.
+/// run, is said once and shown on the page; nothing is said before that. It also opens the matches: the one asked for in
+/// the tree, and the next or previous one from anywhere in the window (<see cref="GoAsync"/>).
 /// </summary>
 /// <remarks>
 /// The search runs in the background. Each batch goes to the GUI thread, and the next is asked for only once it's shown,
@@ -28,6 +29,21 @@ internal sealed class SearchController {
     /// <summary>What stops the search under way; null while there is none.</summary>
     private CancellationTokenSource? running;
 
+    /// <summary>The folder the results are of; null before the first search.</summary>
+    private IWorkspace? searched;
+
+    /// <summary>The match opened last, or being opened, which the next one comes after; null for none of the results.</summary>
+    private SearchResultNode? current;
+
+    /// <summary>
+    /// What the tree had selected when <see cref="current"/> was opened, or since then by the controller: another item
+    /// there is the user's own choice.
+    /// </summary>
+    private SearchResultNode? settled;
+
+    /// <summary>How many matches were asked for, so a file that took its time knows that the user went on.</summary>
+    private int openings;
+
     /// <summary>Searches <paramref name="window"/>'s folder whenever <paramref name="pane"/>, its search page, asks.</summary>
     public SearchController(MainWindow window, SearchPane pane) {
         ArgumentNullException.ThrowIfNull(window);
@@ -37,6 +53,7 @@ internal sealed class SearchController {
         this.pane = pane;
         FindWorkspace = () => window.Workspace;
         pane.SearchRequested += async (_, _) => await SearchAsync();
+        pane.OpenRequested += async (_, match) => await OpenAsync(match);
     }
 
     /// <summary>The folder to search, the window's, null when none is open; tests replace it, to give the results.</summary>
@@ -64,21 +81,24 @@ internal sealed class SearchController {
         }
 
         running?.Cancel();
-        using CancellationTokenSource current = new();
-        running = current;
+        using CancellationTokenSource source = new();
+        running = source;
+        searched = workspace;
+        ForgetPlace();
         pane.ShowProblem(String.Empty);
         // TRANSLATORS: Shown on the search page until the search has ended.
         pane.ShowStatus(_("Searching..."));
         try {
             // The search starts meanwhile: many results take a while to go.
             var clearing = pane.ClearAsync();
+            ShowNote();
             // A copy: the settings may change meanwhile.
             string[] excludes = [.. window.Settings.Current.Files.Excludes];
-            var summary = await Task.Run(() => RunAsync(workspace, query, excludes, clearing, current.Token), current.Token);
-            current.Token.ThrowIfCancellationRequested();
+            var summary = await Task.Run(() => RunAsync(workspace, query, excludes, clearing, source.Token), source.Token);
+            source.Token.ThrowIfCancellationRequested();
             window.RipgrepController.NoteFound();
             End(Describe(summary));
-        } catch (Exception) when (current.IsCancellationRequested) {
+        } catch (Exception) when (source.IsCancellationRequested) {
             // Whoever stopped it says what there is to say, even when it failed at the same time.
         } catch (SearchException error) {
             logger.Information(error, "ripgrep refused the search");
@@ -96,7 +116,7 @@ internal sealed class SearchController {
             logger.Warning(error, "Unable to search {Folder}", workspace.Root);
             End(FailureMessages.Search(workspace.Root, error.Error));
         } finally {
-            if (ReferenceEquals(running, current)) {
+            if (ReferenceEquals(running, source)) {
                 running = null;
             }
         }
@@ -107,12 +127,12 @@ internal sealed class SearchController {
     /// the page says that it was stopped.
     /// </summary>
     internal void Stop() {
-        if (running is not { } current) {
+        if (running is not { } source) {
             return;
         }
 
         running = null;
-        current.Cancel();
+        source.Cancel();
         if (window.IsOpen) {
             // TRANSLATORS: Shown on the search page when the user hid it before the search had ended.
             pane.ShowStatus(_("The search was stopped."));
@@ -127,9 +147,147 @@ internal sealed class SearchController {
             return;
         }
 
+        ForgetPlace();
         pane.ShowProblem(String.Empty);
         pane.ShowStatus(String.Empty);
-        await pane.ClearAsync();
+        var clearing = pane.ClearAsync();
+        ShowNote();
+        await clearing;
+    }
+
+    /// <summary>
+    /// Go, Next Search Result, or Previous: opens the match after the one opened last, or before it, among those found so
+    /// far, going on from the other end, which it says, and selects it in the tree. Another match the user selected in the
+    /// tree since is opened itself; from a file selected there, it's the first of its matches, or the one before them. With
+    /// none of these, it starts from the first result, or the last.
+    /// </summary>
+    internal async Task GoAsync(bool forward) {
+        var selected = pane.Selected;
+        var isChosen = selected is not null && !ReferenceEquals(selected, settled);
+        if (isChosen && selected!.Match is not null) {
+            await OpenAsync(selected);
+            return;
+        }
+
+        var (match, isWrapped) = pane.FindMatch(isChosen ? selected : current, forward);
+        if (match is null) {
+            RefuseNoResults();
+            return;
+        }
+
+        await OpenAsync(match, !isWrapped ? null
+            : forward
+                // TRANSLATORS: Next Search Result passed the last result and went on from the first.
+                ? _("Wrapped to the first result.")
+                // TRANSLATORS: Previous Search Result passed the first result and went on from the last.
+                : _("Wrapped to the last result."));
+    }
+
+    /// <summary>Says that there's no result to go to.</summary>
+    internal void RefuseNoResults() =>
+        // TRANSLATORS: Said for Next Search Result or Previous Search Result.
+        window.Announcer.Announce(_("No search results."), AnnouncementPriority.Medium);
+
+    /// <summary>
+    /// Opens the file of <paramref name="node"/>, a match, as every file opens, or goes to its tab, and selects the match
+    /// in the editor, which has the focus then, and in the tree. When the user went on before the file was read, to
+    /// another match, another search or another tab, it doesn't open.
+    /// </summary>
+    /// <param name="node">The match.</param>
+    /// <param name="message">What to say once it's there; null for nothing: the screen reader reads the selection itself.</param>
+    internal async Task OpenAsync(SearchResultNode node, string? message = null) {
+        ArgumentNullException.ThrowIfNull(node);
+        if (searched is not { } workspace || node.Match is not { } match) {
+            return;
+        }
+
+        var opening = ++openings;
+        var before = (current, settled);
+        current = node;
+        settled = pane.Selected;
+        // It was about the match before.
+        window.ShowMessage(String.Empty);
+        var tab = window.Tabs.Current;
+        var page = await window.OpenFileAsync(
+            workspace,
+            workspace.Combine(workspace.Root, match.Path),
+            IsWanted
+        );
+        if (opening != openings || !window.IsOpen) {
+            return;
+        }
+
+        if (page is null && !IsWanted()) {
+            // The user went to another tab: the next one asked for is this one again.
+            (current, settled) = before;
+            return;
+        }
+
+        // Only now that the focus has left the tree, if it was there, or a screen reader would read the item first; and
+        // before the match is selected in the editor, whose events then come last. A file that didn't open is selected
+        // too: the user sees which one it is.
+        if (ReferenceEquals(pane.Selected, settled)) {
+            pane.Select(node);
+            settled = node;
+        }
+
+        if (page is not null) {
+            var (start, end) = FindRange(page, match);
+            page.Select(start, end);
+        }
+
+        if (message is not null) {
+            window.Say(message);
+        }
+
+        bool IsWanted() => opening == openings && ReferenceEquals(window.Tabs.Current, tab);
+    }
+
+    /// <summary>
+    /// Where <paramref name="match"/> is in <paramref name="page"/>'s text now, which may have changed since the search:
+    /// its line and column, each taken to the nearest the text has, and its length, which stays on the line unless
+    /// that still has what the search read there, since only then can the match go past its end.
+    /// </summary>
+    internal static (int Start, int End) FindRange(EditorPage page, SearchMatch match) {
+        ArgumentNullException.ThrowIfNull(page);
+        ArgumentNullException.ThrowIfNull(match);
+
+        var lines = page.Lines;
+        var start = page.PositionOf(match.Line - 1, match.Column - 1);
+        var line = lines.GetLine(start);
+        var lineStart = lines.GetLineStart(line);
+        var lineLength = lines.GetLineLength(line);
+        // A cut preview has an ellipsis at a cut end.
+        var isAsFound = page.GetText(lineStart, lineLength).Contains(match.Preview.Trim('…'), StringComparison.Ordinal);
+        return (start, Math.Min(start + match.Length, isAsFound ? lines.Length : lineStart + lineLength));
+    }
+
+    /// <summary>
+    /// Shows on the page, or takes away, that results may be on other lines, as a file among them is open with unsaved
+    /// changes: the search read the files on disk. The window calls it whenever a document may have changed.
+    /// </summary>
+    internal void ShowNote() {
+        if (!window.IsOpen || !pane.IsBuilt) {
+            return;
+        }
+
+        var isNeeded = searched is { } workspace && pane.Files.Count > 0 && window.Tabs.Pages.Any(page =>
+            page.Document is { IsModified: true, Path: { } path, Workspace: { } own }
+            && own.Kind == workspace.Kind
+            && workspace.IsUnder(path, workspace.Root)
+            && pane.HasFile(workspace.GetRelativePath(path), workspace.PathComparison));
+        pane.ShowNote(isNeeded
+            // TRANSLATORS: Shown and said after "{0} results in {1}.", of a search in the open folder's files: the
+            // search read the files as they are on disk.
+            ? _("Unsaved changes may have moved results.")
+            : String.Empty);
+    }
+
+    /// <summary>The results go: no match of theirs is the current one, and none being opened is waited for.</summary>
+    private void ForgetPlace() {
+        openings++;
+        current = null;
+        settled = null;
     }
 
     /// <summary>What the user is told of a search that got to its end.</summary>
@@ -209,6 +367,7 @@ internal sealed class SearchController {
             try {
                 if (!cancellationToken.IsCancellationRequested && window.IsOpen) {
                     pane.Append(workspace, found);
+                    ShowNote();
                 }
 
                 shown.SetResult();
@@ -222,14 +381,14 @@ internal sealed class SearchController {
         }
     }
 
-    /// <summary>The search has ended: shows and says how.</summary>
+    /// <summary>The search has ended: shows and says how, and the note after it, if there is one.</summary>
     private void End(string message) {
         if (!window.IsOpen) {
             return;
         }
 
         pane.ShowStatus(message);
-        window.Announcer.Announce(message, AnnouncementPriority.Medium);
+        window.Announcer.Announce(pane.StatusText, AnnouncementPriority.Medium);
     }
 
     /// <summary>The search didn't run: says why, and shows it beside the field.</summary>

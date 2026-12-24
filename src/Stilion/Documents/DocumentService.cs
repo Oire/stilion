@@ -187,8 +187,14 @@ internal sealed class DocumentService {
     /// </summary>
     /// <param name="workspace">The workspace the file is read, and later written, through.</param>
     /// <param name="path">The file, in the workspace's own path form.</param>
-    /// <returns>The file's page, or null when it didn't open: the user said no, or it couldn't be read.</returns>
-    public async Task<EditorPage?> OpenAsync(IWorkspace workspace, string path) {
+    /// <param name="isWanted">
+    /// Whether the user still waits for the file, asked once it's read, which may take time: one they went on from
+    /// doesn't open over what they went on to, and nothing is said or asked about it. Null when they always wait.
+    /// </param>
+    /// <returns>
+    /// The file's page, or null when it didn't open: the user said no or went on, or it couldn't be read.
+    /// </returns>
+    public async Task<EditorPage?> OpenAsync(IWorkspace workspace, string path, Func<bool>? isWanted = null) {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentException.ThrowIfNullOrEmpty(path);
 
@@ -198,12 +204,16 @@ internal sealed class DocumentService {
         }
 
         var name = workspace.GetName(path);
-        if (await ReadAsync(workspace, path, name, codePage: null) is not { } read) {
+        if (await ReadAsync(workspace, path, name, codePage: null, isWanted) is not { } read) {
             return null;
         }
 
         var (file, size, content) = read;
         var editorConfig = await ReadEditorConfigAsync(workspace, path);
+        if (isWanted?.Invoke() == false) {
+            logger.Information("Not opening {Path}: the user went on meanwhile", path);
+            return null;
+        }
 
         var isBinary = file.Has(TextFileProblem.Binary);
         if (isBinary && !Ask(new Question(
@@ -1068,14 +1078,15 @@ internal sealed class DocumentService {
     /// <summary>
     /// Reads and decodes the file off the GUI thread, saying "Opening X." when it takes longer than
     /// <see cref="OpeningNoticeDelay"/>, and says why when it can't: it's over the largest size that
-    /// opens, or the workspace failed.
+    /// opens, or the workspace failed. It says nothing of a file <paramref name="isWanted"/> says no to.
     /// </summary>
     /// <returns>The decoded file, its size in bytes and its fingerprint, or null when it didn't open.</returns>
     private async Task<(DecodedTextFile File, long Size, ContentFingerprint Content)?> ReadAsync(
         IWorkspace workspace,
         string path,
         string name,
-        int? codePage
+        int? codePage,
+        Func<bool>? isWanted = null
     ) {
         var token = parent.DisposedToken;
         var maximum = MaximumFileBytes;
@@ -1099,7 +1110,8 @@ internal sealed class DocumentService {
 
         try {
             if (await Task.WhenAny(reading, Task.Delay(OpeningNoticeDelay, CancellationToken.None)) != reading
-                && !parent.IsDisposed) {
+                && !parent.IsDisposed
+                && isWanted?.Invoke() != false) {
                 // TRANSLATORS: {0} is a file's name. Said when a file takes a while to open.
                 Tell(_("Opening {0}.", name));
             }
@@ -1107,6 +1119,10 @@ internal sealed class DocumentService {
             var (decoded, size, content) = await reading;
             if (decoded is null || content is null) {
                 logger.Warning("Not opening {Path}: {Size} bytes is over {Maximum}", path, size, maximum);
+                if (isWanted?.Invoke() == false) {
+                    return null;
+                }
+
                 // TRANSLATORS: {0} is a file's name, {1} its size, {2} the largest size, both in megabytes.
                 ShowError(_(
                     "{0} is {1} MB. Stilion opens files up to {2} MB.",
@@ -1121,6 +1137,10 @@ internal sealed class DocumentService {
             return (decoded, size, content);
         } catch (WorkspaceException error) {
             logger.Warning(error, "Unable to open {Path}", path);
+            if (isWanted?.Invoke() == false) {
+                return null;
+            }
+
             ShowError(OpenFailureMessage(name, error.Error));
             tabs.FocusCurrent();
             return null;

@@ -114,8 +114,11 @@ public sealed class MainWindowTests: IDisposable {
         }
 
         // A letter's key code is its capital's, as its virtual key is.
-        var (editor, key) = (window.Editor.NativeHandle, (int)keystrokes[0].Key);
+        var pressed = keystrokes[0].Key;
+        var (editor, key) = (window.Editor.NativeHandle, pressed == KeyCode.F4 ? KeyPresser.F4 : (int)pressed);
         await (keystrokes[0].Modifiers switch {
+            KeyModifiers.None => KeyPresser.Post(editor, key, condition),
+            KeyModifiers.Shift => KeyPresser.PostWithShift(editor, key, condition),
             KeyModifiers.Control => KeyPresser.PostWithControl(editor, key, condition),
             KeyModifiers.Control | KeyModifiers.Shift => KeyPresser.PostWithControlAndShift(editor, key, condition),
             _ => throw new NotSupportedException($"The test can't press {shortcut} yet."),
@@ -193,11 +196,11 @@ public sealed class MainWindowTests: IDisposable {
     });
 
     [Fact]
-    public Task HasTheFileEditViewWindowAndHelpMenus() => WithWindow(window => {
+    public Task HasTheFileEditViewGoWindowAndHelpMenus() => WithWindow(window => {
         var bar = window.MenuBar!;
 
         Enumerable.Range(0, bar.Menus.Count).Select(bar.GetMenuLabel)
-            .Should().Equal("&File", "&Edit", "&View", "&Window", "&Help");
+            .Should().Equal("&File", "&Edit", "&View", "&Go", "&Window", "&Help");
     });
 
     // Word Wrap waited on the Edit menu until Change Language gave View a second command.
@@ -334,6 +337,8 @@ public sealed class MainWindowTests: IDisposable {
             [CommandId.WordWrap] = "Alt+Z",
             [CommandId.ChangeLanguage] = "Ctrl+K M",
             [CommandId.GoToLine] = "Ctrl+G",
+            [CommandId.NextSearchResult] = "F4",
+            [CommandId.PreviousSearchResult] = "Shift+F4",
             [CommandId.Find] = "Ctrl+F",
             [CommandId.FindNext] = "F3",
             [CommandId.FindPrevious] = "Shift+F3",
@@ -447,10 +452,9 @@ public sealed class MainWindowTests: IDisposable {
     });
 
     [Fact]
-    public Task GoesToALineFromTheEditMenuBeforeSelectAll() => WithWindow(async window => {
-        var edit = window.MenuBar!.Menus[1];
-        var ids = edit.Items.Where(item => !item.IsSeparator).Select(item => item.Id).ToList();
-        ids.IndexOf((int)CommandId.GoToLine).Should().Be(ids.IndexOf((int)CommandId.SelectAll) - 1, "where Notepad has it");
+    public Task GoesToALineFromTheGoMenu() => WithWindow(async window => {
+        window.MenuBar!.Menus[3].Items.Where(item => !item.IsSeparator).Select(item => item.Id)
+            .Should().Equal((int)CommandId.GoToLine, (int)CommandId.NextSearchResult, (int)CommandId.PreviousSearchResult);
         ItemOf(window, CommandId.GoToLine).Label.Should().Be("&Go to Line...\tCtrl+G");
 
         window.ShowText(Sample, ".cs");

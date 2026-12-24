@@ -637,6 +637,17 @@
       "notes": "„Suche am Anfang fortgesetzt.“"
     },
     {
+      "term": "wrapped to the first result, wrapped to the last result",
+      "translation": "beim ersten Ergebnis fortgesetzt, beim letzten Ergebnis fortgesetzt",
+      "context": "Next Search Result went past the last result, or Previous Search Result past the first, and went on from the other end"
+    },
+    {
+      "term": "Go",
+      "translation": "Gehe zu",
+      "context": "The menu of the commands that go to a line or to a result of a search",
+      "notes": "VS Code's"
+    },
+    {
       "term": "regular expression",
       "translation": "regulärer Ausdruck",
       "avoid": [

@@ -81,10 +81,7 @@ internal enum CommandId {
     /// <summary>Edit, Delete: the selected text, as the Delete key deletes it.</summary>
     Delete,
 
-    /// <summary>
-    /// Go to Line: asks for a line of the file, or a line and a column, and moves the caret there; on
-    /// the Edit menu, where Notepad has it, until Phase 3's Go menu.
-    /// </summary>
+    /// <summary>Go, Go to Line: asks for a line of the file, or a line and a column, and moves the caret there.</summary>
     GoToLine,
 
     /// <summary>Edit, Find: the Find dialog, seeded with the selection or the word at the caret.</summary>
@@ -203,4 +200,10 @@ internal enum CommandId {
 
     /// <summary>Help, Check for Updates: shows a newer version of Stilion, or says that there's none.</summary>
     CheckForUpdates,
+
+    /// <summary>Go, Next Search Result (F4): the next match the search page's last search found, opened and selected.</summary>
+    NextSearchResult,
+
+    /// <summary>Go, Previous Search Result (Shift+F4): the match before.</summary>
+    PreviousSearchResult,
 }

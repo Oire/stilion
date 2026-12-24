@@ -157,7 +157,6 @@ Edit menu:
 - Find Next: F3
 - Find Previous: Shift+F3
 - Replace: Ctrl+H
-- Go to Line: Ctrl+G
 - Select All: Ctrl+A
 
 View menu:
@@ -176,6 +175,12 @@ View menu:
 - Change Language: Ctrl+K M
 - Import Language: no shortcut
 - Theme submenu: Follow Windows, each theme, and Import Theme
+
+Go menu:
+
+- Go to Line: Ctrl+G
+- Next Search Result: F4
+- Previous Search Result: Shift+F4
 
 Window menu:
 

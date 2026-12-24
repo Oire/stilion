@@ -440,17 +440,16 @@ public sealed class FindReplaceControllerTests {
     });
 
     [Fact]
-    public Task PutsTheCommandsOnTheEditMenuBeforeGoToLine() => WithWindow("cat", (window, _) => {
+    public Task PutsTheCommandsOnTheEditMenuBeforeSelectAll() => WithWindow("cat", (window, _) => {
         var edit = window.MenuBar!.Menus[1];
         var ids = edit.Items.Where(item => !item.IsSeparator).Select(item => item.Id).ToList();
         var find = ids.IndexOf((int)CommandId.Find);
 
-        ids.Skip(find).Take(6).Should().Equal(
+        ids.Skip(find).Take(5).Should().Equal(
             (int)CommandId.Find,
             (int)CommandId.FindNext,
             (int)CommandId.FindPrevious,
             (int)CommandId.Replace,
-            (int)CommandId.GoToLine,
             (int)CommandId.SelectAll
         );
         window.Commands.Find(CommandId.Find)!.MenuLabel.Should().Be("&Find...\tCtrl+F");

@@ -27,7 +27,8 @@ public sealed class SearchResultsSilenceTests {
     /// <returns>The events of the focus, the selection and names on each.</returns>
     private static async Task<(IReadOnlyList<RecordedWinEvent> Msaa, IReadOnlyList<string> Uia)> Record(
         Func<SearchWindow, Task> prepare,
-        Func<SearchWindow, Task> act
+        Func<SearchWindow, Task> act,
+        string? folder = null
     ) {
         TaskCompletionSource<nint> prepared = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -49,11 +50,12 @@ public sealed class SearchResultsSilenceTests {
             await act(search);
             await Task.Delay(QuietPeriod);
             msaa = [
-                .. recorder.Events.Where(static recorded => recorded.EventType is
+                // The tree's own: the managed UI Automation client raises some for what it tells of, in this process.
+                .. recorder.Events.Where(static recorded => recorded.ObjectId == ObjectId.Client && recorded.EventType is
                     WinEvent.ObjectFocus or WinEvent.ObjectSelection or WinEvent.ObjectNameChange),
             ];
             listened.SetResult();
-        });
+        }, folder: folder);
         IReadOnlyList<string> uia = [];
         // Off the GUI thread, which goes on taking work meanwhile.
         var window = await prepared.Task;
@@ -273,5 +275,90 @@ public sealed class SearchResultsSilenceTests {
         msaa.Should().OnlyContain(static recorded => recorded.EventType == WinEvent.ObjectFocus && recorded.ChildId == 0)
             .And.HaveCountLessThan(2);
         uia.Should().OnlyContain(static recorded => recorded == "focus: Results").And.HaveCountLessThan(2);
+    }
+
+    // Windows tells of a selected item as if it had the focus, wherever the focus is, so the match is only highlighted
+    // until the user comes to the tree. From the tree, the focus leaves it first.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task GoingToAResultLeavesTheTreeSilentAndTheFocusInTheEditor(bool isInTree, bool isOpen) {
+        var folder = Directory.CreateTempSubdirectory("stilion-silence-").FullName;
+        try {
+            foreach (var name in (string[])["a.cs", "b.cs"]) {
+                await File.WriteAllTextAsync(
+                    Path.Combine(folder, name),
+                    "    var x1 = red;\n    var x2 = red;\n",
+                    TestContext.Current.CancellationToken
+                );
+            }
+
+            var (msaa, uia) = await Record(
+                async search => {
+                    var run = await StartSearch(search);
+                    run.Find("b.cs", 2);
+                    run.End(4, 2);
+                    await search.WaitForEnd();
+                    if (isOpen) {
+                        // The next one is in the file the focus is in, or was.
+                        await search.Controller.GoAsync(forward: true);
+                    }
+
+                    if (isInTree) {
+                        search.Tree.SetFocus();
+                    } else {
+                        search.Window.Tabs.FocusCurrent();
+                    }
+
+                    search.Announcer.Clear();
+                },
+                static async search => {
+                    // Into the second file, whose item is still collapsed.
+                    for (var match = 0; match < 3; match++) {
+                        await search.Controller.GoAsync(forward: true);
+                        search.Window.Editor.HasFocus.Should().BeTrue();
+                        search.Pane.Selected!.Match.Should().NotBeNull();
+                        search.Tree.IsVisible(search.Pane.Selected.Item!.Value).Should().BeTrue();
+                    }
+
+                    search.Pane.Selected!.Name.Should().Be("b.cs");
+                    search.Announcer.Messages.Should().BeEmpty();
+                },
+                folder
+            );
+
+            using AssertionScope scope = new();
+            msaa.Should().BeEmpty();
+            uia.Should().BeEmpty();
+        } finally {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ComingToTheTreeNamesTheMatchAndNotTheOneSelectedBefore() {
+        var (msaa, uia) = await Record(
+            static async search => {
+                await StartSearch(search);
+                SelectFirst(search);
+                search.Window.Tabs.FocusCurrent();
+                search.Pane.Select(search.Pane.Files[0].Matches[1]);
+            },
+            static search => {
+                var match = search.Pane.Files[0].Matches[1];
+                search.Tree.Selection.Should().NotBe(match.Item);
+                search.Tree.SetFocus();
+                search.Tree.Selection.Should().Be(match.Item);
+                search.Pane.Selected.Should().BeSameAs(match);
+                return Task.CompletedTask;
+            }
+        );
+
+        // The tree itself, 0, then the match, the third item made.
+        msaa.Where(static recorded => recorded.EventType == WinEvent.ObjectFocus).Select(static recorded => recorded.ChildId)
+            .Distinct().Should().Equal(0, 3);
+        uia.Should().Contain("selected: Line 2: var x2 = red;").And.NotContain(static recorded => recorded.EndsWith("results"));
     }
 }

@@ -6,8 +6,8 @@ using static Oire.Stilion.Utils.Translation;
 namespace Oire.Stilion.Ui.Commands;
 
 /// <summary>
-/// Builds a frame's menu bar from its <see cref="CommandCatalog"/>: the File, Edit, View, Window and
-/// Help menus, each item showing its shortcut, and each item enabled or disabled as its menu opens;
+/// Builds a frame's menu bar from its <see cref="CommandCatalog"/>: the File, Edit, View, Go, Window
+/// and Help menus, each item showing its shortcut, and each item enabled or disabled as its menu opens;
 /// and the explorer's context menu (<see cref="BuildMenu"/> with <see cref="CommandMenu.Explorer"/>).
 /// A command's extra shortcuts, such as Redo's Ctrl+Shift+Z, become the frame's own accelerators,
 /// which send its item's id, as its shortcut does.
@@ -181,6 +181,8 @@ internal static class MenuBuilder {
         CommandMenu.File => _("&File"),
         CommandMenu.Edit => _("&Edit"),
         CommandMenu.View => _("&View"),
+        // TRANSLATORS: A menu, of the commands that go to a line or to a result of a search.
+        CommandMenu.Go => _("&Go"),
         CommandMenu.Window => _("&Window"),
         CommandMenu.Help => _("&Help"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),

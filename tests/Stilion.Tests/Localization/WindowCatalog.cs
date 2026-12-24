@@ -99,6 +99,7 @@ internal static class WindowCatalog {
         window.BottomPane.Select(SearchPane.PageName);
         window.SearchPane.ShowProblem(_("Type what to search for."));
         window.SearchPane.ShowStatus(_("Searching..."));
+        window.SearchPane.ShowNote(_("Unsaved changes may have moved results."));
         body(window);
     });
 

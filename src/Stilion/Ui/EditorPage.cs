@@ -603,7 +603,7 @@ internal sealed class EditorPage: Panel {
     /// The position of <paramref name="column"/>, counted from 0, on text line <paramref name="line"/>,
     /// each taken to the nearest the text has.
     /// </summary>
-    private int PositionOf(int line, int column) {
+    internal int PositionOf(int line, int column) {
         var lines = Lines;
         var shown = Math.Min(line, lines.LineCount - 1);
         return lines.GetLineStart(shown) + Math.Min(column, lines.GetLineLength(shown));

@@ -93,3 +93,13 @@ window, what gives its first control the focus (F6 lands there), and what makes 
   asked for, and at most 500 files leave the tree at a time. Windows needs longer for each root of a tree the more there
   are: 20,000 files with one result each take over two seconds to go, 4,000 a fifth of a second.
 - Another search, another folder, hiding the panel and closing the window stop the search under way.
+- **Opening a match** (Enter in the tree, F4 and Shift+F4 from anywhere) goes through `MainWindow.OpenFileAsync`, as every
+  file does, and `SearchController.FindRange` takes the match to the nearest place the text has now. The screen reader
+  reads the selection in the editor; nothing is announced beside it but going on from the other end.
+- **Never select an item of a tree that hasn't the focus** when that must be silent: Windows' tree raises
+  `EVENT_OBJECT_FOCUS` for the item it selects, wherever the focus is, even in an invisible or frozen tree. `SearchPane.Select`
+  highlights the match (`SetItemDropHighlight`, which raises nothing) and selects it as the tree takes the focus.
+- A file still being read when the user goes on to another match, search or tab doesn't open over it (`isWanted` of
+  `DocumentService.OpenAsync`).
+- The page says when a file in the results is open with unsaved changes (`SearchController.ShowNote`), since the search
+  read it on disk; it's said with how the search ended, when it's so already then.

@@ -14,6 +14,10 @@ internal sealed class UiaTreeEventRecorder: IDisposable {
     private readonly AutomationEventHandler onSelected;
     private readonly AutomationPropertyChangedEventHandler onName;
     private readonly List<string> events = [];
+
+    /// <summary>The item selected last, as far as the events told; null for none.</summary>
+    private AutomationElement? selected;
+
     private bool disposed;
 
     /// <summary>Starts recording the events of the tree <paramref name="window"/>, its items included.</summary>
@@ -26,8 +30,16 @@ internal sealed class UiaTreeEventRecorder: IDisposable {
         }
 
         tree = AutomationElement.FromHandle(window);
+        if (tree.TryGetCurrentPattern(SelectionPattern.Pattern, out var pattern)) {
+            selected = ((SelectionPattern)pattern).Current.GetSelection().FirstOrDefault();
+        }
+
         onFocus = (sender, _) => Record("focus", sender);
-        onSelected = (sender, _) => Record("selected", sender);
+        onSelected = (sender, _) => {
+            if (IsNewSelection(sender)) {
+                Record("selected", sender);
+            }
+        };
         onName = (sender, _) => Record("name", sender);
         Automation.AddAutomationFocusChangedEventHandler(onFocus);
         Automation.AddAutomationEventHandler(SelectionItemPattern.ElementSelectedEvent, tree, TreeScope.Subtree, onSelected);
@@ -60,6 +72,32 @@ internal sealed class UiaTreeEventRecorder: IDisposable {
         Automation.RemoveAutomationPropertyChangedEventHandler(tree, onName);
         Automation.RemoveAutomationEventHandler(SelectionItemPattern.ElementSelectedEvent, tree, onSelected);
         Automation.RemoveAutomationFocusChangedEventHandler(onFocus);
+    }
+
+    /// <summary>
+    /// Whether the item is selected now and wasn't before: the managed client also tells of a selection when an item has
+    /// any other new state, such as a file just expanded.
+    /// </summary>
+    private bool IsNewSelection(object sender) {
+        try {
+            var element = (AutomationElement)sender;
+            if (!element.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var pattern)
+                || !((SelectionItemPattern)pattern).Current.IsSelected) {
+                return false;
+            }
+
+            lock (events) {
+                if (element.Equals(selected)) {
+                    return false;
+                }
+
+                selected = element;
+                return true;
+            }
+        } catch (ElementNotAvailableException) {
+            // Gone meanwhile: recorded as such.
+            return true;
+        }
     }
 
     private void Record(string kind, object sender) {
