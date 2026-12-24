@@ -137,7 +137,6 @@ the bottom pane, and ships `rg.exe` in that installer.
   Down in the filter box moves the focus into the list, where the screen reader reads the items
   natively; typing a character in the list puts the focus back in the box with that character; Enter
   in either chooses the selected item; Escape closes. Never an announcement per item.
-  ➕ Change Language keeps the keys Phase 1 gave it (Task 8).
 - ➕ **The search pane's regular expressions are ripgrep's syntax** (Rust's `regex` crate), beside
   the Find dialog's .NET syntax, which Phase 1 built; the README's "Regular expressions" section
   already says the two differ.
@@ -506,9 +505,10 @@ The bottom pane this task used to add came with Phase 2.
   ➕ Windows' list box, like its tree, tells screen readers that the row it selects has the focus, wherever the focus is,
   unless it's hidden, so its style says it is while the first item is selected.
 - [x] `LanguageDialog` becomes a `FilterListDialog`. ➕ It keeps its list reading left to right in Hebrew ("C#").
-  ➕ It keeps what else it did: Up and Down in the box move the selection, said, with the focus in the box; a letter typed
-  in the list goes to a language that starts with it; names and ids that hold the filter are listed in their own order; the
-  selected language stays selected while it's listed; the pause is 400 ms, and what's said names the selected language.
+  ➕ Its keys are those of every filter-and-list dialog, in place of Phase 1's (Up and Down in the box moved the selection,
+  and a letter typed in the list went to a language that starts with it). It keeps the rest: names and ids that hold the
+  filter are listed in their own order; the selected language stays selected while it's listed; the pause is 400 ms, and
+  what's said names the selected language.
 - [x] tests: fuzzy ranking cases (file name beats folder, word starts beat the middle, exact beats
   fuzzy, no match); the dialog's MSAA names; Down moves into the list; typing in the list returns to
   the box with the character; Enter and Escape; the count announced once after a burst of typing

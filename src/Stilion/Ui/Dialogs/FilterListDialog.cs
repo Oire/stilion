@@ -124,7 +124,8 @@ internal class FilterListDialog: Dialog {
             FinishFiltering();
             // The screen reader reads the selected item now, and no number may cut in.
             isSelectionTheUsers = true;
-            ForgetResult();
+            resultTimer.Stop();
+            isResultDue = false;
         };
         List.SelectionChanged += (_, e) => {
             e.Skip();
@@ -293,9 +294,7 @@ internal class FilterListDialog: Dialog {
     /// Takes a key pressed in the filter box, or gives false for the box to have it. Down goes into the list, or
     /// nowhere when it's empty.
     /// </summary>
-    protected virtual bool HandleFilterKey(KeyEventArgs e) {
-        ArgumentNullException.ThrowIfNull(e);
-
+    private bool HandleFilterKey(KeyEventArgs e) {
         if (e.Modifiers != KeyModifiers.None || e.KeyCode is not (KeyCode.Down or KeyCode.NumpadDown)) {
             return false;
         }
@@ -312,9 +311,7 @@ internal class FilterListDialog: Dialog {
     /// Takes a character typed in the list, or gives false for the list to have it, which would go to an item that starts
     /// with it. It goes to the end of the filter instead, and the focus with it; Backspace takes the last one away.
     /// </summary>
-    protected virtual bool HandleListCharacter(KeyEventArgs e) {
-        ArgumentNullException.ThrowIfNull(e);
-
+    private bool HandleListCharacter(KeyEventArgs e) {
         // wxWidgets also raises this for keys that make no character, such as an arrow, with the key as its code.
         if (e.KeyCode is KeyCode.Delete or >= KeyCode.Start || e.Modifiers == KeyModifiers.Alt) {
             return false;
@@ -339,12 +336,6 @@ internal class FilterListDialog: Dialog {
         }
 
         return true;
-    }
-
-    /// <summary>Says nothing of the matches after all: the user went on, and what they're on is said instead.</summary>
-    protected void ForgetResult() {
-        resultTimer.Stop();
-        isResultDue = false;
     }
 
     /// <summary>What the list shows of <paramref name="item"/>, and a screen reader reads: both its texts.</summary>
@@ -489,7 +480,7 @@ internal class FilterListDialog: Dialog {
     /// Windows' list box tells screen readers that the row it selects has the focus, wherever the focus is, but only while
     /// it's visible. So its style says it isn't for as long as that takes, which draws nothing and tells nobody.
     /// </remarks>
-    protected void SelectRow(int index) {
+    private void SelectRow(int index) {
         if (List.HasFocus) {
             List.SelectedIndex = index;
             List.EnsureVisible(index);

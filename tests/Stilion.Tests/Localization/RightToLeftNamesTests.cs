@@ -145,7 +145,7 @@ public sealed class RightToLeftNamesTests: IDisposable {
     });
 
     [Fact]
-    public Task TheLanguagesAreFoundByWhatIsTyped() => Gui.Run(async () => {
+    public Task TheLanguagesAreFoundByWhatIsTyped() => Gui.Run(() => {
         using InterfaceLanguageScope scope = new("he");
         CodeLanguage[] languages = [
             new GrammarCatalog().Languages.Single(static language => language.Name == "C#"),
@@ -161,9 +161,14 @@ public sealed class RightToLeftNamesTests: IDisposable {
             dialog.List.SetFocus();
 
             KeyPresser.Type(dialog.List.NativeHandle, 'C');
-            await Gui.WaitUntil(() => dialog.List.SelectedIndex == 1);
 
-            dialog.Filter.Value = "C#";
+            dialog.Filter.Value.Should().Be("C");
+            dialog.List.Items.Should().Equal("C#", "C++");
+
+            dialog.List.SetFocus();
+            KeyPresser.Type(dialog.List.NativeHandle, '#');
+
+            dialog.Filter.Value.Should().Be("C#");
             dialog.List.Items.Should().Equal("C#");
             LanguageDialog.NameOf(languages[0] with { ImportFolder = project }).Should().Be("C# (יובאה)");
         } finally {

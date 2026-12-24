@@ -290,22 +290,31 @@ public sealed class LanguageDialogTests {
     });
 
     [Fact]
-    public Task UpAndDownInTheFilterMoveTheListsSelectionAndSayIt() => WithDialog(null, (dialog, announcer) => {
+    public Task DownInTheFilterGoesToTheSelectedLanguage() => WithDialog(Kotlin, (dialog, announcer) => {
         dialog.ResultTimer = new ManualDelayTimer();
         dialog.Filter.SetFocus();
-        dialog.Filter.Value = "script";
-        var first = dialog.Shown[0];
-        var second = dialog.Shown[1];
 
         KeyPresser.PressKey(dialog.Filter.NativeHandle, KeyPresser.DownArrow);
-        dialog.Chosen.Should().Be(new LanguageChoice(second));
-        KeyPresser.PressKey(dialog.Filter.NativeHandle, KeyPresser.UpArrow);
-        KeyPresser.PressKey(dialog.Filter.NativeHandle, KeyPresser.UpArrow);
 
-        dialog.Chosen.Should().Be(new LanguageChoice(first), "the first stays selected at the top");
-        announcer.Messages.Should().Equal(LanguageDialog.NameOf(second), LanguageDialog.NameOf(first), LanguageDialog.NameOf(first));
-        Window.FindFocus().Should().BeSameAs(dialog.Filter, "the focus stays in the filter box");
-        dialog.Filter.Value.Should().Be("script");
+        dialog.List.HasFocus.Should().BeTrue();
+        dialog.Chosen.Should().Be(new LanguageChoice(Kotlin), "the document's language is read first");
+        KeyPresser.PressKey(dialog.List.NativeHandle, KeyPresser.DownArrow);
+        dialog.Chosen!.Language.Should().Be(Catalog.Languages[Catalog.Languages.ToList().IndexOf(Kotlin) + 1]);
+        announcer.Messages.Should().BeEmpty("the screen reader reads the list by itself");
+    });
+
+    [Fact]
+    public Task TypingInTheListGoesBackToTheFilter() => WithDialog(null, (dialog, _) => {
+        dialog.ResultTimer = new ManualDelayTimer();
+        dialog.Filter.Value = "ko";
+        dialog.List.SetFocus();
+
+        KeyPresser.PressKey(dialog.List.NativeHandle, 'T', 't');
+
+        dialog.Filter.HasFocus.Should().BeTrue();
+        dialog.Filter.Value.Should().Be("kot");
+        dialog.Shown.Should().Equal(Kotlin);
+        dialog.Chosen.Should().Be(new LanguageChoice(Kotlin));
     });
 
     [Fact]

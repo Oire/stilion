@@ -74,7 +74,7 @@ the tabs, the status bar and every dialog.
   `.gitignore` shows as "gitignore." and `C#` as "#C". There are two ways to prevent it:
   - **A control that lists names reads left to right** (`TextDirection.ReadLeftToRight`), its text still at the
     right edge: the explorer's tree, the tabs, the list of languages, the themes in Settings. Nothing is added to
-    the names, so type-ahead, and what a screen reader says, are the names alone. Prefer this.
+    the names, so type-ahead, a filter over the list, and a screen reader have the names alone. Prefer this.
   - **Elsewhere, a LEFT-TO-RIGHT MARK** (U+200E, invisible) at the end that needs one (`RightToLeftText`):
     messages, the title, the status bar, menus, notifications. Everything put in a string's placeholder has it
     already, through `Translation`; a name shown alone goes through `RightToLeftText.Show`, and several with commas

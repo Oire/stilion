@@ -10,10 +10,9 @@ namespace Oire.Stilion.Ui.Dialogs;
 /// Asks for the language a document is colored as, for View, Change Language: a <see cref="FilterListDialog"/> of the
 /// languages, Plain Text first, then the others by name, with the document's own selected. The filter keeps the
 /// languages whose name or id holds what's typed, in their order, and the selected one stays selected while it's listed;
-/// once typing pauses, how many are listed and which is selected is said. Up and Down in the filter box move the list's
-/// selection, which is said too, since the focus stays in the box, and a letter typed in the list goes to a language
-/// that starts with it. A language imported from a VS Code extension is listed with "(imported)" after its name, and
-/// Remove, enabled while one is selected, deletes it with everything its extension brought, once the user says yes.
+/// once typing pauses, how many are listed and which is selected is said. A language imported from a VS Code extension
+/// is listed with "(imported)" after its name, and Remove, enabled while one is selected, deletes it with everything its
+/// extension brought, once the user says yes.
 /// </summary>
 /// <remarks>Every member must be called on the GUI thread.</remarks>
 internal sealed class LanguageDialog: FilterListDialog {
@@ -159,38 +158,6 @@ internal sealed class LanguageDialog: FilterListDialog {
 
     /// <inheritdoc/>
     protected override string DescribeNoMatch() => _("No language matches the filter.");
-
-    /// <summary>
-    /// Up and Down in the filter box move the list's selection, which is said, as the focus stays in
-    /// the filter box; any other key goes on.
-    /// </summary>
-    protected override bool HandleFilterKey(KeyEventArgs e) {
-        ArgumentNullException.ThrowIfNull(e);
-
-        var step = e.Modifiers == KeyModifiers.None
-            ? e.KeyCode switch {
-                KeyCode.Up or KeyCode.NumpadUp => -1,
-                KeyCode.Down or KeyCode.NumpadDown => 1,
-                _ => 0,
-            }
-            : 0;
-        if (step == 0 || Rows.Count == 0) {
-            return false;
-        }
-
-        var index = Math.Clamp(List.SelectedIndex + step, 0, Rows.Count - 1);
-        if (index != List.SelectedIndex) {
-            SelectRow(index);
-            ShowCanRemove();
-        }
-
-        ForgetResult();
-        announcer.Announce(Rows[index].Text, AnnouncementPriority.High);
-        return true;
-    }
-
-    /// <summary>The list keeps its own way to a language by its first letters.</summary>
-    protected override bool HandleListCharacter(KeyEventArgs e) => false;
 
     /// <summary>
     /// What the list shows for <paramref name="language"/>: its name, with "(imported)" after an
