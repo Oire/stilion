@@ -193,8 +193,8 @@ the bottom pane, and ships `rg.exe` in that installer.
 - [ ] tests: the environment variable wins; beside the executable next; the downloaded copy; the
   development path; `PATH`; none found gives the places looked at; a downloaded copy of another version
   than the pinned one is passed over
-- [ ] validation commands pass, and `tool-updates.yml` runs with `workflow_dispatch` (opening no pull
-  request when nothing moved)
+- [ ] validation commands pass, and `Update-Tools.ps1`, run locally, changes nothing when nothing moved
+  (➕ the workflow itself is checked after the merge: see Post-completion)
 
 ### Task 2: Parse ripgrep's JSON into search results
 
@@ -301,8 +301,8 @@ The bottom pane this task used to add came with Phase 2.
   extracted into a temporary tools folder; a checksum mismatch leaves nothing behind; canceling leaves
   nothing behind; older versions removed; the notification's action and its announcement; the locator
   finds the downloaded copy
-- [ ] validation commands pass, including `./installer/Build-Installer.ps1 -AllowDirty` and
-  `./installer/Test-Installer.ps1`
+- [ ] validation commands pass, including `./installer/Build-Installer.ps1 -AllowDirty` (➕
+  `./installer/Test-Installer.ps1` waits for Task 13)
 
 ### Task 6: Build the search pane
 
@@ -440,10 +440,8 @@ The bottom pane this task used to add came with Phase 2.
   list the files for Quick Open.
 - [ ] `Measure-Performance.ps1` runs it after the coloring measurements, with the downloaded `rg`
   (`STILION_RG`), and prints the first result against the 200 ms budget.
-- [ ] Run it with JAWS running and record the numbers beside Phase 1's (in `docs/spikes/coloring.md`, or
-  in a new `docs/measurements.md` that takes Phase 1's numbers along, if that reads better).
 - [ ] tests: a short run on a small sample project writes every field
-- [ ] validation commands pass, including `./scripts/Measure-Performance.ps1`
+- [ ] validation commands pass (➕ `./scripts/Measure-Performance.ps1` itself waits for Task 13)
 
 ### Task 12: Update documentation
 
@@ -461,6 +459,18 @@ The bottom pane this task used to add came with Phase 2.
 - [ ] Tick Phase 3 in `docs/plans/000-master-plan.md`, and change later phases if this one changed
   them.
 - [ ] validation commands pass
+
+### ➕ Task 13: The checks that need the user's agreement
+
+These install on the user's computer or open windows on their desktop, so they run once, together, when the
+user says so.
+
+#### Steps
+- [ ] `./installer/Build-Installer.ps1 -AllowDirty`, then `./installer/Test-Installer.ps1`
+- [ ] `./scripts/Measure-Performance.ps1` with JAWS running: record the numbers beside Phase 1's (in
+  `docs/spikes/coloring.md`, or in a new `docs/measurements.md` that takes Phase 1's numbers along, if that
+  reads better), and say how busy the machine was
+- [ ] the silence tests on the real desktop (`./scripts/Test-App.ps1 -OnDesktop`)
 
 ## Technical details
 
@@ -499,5 +509,7 @@ and NVDA read "Search for, edit", "Match case, check box, not checked", and so o
   tree while results still arrive (the selection doesn't jump), F4 and Shift+F4, Quick Open and the
   command palette (Down into the list, typing back into the box, the count announced once); ➕ with
   `rg.exe` renamed away, the notification and its download.
+- ➕ **After the merge**: run `tool-updates.yml` with `workflow_dispatch`, which GitHub allows only once the
+  workflow is on `master`; it opens no pull request when nothing moved.
 - Phase 4's plan (`005-language-servers.md`) was written before this phase landed: check its names
   against what this phase built, and update it before it starts.
