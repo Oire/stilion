@@ -1,0 +1,85 @@
+using Oire.Stilion.Engine.Search;
+using Oire.Stilion.Engine.Workspaces;
+
+namespace Oire.Stilion.Tests.Search;
+
+/// <summary>
+/// A <see cref="LocalWorkspace"/> whose searches find what the test says, when it says so (<see cref="SearchRun"/>).
+/// </summary>
+internal sealed class SearchedWorkspace(string root): IWorkspace {
+    private readonly LocalWorkspace inner = new(root);
+    private readonly List<SearchRun> runs = [];
+
+    /// <summary>Every search asked for, in order.</summary>
+    public IReadOnlyList<SearchRun> Runs {
+        get {
+            lock (runs) {
+                return [.. runs];
+            }
+        }
+    }
+
+    public WorkspaceKind Kind => inner.Kind;
+
+    public StringComparison PathComparison => inner.PathComparison;
+
+    public string DisplayName => inner.DisplayName;
+
+    public string Root => inner.Root;
+
+    public string Combine(string folder, string name) => inner.Combine(folder, name);
+
+    public string? GetParent(string path) => inner.GetParent(path);
+
+    public string GetName(string path) => inner.GetName(path);
+
+    public string GetRelativePath(string path) => inner.GetRelativePath(path);
+
+    public bool IsUnder(string path, string folder) => inner.IsUnder(path, folder);
+
+    public Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken) =>
+        inner.ReadFileAsync(path, cancellationToken);
+
+    public Task WriteFileAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) =>
+        inner.WriteFileAsync(path, content, cancellationToken);
+
+    public Task<WorkspaceFileInfo?> GetInfoAsync(string path, CancellationToken cancellationToken) =>
+        inner.GetInfoAsync(path, cancellationToken);
+
+    public Task<IReadOnlyList<WorkspaceEntry>> ListAsync(string folder, CancellationToken cancellationToken) =>
+        inner.ListAsync(folder, cancellationToken);
+
+    public Task CreateFileAsync(string path, CancellationToken cancellationToken) =>
+        inner.CreateFileAsync(path, cancellationToken);
+
+    public Task CreateDirectoryAsync(string path, CancellationToken cancellationToken) =>
+        inner.CreateDirectoryAsync(path, cancellationToken);
+
+    public Task RenameAsync(string path, string newPath, CancellationToken cancellationToken) =>
+        inner.RenameAsync(path, newPath, cancellationToken);
+
+    public Task DeleteAsync(string path, DeleteMode mode, CancellationToken cancellationToken) =>
+        inner.DeleteAsync(path, mode, cancellationToken);
+
+    public IWorkspaceWatch Watch(string folder, bool includeSubfolders) => inner.Watch(folder, includeSubfolders);
+
+    public IAsyncEnumerable<SearchBatch> SearchAsync(
+        SearchQuery query,
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    ) {
+        SearchRun run = new(query, excludes, cancellationToken);
+        lock (runs) {
+            runs.Add(run);
+        }
+
+        return run.ReadAsync();
+    }
+
+    public IAsyncEnumerable<IReadOnlyList<string>> ListFilesAsync(
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    ) => inner.ListFilesAsync(excludes, cancellationToken);
+
+    public ValueTask DisposeAsync() => inner.DisposeAsync();
+}

@@ -418,6 +418,24 @@
       "notes": "«Найти далее», «Найти ранее», as in VS Code and Windows. The noun is «поиск»"
     },
     {
+      "term": "search",
+      "translation": "искать, поиск",
+      "context": "What is done in all the files of the open folder, and the panel's page for it",
+      "notes": "VS Code's"
+    },
+    {
+      "term": "result",
+      "translation": "результат",
+      "context": "A match a search found in the files of the open folder",
+      "notes": "VS Code's. In the open file, it's «совпадение»"
+    },
+    {
+      "term": "files to include, files to exclude",
+      "translation": "включаемые файлы, исключаемые файлы",
+      "context": "The search page's fields for the patterns of the only files to search, and of those not to",
+      "notes": "A pattern is «шаблон»"
+    },
+    {
       "term": "replace",
       "translation": "заменить",
       "context": "To put other text in place of a match",

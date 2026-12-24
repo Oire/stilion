@@ -612,6 +612,30 @@
       "notes": "From VS Code and Notepad++. The noun is recherche, feminine"
     },
     {
+      "term": "search",
+      "translation": "rechercher, recherche",
+      "avoid": [
+        "chercher"
+      ],
+      "context": "What is done in all the files of the open folder, and the panel's page for it",
+      "notes": "Feminine; from VS Code"
+    },
+    {
+      "term": "result",
+      "translation": "résultat",
+      "avoid": [
+        "correspondance"
+      ],
+      "context": "A match a search found in the files of the open folder",
+      "notes": "Masculine; from VS Code. In the open file, it's an occurrence"
+    },
+    {
+      "term": "files to include, files to exclude",
+      "translation": "fichiers à inclure, fichiers à exclure",
+      "context": "The search page's fields for the patterns of the only files to search, and of those not to",
+      "notes": "From VS Code"
+    },
+    {
       "term": "replace",
       "translation": "remplacer",
       "avoid": [

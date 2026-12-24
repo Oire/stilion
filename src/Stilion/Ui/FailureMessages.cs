@@ -8,8 +8,8 @@ namespace Oire.Stilion.Ui;
 /// <summary>
 /// What the user is told, in one sentence, when a file or folder couldn't be changed: the messages
 /// the explorer and the documents share, built from a <see cref="WorkspaceError"/> and the item's name,
-/// why one of the app's own files couldn't be (<see cref="Reason"/>), that the clipboard is in use, and that
-/// ripgrep is missing or couldn't be downloaded.
+/// why one of the app's own files couldn't be (<see cref="Reason"/>), that the clipboard is in use, why the open
+/// folder couldn't be searched, and that ripgrep is missing or couldn't be downloaded.
 /// </summary>
 internal static class FailureMessages {
     /// <summary>
@@ -30,6 +30,19 @@ internal static class FailureMessages {
     /// </summary>
     // TRANSLATORS: ripgrep is the name of the program that searches the files.
     public static string RipgrepMissing => _("Search needs ripgrep, which wasn't found.");
+
+    /// <summary>
+    /// What the user is told when the files of the open folder, <paramref name="folder"/>, couldn't be searched, for
+    /// <paramref name="error"/>; <see cref="RipgrepMissing"/> is for <see cref="WorkspaceError.ToolMissing"/>.
+    /// </summary>
+    public static string Search(string folder, WorkspaceError error) => error switch {
+        // TRANSLATORS: {0} is the folder's path.
+        WorkspaceError.NotFound => _("The folder {0} isn't there anymore.", folder),
+        // TRANSLATORS: {0} is the folder's path.
+        WorkspaceError.AccessDenied => _("You don't have permission to search {0}.", folder),
+        // TRANSLATORS: {0} is the folder's path.
+        _ => _("Stilion couldn't search {0}. The log has the details.", folder),
+    };
 
     /// <summary>What the user is told when ripgrep couldn't be downloaded, for <paramref name="error"/>.</summary>
     public static string DownloadRipgrep(ToolDownloadError error) => error switch {

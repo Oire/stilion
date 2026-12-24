@@ -34,6 +34,30 @@ public sealed class LabelFitTests {
         String.Join('\n', problems).Should().BeEmpty();
     });
 
+    // The panel has the room the window gives it, a third of it at first, and its labels wrap under each other.
+    [Theory]
+    [MemberData(nameof(MnemonicTests.Languages), MemberType = typeof(MnemonicTests))]
+    public Task TheSearchPageShowsItsLabelsWholeWithRoomForResults(string language) => Gui.Run(() => {
+        using var scope = language == InterfaceLanguages.English
+            ? new InterfaceLanguageScope(language)
+            : new InterfaceLanguageScope(language, PoCatalog.For(language));
+
+        WindowCatalog.WithSearchPage(window => {
+            MainWindowBuilder.ShowInBackground(window);
+            var page = window.SearchPane;
+            page.ShowProblem(String.Empty);
+            var labels = page.Children
+                // How the search goes wraps by itself, a pixel lower than its best height.
+                .Where(control => control is StaticText or Button or CheckBox && control.IsShown && control != page.Status)
+                .ToList();
+
+            labels.Should().HaveCount(8, "three fields and the results, three check boxes and a button");
+            page.Status!.Size.Width.Should().BeGreaterThan(page.Status.BestSize.Width);
+            String.Join('\n', labels.Where(static label => IsCutOff(label)).Select(static label => label.Label)).Should().BeEmpty();
+            page.Tree!.Size.Height.Should().BeGreaterThan(window.FromDip(40), "a few results show too");
+        });
+    });
+
     // A list, which has no best width of its own to compare: its titles were cut off in most languages.
     [Theory]
     [MemberData(nameof(MnemonicTests.Languages), MemberType = typeof(MnemonicTests))]

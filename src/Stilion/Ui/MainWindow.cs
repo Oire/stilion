@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Documents;
 using Oire.Stilion.Editing;
@@ -7,6 +8,7 @@ using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Notifications;
+using Oire.Stilion.Search;
 using Oire.Stilion.Services;
 using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Services.Session;
@@ -240,6 +242,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             NotificationsPane.FocusPage,
             NotificationsPane.Build
         ));
+        SearchPane = new SearchPane(BottomPane);
+        BottomPane.Add(new BottomPanePage(
+            SearchPane.PageName,
+            SearchPane.PageTitle,
+            SearchPane,
+            SearchPane.FocusPage,
+            SearchPane.Build
+        ));
+        Search = new SearchController(this, SearchPane);
         PanelSplitter.SetPanes(Tabs, BottomPane);
         Splitter.SetPanes(PanelSplitter, Explorer);
         NavigatedPane editorPane = new(Tabs, Tabs.FocusCurrent);
@@ -338,6 +349,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             catalog.LanguagesChanged -= OnLanguagesChanged;
             Notifications.Changed -= OnNotificationsChanged;
             Notifications.Remove(this);
+            Search.Stop();
             Recent.Dispose();
             AutoSaver.Dispose();
             DiskWatcher.Dispose();
@@ -421,6 +433,12 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
     /// <summary>The bottom pane's Notifications page.</summary>
     internal NotificationsPane NotificationsPane { get; }
+
+    /// <summary>The bottom pane's search page.</summary>
+    internal SearchPane SearchPane { get; }
+
+    /// <summary>Searches the open folder's files for what the search page asks.</summary>
+    internal SearchController Search { get; }
 
     /// <summary>
     /// Brings the window to the front, shown, restored if it's minimized, and made the foreground window
@@ -519,6 +537,18 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <exception cref="InvalidOperationException">The file's language has no grammar.</exception>
     internal ColoringController Coloring => Page.Coloring;
 
+    /// <summary>
+    /// The text field with the focus in a pane, such as the search page's, which Edit's commands work on then, as
+    /// everywhere in Windows; null when the focus is in the editor, a dialog or no field. wxWidgets leaves most of their
+    /// shortcuts to the field, but not Ctrl+Z when it has nothing to undo, nor Ctrl+Y: those would change the editor's
+    /// text unseen.
+    /// </summary>
+    private TextCtrl? FocusedField =>
+        Window.FindFocus() is TextCtrl focused && Navigator.Current is { } pane && !ReferenceEquals(pane.Window, Tabs) ? focused : null;
+
+    /// <summary>What Edit's commands work on: the field with the focus, or else the current editor; null for neither.</summary>
+    private TextCtrl? EditedText => FocusedField ?? Tabs.Current?.Editor;
+
     /// <summary>The window's commands, which its menus are built from.</summary>
     internal CommandCatalog Commands { get; }
 
@@ -587,25 +617,26 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
     /// <summary>
     /// Gives a key to what takes it before the focused control has it, in this order: Ctrl+Tab's switcher, whose
-    /// Escape stays where it was wherever the focus is; a chord; the Notifications page's own keys; Escape while
-    /// Check for Updates waits for its answer or ripgrep downloads; and F6 and Escape between the panes. The window's
-    /// <c>CharHook</c> gives it every key.
+    /// Escape stays where it was wherever the focus is; a chord; the Notifications page's own keys; Enter in the search
+    /// page's fields; Escape while Check for Updates waits for its answer or ripgrep downloads; and F6 and Escape between
+    /// the panes. The window's <c>CharHook</c> gives it every key.
     /// </summary>
     /// <returns>Whether one took it; one that wasn't taken goes on to the focused control.</returns>
     internal bool HandleKey(KeyCode key, KeyModifiers modifiers) =>
         Switcher.HandleKey(key)
         || Chords.HandleKey(key, modifiers)
         || NotificationsPane.HandleKey(key, modifiers)
+        || SearchPane.HandleKey(key, modifiers)
         || (key == KeyCode.Escape && modifiers == KeyModifiers.None && CancelWait())
         || Navigator.HandleKey(key, modifiers);
 
     /// <summary>
-    /// Ends the check for updates or the download of ripgrep the window waits for, wherever the focus is but in a field
-    /// being edited, such as the explorer's rename field, which Escape cancels.
+    /// Ends the check for updates or the download of ripgrep the window waits for, wherever the focus is but in the
+    /// explorer's rename field, whose edit Escape cancels.
     /// </summary>
     /// <returns>Whether there was one to end.</returns>
     private bool CancelWait() =>
-        (Window.FindFocus() is not TextCtrl || ReferenceEquals(Navigator.Current?.Window, Tabs))
+        !PaneNavigator.IsRenameField(Window.FindFocus())
         && (updates?.CancelCheck(this) == true || RipgrepController.CancelDownload(this));
 
     /// <summary>What a field of the status bar shows.</summary>
@@ -738,6 +769,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// its files follow, if it could start one, rather than watches of their own.
     /// </summary>
     private async Task ShowFolderAsync(LocalWorkspace workspace) {
+        Search.Forget();
         Workspace = workspace;
         ShowTitle();
         await Explorer.ShowFolderAsync(workspace, settings.Current.Files.Excludes);
@@ -786,6 +818,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             BottomPaneVisible = PanelSplitter.IsPaneShown,
             BottomPaneHeight = PanelSplitter.PaneSize,
             BottomPanePage = BottomPane.Current?.Name,
+            Search = SearchPane.State,
             Tabs = tabs,
             ActiveTab = Tabs.Current is { } current ? kept.IndexOf(current) : -1,
             RecentlyUsed = [.. Tabs.RecentlyUsed.Select(page => kept.IndexOf(page)).Where(index => index >= 0)],
@@ -1407,9 +1440,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Group = 0,
             Label = _("&Undo"),
             Shortcut = "Ctrl+Z",
-            // The page's, not the control's, so its edit is raised as an undo.
-            Run = () => Tabs.Current?.Undo(),
-            IsEnabled = () => Tabs.Current?.Editor.CanUndo == true,
+            Run = () => {
+                if (FocusedField is { } field) {
+                    field.Undo();
+                } else {
+                    // The page's, not the control's, so its edit is raised as an undo.
+                    Tabs.Current?.Undo();
+                }
+            },
+            IsEnabled = () => EditedText?.CanUndo == true,
             Refused = UndoAnnouncer.AnnounceNothingToUndo,
         });
         Commands.Add(new AppCommand {
@@ -1420,7 +1459,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Shortcut = "Ctrl+Y",
             ExtraShortcuts = ["Ctrl+Shift+Z"],
             Run = () => Tabs.Current?.Redo(),
-            IsEnabled = () => Tabs.Current?.Editor.CanRedo == true,
+            // A field can't: Windows would undo there instead.
+            IsEnabled = () => FocusedField is null && Tabs.Current?.Editor.CanRedo == true,
             Refused = UndoAnnouncer.AnnounceNothingToRedo,
         });
         Commands.Add(new AppCommand {
@@ -1429,8 +1469,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Group = 1,
             Label = _("Cu&t"),
             Shortcut = "Ctrl+X",
-            Run = () => Tabs.Current?.Editor.Cut(),
-            IsEnabled = () => Tabs.Current?.Editor.CanCut == true,
+            Run = () => EditedText?.Cut(),
+            IsEnabled = () => EditedText?.CanCut == true,
         });
         Commands.Add(new AppCommand {
             Id = CommandId.Copy,
@@ -1438,8 +1478,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Group = 1,
             Label = _("&Copy"),
             Shortcut = "Ctrl+C",
-            Run = () => Tabs.Current?.Editor.Copy(),
-            IsEnabled = () => Tabs.Current?.Editor.CanCopy == true,
+            Run = () => EditedText?.Copy(),
+            IsEnabled = () => EditedText?.CanCopy == true,
         });
         Commands.Add(new AppCommand {
             Id = CommandId.Paste,
@@ -1448,8 +1488,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Label = _("&Paste"),
             Shortcut = "Ctrl+V",
             // Through WM_PASTE, which the page turns into a plain-text paste.
-            Run = () => Tabs.Current?.Editor.Paste(),
-            IsEnabled = () => Tabs.Current?.Editor.CanPaste == true,
+            Run = () => EditedText?.Paste(),
+            IsEnabled = () => EditedText?.CanPaste == true,
         });
         Commands.Add(new AppCommand {
             Id = CommandId.Delete,
@@ -1457,9 +1497,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Group = 1,
             Label = _("&Delete"),
             // No shortcut: the Delete key stays the editor's own.
-            Run = () => Tabs.Current?.DeleteSelection(),
+            Run = () => {
+                if (FocusedField is { } field) {
+                    field.Remove(field.SelectionStart..(field.SelectionStart + field.SelectionLength));
+                } else {
+                    Tabs.Current?.DeleteSelection();
+                }
+            },
             // What can be cut can be deleted: a selection, in an editor that isn't read-only.
-            IsEnabled = () => Tabs.Current?.Editor.CanCut == true,
+            IsEnabled = () => EditedText?.CanCut == true,
         });
         // Where Notepad has them, before Go to Line.
         Commands.Add(new AppCommand {
@@ -1515,8 +1561,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Label = _("Select &All"),
             Shortcut = "Ctrl+A",
             // The text alone: SelectAll would take RichEdit's final paragraph mark too.
-            Run = () => Tabs.Current?.Editor.Select(0..Tabs.Current.Editor.LastPosition),
-            IsEnabled = () => Tabs.Current?.Editor.LastPosition > 0,
+            Run = () => EditedText?.Select(0..EditedText.LastPosition),
+            IsEnabled = () => EditedText?.LastPosition > 0,
         });
 
         Commands.Add(new AppCommand {
@@ -1596,6 +1642,16 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Run = () => ResizePanel(PanelSplitter.Shrink(), _("The panel can't get any shorter.")),
             IsEnabled = () => PanelSplitter.IsPaneShown,
             Refused = RefuseHiddenPanel,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.Search,
+            Menu = CommandMenu.View,
+            Group = -1,
+            // TRANSLATORS: Shows the page of the panel where all the files of the open folder are searched: a noun.
+            Label = _("Sear&ch"),
+            // VS Code's.
+            Shortcut = "Ctrl+Shift+F",
+            Run = ShowSearch,
         });
         Commands.Add(new AppCommand {
             Id = CommandId.Notifications,
@@ -2320,6 +2376,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 Navigator.FocusEditor();
             }
 
+            Search.Stop();
             PanelSplitter.HidePane();
             Announcer.Announce(_("The panel is hidden."), AnnouncementPriority.Medium);
             return;
@@ -2337,6 +2394,22 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         BottomPane.Select(NotificationsPane.PageName);
         PanelSplitter.ShowPane();
         NotificationsPane.ShowNotification(notification);
+    }
+
+    /// <summary>
+    /// View, Search: shows the bottom pane on its search page, the focus in the field for what to search for, filled
+    /// with the editor's selection when that is on one line. From the page itself, the field keeps what it holds: the
+    /// user goes back to it to change it.
+    /// </summary>
+    private void ShowSearch() {
+        var isThere = Window.FindFocus() is { } focused && SearchPane.IsDescendant(focused);
+        var selected = !isThere && Tabs.Current is { } page ? FindReplaceController.SelectionOnOneLine(page) : null;
+        BottomPane.Select(SearchPane.PageName);
+        PanelSplitter.ShowPane();
+        SearchPane.FocusQuery(
+            // As Find does: the text itself, whatever it means in a regular expression.
+            selected is not null && SearchPane.State.RegularExpression ? Regex.Escape(selected) : selected
+        );
     }
 
     /// <summary>Whether no dialog is open over the window, which would have the focus.</summary>
@@ -2446,6 +2519,10 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     private void RestoreBottomPane(WindowState state) {
         if (state.BottomPaneHeight is { } height) {
             PanelSplitter.PaneSize = height;
+        }
+
+        if (state.Search is { } search) {
+            SearchPane.State = search;
         }
 
         if (state.BottomPanePage is { } name && !BottomPane.Select(name)) {

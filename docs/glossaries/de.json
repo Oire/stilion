@@ -590,6 +590,30 @@
       "notes": "The noun is „Suche“. Find Next is „Weitersuchen“, VS Code's and Notepad++'s; Find Previous „Rückwärts suchen“, Notepad++'s"
     },
     {
+      "term": "search",
+      "translation": "suchen, Suche",
+      "avoid": [
+        "finden"
+      ],
+      "context": "What is done in all the files of the open folder, and the panel's page for it",
+      "notes": "„durchsuchen“ with the folder as its object. VS Code's"
+    },
+    {
+      "term": "result",
+      "translation": "Ergebnis",
+      "avoid": [
+        "Fund"
+      ],
+      "context": "A match a search found in the files of the open folder",
+      "notes": "Neuter, plural „Ergebnisse“. VS Code's. In the open file, it's a „Treffer“"
+    },
+    {
+      "term": "files to include, files to exclude",
+      "translation": "einzuschließende Dateien, auszuschließende Dateien",
+      "context": "The search page's fields for the patterns of the only files to search, and of those not to",
+      "notes": "VS Code's"
+    },
+    {
       "term": "replace",
       "translation": "ersetzen",
       "context": "To put other text in place of a match",

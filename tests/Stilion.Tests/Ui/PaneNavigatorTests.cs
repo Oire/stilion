@@ -407,14 +407,22 @@ public sealed class PaneNavigatorTests: IDisposable {
     });
 
     [Fact]
-    public Task EscapeInTheBottomPaneReturnsToTheEditorButNotFromAField() => WithPanes((panes, navigator, _, _) => {
+    public Task EscapeInTheBottomPaneReturnsToTheEditorButNotFromATreesRenameField() => WithPanes((panes, navigator, _, _) => {
         panes[2].Focus();
         navigator.HandleKey(KeyCode.Escape, KeyModifiers.None).Should().BeTrue();
         navigator.Current.Should().BeSameAs(panes[1]);
 
-        var field = new TextCtrl(panes[2].Window);
-        field.SetFocus();
-        navigator.HandleKey(KeyCode.Escape, KeyModifiers.None).Should().BeFalse("a field cancels its own edit");
+        // A field of a page, such as what to search for, has nothing for Escape to cancel.
+        new TextCtrl(panes[2].Window).SetFocus();
+        navigator.HandleKey(KeyCode.Escape, KeyModifiers.None).Should().BeTrue();
+        navigator.Current.Should().BeSameAs(panes[1]);
+
+        TreeCtrl tree = new(panes[2].Window, style: TreeCtrlStyle.EditLabels);
+        tree.SetFocus();
+        tree.EditLabel(tree.AddRoot("a.txt"));
+        var field = Window.FindFocus();
+        field.Should().BeOfType<TextCtrl>();
+        navigator.HandleKey(KeyCode.Escape, KeyModifiers.None).Should().BeFalse("the field cancels its own edit");
         Window.FindFocus().Should().BeSameAs(field);
     });
 

@@ -74,5 +74,22 @@ window, what gives its first control the focus (F6 lands there), and what makes 
 - Its letters share Alt with the menu bar: `WindowCatalog` has the panel shown.
 - The panel's keys are the window's (`PaneNavigator`, `ChordHandler`): F6, Escape, Ctrl+K Up and Down. A page's own
   keys go through `MainWindow.HandleKey`, which its `CharHook` gives every key, as `NotificationsPane.HandleKey` does.
+- **Escape in a page's field goes back to the editor**, as from its other controls; only a tree's own rename field keeps it.
+- **Edit's commands work on the field with the focus** (`MainWindow.FocusedField`): wxWidgets leaves most of their
+  shortcuts to a field, but not Ctrl+Z when it has nothing to undo, nor Ctrl+Y, which would then change the editor's text.
 - A page that may be empty says so as the user comes to it (`NotificationsPane.FocusPage`): a screen reader reads an
   empty list as its name alone.
+
+## The search page
+
+`SearchPane` has the fields and the tree of results, `SearchController` runs the search and says how it ended, once.
+
+- **Filling the tree is silent**, wherever the focus is: items are only added at the end, in the order ripgrep found them,
+  and stay where they are. `SearchResultsSilenceTests` listen on MSAA and UI Automation.
+- **Take the selection off before deleting items of a tree** (`TreeCtrl.Unselect`). As the selected item goes, wxWidgets
+  selects its neighbors one after the other, which a screen reader reads, and gives the tree the focus, wherever that was.
+- A new name of the item the user is on is read at once, so a file's new count waits until they leave it.
+- **Many results come and go in parts**, so the window takes keys in between: each batch is shown before the next is
+  asked for, and at most 500 files leave the tree at a time. Windows needs longer for each root of a tree the more there
+  are: 20,000 files with one result each take over two seconds to go, 4,000 a fifth of a second.
+- Another search, another folder, hiding the panel and closing the window stop the search under way.

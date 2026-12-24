@@ -1,0 +1,277 @@
+using AwesomeAssertions;
+using AwesomeAssertions.Execution;
+using Oire.Stilion.Tests.Search;
+using Oire.Stilion.Tests.Ui;
+using Oire.Stilion.Utils.Constants;
+using WxKit;
+
+namespace Oire.Stilion.Tests.Accessibility;
+
+/// <summary>
+/// Search results fill the tree, and leave it for the next search's, without a word from a screen reader: no focus, no
+/// selection, and no new name of what the user is on, neither on MSAA nor on UI Automation, wherever the focus is. The
+/// control tests come first: the user's own keys, and a count shown at once, are heard on both.
+/// </summary>
+/// <remarks>
+/// Filling a tree raises events of items made, and new names of items the user isn't on, which screen readers leave
+/// unsaid: they follow the focus.
+/// </remarks>
+public sealed class SearchResultsSilenceTests {
+    /// <summary>How long events that shouldn't come are given to come.</summary>
+    private static readonly TimeSpan QuietPeriod = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// Runs <paramref name="act"/> on the window <paramref name="prepare"/> left as the test wants it, while both
+    /// recorders listen to the tree.
+    /// </summary>
+    /// <returns>The events of the focus, the selection and names on each.</returns>
+    private static async Task<(IReadOnlyList<RecordedWinEvent> Msaa, IReadOnlyList<string> Uia)> Record(
+        Func<SearchWindow, Task> prepare,
+        Func<SearchWindow, Task> act
+    ) {
+        TaskCompletionSource<nint> prepared = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource listened = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        IReadOnlyList<RecordedWinEvent> msaa = [];
+        var running = SearchWindow.Run(async search => {
+            try {
+                search.Open();
+                await prepare(search);
+                prepared.SetResult(search.Tree.NativeHandle);
+            } catch (Exception error) {
+                prepared.SetException(error);
+                throw;
+            }
+
+            using WinEventRecorder recorder = new(search.Tree.NativeHandle);
+            await listening.Task;
+            recorder.Clear();
+            await act(search);
+            await Task.Delay(QuietPeriod);
+            msaa = [
+                .. recorder.Events.Where(static recorded => recorded.EventType is
+                    WinEvent.ObjectFocus or WinEvent.ObjectSelection or WinEvent.ObjectNameChange),
+            ];
+            listened.SetResult();
+        });
+        IReadOnlyList<string> uia = [];
+        // Off the GUI thread, which goes on taking work meanwhile.
+        var window = await prepared.Task;
+        using (UiaTreeEventRecorder recorder = new(window)) {
+            await Task.Delay(QuietPeriod, TestContext.Current.CancellationToken);
+            recorder.Clear();
+            listening.SetResult();
+            await Task.WhenAny(listened.Task, running);
+            uia = recorder.Events;
+        }
+
+        await running;
+        return (msaa, uia);
+    }
+
+    private static async Task ExpectSilence(Func<SearchWindow, Task> prepare, Func<SearchWindow, Task> act) {
+        var (msaa, uia) = await Record(prepare, act);
+
+        using AssertionScope scope = new();
+        msaa.Should().BeEmpty();
+        uia.Should().BeEmpty();
+    }
+
+    /// <summary>A search that found a file with two matches, and goes on.</summary>
+    private static async Task<SearchRun> StartSearch(SearchWindow search) {
+        var run = await search.PressEnter();
+        run.Find("a.cs", 2);
+        await search.WaitForFiles(1);
+        return run;
+    }
+
+    /// <summary>Selects the first file with the user's own key, the focus in the tree.</summary>
+    private static void SelectFirst(SearchWindow search) {
+        search.Tree.SetFocus();
+        KeyPresser.PressKey(search.Tree.NativeHandle, KeyPresser.DownArrow);
+        KeyPresser.PressKey(search.Tree.NativeHandle, KeyPresser.UpArrow);
+        search.Tree.Selection.Should().Be(search.Pane.Files[0].Item);
+    }
+
+    [Fact]
+    public async Task BothRecordersHearTheUsersKeys() {
+        var (msaa, uia) = await Record(
+            async search => {
+                var run = await StartSearch(search);
+                run.Find("b.cs", 1);
+                await search.WaitForFiles(2);
+                SelectFirst(search);
+            },
+            static search => {
+                KeyPresser.PressKey(search.Tree.NativeHandle, KeyPresser.DownArrow);
+                return Task.CompletedTask;
+            }
+        );
+
+        msaa.Select(static recorded => recorded.EventType).Should().Contain([WinEvent.ObjectFocus, WinEvent.ObjectSelection]);
+        uia.Should().Contain("selected: b.cs, 1 result");
+    }
+
+    [Fact]
+    public async Task BothRecordersHearANewNameOfTheSelectedFile() {
+        var (msaa, uia) = await Record(
+            async search => {
+                await StartSearch(search);
+                SelectFirst(search);
+            },
+            static search => {
+                search.Tree.SetItemText(search.Pane.Files[0].Item!.Value, "new");
+                return Task.CompletedTask;
+            }
+        );
+
+        msaa.Select(static recorded => recorded.EventType).Should().NotBeEmpty().And.OnlyContain(static type => type == WinEvent.ObjectNameChange);
+        uia.Should().Contain("name: new");
+    }
+
+    [Fact]
+    public Task ResultsComeSilentlyWithTheFocusInTheField() => ExpectSilence(
+        static _ => Task.CompletedTask,
+        static async search => {
+            var run = await StartSearch(search);
+            run.Find("b.cs", 1);
+            run.End(3, 2);
+            await search.WaitForEnd();
+            search.Pane.QueryField!.HasFocus.Should().BeTrue();
+            search.Tree.Selection.Should().BeNull();
+        }
+    );
+
+    // Windows selects a tree's first item as the tree takes the focus, never as the item comes.
+    [Fact]
+    public Task TheFirstResultsComeSilentlyWithTheFocusInTheEmptyTree() => ExpectSilence(
+        static search => {
+            search.Tree.SetFocus();
+            return Task.CompletedTask;
+        },
+        static async search => {
+            search.Pane.QueryField!.Value.Should().Be("red");
+            var searching = search.Controller.SearchAsync();
+            await Gui.WaitUntil(() => search.Workspace.Runs.Count == 1);
+            var run = search.Workspace.Runs[0];
+            run.Find("a.cs", 2);
+            run.Find("b.cs", 1);
+            run.End(3, 2);
+            await searching;
+            search.Tree.HasFocus.Should().BeTrue();
+            search.Tree.Selection.Should().BeNull();
+        }
+    );
+
+    // The user reads the first file while its other matches, and other files, still come.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ResultsLeaveTheUserOnTheirItem(bool isOnMatch) {
+        SearchRun? run = null;
+        await ExpectSilence(
+            async search => {
+                run = await StartSearch(search);
+                SelectFirst(search);
+                if (isOnMatch) {
+                    var file = search.Pane.Files[0];
+                    search.Tree.Expand(file.Item!.Value);
+                    search.Tree.SelectItem(file.Matches[1].Item!.Value);
+                }
+            },
+            async search => {
+                var file = search.Pane.Files[0];
+                var selected = search.Tree.Selection;
+                run!.Find("b.cs", 1);
+                await search.WaitForFiles(2);
+                if (!isOnMatch) {
+                    // More of the file the user is on.
+                    run.Find("a.cs", 3, line: 10);
+                    await Gui.WaitUntil(() => file.Matches.Count == 5);
+                }
+
+                run.End(6, 2);
+                await search.WaitForEnd();
+                search.Tree.HasFocus.Should().BeTrue();
+                search.Tree.Selection.Should().Be(selected);
+                search.Tree.GetItemText(file.Item!.Value).Should().Be("a.cs, 2 results");
+            }
+        );
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task TheCountThatWaitedIsShownOnceTheUserLeavesTheFile(bool isInTheTree) => SearchWindow.Run(async search => {
+        search.Open();
+        var run = await StartSearch(search);
+        run.Find("b.cs", 1);
+        await search.WaitForFiles(2);
+        SelectFirst(search);
+        run.Find("a.cs", 3, line: 10);
+        await Gui.WaitUntil(() => search.Pane.Files[0].Matches.Count == 5);
+        search.FileTexts[0].Should().Be("a.cs, 2 results");
+
+        if (isInTheTree) {
+            KeyPresser.PressKey(search.Tree.NativeHandle, KeyPresser.DownArrow);
+        } else {
+            search.Window.Tabs.FocusCurrent();
+        }
+
+        await Gui.WaitUntil(() => search.FileTexts[0] == "a.cs, 5 results");
+        // Not on it, the next ones show at once.
+        run.Find("a.cs", 1, line: 20);
+        await Gui.WaitUntil(() => search.FileTexts[0] == "a.cs, 6 results");
+    });
+
+    // As the selected item goes, wxWidgets would select its neighbors one after the other, and give the tree the focus.
+    [Fact]
+    public async Task ANewSearchTakesTheOldResultsAwayWithTheFocusStillInTheField() {
+        var (msaa, uia) = await Record(
+            static async search => {
+                var run = await StartSearch(search);
+                run.Find("b.cs", 1);
+                run.End(3, 2);
+                await search.WaitForEnd();
+                SelectFirst(search);
+                search.Pane.QueryField!.SetFocus();
+            },
+            static async search => {
+                await search.PressEnter();
+                search.Tree.IsEmpty.Should().BeTrue();
+                search.Pane.QueryField!.HasFocus.Should().BeTrue();
+            }
+        );
+
+        uia.Should().BeEmpty();
+        // MSAA's one event is of the tree itself, no item, while the focus is elsewhere: screen readers leave it.
+        msaa.Should().OnlyContain(static recorded => recorded.EventType == WinEvent.ObjectFocus && recorded.ChildId == 0);
+    }
+
+    // What the user was on is gone: at most the tree is named again, never a neighbor on its way out.
+    [Fact]
+    public async Task ANewSearchNamesNoOldResultWithTheFocusInTheTree() {
+        var (msaa, uia) = await Record(
+            static async search => {
+                var run = await StartSearch(search);
+                run.Find("b.cs", 1);
+                run.End(3, 2);
+                await search.WaitForEnd();
+                SelectFirst(search);
+            },
+            static async search => {
+                var searching = search.Controller.SearchAsync();
+                await Gui.WaitUntil(() => search.Workspace.Runs.Count == 2);
+                search.Workspace.Runs[1].Find("c.cs", 1);
+                search.Workspace.Runs[1].End(1, 1);
+                await searching;
+                search.Tree.HasFocus.Should().BeTrue();
+                search.Tree.Selection.Should().BeNull();
+            }
+        );
+
+        msaa.Should().OnlyContain(static recorded => recorded.EventType == WinEvent.ObjectFocus && recorded.ChildId == 0)
+            .And.HaveCountLessThan(2);
+        uia.Should().OnlyContain(static recorded => recorded == "focus: Results").And.HaveCountLessThan(2);
+    }
+}

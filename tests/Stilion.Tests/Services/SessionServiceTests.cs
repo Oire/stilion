@@ -235,6 +235,7 @@ public sealed class SessionServiceTests: IDisposable {
                     ExplorerWidth = -5,
                     BottomPaneHeight = -5,
                     BottomPanePage = " ",
+                    Search = new SearchState { Text = null!, Include = null!, Exclude = null!, WholeWord = true },
                     ActiveTab = 7,
                     RecentlyUsed = [3, -1, 0, 0],
                     Tabs = [
@@ -261,6 +262,7 @@ public sealed class SessionServiceTests: IDisposable {
         window.ExplorerWidth.Should().BeNull();
         window.BottomPaneHeight.Should().BeNull();
         window.BottomPanePage.Should().BeNull();
+        window.Search.Should().Be(new SearchState { WholeWord = true });
         window.Tabs.Should().HaveCount(2);
         window.ActiveTab.Should().Be(1, "the last tab, when the current one isn't there");
         window.RecentlyUsed.Should().Equal(0);

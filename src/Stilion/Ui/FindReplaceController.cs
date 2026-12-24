@@ -285,10 +285,8 @@ internal sealed class FindReplaceController {
 
         var lines = page.Lines;
         var start = Math.Clamp(page.Editor.SelectionStart, 0, lines.Length);
-        var length = Math.Clamp(page.Editor.SelectionLength, 0, lines.Length - start);
-        if (length > 0) {
-            var selected = page.GetText(start, length);
-            return selected.Contains(ControlText.LineBreak, StringComparison.Ordinal) ? null : selected;
+        if (Math.Min(page.Editor.SelectionLength, lines.Length - start) > 0) {
+            return SelectionOnOneLine(page);
         }
 
         var line = lines.GetLine(start);
@@ -306,6 +304,20 @@ internal sealed class FindReplaceController {
         }
 
         return wordEnd > wordStart ? lineText[wordStart..wordEnd] : null;
+    }
+
+    /// <summary>The text selected in <paramref name="page"/> when it's on one line; null for none, or for more.</summary>
+    internal static string? SelectionOnOneLine(EditorPage page) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        var start = Math.Clamp(page.Editor.SelectionStart, 0, page.Lines.Length);
+        var length = Math.Clamp(page.Editor.SelectionLength, 0, page.Lines.Length - start);
+        if (length == 0) {
+            return null;
+        }
+
+        var selected = page.GetText(start, length);
+        return selected.Contains(ControlText.LineBreak, StringComparison.Ordinal) ? null : selected;
     }
 
     /// <summary>Finds the next or previous match and selects it, or says why not.</summary>

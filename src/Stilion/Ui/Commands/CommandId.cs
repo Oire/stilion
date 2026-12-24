@@ -195,6 +195,12 @@ internal enum CommandId {
     /// </summary>
     Notifications,
 
+    /// <summary>
+    /// View, Search (Ctrl+Shift+F): the bottom pane on its search page, the focus in the field for what to search the
+    /// open folder's files for.
+    /// </summary>
+    Search,
+
     /// <summary>Help, Check for Updates: shows a newer version of Stilion, or says that there's none.</summary>
     CheckForUpdates,
 }

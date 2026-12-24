@@ -98,11 +98,12 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   prove the recorders hear typing, and hear coloring with RichEdit's own provider handed back
   (`UiaProviderBlocker.Dispose`), so a deaf recorder can't make silence pass. With the provider
   refused, the managed client hears nothing from UI Automation's proxy, typing included, so only
-  the WinEvent recorder has a control there (`docs/spikes/coloring.md`).
+  the WinEvent recorder has a control there (`docs/spikes/coloring.md`). A tree has `UiaTreeEventRecorder`, which hears
+  the focus, the selection and new names of its items.
 - **Languages.** A test in another language opens an `InterfaceLanguageScope` before its first window, which
   puts English back after the last. `SampleCatalogs` hold small catalogs of the tests' own, one of them in
   Hebrew, for what must work whatever the real catalogs say. `WindowCatalog` makes every menu and window, the side bar and
-  the panel shown, for `MnemonicTests`, `TextDirectionTests` and `LabelFitTests`: a new dialog, page or menu joins it, and
+  the panel shown, on each of its pages, for `MnemonicTests`, `TextDirectionTests` and `LabelFitTests`: a new dialog, page or menu joins it, and
   `MnemonicTests` fails until each dialog and each label with a mnemonic is there. Questions join by themselves, since
   their labels are all in `QuestionButtons`. It reads each catalog from its
   `.po` file, not from `stilion.exe`, so `Test-App.ps1 -Language <code> -NoBuild` checks one after an edit with no

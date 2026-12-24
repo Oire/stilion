@@ -516,6 +516,13 @@ internal sealed class SessionService: IDisposable {
                 // A page no longer there is the window's to put right, which knows its pages.
                 BottomPaneHeight = window.BottomPaneHeight is > 0 and <= MaximumPaneHeight ? window.BottomPaneHeight : null,
                 BottomPanePage = String.IsNullOrWhiteSpace(window.BottomPanePage) ? null : window.BottomPanePage,
+                Search = window.Search is { } search
+                    ? search with {
+                        Text = search.Text ?? String.Empty,
+                        Include = search.Include ?? String.Empty,
+                        Exclude = search.Exclude ?? String.Empty,
+                    }
+                    : null,
                 Tabs = tabs,
                 ActiveTab = window.ActiveTab >= 0 && window.ActiveTab < tabs.Count ? window.ActiveTab : tabs.Count - 1,
                 RecentlyUsed = [

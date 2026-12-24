@@ -36,6 +36,9 @@ internal sealed record WindowState {
     /// </summary>
     public string? BottomPanePage { get; set; }
 
+    /// <summary>What the fields of its search page held; null in a session from before there was one.</summary>
+    public SearchState? Search { get; set; }
+
     /// <summary>Its tabs, in their order.</summary>
     public IReadOnlyList<TabState> Tabs { get; set; } = [];
 

@@ -508,6 +508,24 @@
       "notes": "«Знайти далі», «Знайти попереднє», as in Notepad++. The noun is «пошук», also for what is done in all the files of a folder"
     },
     {
+      "term": "search",
+      "translation": "шукати, пошук",
+      "context": "What is done in all the files of the open folder, and the panel's page for it",
+      "notes": "The button is «Знайти»"
+    },
+    {
+      "term": "result",
+      "translation": "результат",
+      "context": "A match a search found in the files of the open folder",
+      "notes": "5 результатів. In the open file, it's «збіг»"
+    },
+    {
+      "term": "files to include, files to exclude",
+      "translation": "файли для включення, файли для виключення",
+      "context": "The search page's fields for the patterns of the only files to search, and of those not to",
+      "notes": "A pattern is «шаблон»"
+    },
+    {
       "term": "replace",
       "translation": "замінити",
       "context": "To put other text in place of a match"

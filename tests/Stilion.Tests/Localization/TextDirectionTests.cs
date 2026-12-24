@@ -43,6 +43,7 @@ public sealed class TextDirectionTests {
         }
 
         WindowCatalog.WithMainWindow(window => Check("Main window", window));
+        WindowCatalog.WithSearchPage(window => Check("Search page", window));
         WindowCatalog.WithDialogs(Check);
 
         others.Should().BeEmpty();
@@ -65,6 +66,12 @@ public sealed class TextDirectionTests {
             };
             foreach (var field in fields) {
                 IsLeftToRight(field).Should().BeTrue($"a field of {name}");
+            }
+        });
+        WindowCatalog.WithSearchPage(window => {
+            var page = window.SearchPane;
+            foreach (var field in (TextCtrl[])[page.QueryField!, page.IncludeField!, page.ExcludeField!]) {
+                IsLeftToRight(field).Should().BeTrue("a field of the search page");
             }
         });
     });

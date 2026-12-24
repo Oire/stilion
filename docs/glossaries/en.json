@@ -466,6 +466,30 @@
       "notes": "Search is the noun, and what is done in all the files of a folder"
     },
     {
+      "term": "search",
+      "avoid": [
+        "find in files"
+      ],
+      "context": "What is done in all the files of the open folder, and the panel's page for it",
+      "notes": "Noun and verb. Find is for the open file alone"
+    },
+    {
+      "term": "result",
+      "avoid": [
+        "hit",
+        "occurrence"
+      ],
+      "context": "A match a search found in the files of the open folder",
+      "notes": "In the open file, it's a match"
+    },
+    {
+      "term": "files to include, files to exclude",
+      "avoid": [
+        "filter"
+      ],
+      "context": "The search page's fields for the patterns of the only files to search, and of those not to"
+    },
+    {
       "term": "replace",
       "avoid": [
         "substitute"

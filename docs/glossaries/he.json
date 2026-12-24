@@ -417,6 +417,24 @@
       "notes": "Find Next is חיפוש הבא, as in Notepad++; Find Previous חיפוש הקודם"
     },
     {
+      "term": "search",
+      "translation": "חיפוש",
+      "context": "What is done in all the files of the open folder, and the panel's page for it",
+      "notes": "The same word as Find's: the page's name tells them apart"
+    },
+    {
+      "term": "result",
+      "translation": "תוצאה",
+      "context": "A match a search found in the files of the open folder",
+      "notes": "Feminine; plural תוצאות. In the open file, it's התאמה"
+    },
+    {
+      "term": "files to include, files to exclude",
+      "translation": "קבצים להכללה, קבצים להחרגה",
+      "context": "The search page's fields for the patterns of the only files to search, and of those not to",
+      "notes": "A pattern is תבנית"
+    },
+    {
       "term": "replace",
       "translation": "החלפה",
       "context": "To put other text in place of a match",

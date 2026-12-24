@@ -475,6 +475,70 @@ msgstr[2] "{0} символов табуляции"
 msgid "blank text"
 msgstr "пробельные символы"
 
+#. TRANSLATORS: Name the menu and the command, "Open &Folder...", as you translated them.
+#: Search/SearchController.cs:55 Ui/MainWindow.cs:1584
+msgid "No folder is open. To open one, use Open Folder on the File menu."
+msgstr ""
+"Нет открытой папки. Чтобы открыть папку, используйте команду «Открыть папку» "
+"в меню «Файл»."
+
+#. TRANSLATORS: Said, and shown on the search page, when the field for what to search for is empty.
+#: Search/SearchController.cs:62
+msgid "Type what to search for."
+msgstr "Введите текст, который нужно найти."
+
+#. TRANSLATORS: Shown on the search page until the search has ended.
+#: Search/SearchController.cs:71
+msgid "Searching..."
+msgstr "Идёт поиск..."
+
+#. TRANSLATORS: {0} is what the search program says is wrong, in English, such as "unclosed group".
+#: Search/SearchController.cs:89
+#, csharp-format
+msgid ""
+"There's a mistake in the regular expression or in a file pattern. Ripgrep "
+"says: {0}"
+msgstr ""
+"Ошибка в регулярном выражении или в шаблоне файлов. Программа ripgrep "
+"сообщает: {0}"
+
+#. TRANSLATORS: Shown on the search page when the user hid it before the search had ended.
+#: Search/SearchController.cs:118
+msgid "The search was stopped."
+msgstr "Поиск остановлен."
+
+#: Search/SearchController.cs:140
+msgid "No results."
+msgstr "Нет результатов."
+
+#. TRANSLATORS: Takes the place of {1} in "{0} results in {1}." and "Stopped at {0} results in {1}.": write it in the
+#. form it has there, with a preposition that is joined to the number. {0} is how many files.
+#: Search/SearchController.cs:146
+#, csharp-format
+msgctxt "search results"
+msgid "{0} file"
+msgid_plural "{0} files"
+msgstr[0] "{0} файле"
+msgstr[1] "{0} файлах"
+msgstr[2] "{0} файлах"
+
+#. TRANSLATORS: Said once a search found the most results it gives, so there may be more: {0} is that number,
+#. 20,000, and {1} is "{0} files", translated with its own plurals.
+#: Search/SearchController.cs:156
+#, csharp-format
+msgid "Stopped at {0} results in {1}."
+msgstr "Поиск остановлен на {0} результатах в {1}."
+
+#. TRANSLATORS: Said once a search has ended: {0} is how many matches it found, and {1} is "{0} files",
+#. translated with its own plurals.
+#: Search/SearchController.cs:159
+#, csharp-format
+msgid "{0} result in {1}."
+msgid_plural "{0} results in {1}."
+msgstr[0] "{0} результат в {1}."
+msgstr[1] "{0} результата в {1}."
+msgstr[2] "{0} результатов в {1}."
+
 #. TRANSLATORS: {0} is a folder's name, in answer to a command line that asked to open it.
 #: Services/CommandLineRouter.cs:223
 #, csharp-format
@@ -781,7 +845,7 @@ msgstr "&Регулярное выражение"
 msgid "&Find Next"
 msgstr "Найти &далее"
 
-#: Ui/Dialogs/FindDialog.cs:64 Ui/MainWindow.cs:1487
+#: Ui/Dialogs/FindDialog.cs:64 Ui/MainWindow.cs:1533
 msgid "Find Pre&vious"
 msgstr "Найти р&анее"
 
@@ -927,7 +991,7 @@ msgid "Do&n't Reopen"
 msgstr "&Не открывать"
 
 #: Ui/Dialogs/QuestionButtons.cs:31 Ui/Dialogs/QuestionButtons.cs:37
-#: Ui/MainWindow.cs:1291
+#: Ui/MainWindow.cs:1324
 msgid "&Save"
 msgstr "&Сохранить"
 
@@ -936,7 +1000,7 @@ msgstr "&Сохранить"
 msgid "Do&n't Save"
 msgstr "&Не сохранять"
 
-#: Ui/Dialogs/QuestionButtons.cs:34 Ui/MainWindow.cs:1304
+#: Ui/Dialogs/QuestionButtons.cs:34 Ui/MainWindow.cs:1337
 msgid "Save &As..."
 msgstr "Сохранить &как..."
 
@@ -1134,95 +1198,113 @@ msgstr "Буфер обмена занят другой программой. П
 msgid "Search needs ripgrep, which wasn't found."
 msgstr "Для поиска нужна программа ripgrep, но она не найдена."
 
+#. TRANSLATORS: {0} is the folder's path.
+#: Ui/FailureMessages.cs:40 Ui/MainWindow.cs:728
+#, csharp-format
+msgid "The folder {0} isn't there anymore."
+msgstr "Папка {0} больше не существует."
+
+#. TRANSLATORS: {0} is the folder's path.
+#: Ui/FailureMessages.cs:42
+#, csharp-format
+msgid "You don't have permission to search {0}."
+msgstr "У вас нет разрешения на поиск в папке {0}."
+
+#. TRANSLATORS: {0} is the folder's path.
+#: Ui/FailureMessages.cs:44
+#, csharp-format
+msgid "Stilion couldn't search {0}. The log has the details."
+msgstr "Не удалось выполнить поиск в папке {0}. Подробности в журнале."
+
 #. TRANSLATORS: ripgrep is the name of the program that searches the files.
-#: Ui/FailureMessages.cs:37
+#: Ui/FailureMessages.cs:50
 msgid ""
 "Stilion couldn't download ripgrep, because the connection to the server "
 "failed."
 msgstr "Не удалось загрузить ripgrep из-за сбоя соединения с сервером."
 
 #. TRANSLATORS: ripgrep is the name of the program that searches the files.
-#: Ui/FailureMessages.cs:39
+#: Ui/FailureMessages.cs:52
 msgid ""
 "The file downloaded for ripgrep isn't the right one, so Stilion deleted it."
 msgstr "Для ripgrep загружен не тот файл, поэтому он удалён."
 
 #. TRANSLATORS: ripgrep is the name of the program that searches the files.
-#: Ui/FailureMessages.cs:41
+#: Ui/FailureMessages.cs:54
 msgid "Stilion couldn't save ripgrep on the disk."
 msgstr "Не удалось сохранить ripgrep на диск."
 
 #. TRANSLATORS: ripgrep is the name of the program that searches the files.
-#: Ui/FailureMessages.cs:43
+#: Ui/FailureMessages.cs:56
 msgid "Stilion couldn't download ripgrep. The log has the details."
 msgstr "Не удалось загрузить ripgrep. Подробности в журнале."
 
 #. TRANSLATORS: {0} is the name of a file or a folder.
-#: Ui/FailureMessages.cs:49 Ui/FailureMessages.cs:63 Ui/FailureMessages.cs:77
+#: Ui/FailureMessages.cs:62 Ui/FailureMessages.cs:76 Ui/FailureMessages.cs:90
 #: Ui/Panes/ExplorerPane.cs:648
 #, csharp-format
 msgid "{0} isn't there anymore."
 msgstr "{0} больше не существует."
 
 #. TRANSLATORS: {0} is the name of a file or a folder.
-#: Ui/FailureMessages.cs:51
+#: Ui/FailureMessages.cs:64
 #, csharp-format
 msgid "You don't have permission to rename {0}."
 msgstr "У вас нет разрешения переименовать {0}."
 
 #. TRANSLATORS: {0} is the name of a file or a folder.
-#: Ui/FailureMessages.cs:54
+#: Ui/FailureMessages.cs:67
 #, csharp-format
 msgid "Stilion couldn't rename {0}. The log has the details."
 msgstr "Не удалось переименовать {0}. Подробности в журнале."
 
 #. TRANSLATORS: {0} is the name of a file or a folder.
-#: Ui/FailureMessages.cs:65
+#: Ui/FailureMessages.cs:78
 #, csharp-format
 msgid "You don't have permission to delete {0}."
 msgstr "У вас нет разрешения удалить {0}."
 
 #. TRANSLATORS: {0} is the name of a file or a folder.
-#: Ui/FailureMessages.cs:68
+#: Ui/FailureMessages.cs:81
 #, csharp-format
 msgid "Stilion couldn't move {0} to the Recycle Bin. The log has the details."
 msgstr "Не удалось переместить {0} в корзину. Подробности в журнале."
 
 #. TRANSLATORS: {0} is the name of the new file or folder, {1} of the folder it was to be in.
-#: Ui/FailureMessages.cs:79
+#: Ui/FailureMessages.cs:92
 #, csharp-format
 msgid "You don't have permission to create {0} in {1}."
 msgstr "У вас нет разрешения создать {0} в папке {1}."
 
 #. TRANSLATORS: {0} is the name of the new file or folder.
-#: Ui/FailureMessages.cs:81
+#: Ui/FailureMessages.cs:94
 #, csharp-format
 msgid "Stilion couldn't create {0}. The log has the details."
 msgstr "Не удалось создать {0}. Подробности в журнале."
 
 #. TRANSLATORS: {0} is the name of a file or a folder, {1} of the folder it's in.
-#: Ui/FailureMessages.cs:87
+#: Ui/FailureMessages.cs:100
 #, csharp-format
 msgid "There's already an item named {0} in {1}. Choose another name."
 msgstr "Имя {0} в папке {1} уже занято. Выберите другое."
 
 #. TRANSLATORS: Said after a sentence that says what Stilion couldn't do.
-#: Ui/FailureMessages.cs:96
+#: Ui/FailureMessages.cs:109
 msgid "You don't have permission."
 msgstr "У вас нет разрешения."
 
 #. TRANSLATORS: Said after a sentence that says what Stilion couldn't do.
-#: Ui/FailureMessages.cs:98
+#: Ui/FailureMessages.cs:111
 msgid "The file or folder isn't there anymore."
 msgstr "Файл или папка больше не существует."
 
 #. TRANSLATORS: Said after a sentence that says what Stilion couldn't do.
-#: Ui/FailureMessages.cs:101
+#: Ui/FailureMessages.cs:114
 msgid "Another program has the file open. Close it there and try again."
 msgstr "Файл открыт в другой программе. Закройте его там и попробуйте ещё раз."
 
 #. TRANSLATORS: Said after a sentence that says what Stilion couldn't do.
-#: Ui/FailureMessages.cs:103
+#: Ui/FailureMessages.cs:116
 msgid "The log has the details."
 msgstr "Подробности в журнале."
 
@@ -1273,13 +1355,13 @@ msgid "The regular expression has a problem. {0}"
 msgstr "В регулярном выражении ошибка. {0}"
 
 #. TRANSLATORS: {0} is the number of a line with nothing on it but spaces or tabs.
-#: Ui/FindReplaceController.cs:209
+#: Ui/FindReplaceController.cs:209 Ui/Panes/SearchPane.cs:368
 #, csharp-format
 msgid "Line {0}, blank."
 msgstr "Строка {0}, пустая."
 
 #. TRANSLATORS: {0} is the number of the line a match was found on, {1} the line's text.
-#: Ui/FindReplaceController.cs:219
+#: Ui/FindReplaceController.cs:219 Ui/Panes/SearchPane.cs:370
 #, csharp-format
 msgid "Line {0}: {1}"
 msgstr "Строка {0}: {1}"
@@ -1359,25 +1441,25 @@ msgid "Can't find {0}."
 msgstr "Не найдено: {0}."
 
 #. TRANSLATORS: The search passed the end of the file and went on from its start.
-#: Ui/FindReplaceController.cs:349
+#: Ui/FindReplaceController.cs:361
 msgid "Wrapped to the top."
 msgstr "Поиск продолжен с начала."
 
 #. TRANSLATORS: A search backwards passed the start of the file and went on from its end.
-#: Ui/FindReplaceController.cs:351
+#: Ui/FindReplaceController.cs:363
 msgid "Wrapped to the bottom."
 msgstr "Поиск продолжен с конца."
 
-#: Ui/FindReplaceController.cs:377
+#: Ui/FindReplaceController.cs:389
 msgid "No file is open."
 msgstr "Нет открытых файлов."
 
-#: Ui/FindReplaceController.cs:398
+#: Ui/FindReplaceController.cs:410
 msgid "The file is read-only, so nothing was replaced."
 msgstr "Файл доступен только для чтения, поэтому ничего не заменено."
 
 #. TRANSLATORS: Two sentences said one after the other, such as "Replaced." and "Line 12: x = 1".
-#: Ui/FindReplaceController.cs:428
+#: Ui/FindReplaceController.cs:440
 #, csharp-format
 msgctxt "two sentences"
 msgid "{0} {1}"
@@ -1389,14 +1471,8 @@ msgstr "{0} {1}"
 msgid "Code page {0}"
 msgstr "Кодовая страница {0}"
 
-#. TRANSLATORS: {0} is the folder's path.
-#: Ui/MainWindow.cs:697
-#, csharp-format
-msgid "The folder {0} isn't there anymore."
-msgstr "Папка {0} больше не существует."
-
 #. TRANSLATORS: {0} is a file's name, or several with commas between them; the plural counts them.
-#: Ui/MainWindow.cs:1046
+#: Ui/MainWindow.cs:1079
 #, csharp-format
 msgid "Stilion couldn't reopen {0}: it isn't there anymore."
 msgid_plural "Stilion couldn't reopen {0}: they aren't there anymore."
@@ -1405,7 +1481,7 @@ msgstr[1] "Больше нет на диске, поэтому не удалос
 msgstr[2] "Больше нет на диске, поэтому не удалось снова открыть: {0}."
 
 #. TRANSLATORS: {0} is a file's name, or several with commas between them. "It" is Stilion.
-#: Ui/MainWindow.cs:1056
+#: Ui/MainWindow.cs:1089
 #, csharp-format
 msgid ""
 "Stilion couldn't read the unsaved changes to {0}. It will try again next "
@@ -1416,370 +1492,368 @@ msgstr ""
 
 #. TRANSLATORS: The window's title: {0} is a file's name, or the folder's when no file is open, {1}
 #. Stilion.
-#: Ui/MainWindow.cs:1216 Ui/MainWindow.cs:2511
+#: Ui/MainWindow.cs:1249 Ui/MainWindow.cs:2588
 #, csharp-format
 msgid "{0} - {1}"
 msgstr "{0} - {1}"
 
 #. TRANSLATORS: The window's title: {0} is a file's name, {1} the open folder's, {2} Stilion.
-#: Ui/MainWindow.cs:1218
+#: Ui/MainWindow.cs:1251
 #, csharp-format
 msgid "{0} - {1} - {2}"
 msgstr "{0} - {1} - {2}"
 
 #. TRANSLATORS: In the About box.
-#: Ui/MainWindow.cs:1230
+#: Ui/MainWindow.cs:1263
 msgid "A light, fast, accessible code editor."
 msgstr "Лёгкий, быстрый и доступный редактор кода."
 
 #. TRANSLATORS: In the About box. The license's name stays in English.
-#: Ui/MainWindow.cs:1232
+#: Ui/MainWindow.cs:1265
 msgid "Licensed under the Apache License, Version 2.0."
 msgstr "Распространяется по лицензии Apache License, Version 2.0."
 
 #. TRANSLATORS: Makes a new file, in a new tab.
-#: Ui/MainWindow.cs:1246
+#: Ui/MainWindow.cs:1279
 msgid "&New"
 msgstr "Созд&ать"
 
-#: Ui/MainWindow.cs:1254
+#: Ui/MainWindow.cs:1287
 msgid "&Open..."
 msgstr "&Открыть..."
 
-#: Ui/MainWindow.cs:1262
+#: Ui/MainWindow.cs:1295
 msgid "Open &Folder..."
 msgstr "Открыть &папку..."
 
 #. TRANSLATORS: Opens a menu of the files and folders opened most recently.
-#: Ui/MainWindow.cs:1272
+#: Ui/MainWindow.cs:1305
 msgid "Open Recen&t..."
 msgstr "Открыть н&едавние..."
 
-#: Ui/MainWindow.cs:1277
+#: Ui/MainWindow.cs:1310
 msgid "No folder or file was opened recently."
 msgstr "Недавно открытых папок и файлов нет."
 
-#: Ui/MainWindow.cs:1283
+#: Ui/MainWindow.cs:1316
 msgid "New Win&dow"
 msgstr "&Новое окно"
 
-#: Ui/MainWindow.cs:1317
+#: Ui/MainWindow.cs:1350
 msgid "Save A&ll"
 msgstr "Сохранить &все"
 
 #. TRANSLATORS: Reads the file again from the disk, in another encoding.
-#: Ui/MainWindow.cs:1328
+#: Ui/MainWindow.cs:1361
 msgid "&Reopen with Encoding..."
 msgstr "Повто&рно открыть в кодировке..."
 
-#: Ui/MainWindow.cs:1340
+#: Ui/MainWindow.cs:1373
 msgid "Save &with Encoding..."
 msgstr "Сохранить в ко&дировке..."
 
 #. TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
-#: Ui/MainWindow.cs:1349
+#: Ui/MainWindow.cs:1382
 msgid "&LF (Linux and macOS)"
 msgstr "LF (для Linux &и macOS)"
 
 #. TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
-#: Ui/MainWindow.cs:1351
+#: Ui/MainWindow.cs:1384
 msgid "&CRLF (Windows)"
 msgstr "CRLF (&для Windows)"
 
 #. TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
-#: Ui/MainWindow.cs:1353
+#: Ui/MainWindow.cs:1386
 msgid "C&R (classic Mac OS)"
 msgstr "CR (для &классической Mac OS)"
 
-#: Ui/MainWindow.cs:1358
+#: Ui/MainWindow.cs:1391
 msgid "&Close Tab"
 msgstr "&Закрыть вкладку"
 
-#: Ui/MainWindow.cs:1371
+#: Ui/MainWindow.cs:1404
 msgid "Close W&indow"
 msgstr "Закры&ть окно"
 
-#: Ui/MainWindow.cs:1382
+#: Ui/MainWindow.cs:1415
 msgid "Settin&gs..."
 msgstr "Настро&йки..."
 
-#: Ui/MainWindow.cs:1391
+#: Ui/MainWindow.cs:1424
 msgid "E&xit"
 msgstr "Вы&ход"
 
-#: Ui/MainWindow.cs:1408
+#: Ui/MainWindow.cs:1441
 msgid "&Undo"
 msgstr "&Отменить"
 
-#: Ui/MainWindow.cs:1419
+#: Ui/MainWindow.cs:1458
 msgid "&Redo"
 msgstr "&Повторить"
 
-#: Ui/MainWindow.cs:1430
+#: Ui/MainWindow.cs:1470
 msgid "Cu&t"
 msgstr "&Вырезать"
 
-#: Ui/MainWindow.cs:1439
+#: Ui/MainWindow.cs:1479
 msgid "&Copy"
 msgstr "&Копировать"
 
-#: Ui/MainWindow.cs:1448
+#: Ui/MainWindow.cs:1488
 msgid "&Paste"
 msgstr "Вс&тавить"
 
-#: Ui/MainWindow.cs:1458 Ui/MainWindow.cs:1829
+#: Ui/MainWindow.cs:1498 Ui/MainWindow.cs:1885
 msgid "&Delete"
 msgstr "&Удалить"
 
-#: Ui/MainWindow.cs:1469
+#: Ui/MainWindow.cs:1515
 msgid "&Find..."
 msgstr "&Найти..."
 
-#: Ui/MainWindow.cs:1478
+#: Ui/MainWindow.cs:1524
 msgid "Find &Next"
 msgstr "Найти &далее"
 
-#: Ui/MainWindow.cs:1496
+#: Ui/MainWindow.cs:1542
 msgid "R&eplace..."
 msgstr "&Заменить..."
 
-#: Ui/MainWindow.cs:1506
+#: Ui/MainWindow.cs:1552
 msgid "&Go to Line..."
 msgstr "Пере&йти к строке..."
 
-#: Ui/MainWindow.cs:1515
+#: Ui/MainWindow.cs:1561
 msgid "Select &All"
 msgstr "Выделить в&сё"
 
 #. TRANSLATORS: Shows or hides the explorer, the tree of the open folder's files. Not Windows' File
 #. Explorer.
-#: Ui/MainWindow.cs:1529
+#: Ui/MainWindow.cs:1575
 msgid "&Explorer"
 msgstr "&Проводник"
 
-#. TRANSLATORS: Name the menu and the command, "Open &Folder...", as you translated them.
-#: Ui/MainWindow.cs:1538
-msgid "No folder is open. To open one, use Open Folder on the File menu."
-msgstr ""
-"Нет открытой папки. Чтобы открыть папку, используйте команду «Открыть папку» "
-"в меню «Файл»."
-
 #. TRANSLATORS: The side bar is the part of the window on the left that holds the explorer.
-#: Ui/MainWindow.cs:1550
+#: Ui/MainWindow.cs:1596
 msgid "Wi&der Side Bar"
 msgstr "&Расширить боковую панель"
 
-#: Ui/MainWindow.cs:1552
+#: Ui/MainWindow.cs:1598
 msgid "The side bar can't get any wider."
 msgstr "Боковую панель больше нельзя расширить."
 
-#: Ui/MainWindow.cs:1560
+#: Ui/MainWindow.cs:1606
 msgid "&Narrower Side Bar"
 msgstr "Су&зить боковую панель"
 
-#: Ui/MainWindow.cs:1562
+#: Ui/MainWindow.cs:1608
 msgid "The side bar can't get any narrower."
 msgstr "Боковую панель больше нельзя сузить."
 
 #. TRANSLATORS: Shows or hides the panel, the part of the window under the editor.
-#: Ui/MainWindow.cs:1571
+#: Ui/MainWindow.cs:1617
 msgid "P&anel"
 msgstr "П&анель"
 
-#: Ui/MainWindow.cs:1584
+#: Ui/MainWindow.cs:1630
 msgid "Talle&r Panel"
 msgstr "&Увеличить высоту панели"
 
-#: Ui/MainWindow.cs:1586
+#: Ui/MainWindow.cs:1632
 msgid "The panel can't get any taller."
 msgstr "Высоту панели больше нельзя увеличить."
 
-#: Ui/MainWindow.cs:1594
+#: Ui/MainWindow.cs:1640
 msgid "&Shorter Panel"
 msgstr "У&меньшить высоту панели"
 
-#: Ui/MainWindow.cs:1596
+#: Ui/MainWindow.cs:1642
 msgid "The panel can't get any shorter."
 msgstr "Высоту панели больше нельзя уменьшить."
 
+#. TRANSLATORS: Shows the page of the panel where all the files of the open folder are searched: a noun.
+#: Ui/MainWindow.cs:1651
+msgid "Sear&ch"
+msgstr "П&оиск"
+
 #. TRANSLATORS: Shows the list of notifications, in the panel.
-#: Ui/MainWindow.cs:1605
+#: Ui/MainWindow.cs:1661
 msgid "N&otifications"
 msgstr "Ув&едомления"
 
 #. TRANSLATORS: Moves the focus to the next part of the window: the explorer, the editor or the panel.
-#: Ui/MainWindow.cs:1616
+#: Ui/MainWindow.cs:1672
 msgid "Ne&xt Pane"
 msgstr "&Следующая область окна"
 
 #. TRANSLATORS: Moves the focus to the part of the window before this one.
-#: Ui/MainWindow.cs:1625
+#: Ui/MainWindow.cs:1681
 msgid "&Previous Pane"
 msgstr "Пре&дыдущая область окна"
 
-#: Ui/MainWindow.cs:1635
+#: Ui/MainWindow.cs:1691
 msgid "&Word Wrap"
 msgstr "Пере&нос по словам"
 
 #. TRANSLATORS: The programming language the open file is colored as.
-#: Ui/MainWindow.cs:1647
+#: Ui/MainWindow.cs:1703
 msgid "Change &Language..."
 msgstr "&Изменить язык программирования..."
 
 #. TRANSLATORS: Adds a programming language from a VS Code extension.
-#: Ui/MainWindow.cs:1659
+#: Ui/MainWindow.cs:1715
 msgid "&Import Language..."
 msgstr "Импортировать &язык программирования..."
 
 #. TRANSLATORS: On the Theme menu: a light or a dark theme, whichever Windows uses.
-#: Ui/MainWindow.cs:1669
+#: Ui/MainWindow.cs:1725
 msgid "&Follow Windows"
 msgstr "&Как в Windows"
 
 #. TRANSLATORS: Adds a color theme from a file.
-#: Ui/MainWindow.cs:1681 Ui/SettingsPages/AppearanceSettingsPage.cs:70
+#: Ui/MainWindow.cs:1737 Ui/SettingsPages/AppearanceSettingsPage.cs:70
 msgid "&Import Theme..."
 msgstr "&Импортировать тему..."
 
-#: Ui/MainWindow.cs:1691
+#: Ui/MainWindow.cs:1747
 msgid "&Next Tab"
 msgstr "&Следующая вкладка"
 
-#: Ui/MainWindow.cs:1700
+#: Ui/MainWindow.cs:1756
 msgid "&Previous Tab"
 msgstr "&Предыдущая вкладка"
 
-#: Ui/MainWindow.cs:1710
+#: Ui/MainWindow.cs:1766
 msgid "Open &Settings Folder"
 msgstr "Открыть папку &настроек"
 
-#: Ui/MainWindow.cs:1717
+#: Ui/MainWindow.cs:1773
 msgid "Open &Log Folder"
 msgstr "Открыть папку &журнала"
 
-#: Ui/MainWindow.cs:1724
+#: Ui/MainWindow.cs:1780
 msgid "Check for &Updates"
 msgstr "Проверить &обновления"
 
-#: Ui/MainWindow.cs:1731
+#: Ui/MainWindow.cs:1787
 msgid "This copy of Stilion doesn't look for updates."
 msgstr "Эта копия Stilion не проверяет обновления."
 
-#: Ui/MainWindow.cs:1737
+#: Ui/MainWindow.cs:1793
 msgid "&About Stilion"
 msgstr "О &программе Stilion"
 
-#: Ui/MainWindow.cs:1751
+#: Ui/MainWindow.cs:1807
 msgid "New &File..."
 msgstr "Создать &файл..."
 
-#: Ui/MainWindow.cs:1763
+#: Ui/MainWindow.cs:1819
 msgid "New F&older..."
 msgstr "Создать п&апку..."
 
 #. TRANSLATORS: Shows the file or folder in Windows' File Explorer: use the name Windows gives it.
-#: Ui/MainWindow.cs:1776
+#: Ui/MainWindow.cs:1832
 msgid "&Reveal in File Explorer"
 msgstr "&Показать в Проводнике Windows"
 
-#: Ui/MainWindow.cs:1789
+#: Ui/MainWindow.cs:1845
 msgid "Copy &Path"
 msgstr "&Копировать путь"
 
 #. TRANSLATORS: The path from the open folder, rather than the whole path.
-#: Ui/MainWindow.cs:1802
+#: Ui/MainWindow.cs:1858
 msgid "Copy Relati&ve Path"
 msgstr "Копировать &относительный путь"
 
-#: Ui/MainWindow.cs:1814
+#: Ui/MainWindow.cs:1870
 msgid "Re&name"
 msgstr "Переи&меновать"
 
 #. TRANSLATORS: The submenu of the kinds of line endings: LF, CRLF and CR.
-#: Ui/MainWindow.cs:1851
+#: Ui/MainWindow.cs:1907
 msgid "Line &Endings"
 msgstr "Символы кон&ца строки"
 
-#: Ui/MainWindow.cs:1874
+#: Ui/MainWindow.cs:1930
 msgid "Word wrap on."
 msgstr "Перенос по словам включён."
 
-#: Ui/MainWindow.cs:1874
+#: Ui/MainWindow.cs:1930
 msgid "Word wrap off."
 msgstr "Перенос по словам выключен."
 
 #. TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between
 #. them.
 #. TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between them.
-#: Ui/MainWindow.cs:1962 Ui/MainWindow.cs:2026
+#: Ui/MainWindow.cs:2018 Ui/MainWindow.cs:2082
 #: Ui/SettingsPages/AppearanceSettingsPage.cs:161
 #, csharp-format
 msgid "Imported {0}."
 msgstr "Импортировано: {0}."
 
 #. TRANSLATORS: {0} is a sentence that says why.
-#: Ui/MainWindow.cs:1969 Ui/SettingsPages/AppearanceSettingsPage.cs:168
+#: Ui/MainWindow.cs:2025 Ui/SettingsPages/AppearanceSettingsPage.cs:168
 #, csharp-format
 msgid "Stilion couldn't import the theme. {0}"
 msgstr "Не удалось импортировать тему. {0}"
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a file.
-#: Ui/MainWindow.cs:2004
+#: Ui/MainWindow.cs:2060
 msgid "Import Theme"
 msgstr "Импортировать тему"
 
 #. TRANSLATORS: A kind of file, in the dialog that chooses one.
-#: Ui/MainWindow.cs:2006
+#: Ui/MainWindow.cs:2062
 msgid "VS Code themes"
 msgstr "Темы VS Code"
 
 #. TRANSLATORS: A programming language; {0} is a sentence that says why.
-#: Ui/MainWindow.cs:2033
+#: Ui/MainWindow.cs:2089
 #, csharp-format
 msgid "Stilion couldn't import the language. {0}"
 msgstr "Не удалось импортировать язык программирования. {0}"
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a file. A programming language.
-#: Ui/MainWindow.cs:2112
+#: Ui/MainWindow.cs:2168
 msgid "Import Language"
 msgstr "Импортировать язык программирования"
 
 #. TRANSLATORS: A kind of file, in the dialog that chooses one.
-#: Ui/MainWindow.cs:2114
+#: Ui/MainWindow.cs:2170
 msgid "VS Code extensions"
 msgstr "Расширения VS Code"
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a folder.
-#: Ui/MainWindow.cs:2190
+#: Ui/MainWindow.cs:2246
 msgid "Open Folder"
 msgstr "Открыть папку"
 
 #. TRANSLATORS: {0} is the file's path.
-#: Ui/MainWindow.cs:2257
+#: Ui/MainWindow.cs:2313
 #, csharp-format
 msgid "The file {0} isn't there anymore."
 msgstr "Файл {0} больше не существует."
 
-#: Ui/MainWindow.cs:2289
+#: Ui/MainWindow.cs:2345
 msgid "The explorer is hidden."
 msgstr "Проводник скрыт."
 
 #. TRANSLATORS: {0} is a number, the side bar's share of the window's width.
-#: Ui/MainWindow.cs:2303
+#: Ui/MainWindow.cs:2359
 #, csharp-format
 msgid "The side bar takes {0}% of the window."
 msgstr "Боковая панель занимает {0}% окна."
 
-#: Ui/MainWindow.cs:2309
+#: Ui/MainWindow.cs:2365
 msgid "The side bar is hidden."
 msgstr "Боковая панель скрыта."
 
-#: Ui/MainWindow.cs:2324 Ui/MainWindow.cs:2440
+#: Ui/MainWindow.cs:2381 Ui/MainWindow.cs:2513
 msgid "The panel is hidden."
 msgstr "Панель скрыта."
 
 #. TRANSLATORS: On the status bar; {0} is how many notifications there are.
-#: Ui/MainWindow.cs:2386
+#: Ui/MainWindow.cs:2459
 #, csharp-format
 msgid "{0} notification"
 msgid_plural "{0} notifications"
@@ -1788,36 +1862,36 @@ msgstr[1] "{0} уведомления"
 msgstr[2] "{0} уведомлений"
 
 #. TRANSLATORS: {0} is a number, the panel's share of the window's height.
-#: Ui/MainWindow.cs:2434
+#: Ui/MainWindow.cs:2507
 #, csharp-format
 msgid "The panel takes {0}% of the window."
 msgstr "Панель занимает {0}% окна."
 
 #. TRANSLATORS: The title of Windows' dialog for opening a file.
-#: Ui/MainWindow.cs:2467
+#: Ui/MainWindow.cs:2544
 msgid "Open"
 msgstr "Открыть"
 
 #. TRANSLATORS: {0} is a sentence that says why.
-#: Ui/MainWindow.cs:2493
+#: Ui/MainWindow.cs:2570
 #, csharp-format
 msgid "Stilion couldn't create the folder. {0}"
 msgstr "Не удалось создать папку. {0}"
 
 #. TRANSLATORS: {0} is the folder's path.
-#: Ui/MainWindow.cs:2500
+#: Ui/MainWindow.cs:2577
 #, csharp-format
 msgid "Windows couldn't open the folder {0}."
 msgstr "Windows не удалось открыть папку {0}."
 
 #. TRANSLATORS: On the status bar: where the insertion point is.
-#: Ui/MainWindow.cs:2561
+#: Ui/MainWindow.cs:2638
 #, csharp-format
 msgid "Line {0}, column {1}"
 msgstr "Строка {0}, столбец {1}"
 
 #. TRANSLATORS: Said for Next Pane or Previous Pane, when only the editor is there.
-#: Ui/PaneNavigator.cs:93
+#: Ui/PaneNavigator.cs:99
 msgid "No other pane is shown."
 msgstr "Других областей окна на экране нет."
 
@@ -2000,6 +2074,76 @@ msgstr "У этого уведомления нет действия."
 #: Ui/Panes/NotificationsPane.cs:369
 msgid "There are no notifications."
 msgstr "Уведомлений нет."
+
+#. TRANSLATORS: A page of the panel, where all the files of the open folder are searched: a noun.
+#: Ui/Panes/SearchPane.cs:74
+msgid "Search"
+msgstr "Поиск"
+
+#. TRANSLATORS: The tree of what a search in the open folder's files found.
+#: Ui/Panes/SearchPane.cs:79
+msgctxt "search page"
+msgid "Results"
+msgstr "Результаты"
+
+#. TRANSLATORS: The field for the text to search all the files of the open folder for.
+#: Ui/Panes/SearchPane.cs:173
+msgctxt "search page"
+msgid "&Search for:"
+msgstr "&Искать:"
+
+#: Ui/Panes/SearchPane.cs:177
+msgctxt "search page"
+msgid "Match &case"
+msgstr "С &учётом регистра"
+
+#. TRANSLATORS: Check box: finds the text only where it isn't a part of a longer word.
+#: Ui/Panes/SearchPane.cs:179
+msgctxt "search page"
+msgid "Wh&ole word"
+msgstr "Слово &целиком"
+
+#: Ui/Panes/SearchPane.cs:180
+msgctxt "search page"
+msgid "Regular e&xpression"
+msgstr "&Регулярное выражение"
+
+#. TRANSLATORS: The field for the patterns of the only files to search, such as *.cs, with commas between them.
+#: Ui/Panes/SearchPane.cs:182
+msgctxt "search page"
+msgid "Files to &include:"
+msgstr "В&ключаемые файлы:"
+
+#. TRANSLATORS: The field for the patterns of the files not to search, with commas between them.
+#: Ui/Panes/SearchPane.cs:185
+msgctxt "search page"
+msgid "Files to exclu&de:"
+msgstr "Исключ&аемые файлы:"
+
+#. TRANSLATORS: The button that starts the search: a verb.
+#: Ui/Panes/SearchPane.cs:188
+msgctxt "search page"
+msgid "Sea&rch"
+msgstr "&Найти"
+
+#. TRANSLATORS: A file in the results of a search: {0} is its name, {1} how many matches it has.
+#: Ui/Panes/SearchPane.cs:377
+#, csharp-format
+msgid "{0}, {1} result"
+msgid_plural "{0}, {1} results"
+msgstr[0] "{0}, {1} результат"
+msgstr[1] "{0}, {1} результата"
+msgstr[2] "{0}, {1} результатов"
+
+#. TRANSLATORS: A file in the results of a search: {0} is its name, {1} the folder it's in, {2} how many
+#. matches it has.
+#: Ui/Panes/SearchPane.cs:380
+#, csharp-format
+msgid "{0}, {1}, {2} result"
+msgid_plural "{0}, {1}, {2} results"
+msgstr[0] "{0}, {1}, {2} результат"
+msgstr[1] "{0}, {1}, {2} результата"
+msgstr[2] "{0}, {1}, {2} результатов"
 
 #. TRANSLATORS: A button of the notification that ripgrep, the program that searches the files, is missing.
 #: Ui/RipgrepController.cs:81

@@ -8,6 +8,7 @@ using Oire.Stilion.Tools;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Dialogs;
+using Oire.Stilion.Ui.Panes;
 using WxKit;
 using static WxKit.Gettext;
 
@@ -91,6 +92,16 @@ internal static class WindowCatalog {
         }
     }
 
+    /// <summary>
+    /// Runs <paramref name="body"/> with a main window that has the search page in its panel, each of its texts shown.
+    /// </summary>
+    public static void WithSearchPage(Action<MainWindow> body) => WithMainWindow(window => {
+        window.BottomPane.Select(SearchPane.PageName);
+        window.SearchPane.ShowProblem(_("Type what to search for."));
+        window.SearchPane.ShowStatus(_("Searching..."));
+        body(window);
+    });
+
     /// <summary>Runs <paramref name="body"/> with each of <see cref="Dialogs"/>.</summary>
     public static void WithDialogs(Action<string, Dialog> body) {
         Frame parent = new(null, nameof(WindowCatalog));
@@ -132,6 +143,12 @@ internal static class WindowCatalog {
                 using var menu = window.NotificationsPane.BuildMenu();
                 AddMenu(levels, $"{name}, context menu", menu);
             }
+        });
+        WithSearchPage(window => {
+            var bar = window.MenuBar!;
+            string[] titles = [.. Enumerable.Range(0, bar.Menus.Count).Select(bar.GetMenuLabel)];
+            var controls = ReadControls("Search page", window);
+            levels.Add(new LabelLevel("Search page", [.. titles, .. controls.Labels], [.. titles, .. controls.Required]));
         });
         WithDialogs((name, dialog) => levels.Add(ReadControls(name, dialog)));
         levels.AddRange(Questions.Select(static question => new LabelLevel(

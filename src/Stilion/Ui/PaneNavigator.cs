@@ -18,7 +18,7 @@ namespace Oire.Stilion.Ui;
 /// nowhere to go, which is said.
 /// </para>
 /// <para>
-/// Escape is left to a field being edited, such as the explorer's rename field, which it cancels.
+/// Escape is left to the explorer's rename field, whose edit it cancels.
 /// Every member must be called on the GUI thread.
 /// </para>
 /// </remarks>
@@ -57,8 +57,8 @@ internal sealed class PaneNavigator {
     public void FocusEditor() => editor.Focus();
 
     /// <summary>
-    /// Takes Escape, pressed with no modifier, in a pane other than the editor, outside a field being
-    /// edited: the editor takes the focus.
+    /// Takes Escape, pressed with no modifier, in a pane other than the editor, outside the explorer's
+    /// rename field: the editor takes the focus.
     /// </summary>
     /// <returns>Whether the key was taken; one that wasn't goes on to the focused control.</returns>
     public bool HandleKey(KeyCode key, KeyModifiers modifiers) {
@@ -67,14 +67,20 @@ internal sealed class PaneNavigator {
         }
 
         var focused = Window.FindFocus();
-        // A field being edited, such as the explorer's rename field, cancels its edit with Escape.
-        if (focused is null or TextCtrl || PaneOf(focused) is not { } pane || ReferenceEquals(pane, editor)) {
+        // The explorer's rename field cancels its edit with Escape.
+        if (focused is null || IsRenameField(focused) || PaneOf(focused) is not { } pane || ReferenceEquals(pane, editor)) {
             return false;
         }
 
         editor.Focus();
         return true;
     }
+
+    /// <summary>
+    /// Whether <paramref name="window"/> is the field a tree made over an item's label, such as the explorer's
+    /// rename field, whose edit Escape cancels.
+    /// </summary>
+    internal static bool IsRenameField(Window? window) => window is TextCtrl { Parent: TreeCtrl };
 
     /// <summary>
     /// Gives the focus to the pane <paramref name="step"/> panes on among those shown, 1 forward or -1

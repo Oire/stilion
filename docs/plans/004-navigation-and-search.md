@@ -39,9 +39,9 @@ the bottom pane, and ships `rg.exe` in that installer.
 
 ## Done when
 
-- [ ] Ctrl+Shift+F shows the search pane with the query, Match case, Whole word, Regular expression,
+- [x] Ctrl+Shift+F shows the search pane with the query, Match case, Whole word, Regular expression,
   and include and exclude patterns, each labeled; the pane is hidden until then
-- [ ] results stream into a tree, files as roots with their counts and matches one level down, without
+- [x] results stream into a tree, files as roots with their counts and matches one level down, without
   moving the focus or the tree's selection; a new search cancels the running one; results stop at
   20,000; the end is announced once as "N results in M files"
 - [ ] Enter on a match, or F4 and Shift+F4 from anywhere, open the match with it selected
@@ -51,7 +51,7 @@ the bottom pane, and ships `rg.exe` in that installer.
   runs the one chosen
 - [ ] the first search result arrives in under 200 ms in a 10,000-file project, in the published
   build's measurements
-- [ ] ➕ the installer ships `rg.exe`; when no `rg` is found, a notification offers to download the pinned
+- [x] ➕ the installer ships `rg.exe`; when no `rg` is found, a notification offers to download the pinned
   release, checked against its SHA-256, and search works once it's there
 - [x] ➕ the pinned tools (ripgrep, and gettext from Phase 2) are listed in one manifest, and a weekly
   workflow opens a pull request when a newer release of one comes out
@@ -380,24 +380,41 @@ The bottom pane this task used to add came with Phase 2.
   `src/Stilion/Search/SearchController.cs`
 - Modify: `src/Stilion/Ui/MainWindow.cs`, `CommandCatalog.cs`
 - Create: `tests/Stilion.Tests/Ui/Panes/SearchPaneTests.cs`, `tests/Stilion.Tests/Search/SearchControllerTests.cs`
+- ➕ Create: `src/Stilion/Search/SearchPatterns.cs` (the patterns typed), `src/Stilion/Services/Session/SearchState.cs`;
+  `tests/Stilion.Tests/Accessibility/SearchResultsSilenceTests.cs`, `UiaTreeEventRecorder.cs`,
+  `tests/Stilion.Tests/Search/SearchPatternsTests.cs`, `SearchedWorkspace.cs`, `SearchRun.cs`, `SearchWindow.cs`
+- ➕ Modify: `PaneNavigator.cs`, `FindReplaceController.cs`, `FailureMessages.cs`, `SessionService.cs`, `WindowState.cs`,
+  `Utils/Translation.cs` (`_pn`), the catalogs and glossaries, `docs/architecture/`
 
 #### Steps
-- [ ] `SearchPane`, a page of the bottom pane: labeled fields created in reading order, each label
+- [x] `SearchPane`, a page of the bottom pane: labeled fields created in reading order, each label
   immediately before its control: "Search for" (text), Match case, Whole word, Regular expression
   (check boxes with mnemonics), "Files to include" and "Files to exclude" (comma-separated globs), a
   Search button, and the results `TreeCtrl` labeled "Results" (`AccessibleName` too). Enter in any
   field searches.
   ➕ The commas between braces belong to a pattern (`*.{cs,ts}`). In a local folder on Windows, `\` in a pattern becomes
   `/`: in a glob it only escapes the next character, so `src\*.cs` would find nothing.
-- [ ] Ctrl+Shift+F shows the bottom pane on the search page and focuses "Search for", filled with the
+  ➕ The labels end with a colon, as every field's. The strings Find has too are marked again in the context "search page",
+  since the page's letters share Alt with the menu bar.
+- [x] Ctrl+Shift+F shows the bottom pane on the search page and focuses "Search for", filled with the
   selection when it's on one line, all of it selected. The fields' values are kept in the session.
-- [ ] `SearchController` runs the search through the window's workspace on a background task and posts
+  ➕ It's View, Search. From the page itself the field keeps its text: once Task 7 selects matches in the editor, going back
+  to change the query would replace it with the last match.
+  ➕ Escape in a field goes back to the editor, and Edit's commands work on the field with the focus: wxWidgets gives the
+  window Ctrl+Z when the field has nothing to undo, and always Ctrl+Y, which would change the editor's text unseen.
+- [x] `SearchController` runs the search through the window's workspace on a background task and posts
   each batch to the GUI thread. A new search cancels the running one. The tree fills as batches come:
   files as roots ("Program.cs, src\App, 3 results"), matches as children ("Line 12: the line's text",
   the preview trimmed of its leading whitespace), file roots collapsed. Filling the tree never moves
   the focus or the tree's selection (insert with `AppendItem`, never select, `Freeze` and `Thaw` per
   batch).
-- [ ] When the search ends, announce once: "N results in M files.", "No results.", or "Stopped at
+  ➕ Files stay in the order ripgrep found them, which is the results' order. The next batch is asked for only once one is
+  shown, so the window takes keys in between. The count of the file the user is on waits until they leave it, since a
+  screen reader reads its new name. As a new search clears the tree, the selection goes first: wxWidgets would select the
+  neighbors of the deleted item, and give the tree the focus. More than 500 files go in parts.
+  ➕ Hiding the panel, opening another folder and closing the window stop the search too; the pane then says "The search
+  was stopped." when it's shown again.
+- [x] When the search ends, announce once: "N results in M files.", "No results.", or "Stopped at
   20,000 results in M files."; a bad regular expression announces ripgrep's message and shows it beside
   the field (➕ after a sentence of Stilion's own in the interface language, since ripgrep writes in
   English); a missing `rg` says the Decisions' message (➕ the notification from Task 5:
@@ -405,10 +422,12 @@ The bottom pane this task used to add came with Phase 2.
   a line in the pane says "Searching..." (shown, not announced).
   ➕ ripgrep's message may be about a file pattern too ("error parsing glob '...': ..."), so Stilion's own sentence can't
   blame the regular expression whenever a search fails.
-- [ ] tests: the fields' MSAA names and roles in order; batches fill the tree without the selection or
+  ➕ "N results in M files" is two strings, each with its own plurals: "{0} files", in a context of its own, goes in as a
+  placeholder, so each catalog gives it the case it needs there.
+- [x] tests: the fields' MSAA names and roles in order; batches fill the tree without the selection or
   the focus moving (the focus in "Search for" stays there); a second search cancels the first; each
   end announcement through `CapturingAnnouncer`; the session keeps the fields
-- [ ] validation commands pass
+- [x] validation commands pass
 
 ### Task 7: Open search results
 
@@ -422,7 +441,9 @@ The bottom pane this task used to add came with Phase 2.
   into view, the focus in the editor; Enter on a file root expands or collapses it. A double click does
   the same, for mouse users.
 - [ ] ➕ Add the Go menu (`CommandMenu.Go`, after View) and move Go to Line (Ctrl+G) onto it from
-  the Edit menu, as the Decisions say.
+  the Edit menu, as the Decisions say. The search page leaves it a letter in every language: G in English, G or Z in
+  German, T or I in French (Atteindre), Х, Е or Д in Russian (Переход), Х or Й in Ukrainian (Перехід, Перейти), מ or ב in
+  Hebrew (מעבר). In French the notifications' buttons have T, I and R, so one of them moves.
 - [ ] Go, Next Search Result (F4) and Previous Search Result (Shift+F4), from anywhere in the window:
   open the next or previous match in results order, wrapping with "Wrapped to the first result.", and
   select it in the tree without taking the focus there. With no results, "No search results."

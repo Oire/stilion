@@ -318,12 +318,13 @@ public sealed class UpdateControllerTests: IDisposable {
 
     // Escape there cancels the name, and nothing else.
     [Fact]
-    public Task EscapeInAFieldBeingEditedLeavesTheCheckAlone() => WithWindow(async window => {
+    public Task EscapeInATreesRenameFieldLeavesTheCheckAlone() => WithWindow(async window => {
         TaskCompletionSource answer = new();
         updates.CheckBlocker = answer.Task;
-        TextCtrl field = new(window);
-        field.SetFocus();
-        Window.FindFocus().Should().BeSameAs(field);
+        TreeCtrl tree = new(window, style: TreeCtrlStyle.EditLabels);
+        tree.SetFocus();
+        tree.EditLabel(tree.AddRoot("a.txt"));
+        Window.FindFocus().Should().BeOfType<TextCtrl>();
         var checking = controller.CheckAsync(window);
 
         window.HandleKey(KeyCode.Escape, KeyModifiers.None).Should().BeFalse();
