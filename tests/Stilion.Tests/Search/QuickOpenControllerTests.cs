@@ -86,11 +86,13 @@ public sealed class QuickOpenControllerTests: IDisposable {
 
     /// <summary>
     /// Shows Quick Open, runs <paramref name="use"/> while it waits for the user, cancels it unless that closed it, and
-    /// completes once what was chosen is open.
+    /// completes once what was chosen is open. <paramref name="atFirst"/> runs just before it shows: ripgrep may have listed
+    /// the files again by the time <paramref name="use"/> does.
     /// </summary>
-    private static async Task Open(MainWindow window, Func<QuickOpenDialog, Task> use) {
+    private static async Task Open(MainWindow window, Func<QuickOpenDialog, Task> use, Action<QuickOpenDialog>? atFirst = null) {
         Task? working = null;
         window.QuickOpen.ShowDialog = dialog => {
+            atFirst?.Invoke(dialog);
             dialog.Initializing += (_, _) => Application.Post(() => working = Use(dialog));
             return dialog.ShowModal();
         };
@@ -266,10 +268,9 @@ public sealed class QuickOpenControllerTests: IDisposable {
         Write("project/new.log");
 
         await Open(window, async dialog => {
-            dialog.List.Items.Should().HaveCount(4, "what was there shows at once");
             await WaitForFiles(window);
             dialog.List.Items.Should().HaveCount(5).And.Contain("new.cs");
-        });
+        }, static dialog => dialog.List.Items.Should().HaveCount(4, "what was there shows at once"));
     });
 
     [Fact]

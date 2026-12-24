@@ -61,11 +61,7 @@ public sealed class ExplorerPaneTests: IDisposable {
         Write("Thumbs.db");
     }
 
-    public void Dispose() {
-        if (Directory.Exists(top)) {
-            Directory.Delete(top, recursive: true);
-        }
-    }
+    public void Dispose() => TestFolders.Delete(top);
 
     /// <summary>Writes <paramref name="text"/> to <paramref name="relative"/> in the project, making its folders.</summary>
     private void Write(string relative, string text = "") {

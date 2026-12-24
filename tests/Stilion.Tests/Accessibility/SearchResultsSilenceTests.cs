@@ -33,6 +33,7 @@ public sealed class SearchResultsSilenceTests {
         TaskCompletionSource<nint> prepared = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource listened = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
         IReadOnlyList<RecordedWinEvent> msaa = [];
         var running = SearchWindow.Run(async search => {
             try {
@@ -55,6 +56,8 @@ public sealed class SearchResultsSilenceTests {
                     WinEvent.ObjectFocus or WinEvent.ObjectSelection or WinEvent.ObjectNameChange),
             ];
             listened.SetResult();
+            // The window goes only then: the client would still take in the events of its end, and stop only seconds later.
+            await stopped.Task;
         }, folder: folder);
         IReadOnlyList<string> uia = [];
         // Off the GUI thread, which goes on taking work meanwhile.
@@ -67,6 +70,7 @@ public sealed class SearchResultsSilenceTests {
             uia = recorder.Events;
         }
 
+        stopped.SetResult();
         await running;
         return (msaa, uia);
     }
