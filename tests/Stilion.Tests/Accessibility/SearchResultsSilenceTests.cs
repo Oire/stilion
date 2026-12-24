@@ -144,6 +144,35 @@ public sealed class SearchResultsSilenceTests {
         }
     );
 
+    // A search gives its first match as soon as it has one, and the rest of that file later: the file's count changes under
+    // way, which is a new name of an item the user isn't on.
+    [Fact]
+    public async Task AFirstMatchAloneAndTheRestOfItsFileComeSilently() {
+        var (msaa, uia) = await Record(
+            static _ => Task.CompletedTask,
+            static async search => {
+                var run = await search.PressEnter();
+                run.Find("a.cs", 1);
+                await search.WaitForFiles(1);
+                search.FileTexts.Should().Equal("a.cs, 1 result");
+                run.Find("a.cs", 2, line: 2);
+                run.Find("b.cs", 1);
+                await search.WaitForFiles(2);
+                search.FileTexts.Should().Equal("a.cs, 3 results", "b.cs, 1 result");
+                search.Announcer.Messages.Should().BeEmpty();
+                run.End(4, 2);
+                await search.WaitForEnd();
+                search.Announcer.Messages.Should().Equal("4 results in 2 files.");
+                search.Pane.QueryField!.HasFocus.Should().BeTrue();
+                search.Tree.Selection.Should().BeNull();
+            }
+        );
+
+        using AssertionScope scope = new();
+        msaa.Should().OnlyContain(static recorded => recorded.EventType == WinEvent.ObjectNameChange && recorded.ChildId != 0);
+        uia.Should().OnlyContain(static recorded => recorded == "name: a.cs, 3 results");
+    }
+
     // Windows selects a tree's first item as the tree takes the focus, never as the item comes.
     [Fact]
     public Task TheFirstResultsComeSilentlyWithTheFocusInTheEmptyTree() => ExpectSilence(

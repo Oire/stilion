@@ -89,6 +89,7 @@ window, what gives its first control the focus (F6 lands there), and what makes 
 - **Take the selection off before deleting items of a tree** (`TreeCtrl.Unselect`). As the selected item goes, wxWidgets
   selects its neighbors one after the other, which a screen reader reads, and gives the tree the focus, wherever that was.
 - A new name of the item the user is on is read at once, so a file's new count waits until they leave it.
+- **The first match comes at once**, often alone, and the others in batches (`SearchBatcher`), so a file's count may grow.
 - **Many results come and go in parts**, so the window takes keys in between: each batch is shown before the next is
   asked for, and at most 500 files leave the tree at a time. Windows needs longer for each root of a tree the more there
   are: 20,000 files with one result each take over two seconds to go, 4,000 a fifth of a second.

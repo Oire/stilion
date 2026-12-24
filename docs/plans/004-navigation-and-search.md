@@ -275,6 +275,9 @@ the bottom pane, and ships `rg.exe` in that installer.
   process and marks the summary as stopped at the limit.
   ➕ The 50 ms count from a batch's first match, and are over even when `rg` finds nothing more. The summary comes in a
   batch of its own, with no files. Leaving the results before their end kills the process too.
+  ➕ Since Task 11 measured it, a search's first batch goes as soon as it has a match, with what else was read by then: it's
+  what the user waits for. `ListFilesAsync`'s first batch still waits its 50 ms (Task 4): Quick Open shows it, then the
+  next ones 100 ms later at the soonest, so a first list of one file would only be in the way.
 - [x] ripgrep's errors: exit code 1 is no match, not an error; exit code 2 with a bad regular
   expression gives a `SearchException` carrying ripgrep's message, shortened to its first line; files
   ripgrep couldn't read are logged, not shown.
@@ -661,7 +664,8 @@ version's output, which the samples in Task 2 record.
 
 1. Enter in the search pane: `SearchController` cancels any running search, clears the tree, and
    starts `IWorkspace.SearchAsync` on a background task.
-2. `RipgrepSearcher` starts `rg`, parses its output, and yields a batch every 50 ms or 200 matches.
+2. `RipgrepSearcher` starts `rg`, parses its output, and yields a batch every 50 ms or 200 matches,
+   ➕ but the first one as soon as it has a match.
 3. Each batch is posted to the GUI thread and appended to the tree inside one `Freeze` and `Thaw`.
 4. The summary ends it: one announcement, the "Searching..." line replaced by the result.
 

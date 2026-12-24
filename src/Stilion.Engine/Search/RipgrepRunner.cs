@@ -16,9 +16,6 @@ internal sealed class RipgrepRunner(string executable, Action<string> onProblem)
     /// <summary>How many lines of ripgrep's messages are kept: it writes one for each file it can't read.</summary>
     internal const int MessageLimit = 50;
 
-    /// <summary>How long a batch waits for more after its first item.</summary>
-    private static readonly TimeSpan BatchInterval = TimeSpan.FromMilliseconds(50);
-
     /// <summary>
     /// How many items wait for the reader of the batches before ripgrep's output is left unread, and ripgrep waits.
     /// </summary>
@@ -44,7 +41,7 @@ internal sealed class RipgrepRunner(string executable, Action<string> onProblem)
     /// Reads ripgrep's standard output into the channel, to its end or until canceled. It gives whether the output says
     /// that ripgrep got to the end rather than refused its arguments; null when the output can't say.
     /// </param>
-    /// <param name="batchSize">The most items in a batch.</param>
+    /// <param name="batcher">Gathers the items into batches.</param>
     /// <param name="cancellationToken">Stops ripgrep, as leaving the batches does.</param>
     /// <exception cref="SearchException">ripgrep refused its arguments.</exception>
     /// <exception cref="IOException">ripgrep didn't start, or didn't get to its end.</exception>
@@ -53,7 +50,7 @@ internal sealed class RipgrepRunner(string executable, Action<string> onProblem)
         IReadOnlyList<string> excludes,
         Func<IReadOnlyList<string>, IReadOnlyList<string>> argumentsFor,
         Func<Stream, ChannelWriter<T>, CancellationToken, Task<bool?>> read,
-        int batchSize,
+        SearchBatcher batcher,
         [EnumeratorCancellation] CancellationToken cancellationToken = default
     ) {
         while (true) {
@@ -62,7 +59,7 @@ internal sealed class RipgrepRunner(string executable, Action<string> onProblem)
                 root,
                 argumentsFor(excludes),
                 read,
-                batchSize,
+                batcher,
                 reason => refusal = reason,
                 cancellationToken
             );
@@ -89,7 +86,7 @@ internal sealed class RipgrepRunner(string executable, Action<string> onProblem)
         string root,
         IReadOnlyList<string> arguments,
         Func<Stream, ChannelWriter<T>, CancellationToken, Task<bool?>> read,
-        int batchSize,
+        SearchBatcher batcher,
         Action<string> onRefusal,
         [EnumeratorCancellation] CancellationToken cancellationToken
     ) {
@@ -102,7 +99,6 @@ internal sealed class RipgrepRunner(string executable, Action<string> onProblem)
         var reading = ReadItemsAsync(process.StandardOutput.BaseStream, items.Writer, read, stopping.Token);
         var messages = ReadMessagesAsync(process.StandardError);
         try {
-            SearchBatcher batcher = new(batchSize, BatchInterval);
             await foreach (var batch in batcher.BatchAsync(items.Reader, cancellationToken).ConfigureAwait(false)) {
                 yield return batch;
             }

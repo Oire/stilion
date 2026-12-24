@@ -46,11 +46,15 @@ public sealed class RipgrepSearcherTests: IDisposable {
         File.WriteAllText(fullPath, content);
     }
 
-    private RipgrepSearcher CreateSearcher(bool ignoreCase = false) => new(TestRipgrep.Path, ignoreCase, problem => {
-        lock (problems) {
-            problems.Add(problem);
-        }
-    });
+    /// <summary>Longer than any test takes.</summary>
+    private static readonly TimeSpan Never = TimeSpan.FromHours(1);
+
+    private RipgrepSearcher CreateSearcher(bool ignoreCase = false, TimeSpan? batchInterval = null) =>
+        new(TestRipgrep.Path, ignoreCase, problem => {
+            lock (problems) {
+                problems.Add(problem);
+            }
+        }) { BatchInterval = batchInterval ?? TimeSpan.FromMilliseconds(50) };
 
     private async Task<List<SearchBatch>> SearchAsync(
         SearchQuery query,
@@ -174,6 +178,29 @@ public sealed class RipgrepSearcherTests: IDisposable {
         batches.Should().OnlyContain(batch => batch.Files.Sum(file => file.Matches.Count) <= RipgrepSearcher.BatchSize);
         batches.Count.Should().BeGreaterThan(3);
         batches[^1].Summary!.FileCount.Should().Be(2);
+    }
+
+    // Fewer matches than fill a batch, and a time that is never over: they come in one batch, but for the first ones. All
+    // of them may be there already as the first batch goes, so it may take more than one search to see it.
+    [Fact(Timeout = HangTimeout)]
+    public async Task GivesTheFirstMatchesAtOnce() {
+        var token = TestContext.Current.CancellationToken;
+        WriteManyMatches(files: 100, lines: 1);
+
+        List<int> sizes;
+        do {
+            sizes = [];
+            await foreach (var batch in CreateSearcher(batchInterval: Never).SearchAsync(root, new("red"), [], token)) {
+                if (batch.Summary is { } summary) {
+                    (summary.ResultCount, summary.FileCount).Should().Be((100, 100));
+                } else {
+                    sizes.Add(batch.Files.Sum(file => file.Matches.Count));
+                }
+            }
+
+            sizes.Sum().Should().Be(100);
+            sizes.Count.Should().BeLessThanOrEqualTo(2, "only the first batch goes before it's full");
+        } while (sizes.Count == 1);
     }
 
     [Fact]
@@ -352,11 +379,12 @@ public sealed class RipgrepSearcherTests: IDisposable {
         WriteManyFiles();
 
         List<IReadOnlyList<string>> batches = [];
-        await foreach (var batch in CreateSearcher().ListFilesAsync(root, [], token)) {
+        await foreach (var batch in CreateSearcher(batchInterval: Never).ListFilesAsync(root, [], token)) {
             batches.Add(batch);
         }
 
-        batches.Should().OnlyContain(batch => batch.Count > 0 && batch.Count <= RipgrepSearcher.FileBatchSize);
+        // The first one too, unlike a search's.
+        batches.Should().HaveCount(4).And.OnlyContain(batch => batch.Count == RipgrepSearcher.FileBatchSize);
         batches.SelectMany(batch => batch).Distinct().Should().HaveCount(4_000);
     }
 

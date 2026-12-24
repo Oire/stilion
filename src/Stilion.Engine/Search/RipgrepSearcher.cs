@@ -27,6 +27,11 @@ public sealed class RipgrepSearcher(string executable, bool ignoreCase, Action<s
     /// <summary>The most paths in a batch: a project has far more files than a search shows matches.</summary>
     internal const int FileBatchSize = 1_000;
 
+    /// <summary>
+    /// How long a batch waits for more after its first match or file: 50 ms, unless a test asks for something else.
+    /// </summary>
+    internal TimeSpan BatchInterval { get; init; } = TimeSpan.FromMilliseconds(50);
+
     private readonly RipgrepRunner runner = new(executable, onProblem);
 
     /// <summary>Searches the files in <paramref name="root"/>.</summary>
@@ -38,8 +43,8 @@ public sealed class RipgrepSearcher(string executable, bool ignoreCase, Action<s
     /// </param>
     /// <param name="cancellationToken">Stops the search.</param>
     /// <returns>
-    /// The matches as they're found, the files' paths relative to <paramref name="root"/>, then a batch with no files
-    /// and the summary.
+    /// The matches as they're found, the first of them at once, the files' paths relative to <paramref name="root"/>, then
+    /// a batch with no files and the summary.
     /// </returns>
     /// <exception cref="SearchException">
     /// ripgrep refused the search, as for a bad regular expression or file pattern.
@@ -71,7 +76,8 @@ public sealed class RipgrepSearcher(string executable, bool ignoreCase, Action<s
             excludes,
             readable => RipgrepArguments.ForSearch(asked, includes, readable, ignoreCase),
             (output, writer, token) => ReadMatchesAsync(output, includes, writer, token),
-            BatchSize,
+            // The user waits for the first match, which may be the only one for a while.
+            new SearchBatcher(BatchSize, BatchInterval, firstAtOnce: true),
             cancellationToken
         );
         // Leaving it at the limit stops ripgrep, before the summary goes.
@@ -112,7 +118,8 @@ public sealed class RipgrepSearcher(string executable, bool ignoreCase, Action<s
             excludes,
             readable => RipgrepArguments.ForFiles(readable, ignoreCase),
             ReadPathsAsync,
-            FileBatchSize,
+            // One file alone is nothing to choose from, and Quick Open would show it for as long as it waits between lists.
+            new SearchBatcher(FileBatchSize, BatchInterval, firstAtOnce: false),
             cancellationToken
         );
     }
