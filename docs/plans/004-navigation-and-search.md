@@ -53,7 +53,7 @@ the bottom pane, and ships `rg.exe` in that installer.
   build's measurements
 - [ ] ➕ the installer ships `rg.exe`; when no `rg` is found, a notification offers to download the pinned
   release, checked against its SHA-256, and search works once it's there
-- [ ] ➕ the pinned tools (ripgrep, and gettext from Phase 2) are listed in one manifest, and a weekly
+- [x] ➕ the pinned tools (ripgrep, and gettext from Phase 2) are listed in one manifest, and a weekly
   workflow opens a pull request when a newer release of one comes out
 - [ ] all validation commands pass
 
@@ -122,7 +122,7 @@ the bottom pane, and ships `rg.exe` in that installer.
   on request. `./scripts/Update-Tools.ps1` finds each tool's latest release, downloads its archives,
   and writes the new version and checksums; a weekly workflow runs it and opens a pull request for each
   tool that moved, so CI tests the new version before anyone merges it. A tool held back gets its
-  reason in the manifest.
+  reason in the manifest. ➕ Each archive's size is there too, for Task 5's download.
 - ➕ **Ctrl+P is Quick Open.** Stilion doesn't print, in v1 or later as far as anyone plans (the master
   plan's "Not in v1"), so nothing else wants Ctrl+P.
 - **What search searches**: the files ripgrep would, respecting `.gitignore` (ripgrep's own rules, not
@@ -172,28 +172,35 @@ the bottom pane, and ships `rg.exe` in that installer.
 - Modify: `.github/workflows/dotnet.yml` (ripgrep, and Phase 2's gettext step reading the manifest),
   `.gitignore` (if `artifacts/` isn't ignored already)
 - Create: `tests/Stilion.Engine.Tests/Search/RipgrepLocatorTests.cs`
+- ➕ Create: `scripts/Tools.psm1` (what the scripts and CI's gettext step share, with the manifest's fields explained),
+  `src/Stilion.Engine/Search/RipgrepLocation.cs` (what the locator gives: the path, and where it looked),
+  `tests/Stilion.Tests/Tools/ToolScriptTests.cs`
 
 #### Steps
-- [ ] ➕ `tools.json`: the manifest the Decisions describe, with ripgrep (the latest stable release when
+- [x] ➕ `tools.json`: the manifest the Decisions describe, with ripgrep (the latest stable release when
   this task starts) for `x86_64-pc-windows-msvc` and `x86_64-unknown-linux-musl`, and Phase 2's gettext
   moved into it from the workflow, whose "Install gettext" step has its address and SHA-256.
-- [ ] `Get-Ripgrep.ps1`: downloads the ripgrep release the manifest pins from
+- [x] `Get-Ripgrep.ps1`: downloads the ripgrep release the manifest pins from
   `github.com/BurntSushi/ripgrep/releases`, checks each archive's SHA-256 before extracting, and puts
   `rg.exe` and `rg` under `artifacts/tools/ripgrep/<rid>/`. It does nothing when the right version is
   already there, and fails loudly on a checksum mismatch. PowerShell 7, runs on Windows and Linux.
-- [ ] ➕ `Update-Tools.ps1 [-Tool <id>]`: for each tool in the manifest, finds its latest stable release
+- [x] ➕ `Update-Tools.ps1 [-Tool <id>]`: for each tool in the manifest, finds its latest stable release
   (GitHub's releases API; Phase 4 adds npm's registry), skips one held back, downloads the new archives,
   computes their SHA-256 and rewrites the manifest's entry. `tool-updates.yml`, weekly (`schedule`, plus
   `workflow_dispatch`): runs it, and for each tool that moved opens a pull request ("Update ripgrep to
   X.Y.Z") with the release notes' link, on which CI runs as on any other; it never merges.
-- [ ] `RipgrepLocator`: finds `rg` in the order the Decisions give, for the platform it runs on
+  ➕ It uses the repository's own token, so it needs no secret; GitHub then holds CI's run on such a pull request until
+  someone with write access presses "Approve workflows to run". A version whose pull request was closed isn't offered
+  again, and a newer version's pull request closes the older one.
+- [x] `RipgrepLocator`: finds `rg` in the order the Decisions give, for the platform it runs on
   (`rg.exe` or `rg`), the downloaded copy's folder handed in by the app (the Engine knows no app
-  folders), and says where it looked when it finds nothing.
-- [ ] CI: both jobs run `./scripts/Get-Ripgrep.ps1` (with `shell: pwsh`) before the tests.
-- [ ] tests: the environment variable wins; beside the executable next; the downloaded copy; the
+  folders), and says where it looked when it finds nothing. ➕ It never looks at `artifacts` in the root of a drive, where
+  any user of the computer may put a file, nor in a folder of `PATH` that depends on the current one.
+- [x] CI: both jobs run `./scripts/Get-Ripgrep.ps1` (with `shell: pwsh`) before the tests.
+- [x] tests: the environment variable wins; beside the executable next; the downloaded copy; the
   development path; `PATH`; none found gives the places looked at; a downloaded copy of another version
   than the pinned one is passed over
-- [ ] validation commands pass, and `Update-Tools.ps1`, run locally, changes nothing when nothing moved
+- [x] validation commands pass, and `Update-Tools.ps1`, run locally, changes nothing when nothing moved
   (➕ the workflow itself is checked after the merge: see Post-completion)
 
 ### Task 2: Parse ripgrep's JSON into search results
@@ -510,6 +517,7 @@ and NVDA read "Search for, edit", "Match case, check box, not checked", and so o
   command palette (Down into the list, typing back into the box, the count announced once); ➕ with
   `rg.exe` renamed away, the notification and its download.
 - ➕ **After the merge**: run `tool-updates.yml` with `workflow_dispatch`, which GitHub allows only once the
-  workflow is on `master`; it opens no pull request when nothing moved.
+  workflow is on `master`; it opens no pull request when nothing moved. On the first pull request it opens, check that
+  "Approve workflows to run" starts CI.
 - Phase 4's plan (`005-language-servers.md`) was written before this phase landed: check its names
   against what this phase built, and update it before it starts.
