@@ -169,6 +169,33 @@ public sealed class WindowStarterTests: IDisposable {
         });
     }
 
+    // What went wrong is logged, and the window shows all the same: what is typed there is kept beside what the session had.
+    [Fact]
+    public Task AWindowWhoseRestoreFailsKeepsTheTabsThatDidntComeBack() {
+        var a = WriteFile("a.txt", "first\n");
+        var b = WriteFile("b.txt", "second\n");
+        WriteSession(a, b);
+
+        return WithStarter(async (starter, session, made, _) => {
+            starter.Start(null);
+            made[0].Tabs.BeforePiece = () => throw new InvalidOperationException("Fails in this test.");
+
+            await starter.Restored.WaitAsync(Gui.Timeout);
+            await Gui.WaitUntil(() => !session.IsRestoring);
+            made[0].IsShown.Should().BeTrue();
+            made[0].Tabs.AddUntitled().Editor.WriteText("mine");
+            await session.BackUpAsync();
+
+            var state = JsonSerializer.Deserialize(
+                File.ReadAllBytes(session.FilePath),
+                SessionJsonContext.Readable.SessionState
+            )!;
+            state.Windows[0].Tabs.Select(tab => tab.Path).Should().Equal(a, null);
+            File.ReadAllText(Path.Combine(session.BackupsFolder, state.Windows[0].Tabs[1].Backup!)).Should().Be("mine");
+            state.Windows[1].Tabs.Select(tab => tab.Path).Should().Equal(b);
+        });
+    }
+
     [Fact]
     public Task WithNoSessionOpensOneWindowAndIsRestoredAtOnce() => WithStarter((starter, session, made, _) => {
         starter.Start(null);

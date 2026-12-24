@@ -711,10 +711,23 @@ public sealed class SessionServiceTests: IDisposable {
                 File.ReadAllText(backup).Should().Be("unsaved text", "the unsaved text is still on disk");
                 ReadSession().Windows[0].Tabs[0].Backup.Should().Be("w-held.txt", "the next start tries it again");
 
-                // Changed since: its text gets a backup of its own, and the one unread stays.
+                // Changed since, or closed: the one unread is named by a tab of its own.
                 window.Page.Editor.WriteText("new ");
                 await session.BackUpAsync();
-                ReadSession().Windows[0].Tabs[0].Backup.Should().NotBe("w-held.txt");
+                var tabs = ReadSession().Windows[0].Tabs;
+                tabs.Select(tab => tab.Path).Should().Equal(path, path);
+                File.ReadAllText(Path.Combine(BackupsFolder, tabs[0].Backup!)).Should().Be("new on disk\n");
+                tabs[1].Backup.Should().Be("w-held.txt");
+
+                (await window.Documents.SaveAsync(window.Page)).Should().BeTrue();
+                await session.BackUpAsync();
+                var kept = ReadSession().Windows[0].Tabs.Should().ContainSingle("the tab saved would have the file first").Subject;
+                kept.Backup.Should().Be("w-held.txt");
+                kept.DiskContent.Should().NotBe(window.Page.Document.DiskContent, "the file changed since, so the user is asked");
+
+                (await window.Tabs.CloseAsync(window.Page)).Should().BeTrue();
+                await session.BackUpAsync();
+                ReadSession().Windows[0].Tabs.Should().ContainSingle().Which.Backup.Should().Be("w-held.txt");
                 File.ReadAllText(backup).Should().Be("unsaved text");
             } finally {
                 window.Destroy();
@@ -1037,6 +1050,180 @@ public sealed class SessionServiceTests: IDisposable {
         );
     }
 
+    /// <summary>Runs <paramref name="body"/> with a session as the app starts, its window, and the first window it kept.</summary>
+    private Task WithStarted(
+        CapturingAnnouncer announcer,
+        Func<SessionService, MainWindow, WindowState, Task> body
+    ) => Gui.Run(async () => {
+        var session = CreateSession();
+        var window = CreateWindow(announcer);
+        try {
+            var state = session.Load()!.Windows[0];
+            session.IsRestoring = true;
+            session.Attach(window);
+            session.ExpectRestore(window, state);
+            await body(session, window, state);
+        } finally {
+            session.IsRestoring = false;
+            if (!window.IsDisposed) {
+                window.Destroy();
+            }
+
+            session.Dispose();
+        }
+    });
+
+    // The backup is said to be tried again, so the session must name it: in the background, exiting, and in the start after.
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task UnsavedChangesTheMemoryDoesntDoForComeBackWithTheNextStart(bool isUntitled, bool isInPieces) {
+        var path = WriteFile("dump.sql", "on disk\n");
+        var a = WriteFile("a.txt", "first\n");
+        var text = new string('y', 600);
+        var name = isUntitled ? "Untitled 7" : "dump.sql";
+        WriteSession(
+            OneWindow(
+                new TabState {
+                    Path = isUntitled ? null : path,
+                    UntitledName = isUntitled ? name : null,
+                    Backup = "w-1.txt",
+                    DiskContent = isUntitled ? null : ContentFingerprint.Of(File.ReadAllBytes(path)),
+                },
+                new TabState { Path = a }
+            ),
+            ("w-1.txt", text)
+        );
+        CapturingAnnouncer announcer = new();
+
+        await WithStarted(announcer, async (session, window, state) => {
+            window.Documents.PiecewiseLength = isInPieces ? 100 : Int32.MaxValue;
+            var isFirst = true;
+            window.Tabs.BeforePiece = () => {
+                if (isFirst) {
+                    isFirst = false;
+                    throw new OutOfMemoryException();
+                }
+            };
+
+            await window.RestoreAsync(state);
+            session.IsRestoring = false;
+
+            NamesOf(window).Should().NotContain(name).And.Contain("a.txt");
+            announcer.Messages.Should().Equal($"Stilion couldn't read the unsaved changes to {name}. It will try again next time it starts.");
+            foreach (var write in new Func<Task>[] { session.BackUpAsync, session.BackUpAsync, () => Task.FromResult(session.Exit()) }) {
+                await write();
+                var tab = ReadSession().Windows[0].Tabs.Should().ContainSingle(item => item.Backup == "w-1.txt").Subject;
+                (tab.Path ?? tab.UntitledName).Should().Be(isUntitled ? name : path);
+                File.ReadAllText(Path.Combine(BackupsFolder, "w-1.txt")).Should().Be(text);
+            }
+        });
+
+        await WithStarted(new CapturingAnnouncer(), async (_, window, state) => {
+            await window.RestoreAsync(state);
+
+            var page = window.Tabs.Pages.Should().ContainSingle(item => item.DocumentName == name).Subject;
+            page.Text.Should().Be(text);
+            page.Document.IsModified.Should().BeTrue();
+        });
+    }
+
+    // Neither can be read: the file isn't there anymore, and another program has the backup.
+    [Fact]
+    public Task ABackupThatCantBeReadIsKeptWhenItsFileIsGone() {
+        WriteSession(
+            OneWindow(new TabState { Path = Path.Combine(folder, "files", "gone.txt"), Backup = "w-gone.txt" }),
+            ("w-gone.txt", "unsaved text")
+        );
+        CapturingAnnouncer announcer = new();
+
+        return WithStarted(announcer, async (session, window, state) => {
+            using (new FileStream(Path.Combine(BackupsFolder, "w-gone.txt"), FileMode.Open, FileAccess.Read, FileShare.None)) {
+                await window.RestoreAsync(state);
+            }
+
+            session.IsRestoring = false;
+            await session.BackUpAsync();
+
+            announcer.Messages.Should().ContainSingle().Which.Should().StartWith("Stilion couldn't read the unsaved changes to gone.txt.");
+            ReadSession().Windows[0].Tabs.Should().ContainSingle(tab => tab.Backup == "w-gone.txt");
+            File.ReadAllText(Path.Combine(BackupsFolder, "w-gone.txt")).Should().Be("unsaved text");
+        });
+    }
+
+    // A crash leaves the session as it is on the disk then.
+    [Fact]
+    public Task WhileALargeFileIsStillToComeTheSessionNamesItsUnsavedChanges() {
+        var large = WriteFile("large.sql", new string('x', 500));
+        SessionState state = new() {
+            Windows = [new WindowState { Tabs = [new TabState { Path = large, Backup = "w-large.txt" }], ActiveTab = 0 }],
+        };
+        WriteSession(state, ("w-large.txt", new string('y', 600)));
+        var before = File.ReadAllBytes(SessionFile);
+
+        void ShouldNameIt() {
+            ReadSession().Windows[0].Tabs[0].Backup.Should().Be("w-large.txt");
+            File.ReadAllText(Path.Combine(BackupsFolder, "w-large.txt")).Should().Be(new string('y', 600));
+        }
+
+        return WithLargeFiles(
+            state,
+            static _ => { },
+            (window, session) => {
+                window.Page.Editor.WriteText("mine");
+                ((ManualDelayTimer)session.Timer).Fire();
+                File.ReadAllBytes(SessionFile).Should().Equal(before);
+
+                // Exiting, as Windows does.
+                session.WriteNow().Should().BeTrue();
+                ShouldNameIt();
+            },
+            (_, _) => ShouldNameIt()
+        );
+    }
+
+    // Closing one window of several asks about the tabs that are there, not about those still to come.
+    [Fact]
+    public Task AWindowClosedBeforeItsUnsavedChangesAreBackLeavesThemToAnother() {
+        var large = WriteFile("large.sql", new string('x', 500));
+        var a = WriteFile("a.txt", "first\n");
+        WriteSession(
+            new SessionState {
+                Windows = [
+                    new WindowState { Tabs = [new TabState { Path = large, Backup = "w-large.txt" }], ActiveTab = 0 },
+                    new WindowState { Tabs = [new TabState { Path = a }], ActiveTab = 0 },
+                ],
+            },
+            ("w-large.txt", new string('y', 600))
+        );
+
+        return WithStarted(new CapturingAnnouncer(), async (session, window, state) => {
+            var other = CreateWindow();
+            try {
+                session.Attach(other);
+                await other.OpenAsync(a);
+                window.Documents.UnaskedFileBytes = 100;
+
+                await window.RestoreAsync(state, static () => { }, async () => {
+                    window.Close();
+                    await Gui.WaitUntil(() => window.IsDisposed);
+                });
+                session.IsRestoring = false;
+                await session.BackUpAsync();
+
+                var kept = ReadSession().Windows.Should().ContainSingle().Subject;
+                kept.Tabs.Select(tab => tab.Path).Should().Equal(a, large);
+                kept.Tabs[1].Backup.Should().Be("w-large.txt");
+                kept.ActiveTab.Should().Be(0);
+                File.ReadAllText(Path.Combine(BackupsFolder, "w-large.txt")).Should().Be(new string('y', 600));
+            } finally {
+                other.Destroy();
+            }
+        });
+    }
+
     // It takes a while to come back, and the user may open the file itself first: the changes aren't lost.
     [Fact]
     public Task ALargeFileOpenedBeforeItsUnsavedChangesAreBackKeepsThemForLater() {
@@ -1174,7 +1361,7 @@ public sealed class SessionServiceTests: IDisposable {
     });
 
     // Two tabs of one file in a session, as Save As over an open file once made: the first holds it
-    // with its own backup, and the second's backup is tied to nothing.
+    // with its own backup, and the second's waits for a start that finds the file on no tab.
     [Fact]
     public Task AFileTheSessionNamesTwiceComesBackOnceWithTheFirstTabsBackup() {
         var path = WriteFile("twice.txt", "on disk\n");
@@ -1194,9 +1381,9 @@ public sealed class SessionServiceTests: IDisposable {
 
             await session.BackUpAsync();
 
-            var tab = ReadSession().Windows[0].Tabs.Should().ContainSingle().Subject;
-            tab.Backup.Should().Be("w-1.txt", "the page keeps the first tab's backup");
+            ReadSession().Windows[0].Tabs.Select(tab => tab.Backup).Should().Equal("w-1.txt", "w-2.txt");
             File.ReadAllText(Path.Combine(BackupsFolder, "w-1.txt")).Should().Be("first text");
+            File.ReadAllText(Path.Combine(BackupsFolder, "w-2.txt")).Should().Be("second text");
         });
     }
 

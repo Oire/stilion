@@ -18,6 +18,9 @@ internal static class SystemClipboard {
 
     private static readonly ILogger Logger = Log.ForContext(typeof(SystemClipboard));
 
+    /// <summary>A number that changes with what the clipboard holds, whichever program changes it.</summary>
+    public static uint ChangeNumber => NativeMethods.GetClipboardSequenceNumber();
+
     /// <summary>
     /// Puts <paramref name="text"/> on the clipboard, where it stays after Stilion exits. Returns false when
     /// another program has the clipboard open, which then holds what it held.
@@ -69,10 +72,10 @@ internal static class SystemClipboard {
     /// whether it's on the clipboard.
     /// </summary>
     public static bool TryCopy(Action copy) => Retry(() => {
-        var before = NativeMethods.GetClipboardSequenceNumber();
+        var before = ChangeNumber;
         copy();
         // Another program's own change would raise the number, too.
-        return NativeMethods.GetClipboardSequenceNumber() != before && IsOwnedByStilion();
+        return ChangeNumber != before && IsOwnedByStilion();
     });
 
     /// <summary>

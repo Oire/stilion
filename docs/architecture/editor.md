@@ -37,6 +37,9 @@ How its text is colored is in `docs/architecture/coloring.md`.
   color from a placeholder it goes in before, and is read back, since RichEdit changes some characters; the whole text never
   is. The control is frozen through TOM meanwhile, or RichEdit lays out what is in after every piece, which takes a third
   longer; it lays the text out once it shows, 100 ms at a time.
+  - **It may fail in the middle**, as when the memory runs out, so dispose of the filler, or the control stays frozen. Part of
+    a text is no one's: `SetText` then leaves the page empty and its document `IsIncomplete`, which nothing saves or backs up,
+    and `DocumentService.ShowOrClose` closes the tab in the same turn. The file, or the backup, still has the text.
   - **`FillAsync` is for a page that is on no tab yet** (`EditorTabs.CreatePage`): its text, lines and undo history are
     no one's until it ends. Then the page goes on a tab (`EditorTabs.Insert`, or `Replace` in the place of another), or is
     destroyed. Texts of 4 million characters and more are opened so (`DocumentService.PiecewiseLength`).

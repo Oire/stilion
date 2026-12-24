@@ -501,6 +501,32 @@ public sealed class QuickOpenControllerTests: IDisposable {
         window.Editor.HasFocus.Should().BeTrue();
     });
 
+    // A large file opens in a page of its own, which takes the empty one's place, behind the dialog.
+    [Fact]
+    public Task GoToLineInAnEmptyPageThatWentGoesNowhere() => WithWindow(async (window, _) => {
+        window.Documents.PiecewiseLength = 1;
+        var blank = window.Page;
+        Task<EditorPage?>? opening = null;
+        var closing = DialogCloser.PressWhenShown(KeyPresser.Return, TimeSpan.FromSeconds(5), "Go to Line", null, _ => {
+            Application.Post(() => opening = window.OpenAsync(Full("project/a.cs")));
+            SpinWait.SpinUntil(() => opening?.IsCompleted == true, TimeSpan.FromSeconds(5));
+        });
+
+        window.Commands.Run(CommandId.GoToLine).Should().BeTrue();
+        (await closing).Should().BeTrue();
+
+        opening!.IsCompletedSuccessfully.Should().BeTrue();
+        blank.IsDisposed.Should().BeTrue();
+        ShouldBeAlone(window);
+        window.Editor.HasFocus.Should().BeTrue();
+
+        static void ShouldBeAlone(MainWindow window) {
+            window.Tabs.Count.Should().Be(1);
+            window.Page.DocumentName.Should().Be("a.cs");
+            window.Editor.InsertionPoint.Should().Be(0);
+        }
+    });
+
     [Fact]
     public Task AFileStillBeingReadDoesNotComeOverTheCurrentOneOpenedAgain() => WithWindow(async (window, _) => {
         await window.OpenAsync(Full("project/b.cs"));

@@ -4,6 +4,7 @@ using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Tests.Localization;
 using Oire.Stilion.Tests.Ui;
+using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Commands;
 using WxKit;
 
@@ -180,6 +181,36 @@ public sealed class SearchResultCopyTests: IDisposable {
 
             await WaitForClipboard(search, PathOf(Name));
             search.Announcer.Messages.Should().Equal("Copied the path of a.cs.");
+        });
+    }
+
+    // As the user copies or cuts in the editor, or in another program, which only the clipboard itself tells of.
+    [Theory]
+    [InlineData(nameof(CommandId.Copy))]
+    [InlineData(nameof(CommandId.Cut))]
+    [InlineData(null)]
+    public async Task ALineThatTakesItsTimeDoesNotReplaceWhatIsCopiedElsewhereAfterIt(string? command) {
+        await Write($"one\n{LongLine}\n");
+        await WithMatch(LongMatch, async (search, errors) => {
+            TaskCompletionSource reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            search.Workspace.BeforeRead = _ => reading.Task;
+            var slow = search.Controller.CopyAsync();
+            if (command is not null) {
+                search.Window.Tabs.FocusCurrent();
+                search.Window.Editor.WriteText("newer");
+                search.Window.Editor.Select(0..5);
+                search.Window.Commands.Run(Enum.Parse<CommandId>(command)).Should().BeTrue();
+            } else {
+                SystemClipboard.TrySetText("newer").Should().BeTrue();
+            }
+
+            await WaitForClipboard(search, "newer");
+            reading.SetResult();
+            await slow;
+
+            TestClipboard.ReadText(search.Window.NativeHandle).Should().Be("newer");
+            search.Announcer.Messages.Should().BeEmpty();
+            errors.Should().BeEmpty();
         });
     }
 

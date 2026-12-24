@@ -11,7 +11,8 @@ namespace Oire.Stilion.Editing;
 /// <summary>
 /// Puts a whole text into an editor a piece at a time, in the editor's font and color from the start: <see cref="PutNext"/>
 /// until <see cref="IsDone"/>, then <see cref="Finish"/>. The GUI thread may do other work in between, but nothing may use
-/// the editor before the end.
+/// the editor before the end. Dispose of it, whether it ended or something failed, or the control stays frozen; what is in
+/// by then stays there, for the caller to take away.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -32,7 +33,7 @@ namespace Oire.Stilion.Editing;
 /// </para>
 /// <para>Every member must be called on the GUI thread.</para>
 /// </remarks>
-internal sealed class TextFiller {
+internal sealed class TextFiller: IDisposable {
     /// <summary>How many characters go in at once.</summary>
     internal const int PieceLength = 32 * 1024;
 
@@ -42,6 +43,7 @@ internal sealed class TextFiller {
     private readonly TextCtrl editor;
     private readonly string text;
     private int taken;
+    private bool isFrozen;
 
     /// <summary>What the editor holds, once it's found to differ from the text; null until then.</summary>
     private StringBuilder? held;
@@ -60,12 +62,21 @@ internal sealed class TextFiller {
         this.text = text;
         using (var tom = TomDocument.Attach(editor)) {
             tom.Freeze();
+            isFrozen = true;
         }
 
-        editor.ChangeValue(Placeholder);
-        TextColorizer colorizer = new(editor);
-        colorizer.SetFont(0, Placeholder.Length, font.FaceName, font.Size);
-        colorizer.SetDefaultColor(color);
+        var isReady = false;
+        try {
+            editor.ChangeValue(Placeholder);
+            TextColorizer colorizer = new(editor);
+            colorizer.SetFont(0, Placeholder.Length, font.FaceName, font.Size);
+            colorizer.SetDefaultColor(color);
+            isReady = true;
+        } finally {
+            if (!isReady) {
+                Unfreeze();
+            }
+        }
     }
 
     /// <summary>Whether all of the text is in.</summary>
@@ -99,13 +110,28 @@ internal sealed class TextFiller {
     public string Finish() {
         var end = editor.LastPosition;
         Replace(end - Placeholder.Length, end, String.Empty);
-        using (var tom = TomDocument.Attach(editor)) {
-            tom.Unfreeze();
-        }
-
+        Unfreeze();
         editor.EmptyUndoBuffer();
         editor.IsModified = false;
         return held?.ToString() ?? text;
+    }
+
+    /// <summary>Has the control lay out and draw again, if <see cref="Finish"/> hasn't, unless it's gone with its window.</summary>
+    public void Dispose() {
+        if (!editor.IsDisposed) {
+            Unfreeze();
+        }
+    }
+
+    /// <summary>Takes back the one <see cref="TomDocument.Freeze"/>.</summary>
+    private void Unfreeze() {
+        if (!isFrozen) {
+            return;
+        }
+
+        using var tom = TomDocument.Attach(editor);
+        tom.Unfreeze();
+        isFrozen = false;
     }
 
     /// <summary>Replaces a stretch of the text, raising nothing: the text is no one's until it's whole.</summary>

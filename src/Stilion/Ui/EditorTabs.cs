@@ -198,7 +198,7 @@ internal sealed class EditorTabs: Panel {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, pages.Count);
 
-        return Insert(index, new EditorPage(Book, catalog, theme) { UntitledName = NextUntitledName(), TextFont = textFont });
+        return Insert(index, MakePage());
     }
 
     /// <summary>
@@ -207,13 +207,22 @@ internal sealed class EditorTabs: Panel {
     /// <see cref="Replace"/>), or destroys it.
     /// </summary>
     internal EditorPage CreatePage() {
-        EditorPage page = new(Book, catalog, theme) { UntitledName = NextUntitledName(), TextFont = textFont };
+        var page = MakePage();
         page.Hide();
         // Lines that wrap are laid out for this width, and would all be again for another.
         page.Size = current?.Size ?? Book.ClientSize;
         page.Layout();
         return page;
     }
+
+    private EditorPage MakePage() => new(Book, catalog, theme) {
+        UntitledName = NextUntitledName(),
+        TextFont = textFont,
+        BeforePiece = () => BeforePiece?.Invoke(),
+    };
+
+    /// <summary>Called before each piece of a text goes into any page (<see cref="EditorPage.BeforePiece"/>), for tests.</summary>
+    internal Action? BeforePiece { get; set; }
 
     /// <summary>
     /// Puts <paramref name="page"/>, which <see cref="CreatePage"/> made, on a tab at <paramref name="index"/>, as

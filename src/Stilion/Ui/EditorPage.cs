@@ -420,10 +420,12 @@ internal sealed class EditorPage: Panel {
         coloring?.Dispose();
         coloring = null;
         UseLanguage(catalog.FindLanguage(fileName));
+        Document.IsIncomplete = true;
         var given = await Task.Run(() => ToControlLineBreaks(text), cancellationToken);
-        TextFiller filler = new(Editor, given, textFont, theme.DefaultForeground);
+        using TextFiller filler = new(Editor, given, textFont, theme.DefaultForeground);
         var started = Stopwatch.GetTimestamp();
         while (!filler.IsDone) {
+            BeforePiece?.Invoke();
             filler.PutNext();
             if (Stopwatch.GetElapsedTime(started) >= turn) {
                 filled?.Invoke(filler.Share);
@@ -440,6 +442,7 @@ internal sealed class EditorPage: Panel {
         EditCount++;
         SetTabStop();
         ShowAsOpened();
+        Document.IsIncomplete = false;
         return ReferenceEquals(held, given);
     }
 
@@ -545,29 +548,50 @@ internal sealed class EditorPage: Panel {
     /// from it. Colors nothing: the controller's <see cref="ColoringController.Load"/> does, and so
     /// does <see cref="ShowText"/>.
     /// </summary>
+    /// <remarks>
+    /// When it fails, as when the memory runs out, the text before is gone, and the new one is there in part. The page is
+    /// then left empty and unmodified, and its document <see cref="Documents.Document.IsIncomplete"/>, so nothing saves or
+    /// backs up what it shows until a whole text goes in. <see cref="DocumentService"/> closes its tab.
+    /// </remarks>
     /// <param name="text">The text, its line breaks <c>\n</c> alone.</param>
     internal void SetText(string text) {
         ArgumentNullException.ThrowIfNull(text);
 
-        var held = text;
-        if (text.Length == 0) {
-            Editor.ChangeValue(text);
-        } else {
-            TextFiller filler = new(Editor, text, textFont, theme.DefaultForeground);
-            while (!filler.IsDone) {
-                filler.PutNext();
+        Document.IsIncomplete = true;
+        try {
+            var held = text;
+            if (text.Length == 0) {
+                Editor.ChangeValue(text);
+            } else {
+                using TextFiller filler = new(Editor, text, textFont, theme.DefaultForeground);
+                while (!filler.IsDone) {
+                    BeforePiece?.Invoke();
+                    filler.PutNext();
+                }
+
+                held = filler.Finish();
             }
 
-            held = filler.Finish();
-        }
+            changes.Reset(held);
+            // New text comes with RichEdit's own tab stop.
+            SetTabStop();
+            Document.IsIncomplete = false;
+        } finally {
+            if (Document.IsIncomplete) {
+                Editor.ChangeValue(String.Empty);
+                Editor.EmptyUndoBuffer();
+                Editor.IsModified = false;
+                changes.Reset(String.Empty);
+            }
 
-        EditCount++;
-        changes.Reset(held);
-        RememberSelection();
-        canRedo = Editor.CanRedo;
-        // New text comes with RichEdit's own tab stop.
-        SetTabStop();
+            EditCount++;
+            RememberSelection();
+            canRedo = Editor.CanRedo;
+        }
     }
+
+    /// <summary>Called before each piece of a text goes in (<see cref="TextFiller"/>); null for nothing. Tests have it fail.</summary>
+    internal Action? BeforePiece { get; set; }
 
     /// <summary>
     /// Takes what the document's <c>.editorconfig</c> files say: the document keeps it for saving

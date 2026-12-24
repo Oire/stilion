@@ -25,6 +25,9 @@ internal sealed class RestoreProgress {
     /// <summary>The window as the session kept it.</summary>
     public WindowState State { get; }
 
+    /// <summary>The tabs not back yet, as the session kept them.</summary>
+    public IEnumerable<TabState> NotBackYet => State.Tabs.Where((_, index) => !done[index]);
+
     /// <summary>
     /// Whether any tab has come back, or couldn't, or the window is shown without any (<see cref="Begin"/>): what it shows is
     /// kept with the tabs still to come.
@@ -36,7 +39,8 @@ internal sealed class RestoreProgress {
 
     /// <summary>
     /// The tab at <paramref name="index"/> is done: back on <paramref name="page"/>, or not coming
-    /// back when it's null (its file gone, or a file another tab holds).
+    /// back when it's null (its file gone, or a file another tab holds). Unsaved text that didn't come back with it
+    /// is the session's to keep (<see cref="SessionService.KeepForLater"/>).
     /// </summary>
     public void Restored(int index, EditorPage? page) {
         done[index] = true;

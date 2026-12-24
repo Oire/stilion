@@ -1040,45 +1040,50 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         // once the window is shown; otherwise current, after the others or in the spare's place.
         async Task<bool> RestoreTabAsync(int index, bool isBehind) {
             var tab = state.Tabs[index];
-            var backup = tab.Backup is { } name ? Session?.ReadBackup(name) : null;
-            // There, but held by another program or barred: the tab comes back without it, and it's kept.
-            var unreadBackup = backup is null && tab.Backup is { } named && Session?.HasBackup(named) == true ? named : null;
             int? behindAt = isBehind ? restored.Take(index).OfType<EditorPage>().Distinct().Count() : null;
-            var (page, isAnothers) = await Documents.RestoreAsync(
-                isBehind ? null : spare,
-                tab.Path is { } path ? WorkspaceOf(path) : null,
-                tab,
-                backup,
-                behindAt
-            );
+            string? backup = null;
+            EditorPage? page = null;
+            var isAnothers = false;
+            var isOutOfMemory = false;
+            try {
+                backup = tab.Backup is { } name ? Session?.ReadBackup(name) : null;
+                (page, isAnothers) = await Documents.RestoreAsync(
+                    isBehind ? null : spare,
+                    tab.Path is { } path ? WorkspaceOf(path) : null,
+                    tab,
+                    backup,
+                    behindAt
+                );
+            } catch (OutOfMemoryException error) {
+                logger.Error(error, "Not restoring {Tab}: too little memory", tab.Path ?? tab.UntitledName);
+                isOutOfMemory = true;
+            }
+
             if (IsDisposed) {
                 return false;
             }
 
-            if (backup is not null && (page is null || (isAnothers && !restored.Contains(page)))) {
-                // Read, but there was too little memory to show it, or the user opened the file itself meanwhile.
-                unreadBackup = tab.Backup;
+            // Whether its unsaved text is still in the backup alone: another program has that or it's barred, there was too
+            // little memory, or a tab has the file, one before it or one the user opened meanwhile.
+            var isKept = (backup is null || page is null || isAnothers)
+                && tab.Backup is { } named
+                && Session?.HasBackup(named) == true;
+            if (isKept) {
                 backup = null;
-            }
-
-            if (unreadBackup is not null) {
-                // Named again only by the tab's own page: not when none came back, nor when a tab
-                // before it holds the file.
-                var owner = page is not null && Array.IndexOf(restored, page) is var holder && (holder < 0 || holder == index)
-                    ? page
-                    : null;
-                Session?.KeepUnread(owner, unreadBackup);
-                unread.Add(tab.Path is { } unreadPath ? Path.GetFileName(unreadPath) : tab.UntitledName ?? unreadBackup);
+                Session!.KeepForLater(this, tab);
+                unread.Add(tab.Path is { } unreadPath ? Path.GetFileName(unreadPath) : tab.UntitledName ?? tab.Backup!);
             }
 
             if (page is null) {
-                (large.Contains(index) ? tooLarge : missing).Add(tab.Path ?? tab.UntitledName ?? String.Empty);
+                if (!isKept) {
+                    (isOutOfMemory || large.Contains(index) ? tooLarge : missing).Add(tab.Path ?? tab.UntitledName ?? String.Empty);
+                }
+
                 progress?.Restored(index, null);
                 return true;
             }
 
-            // A file the session named twice, as two tabs of one file once could: the tab restored
-            // first holds it, and keeps its own backup, not this one's.
+            // A file the session named twice: the tab restored first holds it.
             if (Array.IndexOf(restored, page) is var earlier and >= 0 && earlier != index) {
                 logger.Warning("Not restoring {Path} a second time: a tab before it holds it", tab.Path);
                 progress?.Restored(index, null);
@@ -2411,7 +2416,9 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             return;
         }
 
-        if (ChooseLanguage(page.Language) is { } choice) {
+        // A file still being read may have come in the place of an empty page while the dialog was open: the language was
+        // chosen for that page.
+        if (ChooseLanguage(page.Language) is { } choice && !page.IsDisposed) {
             page.ChangeLanguage(choice.Language);
             ShowStatus();
         }

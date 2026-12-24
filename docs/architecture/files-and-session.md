@@ -25,6 +25,9 @@ these files.
     change of focus: what awaits that goes on in the same turn as the window comes back. Ask `isWanted` before that,
     while the dialog still has the focus: `SearchController` notes there whether the editor has it, and the screen reader
     reads an editor the focus comes back to by itself.
+  - **A page may go while another dialog is open for it.** A file still being read opens behind it, in the place of an empty
+    page, and Reopen with Encoding puts a new page in the old one's place. Whoever showed the dialog looks at
+    `page.IsDisposed` before using its answer.
   - **Large files.** `FileLimit` has both limits: over 100 MB it asks first, with the time and the memory it takes
     (`OpeningCost`) and how much is free when that is less; over the largest size that was tried, it says why it
     doesn't open. A file already open that grows past 100 MB isn't loaded again by itself, unless the user agreed to
@@ -48,8 +51,11 @@ these files.
   again, with what was typed since. Closing a tab asks to save, and so does closing a window while another stays open,
   since its session isn't kept. When a backup or `session.json` can't be written, or the session
   couldn't be read at startup, the last window and File, Exit ask instead, as without a session
-  (only Windows ending the session goes on regardless). A backup the restore can't read is never
-  deleted in that run, and stays named for its tab while the tab is unchanged. A tab keeps its
+  (only Windows ending the session goes on regardless). **Unsaved text that doesn't come back is
+  never lost** (`SessionService.KeepForLater`): when its backup can't be read, the memory runs out, or a tab has its file
+  already, no write of that run deletes the backup, and every session written has the tab as it was, in the place of a tab
+  that shows the same file unchanged or after the others, so the next start tries again. The same goes for the tabs still to
+  come when their window is closed while another stays open, which then has them, or when restoring it fails. A tab keeps its
   `Lossy` flag through the session. The window shows once its place, folder and current tab are back;
   the other tabs come back behind it, never taking the focus. A file over 100 MB comes back without a question, since the user
   agreed to it, but last, after every window's other tabs, and neither the window nor the command line waits for it: were

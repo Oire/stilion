@@ -528,4 +528,84 @@ public sealed class LargeFileOpeningTests: IDisposable {
         errors.Should().Equal("Stilion couldn't open dump.sql: there isn't enough memory free.");
         window.Tabs.Count.Should().Be(1);
     });
+
+    /// <summary>Has the memory run out as the second piece of any text goes in.</summary>
+    private static void RunOutOfMemory(MainWindow window) {
+        var pieces = 0;
+        window.Tabs.BeforePiece = () => {
+            if (++pieces == 2) {
+                throw new OutOfMemoryException();
+            }
+        };
+    }
+
+    // Whether the text goes in at once, on the tab, or into a page of its own.
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public Task WhenTheMemoryRunsOutAsTheTextGoesInNoTabHasPartOfIt(bool isInPieces, bool isBlank) => WithWindow(async (window, workspace) => {
+        if (isInPieces) {
+            window.Documents.PiecewiseLength = 1000;
+        }
+
+        window.Documents.Openings.Delay = TimeSpan.FromSeconds(30);
+        workspace.Release();
+        var before = window.Page;
+        if (!isBlank) {
+            before.Editor.WriteText("mine");
+        }
+
+        var children = window.Tabs.Book.Children.Count;
+        var path = WriteFile("dump.sql", LongText);
+        RunOutOfMemory(window);
+
+        (await window.Documents.OpenAsync(workspace, path)).Should().BeNull();
+
+        errors.Should().Equal("Stilion couldn't open dump.sql: there isn't enough memory free.");
+        window.Tabs.Find(workspace.Kind, path).Should().BeNull();
+        if (isInPieces || !isBlank) {
+            window.Tabs.Pages.Should().Equal(before);
+            window.Tabs.Book.Children.Count.Should().Be(children);
+            before.Text.Should().Be(isBlank ? "" : "mine");
+            before.Editor.HasFocus.Should().BeTrue();
+        } else {
+            // The blank tab had taken the file's name by then.
+            window.Tabs.Count.Should().Be(0);
+            window.Tabs.EmptyArea.HasFocus.Should().BeTrue();
+        }
+
+        File.ReadAllText(path).Should().Be(LongText);
+
+        // It can be opened again.
+        window.Tabs.BeforePiece = null;
+        (await window.Documents.OpenAsync(workspace, path))!.Text.Should().Be(LongText);
+    });
+
+    // A save asked for meanwhile waits until the file is read again, and then has nothing to write.
+    [Fact]
+    public Task WhenTheMemoryRunsOutAsAFileIsReopenedItsTabGoesAndTheFileStays() => WithWindow(async (window, workspace) => {
+        window.Documents.Openings.Delay = TimeSpan.FromSeconds(30);
+        workspace.Release();
+        var path = WriteFile("dump.sql", LongText);
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        window.Documents.ChooseEncoding = (_, _, _) => EncodingDialog.ChoicesFor(false).First(static choice => choice.CodePage == 1251);
+        workspace.HoldReadsOf(path);
+        RunOutOfMemory(window);
+
+        var reopening = window.Documents.ReopenWithEncodingAsync(page);
+        await Gui.WaitUntil(() => workspace.HeldReadCount == 1);
+        var saving = window.Documents.SaveAsync(page);
+        window.Documents.WritesWaiting.Should().Be(1);
+        workspace.ReleaseReads();
+
+        (await reopening.WaitAsync(Gui.Timeout)).Should().BeFalse();
+        (await saving.WaitAsync(Gui.Timeout)).Should().BeFalse();
+        errors.Should().Equal("Stilion couldn't open dump.sql: there isn't enough memory free.");
+        page.IsDisposed.Should().BeTrue();
+        window.Tabs.Count.Should().Be(0);
+        workspace.WriteCount.Should().Be(0);
+        File.ReadAllText(path).Should().Be(LongText);
+    });
 }

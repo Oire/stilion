@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using AwesomeAssertions;
 using Oire.Stilion.Coloring;
+using Oire.Stilion.Coloring.Tom;
 using Oire.Stilion.Editing;
 using Oire.Stilion.Tests.Accessibility;
 using Oire.Stilion.Tests.Editing;
@@ -199,5 +200,75 @@ public sealed class EditorPageFillingTests {
         // They do hear.
         blank.Editor.WriteText("x");
         await Gui.WaitUntil(() => current.Announced.Count > 0);
+    });
+
+    /// <summary>What a test has go wrong as the second piece goes in.</summary>
+    private static Action FailAtTheSecondPiece() {
+        var pieces = 0;
+        return () => {
+            if (++pieces == 2) {
+                throw new OutOfMemoryException();
+            }
+        };
+    }
+
+    /// <summary>Whether the control lays out and draws: a freeze is then the only one.</summary>
+    private static bool IsLaidOut(EditorPage page) {
+        using var tom = TomDocument.Attach(page.Editor);
+        var count = tom.Document.Freeze();
+        tom.Document.Unfreeze();
+        return count == 1;
+    }
+
+    // Part of a text saved over its file, or backed up as it, would be a loss. RichEdit itself refuses text for a read-only
+    // control, as it does when it has no memory.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task ATextThatDoesntGoInWholeLeavesThePageEmptyAndNothingToSave(bool isRichEditsFailure) => WithPages((_, page, _) => {
+        page.ShowText("before\n", "a.cs");
+        page.Editor.WriteText("typed ");
+        if (isRichEditsFailure) {
+            page.Editor.IsEditable = false;
+        } else {
+            page.BeforePiece = FailAtTheSecondPiece();
+        }
+
+        var showing = () => page.ShowText(TextWith("\n"), "a.cs");
+
+        if (isRichEditsFailure) {
+            showing.Should().Throw<Exception>();
+        } else {
+            showing.Should().Throw<OutOfMemoryException>();
+        }
+
+        page.Editor.Value.Should().BeEmpty();
+        page.Text.Should().BeEmpty("the lines and the edits are counted from what the editor holds");
+        page.Lines.LineCount.Should().Be(1);
+        page.Document.IsModified.Should().BeFalse();
+        page.Editor.CanUndo.Should().BeFalse();
+        page.Document.IsIncomplete.Should().BeTrue();
+        page.Document.CanSave.Should().BeFalse();
+        IsLaidOut(page).Should().BeTrue();
+
+        page.BeforePiece = null;
+        page.Editor.IsEditable = true;
+        page.ShowText("whole\n", "a.cs");
+        page.Document.CanSave.Should().BeTrue();
+        page.Editor.WriteText("a ");
+        page.Text.Should().Be("a whole\n");
+        page.Editor.Value.Should().Be("a whole\n");
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task APageFilledInPartIsNothingToSave() => WithPages(async (_, _, page) => {
+        page.BeforePiece = FailAtTheSecondPiece();
+
+        var filling = () => page.FillAsync(TextWith("\n"), "a.cs", EachPiece, null, Token);
+
+        await filling.Should().ThrowAsync<OutOfMemoryException>();
+        page.Document.CanSave.Should().BeFalse();
+        IsLaidOut(page).Should().BeTrue();
     });
 }

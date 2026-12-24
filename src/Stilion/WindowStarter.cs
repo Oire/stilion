@@ -184,6 +184,8 @@ internal sealed class WindowStarter {
         void Show() {
             if (!isShown && !window.IsDisposed) {
                 isShown = true;
+                // The user works in it from now on, even if its restore failed before any tab was back.
+                session?.RestoreProgressOf(window)?.Begin();
                 show(window);
             }
         }

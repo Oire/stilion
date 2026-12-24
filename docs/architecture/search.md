@@ -99,6 +99,8 @@ page of the panel; `notifications.md` has the rules for those.
   path. The line is the preview the tree already holds, unless that isn't exact (`SearchMatch.IsPreviewExact`), as it is cut
   at 250 characters or the file is in a legacy encoding. Then the line is read from the file's tab, or else from the disk, and
   taken only if it still has what the preview shows (`SearchMatch.IsOn`), so no long line is ever kept.
+  Reading takes time, so the line isn't put over anything copied meanwhile, in Stilion or elsewhere
+  (`SystemClipboard.ChangeNumber`).
 - Commas come between patterns, but for those in braces (`*.{cs,ts}`). In a local folder, `\` is taken for `/`
   (`SearchPatterns`).
 - **Opening a match** (Enter in the tree, F4 and Shift+F4 from anywhere) goes through `MainWindow.OpenFileAsync`, as every

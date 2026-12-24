@@ -310,7 +310,8 @@ internal sealed class SearchController {
     /// <remarks>
     /// The line is the one the search found, which the tree shows, even if the file changed since. Only for one the
     /// tree doesn't show whole, or with characters ripgrep couldn't read, is it read again: from the file's tab or, when
-    /// there's none or its line is another, from the disk. When it's on neither, the user is told.
+    /// there's none or its line is another, from the disk. When it's on neither, the user is told. Whatever goes on the
+    /// clipboard meanwhile, from here, the editor or another program, is newer, and stays.
     /// </remarks>
     internal async Task CopyAsync() {
         if (searched is not { } workspace || pane.Selected is not { } node) {
@@ -328,6 +329,7 @@ internal sealed class SearchController {
         if (line is null) {
             var token = window.DisposedToken;
             WorkspaceError? failure = null;
+            var clipboard = SystemClipboard.ChangeNumber;
             try {
                 line = await Task.Run(() => ReadLineAsync(workspace, path, match, token), token);
             } catch (OperationCanceledException) {
@@ -338,6 +340,11 @@ internal sealed class SearchController {
             }
 
             if (copy != copies || !window.IsOpen) {
+                return;
+            }
+
+            if (clipboard != SystemClipboard.ChangeNumber) {
+                logger.Information("Not copying a line of {Path}: something else was copied while it was read", path);
                 return;
             }
 

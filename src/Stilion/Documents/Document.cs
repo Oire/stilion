@@ -153,8 +153,17 @@ internal sealed class Document {
         }
     } = EditorConfigProperties.None;
 
-    /// <summary>Whether the document may be saved: anything but a binary file opened anyway.</summary>
-    public bool CanSave => !IsBinary;
+    /// <summary>
+    /// Whether the editor doesn't hold the document's whole text: it's going in now, or didn't go in, as when the memory ran
+    /// out. What the editor holds is then never saved over the file, nor backed up as its text.
+    /// </summary>
+    public bool IsIncomplete { get; set; }
+
+    /// <summary>
+    /// Whether the document may be saved: anything but a binary file opened anyway, or a text that isn't all there
+    /// (<see cref="IsIncomplete"/>).
+    /// </summary>
+    public bool CanSave => !IsBinary && !IsIncomplete;
 
     /// <summary>Whether the text may not be edited. Setting it makes the editor read-only, or editable again.</summary>
     public bool IsReadOnly {

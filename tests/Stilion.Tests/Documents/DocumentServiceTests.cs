@@ -1280,4 +1280,37 @@ public sealed class DocumentServiceTests: IDisposable {
     });
 
     private static MenuItem ItemOf(MainWindow window, CommandId id) => window.MenuBar!.FindItem((int)id)!;
+
+    // A file still being read comes in the place of an empty page, whatever dialog is open for it.
+    [Theory]
+    [InlineData(nameof(CommandId.SaveAs))]
+    [InlineData(nameof(CommandId.SaveWithEncoding))]
+    [InlineData(nameof(CommandId.ReopenWithEncoding))]
+    public Task APageThatWentWhileItsDialogWasOpenIsLeftAtThat(string command) => WithWindow(async window => {
+        var path = WriteFile("notes.txt", "notes\n"u8.ToArray());
+        var opened = (await window.OpenAsync(path))!;
+        var page = command == nameof(CommandId.ReopenWithEncoding) ? opened : window.Tabs.AddUntitled();
+        var tabs = window.Tabs.Count;
+        void Replace() => window.Tabs.Replace(page, window.Tabs.CreatePage());
+        window.ChooseSavePath = (_, _) => {
+            Replace();
+            return path;
+        };
+        window.Documents.ChooseEncoding = (_, withByteOrderMarks, _) => {
+            Replace();
+            return EncodingDialog.ChoicesFor(withByteOrderMarks)[0];
+        };
+
+        var isDone = command switch {
+            nameof(CommandId.SaveAs) => await window.Documents.SaveAsAsync(page),
+            nameof(CommandId.SaveWithEncoding) => await window.Documents.SaveWithEncodingAsync(page),
+            _ => await window.Documents.ReopenWithEncodingAsync(page),
+        };
+
+        isDone.Should().BeFalse();
+        page.IsDisposed.Should().BeTrue();
+        window.Tabs.Count.Should().Be(tabs, "the tab with the file chosen stays too");
+        window.Page.Document.IsUntitled.Should().BeTrue();
+        File.ReadAllText(path).Should().Be("notes\n");
+    });
 }

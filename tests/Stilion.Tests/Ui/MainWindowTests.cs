@@ -635,6 +635,22 @@ public sealed class MainWindowTests: IDisposable {
         window.GetStatusText(StatusBarField.Language).Should().Be("Plain Text");
     });
 
+    // A file still being read comes in the place of the empty page while the dialog is open.
+    [Fact]
+    public Task ALanguageChosenForAPageThatWentIsNoOthers() => WithWindow(window => {
+        var page = window.Page;
+        window.ChooseLanguage = _ => {
+            window.Tabs.Replace(page, window.Tabs.CreatePage());
+            return new LanguageChoice(new GrammarCatalog().FindLanguageById("kotlin"));
+        };
+
+        window.Commands.Run(CommandId.ChangeLanguage).Should().BeTrue();
+
+        page.IsDisposed.Should().BeTrue();
+        window.Page.Language.Should().BeNull();
+        window.Page.Editor.HasFocus.Should().BeTrue();
+    });
+
     // A large file, or a binary one opened anyway, is never colored.
     [Fact]
     public Task ChangeLanguageIsOffForALargeFile() => WithWindow(window => {

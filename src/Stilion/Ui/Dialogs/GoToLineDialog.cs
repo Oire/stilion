@@ -108,7 +108,8 @@ internal sealed class GoToLineDialog: Dialog {
 
     /// <summary>
     /// Asks for a line of <paramref name="page"/>'s text over <paramref name="parent"/>, and moves
-    /// the page's caret there (<see cref="EditorPage.GoToPosition"/>) before the dialog closes.
+    /// the page's caret there (<see cref="EditorPage.GoToPosition"/>) before the dialog closes. A page that has gone
+    /// meanwhile, as when a file still being read came in its place, has no caret to move: the dialog just closes.
     /// </summary>
     /// <param name="parent">The window the dialog is over.</param>
     /// <param name="page">The page whose caret moves.</param>
@@ -121,10 +122,12 @@ internal sealed class GoToLineDialog: Dialog {
         var lines = page.Lines;
         var currentLine = lines.GetLine(Math.Clamp(page.Editor.InsertionPoint, 0, lines.Length)) + 1;
         using GoToLineDialog dialog = new(parent, lines, currentLine, announcer, position => {
-            going?.Invoke();
-            page.GoToPosition(position);
+            if (!page.IsDisposed) {
+                going?.Invoke();
+                page.GoToPosition(position);
+            }
         });
-        return dialog.ShowModal() == StandardId.Ok;
+        return dialog.ShowModal() == StandardId.Ok && !page.IsDisposed;
     }
 
     /// <summary>

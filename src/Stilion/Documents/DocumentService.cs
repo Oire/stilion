@@ -314,8 +314,13 @@ internal sealed class DocumentService {
             GiveFile(page, read, format, workspace, path);
             tabs.ShowLabel(page);
             tabs.Select(page);
-            page.ShowText(shown, name);
-            isKept = KeepsShownText(page, shown);
+            try {
+                isKept = ShowOrClose(page, shown, name);
+            } catch (OutOfMemoryException error) {
+                await TellOutOfMemoryAsync(opening, path, error);
+                return null;
+            }
+
             page.ApplyEditorConfig(editorConfig);
         } else if (untouched is not null) {
             tabs.Replace(untouched, page);
@@ -434,9 +439,10 @@ internal sealed class DocumentService {
     /// after the others, or in <paramref name="spare"/>'s place, and makes it current.
     /// </param>
     /// <returns>
-    /// The tab's page, or null when it couldn't come back: its file, with no backup, is gone or unreadable, or there's too
-    /// little memory; and whether it's one that was there already, or opened meanwhile, which has nothing of the backup.
+    /// The tab's page, or null when it couldn't come back: its file, with no backup, is gone, unreadable or too large; and
+    /// whether it's one that was there already, or opened meanwhile, which has nothing of the backup.
     /// </returns>
+    /// <exception cref="OutOfMemoryException">There was too little memory; nothing of the tab is left.</exception>
     internal async Task<(EditorPage? Page, bool IsAnothers)> RestoreAsync(
         EditorPage? spare,
         IWorkspace? workspace,
@@ -459,9 +465,6 @@ internal sealed class DocumentService {
                 try {
                     (filled, isKept) = await FillPageAsync(text, name, prepare, turn, filled: null, token);
                 } catch (OperationCanceledException) {
-                    return (null, false);
-                } catch (OutOfMemoryException error) {
-                    logger.Error(error, "Not restoring {Name}: too little memory", name);
                     return (null, false);
                 }
 
@@ -492,8 +495,7 @@ internal sealed class DocumentService {
                 tabs.Select(page);
             }
 
-            page.ShowText(text, name, takeFocus: behindAt is null);
-            return (page, KeepsShownText(page, text));
+            return (page, ShowOrClose(page, text, name, takeFocus: behindAt is null));
         }
 
         if (workspace is null || tab.Path is not { } path) {
@@ -560,8 +562,8 @@ internal sealed class DocumentService {
             );
         } catch (WorkspaceException error) {
             logger.Warning(error, "Unable to read {Path} to restore it", path);
-        } catch (OutOfMemoryException error) {
-            logger.Error(error, "Unable to read {Path} to restore it: too little memory", path);
+        } catch (OutOfMemoryException error) when (backup is not null) {
+            logger.Error(error, "Unable to read {Path} to compare it with its backup: too little memory", path);
         } catch (OperationCanceledException) {
             return (null, false);
         }
@@ -729,7 +731,8 @@ internal sealed class DocumentService {
     private async Task<bool> SaveElsewhereAsync(EditorPage page, TextFileFormat? format) {
         var document = page.Document;
         var folder = document.Workspace is { } own && document.Path is { } ownPath ? own.GetParent(ownPath) : null;
-        if (ChooseSavePath(folder, document.Name) is not { } chosen) {
+        // A file still being read may have come in the place of an empty page while the dialog was open.
+        if (ChooseSavePath(folder, document.Name) is not { } chosen || page.IsDisposed) {
             return false;
         }
 
@@ -807,7 +810,9 @@ internal sealed class DocumentService {
 
         var name = document.Name;
         // TRANSLATORS: The title of the dialog the command of the same name opens.
-        if (ChooseEncoding(_("Reopen with Encoding"), false, document.Format) is not { } choice) {
+        if (ChooseEncoding(_("Reopen with Encoding"), false, document.Format) is not { } choice
+            // One reopened before may have come in its place while the dialog was open.
+            || page.IsDisposed) {
             return false;
         }
 
@@ -919,8 +924,12 @@ internal sealed class DocumentService {
             document.IsReadOnly = false;
             GiveFile(page, read, file.Format, workspace, path);
             tabs.Select(page);
-            page.ShowText(shown, name);
-            isKept = KeepsShownText(page, shown);
+            try {
+                isKept = ShowOrClose(page, shown, name);
+            } catch (OutOfMemoryException error) {
+                await TellOutOfMemoryAsync(opening, path, error);
+                return false;
+            }
         }
 
         document.IsReadOnly = read.IsBinary;
@@ -1521,6 +1530,27 @@ internal sealed class DocumentService {
         }
     }
 
+    /// <summary>
+    /// Shows <paramref name="text"/>, a file's or a backup's, in <paramref name="page"/>, which is on its tab
+    /// (<see cref="EditorPage.ShowText"/>). When that fails, as when the memory runs out, the tab closes before anything
+    /// else runs, since its text isn't there: the file, or the backup, still has it.
+    /// </summary>
+    /// <returns>Whether the editor holds the text as it is (<see cref="KeepsShownText"/>).</returns>
+    /// <exception cref="OutOfMemoryException">The memory ran out; the page is gone.</exception>
+    private bool ShowOrClose(EditorPage page, string text, string name, bool takeFocus = true) {
+        var isShown = false;
+        try {
+            page.ShowText(text, name, takeFocus);
+            var isKept = KeepsShownText(page, text);
+            isShown = true;
+            return isKept;
+        } finally {
+            if (!isShown) {
+                tabs.CloseKeepingFocus(page);
+            }
+        }
+    }
+
     /// <summary>Destroys <paramref name="page"/>, filled for a file that doesn't open after all; null for none.</summary>
     private static void Discard(EditorPage? page) {
         // The window's end takes it along.
@@ -1582,7 +1612,8 @@ internal sealed class DocumentService {
         bool tidies
     ) {
         await WaitForTurnAsync(page);
-        if (page.IsDisposed || destination() is not { } target) {
+        // Reopen with Encoding may have had the turn, and shown a file that can't be saved.
+        if (page.IsDisposed || !page.Document.CanSave || destination() is not { } target) {
             return SaveOutcome.NotSaved;
         }
 
