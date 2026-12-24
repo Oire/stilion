@@ -1746,7 +1746,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             // TRANSLATORS: On the Theme menu: a light or a dark theme, whichever Windows uses.
             Label = _("&Follow Windows"),
             Kind = MenuItemKind.Radio,
-            // On View, Theme, among the themes (ThemeMenu).
+            // ThemeMenu puts it there, among the themes.
+            Submenu = ThemeMenu.Title,
             HasMenuItem = false,
             Run = FollowWindowsTheme,
             IsChecked = () => settings.Current.Appearance.ThemeMode == ThemeMode.FollowWindows,
@@ -1757,6 +1758,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Group = 2,
             // TRANSLATORS: Adds a color theme from a file.
             Label = _("&Import Theme..."),
+            Submenu = ThemeMenu.Title,
             HasMenuItem = false,
             Run = ImportTheme,
             IsEnabled = () => themes.CanImport,

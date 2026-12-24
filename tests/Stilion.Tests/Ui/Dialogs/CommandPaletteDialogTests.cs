@@ -117,15 +117,34 @@ public sealed class CommandPaletteDialogTests: IDisposable {
         return Task.CompletedTask;
     });
 
+    /// <summary>
+    /// Notes in <paramref name="menus"/> where each item of <paramref name="menu"/> is, by its id: the menu's name, as
+    /// <paramref name="name"/> gives it, then each submenu's down to it.
+    /// </summary>
+    private static void NoteMenus(Menu menu, string name, Dictionary<int, string> menus) {
+        foreach (var item in menu.Items.Where(static item => !item.IsSeparator)) {
+            if (item.SubMenu is { } submenu) {
+                NoteMenus(submenu, $"{name}: {item.Label}", menus);
+            } else {
+                menus[item.Id] = name;
+            }
+        }
+    }
+
     [Fact]
-    public Task ListsEveryCommandEnabledWithItsMenuAndItsShortcut() => WithWindow((window, _) => {
+    public Task ListsEveryCommandEnabledWithItsMenusAndItsShortcut() => WithWindow((window, _) => {
         window.ShowText("some text", ".txt");
         window.Editor.WriteText("x");
         var bar = window.MenuBar!;
+        Dictionary<int, string> menus = [];
+        for (var i = 0; i < bar.Menus.Count; i++) {
+            NoteMenus(bar.Menus[i], bar.GetMenuLabel(i), menus);
+        }
+
         List<string> expected = [];
         List<string> disabled = [];
         foreach (var command in window.Commands.Commands.Where(command => command.Menu != CommandMenu.Explorer)) {
-            var text = $"{bar.GetMenuLabel((int)command.Menu)}: {command.Label}"
+            var text = $"{menus[(int)command.Id]}: {command.Label}"
                 .Replace("&", "", StringComparison.Ordinal)
                 .Replace("...", "", StringComparison.Ordinal);
             (command.CanRun ? expected : disabled).Add(command.Shortcut is null ? text : $"{text}, {command.Shortcut}");
@@ -133,6 +152,7 @@ public sealed class CommandPaletteDialogTests: IDisposable {
 
         expected.Remove("View: Command Palette, Ctrl+Shift+P").Should().BeTrue();
         expected.Should().Contain(["File: Save As, Ctrl+Shift+S", "File: Save All, Ctrl+K S", "File: Exit", "Edit: Select All, Ctrl+A"]);
+        expected.Should().Contain(["File: Line Endings: LF (Linux and macOS)", "View: Theme: Follow Windows", "View: Theme: Import Theme"]);
         disabled.Should().Contain(["Edit: Cut, Ctrl+X", "Edit: Redo, Ctrl+Y", "Window: Next Tab, Ctrl+Tab", "Go: Next Search Result, F4"]);
 
         Open(window, dialog => {
@@ -147,8 +167,9 @@ public sealed class CommandPaletteDialogTests: IDisposable {
     });
 
     [Theory]
-    [InlineData("fr", "Fichier\u00A0: Enregistrer sous, Ctrl+Maj+S", "Fichier\u00A0: Quitter")]
-    [InlineData("de", "Datei: Speichern unter, Strg+Umschalt+S", "Datei: Beenden")]
+    [InlineData("fr", "Fichier\u00A0: Enregistrer sous, Ctrl+Maj+S", "Fichier\u00A0: Quitter", "Fichier\u00A0: Fins de ligne\u00A0: LF (Linux et macOS)")]
+    [InlineData("de", "Datei: Speichern unter, Strg+Umschalt+S", "Datei: Beenden", "Ansicht: Design: Design importieren")]
+    [InlineData("he", "קובץ: סוף שורה: LF (Linux ו-macOS)", "קובץ: סוף שורה: CRLF (של Windows)")]
     public Task ReadsInTheInterfaceLanguage(string language, params string[] expected) => WithWindow((window, _) => {
         window.ShowText("text", ".txt");
         Open(window, dialog => dialog.List.Items.Should().Contain(expected));
@@ -164,6 +185,20 @@ public sealed class CommandPaletteDialogTests: IDisposable {
         });
         return Task.CompletedTask;
     }, "he");
+
+    [Fact]
+    public Task TheNameOfASubmenuFindsItsCommands() => WithWindow((window, _) => {
+        window.ShowText("text", ".txt");
+        Open(window, static dialog => {
+            dialog.Filter.Value = "line endings";
+            dialog.List.Items.Should().BeEquivalentTo([
+                "File: Line Endings: LF (Linux and macOS)",
+                "File: Line Endings: CRLF (Windows)",
+                "File: Line Endings: CR (classic Mac OS)",
+            ]);
+        });
+        return Task.CompletedTask;
+    });
 
     [Fact]
     public Task AFewLettersFindTheCommandWhichRunsAsFromItsMenu() => WithWindow((window, announcer) => {

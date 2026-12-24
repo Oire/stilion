@@ -570,6 +570,8 @@ The bottom pane this task used to add came with Phase 2.
   As") with its shortcut as the secondary text; recently used first with an empty filter.
   ➕ Without the three dots of "Save As...", and with the keys' names in the interface language. After the recently used,
   the order of the menus.
+  ➕ A command in a submenu has the submenu's name too, "File: Line Endings: LF (Linux and macOS)", so typing "line
+  endings" finds it (the user's decision, 2026-12-24).
   ➕ What is enabled is asked where the focus was, before the palette takes it: Edit's commands work on the field with the
   focus. The explorer's commands ("Explorer: Rename") are listed only when it was in the explorer: from the editor, they
   would act on a file the user isn't on.
