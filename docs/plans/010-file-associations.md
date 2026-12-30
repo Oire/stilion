@@ -14,12 +14,14 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 ## Done when
 
 - [ ] Settings has a File Associations page that shows, for each kind of file, whether Stilion opens it now, and changes it
-- [ ] a kind of file with no program chosen opens in Stilion once its box is checked and the dialog applied; one with
-  another program chosen is named, and Windows' own page for Stilion opens to change it
-- [ ] unchecking a box gives a type back, and leaves nothing of Stilion's as its default
+- [ ] a kind with no program of its own opens in Stilion once its box is checked and the dialog applied; for one that another
+  program is registered for, Stilion asks first; for one the user chose a program for, Windows' own page opens
+- [ ] unchecking gives back what Stilion set, with the program that was there before; for a type the user gave Stilion in
+  Windows, Windows' page opens
+- [ ] pressing OK or Apply on a page the user didn't touch changes nothing and asks nothing
 - [ ] the installer's last page offers "Choose which files Stilion opens", which opens that page; a silent installation and an
-  update never do, and change no association
-- [ ] uninstalling leaves no association that leads to a missing program
+  update never do, and installing changes no association
+- [ ] uninstalling gives the user's types back to the programs they had
 - [ ] the page works by keyboard alone, and the user has heard it with JAWS and NVDA
 - [ ] all validation commands pass
 
@@ -39,33 +41,38 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 ### Read first
 
 - `CLAUDE.md`, above all accessibility, localization and constants; from `docs/architecture/`: `localization.md`,
-  `testing.md`, `files-and-session.md` (the command line and the single instance), `releasing.md` (the installer).
+  `testing.md`, `files-and-session.md` (the command line and the single instance), `releasing.md` (the installer),
+  `updates.md` (what an update runs), and `coloring.md` for its rules on COM interfaces, before `QueryCurrentDefault`.
 
 ### What there is
 
 - `installer/stilion.iss`: `[Registry]` with "Open with Stilion" for File Explorer's menu (a task, off by default) and, from
-  Phase 3's last commits, Stilion's entry in Open with. `HKA` writes for everyone or for one user, as it's installed.
-- `src/Stilion/Ui/Dialogs/SettingsDialog.cs` and `Ui/SettingsPages/`: a page derives from `SettingsPanel`; `FilesSettingsPage`
-  is an example. OK and Apply go through `Apply`.
-- `src/Stilion/StartupOptions.cs`, `Utils/Constants/CommandLine.cs`, `Services/CommandLineRouter.cs`: options, and handing them
-  to a running copy.
-- `GrammarCatalog`: the languages Stilion colors, with their extensions.
-- `installer/Test-Installer.ps1`: installs for one user and for everyone, and compares what's left.
+  Phase 3's last commits, Stilion's entry in Open with: `Software\Classes\Applications\stilion.exe` with its name, its
+  command and `SupportedTypes`. Check its exact keys before Task 2. `HKA` writes for everyone or for one user, as it's
+  installed. `[Setup]` has no `ChangesAssociations` yet.
+- `src/Stilion/Ui/Dialogs/SettingsDialog.cs` and `Ui/SettingsPages/`: a page derives from `SettingsPanel`, which has only
+  `Check()` and `WriteTo(AppSettings)`. All pages are made as the dialog opens. OK and Apply go through `Apply`, for every
+  page each time.
+- `src/Stilion/Program.cs` hands the command line over only when it holds paths; `Services/CommandLineRouter.cs` sends a folder
+  and paths, and an empty list means "bring the window forward". `MainWindow.CanShowDialog` says whether one is open.
+- `InstallerStarter.IsInstalledForUser` and `ReadUserFolder` tell an installation for one user; nothing tells one for everyone.
+- `GrammarCatalog`: the languages Stilion colors, with their extensions, on the GUI thread; the user's imported ones too.
+- `installer/Test-Installer.ps1` with `installer/tests/TestSteps.ps1`, which knows by name each trace an installation leaves.
 
 ### What Windows allows
 
 From Microsoft's documentation, read on 2026-12-30:
 
-- A program can't take a type the user already chose a program for: "The choice of default should be user driven." Since Windows
-  8, only `IApplicationAssociationRegistration::QueryCurrentDefault` works of that interface.
+- "The choice of default should be user driven." Since Windows 8, only `QueryCurrentDefault` works of
+  `IApplicationAssociationRegistration`. It gives a ProgID, and not whether the user chose it.
 - `ms-settings:defaultapps?registeredAppMachine=<name>` (installed for everyone) and `registeredAppUser=<name>` (for one user)
   open Stilion's own page in Windows' Settings, from Windows 11 21H2 and 22H2 with the updates of April 2023. The name is
   Stilion's value in `Software\RegisteredApplications`. For older versions the documentation says nothing.
 - That page needs `Capabilities` with `ApplicationDescription`, `FileAssociations`, and ProgIDs of Stilion's own.
-- The default value of `Software\Classes\.<extension>` counts only if its ProgID is registered; otherwise Windows ignores it.
+- The default value of `Software\Classes\.<extension>` counts only if its ProgID is registered; otherwise it's ignored.
 - After a change, `SHChangeNotify` with `SHCNE_ASSOCCHANGED`.
-- **Not documented**: whether that default value, written for the user, makes Stilion the default on Windows 10 and 11 where
-  the user has chosen nothing. Task 1 finds out.
+
+What it doesn't say, Task 1 finds out.
 
 ### Decisions already made (do not revisit)
 
@@ -78,14 +85,41 @@ This plan's:
 
 - **One list, in Stilion**, which the installer opens. The installer has no list of its own to keep the same and to
   translate, and Stilion's page is tested with screen readers.
-- **Kinds of files, not single extensions**: ordinary check boxes, some ten of them, such as "C# (.cs, .csx, .csproj)". They
-  read well everywhere, where a list with check boxes would first have to prove it. A box is in its third state when
-  Stilion opens some of its types.
-- **The state is Windows'**, asked each time the page is made; Stilion's settings file keeps none of it.
-- **Stilion never works around the user's choice in Windows**: it doesn't write `UserChoice`, and doesn't try to compute its
-  hash. For such types it opens Windows' page.
-- **Not offered as a kind**: what runs on a double click (`.bat`, `.cmd`, `.reg`, `.vbs`, `.wsf`), and what everyone opens in a
-  browser or a viewer (`.html`, `.svg`). They stay in Open with.
+- **Kinds of files, not single extensions**: ordinary check boxes. They read well everywhere, where a list with check
+  boxes would first have to prove it. There's no Select All: with nine boxes it saves little, and it invites taking
+  everything at once.
+- **The kinds**, and only these:
+  - Plain text and logs: `.txt`, `.log`
+  - Markdown and AsciiDoc: `.md`, `.markdown`, `.adoc`
+  - Settings and data: `.json`, `.jsonc`, `.yaml`, `.yml`, `.ini`, `.cfg`, `.conf`, `.properties`, `.editorconfig`
+  - XML: `.xml`, `.xsd`, `.xsl`, `.xslt`
+  - C#, F# and Visual Basic: `.cs`, `.csx`, `.fs`, `.fsx`, `.vb`
+  - C, C++, Rust, Go, Java and Swift: `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.rs`, `.go`, `.java`, `.swift`
+  - Web: `.css`, `.scss`, `.less`, `.jsx`, `.tsx`, `.mjs`, `.cjs`, `.php`
+  - Scripts and other languages: `.sh`, `.psm1`, `.psd1`, `.rb`, `.lua`, `.pl`, `.r`, `.dart`, `.pyi`
+  - Databases and changes: `.sql`, `.diff`, `.patch`
+- **Left out, and only in Open with**:
+  - what a double click runs: `.bat`, `.cmd`, `.reg`, `.vbs`, `.wsf`, `.js` (Windows Script Host), `.py` and `.pyw` (Python),
+    `.ps1`
+  - what people see in a browser or a viewer: `.html`, `.htm`, `.xhtml`, `.svg`
+  - what opens a whole project elsewhere: `.sln`, `.csproj` and the like
+  - `.ts`, which is a video as often as TypeScript
+- **Each kind has a ProgID of its own**, so File Explorer's Type column, which screen readers read, says "C#, F# or Visual
+  Basic source file" rather than the same words for everything.
+- **Five states, for each extension**, and what checking its box does:
+  - Stilion opens it, by a default Stilion set: nothing to do. `Applications\stilion.exe`, which "Open with, Always" uses,
+    counts as Stilion too
+  - Stilion opens it, because the user chose it in Windows: nothing to do
+  - no program: Stilion takes it
+  - another program is registered, but the user didn't choose it: Stilion asks once, naming the types and programs, and takes
+    them on Yes
+  - the user chose another program: only Windows' settings can change it, and Stilion offers to open them
+- **Stilion never works around the user's choice in Windows**: whether there is one is read, never written.
+- **The state is Windows'**, read as the page is first chosen; Stilion's settings file keeps none of it.
+- **What Stilion replaced is kept** in `HKEY_CURRENT_USER\Software\Oire\Stilion\Associations`, a value for each extension, also
+  when there was nothing. The page and the uninstaller read it. An earlier default comes back only while the present one is
+  still Stilion's, and only if its ProgID is still registered; otherwise the value alone is deleted, never the key.
+- **Only boxes the user changed are applied.** A box in its third state changes nothing.
 - **Associations are the user's**, written under `HKEY_CURRENT_USER`, also when Stilion is installed for everyone. The ProgIDs
   and the capabilities are the installer's.
 - **Nothing is preselected.** Opening the page or installing changes nothing until the user checks a box.
@@ -95,8 +129,8 @@ This plan's:
 - One task at a time; the validation commands pass before the next task starts.
 - Code changes come with tests, success and error paths; interface changes add `AccessibilityInfo` checks and captured
   announcements.
-- **Tests never touch the user's associations**: the registry comes through an interface, and the tests that need the real one
-  use extensions and ProgIDs made up for them, removed at the end.
+- **Tests never touch the user's associations**: every test that makes a Settings dialog gives it a fake association service,
+  and the few that need the real registry use extensions and ProgIDs made up for them, removed at the end.
 - A task that adds or changes a string translates it in every catalog, and in the installer's six languages, in the same task.
 - When scope changes, update this plan: new tasks get a "➕" prefix, blockers a "⚠️" prefix.
 
@@ -104,91 +138,118 @@ This plan's:
 
 ### Task 1: Find out what Windows really does
 
+⚠️ Done in the main session with the user, not by a subagent: some steps show something on their desktop, and the result may
+change the rest of the plan.
+
 #### Files
 - Modify: this plan
 
 #### Steps
-- [ ] with a made-up extension and ProgID, under `HKEY_CURRENT_USER`: does the default value alone make `QueryCurrentDefault`
-  and `ShellExecute` answer with it, and does Windows ask the user the first time? Then the same with another program in
-  `OpenWithProgids`. No window opens on the user's desktop without their agreement
-- [ ] what `QueryCurrentDefault` answers for a type with a choice of the user's, with none, and unknown
-- [ ] what the `ms-settings` addresses do on this version of Windows, once the user has agreed to see the page
-- [ ] write the results here; if the default value doesn't suffice, the page sends the user to Windows for every type, and
-  Tasks 3 and 4 change accordingly. Everything made for the trial is removed
-- [ ] no code changes in this task
+- [ ] with made-up extensions and ProgIDs, under `HKEY_CURRENT_USER` unless said otherwise, find out what opens the file, and
+  what `QueryCurrentDefault` answers:
+  - Stilion alone in `OpenWithProgids`, with no default: does registering alone change anything?
+  - the default value alone; the same with another program in `OpenWithProgids`; does Windows ask the first time?
+  - a default for the user over another for everyone
+  - a default for the user whose ProgID is missing, over a good one for everyone: which opens?
+- [ ] how to tell a choice of the user's from a registered default (`Explorer\FileExts\.<extension>\UserChoice`, and what newer
+  versions of Windows add), by reading alone
+- [ ] whether a new registration makes Windows say that a new program can open a type the user has already chosen one for, and
+  whether Stilion shows in Open with twice
+- [ ] what the `ms-settings` addresses do on this version of Windows
+- [ ] everything made for the trial is removed, and the results are written here
+- [ ] if the default value doesn't make Stilion the default, **stop**: the page would then only show what Stilion opens, with a
+  button for Windows' settings, and the user decides whether that's worth having before Task 2
 
-### Task 2: Register Stilion's types in the installer
+### Task 2: Register Stilion's kinds of files in the installer
 
 #### Files
 - Create: `src/Stilion/Services/Associations/FileKind.cs`, `FileKindCatalog.cs`
-- Modify: `installer/stilion.iss`, `installer/Test-Installer.ps1`, `installer/README.md`
-- Create: `tests/Stilion.Tests/Services/Associations/FileKindCatalogTests.cs`
+- Modify: `installer/stilion.iss`, `installer/Languages/Custom.*.isl` (six), `installer/tests/TestSteps.ps1`,
+  `installer/Test-Installer.ps1`, `installer/README.md`
+- Create: `tests/Stilion.Tests/Services/Associations/FileKindCatalogTests.cs`; modify `InstallerScriptTests.cs`,
+  `InstallerTestStepsTests.cs`
 
 #### Steps
-- [ ] `FileKindCatalog`: the kinds, with their translated names and extensions, from the languages Stilion colors
-- [ ] the installer registers a ProgID for each kind, with its icon and its "open" command, `Capabilities` with every extension,
-  `RegisteredApplications`, and `OpenWithProgids`; all removed by the uninstaller
-- [ ] a test compares the installer's extensions with the catalog, as `InstallerScriptTests` compares the shortcut
-- [ ] tests: no extension twice, none of those the Decisions leave out; the installer's test checks the keys, installed for one
-  user and for everyone, and after uninstalling
+- [ ] `FileKindCatalog` holds exactly the Decisions' kinds, with translated names
+- [ ] the installer registers a ProgID for each kind, with its type's name in the installer's language, its icon and its
+  "open" command; `Capabilities` with every extension; `RegisteredApplications`; and `OpenWithProgids`
+- [ ] extensions belong to other programs too: the uninstaller removes values (`uninsdeletevalue`), and an extension's keys only
+  if they're empty (`uninsdeletekeyifempty`), never with `uninsdeletekey`; `[Setup]` gets `ChangesAssociations=yes`
+- [ ] tests: the installer's extensions are the catalog's; none twice, and none the Decisions leave out; Stilion colors each,
+  but for plain text
+- [ ] the installer's test knows the new traces, for one user and for everyone; a made-up program's entries for the same
+  extension are still there after uninstalling
 - [ ] validation commands pass
 
-### Task 3: Read and change associations
+### Task 3: Read, change and give back associations
 
 #### Files
 - Create: `src/Stilion/Services/Associations/AssociationService.cs`, `IAssociationRegistry.cs`, `WindowsAssociationRegistry.cs`,
-  `AssociationState.cs`
+  `AssociationState.cs`, `src/Stilion/Services/InstalledCopy.cs`
+- Modify: `src/Stilion/Services/InstallerStarter.cs`, `installer/stilion.iss`, `installer/tests/TestSteps.ps1`
 - Create: `tests/Stilion.Tests/Services/Associations/AssociationServiceTests.cs`, `WindowsAssociationRegistryTests.cs`
 
 #### Steps
-- [ ] for each extension: Stilion opens it, nothing does, or another program does, whose name is given
-- [ ] associate and give back, as Task 1 settled; giving back removes only what is Stilion's, and brings back the ProgID that was
-  there before, if there was one
-- [ ] the shell is told once after all changes; a refused write is logged and reported for its types, and the others go on
-- [ ] whether Stilion is installed, for everyone or one user; a copy that isn't, such as a build, says so and changes nothing
-- [ ] tests: each state, changes both ways, a type changed by another program meanwhile, access denied, not installed
+- [ ] the five states, with the other program's name for the question
+- [ ] taking a type and giving it back, by the Decisions' rules, with what was there kept in Stilion's key; the shell is told
+  once after all changes; a refused write is logged and reported for its types, and the others go on
+- [ ] `InstalledCopy`: whether this copy is the one installed, for one user or for everyone, from what `InstallerStarter` reads
+  now; any other copy, such as a build, changes nothing
+- [ ] the uninstaller gives back through the same key, so types a later version drops are covered. When another installation of
+  Stilion still registers the ProgIDs, it leaves them. It runs as whoever gave the administrator's password, which may be
+  another user: `installer/README.md` says what then stays, by Task 1's results
+- [ ] tests: each state, taking and giving back; the earlier default gone meanwhile, or the type taken by another program;
+  access denied; not installed; the installer's test proves the giving back with a made-up extension
 - [ ] validation commands pass
 
 ### Task 4: The File Associations page
 
 #### Files
 - Create: `src/Stilion/Ui/SettingsPages/AssociationsSettingsPage.cs` and its tests
-- Modify: `src/Stilion/Ui/Dialogs/SettingsDialog.cs`
+- Modify: `src/Stilion/Ui/SettingsPages/SettingsPanel.cs`, `src/Stilion/Ui/Dialogs/SettingsDialog.cs`, `QuestionButtons.cs`,
+  `src/Stilion/Ui/MainWindow.cs`, `src/Stilion/Program.cs` and where services are shared, and in the tests
+  `MainWindowBuilder.cs`, `WindowCatalog.cs`, `LabelFitTests.cs`, `SettingsDialogTests.cs`
 
 #### Steps
-- [ ] a check box for each kind with its extensions, in its third state for some of them; Select All and Select None; each with
-  a letter of its own in every language
-- [ ] OK and Apply change what can be changed. If other types have a program the user chose, one dialog names them and asks to
-  open Windows' settings: "Another program opens .txt and .log. Only Windows' settings can change that. Open them?"
-- [ ] a button, "Windows' Default Apps", that opens Stilion's page there, or the general one where Windows has none
-- [ ] coming back from Windows' settings, the boxes show the new state, silently
-- [ ] not installed: the boxes are disabled, and a line above them says why
-- [ ] tests: MSAA names, roles and states, the third one included; what's applied; the dialog's words and choices; no
-  announcement as the state is read again
+- [ ] a check box for each kind, its label a phrase with a noun and at most four extensions, such as "C#, F# and Visual Basic
+  source files (.cs, .fs, .vb...)", the extensions joined by `RightToLeftText.Join`; all of them stand in a read-only field
+  below that follows the focused box. Each has a letter that can be typed on the language's own keyboard
+- [ ] the third state, for a kind of which Stilion opens a part: Space checks it, Space again unchecks it, and the user can't
+  choose it
+- [ ] applying comes after the settings are saved, for the boxes the user changed. First the question about types another
+  program is registered for, then the one about Windows' settings: "You chose another program for .txt. Only Windows'
+  settings can change that. Open them?", or the other way around for a box unchecked. On Yes the dialog stays open, after
+  OK too. "Settings applied." is said only when nothing was left out; Cancel doesn't undo what Apply did
+- [ ] a button, "Windows' Default Apps...", that opens Stilion's page there, or the general one where Windows has none
+- [ ] coming back to the dialog, the boxes the user hasn't changed are read again before the focus returns; the changed ones
+  and the focus stay
+- [ ] a copy that isn't installed: the boxes are disabled, and a line above them says why
+- [ ] tests: MSAA names, roles and states, the third one included, and its keys; an untouched page writes and asks nothing; OK
+  right after Apply asks nothing; each question's words and choices; coming back with an unapplied change
 - [ ] validation commands pass
 
 ### Task 5: The offer at the end of the installation
 
 #### Files
-- Modify: `src/Stilion/StartupOptions.cs`, `src/Stilion/Utils/Constants/CommandLine.cs`,
-  `src/Stilion/Services/CommandLineRouter.cs`, `installer/stilion.iss`, `installer/Languages/*.isl`,
-  `installer/Test-Installer.ps1`, and their tests
+- Modify: `src/Stilion/StartupOptions.cs`, `src/Stilion/Program.cs`, `src/Stilion/Utils/Constants/CommandLine.cs`,
+  `src/Stilion/Services/CommandLineRouter.cs`, `src/Stilion/Ui/MainWindow.cs`, `src/Stilion/Ui/Dialogs/SettingsDialog.cs`,
+  `installer/stilion.iss`, `installer/Languages/Custom.*.isl`, `installer/Test-Installer.ps1`, and their tests
 
 #### Steps
-- [ ] `--file-associations` opens Settings on that page, in the running copy if there is one
+- [ ] `--file-associations` opens Settings on that page. It reaches a running copy in a new form of the message; an older copy
+  that can't read it brings its window forward, as for any other. When a dialog is open there, the window comes forward
+  and says why the page didn't open
 - [ ] the installer's last page has "Choose which files Stilion opens", unchecked, beside "Launch Stilion"; both checked open one
   window. It runs as the user who installs, not as administrator, and not after a silent installation or an update
-- [ ] uninstalling removes the current user's defaults that name Stilion; another user's lead to an unregistered ProgID, which
-  Windows ignores
-- [ ] tests: the option alone, with files, and handed over; the installer's test for what's left after uninstalling
+- [ ] tests: the option alone, with files, handed over, and with a dialog open; the script's entry and its flags
 - [ ] validation commands pass
 
 ### Task 6: Update documentation
 
 #### Steps
 - [ ] README and `CHANGELOG.md`; `installer/README.md`
-- [ ] `docs/architecture/releasing.md` (what the installer registers) and `files-and-session.md` (the option), or a file of its
-  own if it grows; CLAUDE.md's list, if so
+- [ ] `docs/architecture/associations.md`, new and listed in CLAUDE.md: the five states, Task 1's results, what is kept and given
+  back, what tests must never touch; `releasing.md` and `files-and-session.md` point to it
 - [ ] ticked in `docs/plans/000-master-plan.md`; the manual in `008-release.md`
 - [ ] validation commands pass
 
@@ -196,4 +257,4 @@ This plan's:
 
 - **By the user, with JAWS and NVDA**: the page and its third state; the installer's last page; the way to Windows' settings
   and back; one type with no program, and one that Notepad opens.
-- A look at Windows 10, where Stilion's own page in Windows' settings may not exist.
+- A look at Windows 10, which the installer accepts: until then, the button opens the general Default Apps page there.
