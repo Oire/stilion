@@ -73,6 +73,8 @@ v1 does five things:
   palette; ripgrep in the installer, downloaded on request when missing, and pinned tools kept current
   by a weekly workflow. (Go to Symbol needs a language server and moves to Phase 4.) Built on 2026-12-24. The
   measurements, the installer's test and the check by ear are still to do: plan 004's Task 13 and Post-completion.
+- [ ] **File associations** (`010-file-associations.md`). Added on 2026-12-30 (the user's decision), a small pull request
+  between Phase 3 and Phase 3a: a page in Settings to choose the files Stilion opens, offered as the installation ends.
 - [ ] **Phase 3a: large files in parts** (`009-large-files.md`). Added on 2026-12-24 (the user's decision), to come before
   language servers; the later phases keep their numbers. A file over the part size stays on disk, and the editor
   shows and edits one part of it at a time, for SQL dumps of 500 MB and more.
