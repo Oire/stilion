@@ -37,6 +37,12 @@ if ($warnings.Count -gt 0) { throw "Publishing $name gave warnings:`n$($warnings
 $extras = @(Get-ChildItem $output -Force | Where-Object { $_.Name -notin "$name.exe", "$name.pdb" })
 if ($extras.Count -gt 0) { throw "The publish folder holds more than $name.exe: $($extras.Name -join ', ')" }
 
+# What Windows calls the program: Open with, Task Manager and its warnings show the description.
+$details = (Get-Item (Join-Path $output "$name.exe")).VersionInfo
+if ($details.FileDescription -cne "Stilion Code Editor" -or $details.ProductName -cne "Stilion") {
+    throw "The published $name.exe describes itself as '$($details.FileDescription)', of the product '$($details.ProductName)'."
+}
+
 # Windows shows a program's first icon, which must be Stilion's own and not one of those wxWidgets brings
 # (docs/architecture/icon.md).
 Add-Type -AssemblyName System.Drawing.Common

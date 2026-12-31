@@ -61,6 +61,7 @@ JAWS or NVDA, and just as well by sight.
 
 - The installer sets Stilion up for everyone who uses the computer, or for you alone. Windows' list of installed programs
   shows Stilion's version.
+- Where Windows lists programs, as in Open with and Task Manager, it's called Stilion Code Editor.
 - Type `stilion` in a terminal, with a file or a folder, to open it. `stilion file.cs:12` opens the file at line 12.
 - Stilion looks for a new version once a day, unless you turn that off, or when you choose Help, Check for Updates. It
   shows what is new in your language, and installs only what Oire signed. Your tabs and unsaved changes are back
