@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AwesomeAssertions;
 using Oire.Stilion.Utils;
 using App = Oire.Stilion.Utils.Constants.App;
@@ -66,6 +67,60 @@ public sealed class InstallerScriptTests {
             (@"..\LICENSE", "{app}"),
             (@"..\THIRD-PARTY-NOTICES.md", "{app}"),
         ]);
+
+    // The exe says the same, and Windows shows one or the other.
+    [Fact]
+    public void OpenWithCallsStilionWhatTheProgramDescribesItselfAs() {
+        var description = FileVersionInfo.GetVersionInfo(typeof(App).Assembly.Location);
+
+        description.FileDescription.Should().Be("Stilion Code Editor");
+        description.ProductName.Should().Be(App.Name);
+        Script.Should().Contain($"#define MyAppFriendlyName \"{description.FileDescription}\"\n");
+    }
+
+    [Fact]
+    public void RegistersStilionInOpenWithAndTakesAllOfItAwayAgain() {
+        const string key = @"Software\Classes\Applications\{#MyAppExeName}";
+        var entries = SectionLines("Registry").Where(line => line.Contains(@"\Applications")).ToList();
+
+        entries.Should().Equal(
+            @"Root: HKA; Subkey: ""Software\Classes\Applications""; Flags: uninsdeletekeyifempty",
+            $@"Root: HKA; Subkey: ""{key}""; ValueType: string; ValueName: ""FriendlyAppName""; ValueData: ""{{#MyAppFriendlyName}}""; Flags: uninsdeletekey",
+            $@"Root: HKA; Subkey: ""{key}\DefaultIcon""; ValueType: string; ValueName: """"; ValueData: ""{{app}}\{{#MyAppExeName}},0""",
+            $@"Root: HKA; Subkey: ""{key}\shell\open\command""; ValueType: string; ValueName: """"; ValueData: """"""{{app}}\{{#MyAppExeName}}"""" """"%1""""""",
+            $@"Root: HKA; Subkey: ""{key}\SupportedTypes""; ValueType: none; Flags: deletekey",
+            $@"Root: HKA; Subkey: ""{key}\SupportedTypes""; ValueType: string; ValueName: ""{{#Copy(Rest, 1, Pos("" "", Rest) - 1)}}""; ValueData: """""
+        );
+    }
+
+    [Fact]
+    public void OpenWithHasEachExtensionOnce() {
+        var lines = Script.Split('\n')
+            .SkipWhile(line => !line.StartsWith("#define OpenWithTypes", StringComparison.Ordinal))
+            .Skip(1)
+            .TakeWhile(line => line.Length > 0)
+            .Select(line => line.Split('"')[1])
+            .ToList();
+        var types = String.Concat(lines).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        lines.Should().OnlyContain(line => line.EndsWith(' '), "the script takes one off after the other, up to the space after it");
+        types.Should().OnlyHaveUniqueItems().And.AllSatisfy(type => type.Should().MatchRegex(@"^\.[a-z0-9]+$"));
+        types.Should().Contain([".txt", ".md", ".textile", ".om", ".json", ".toml", ".xml", ".cs", ".cpp", ".java", ".php", ".sh", ".rs", ".sql"]);
+        types.Should().Contain(
+            [".bat", ".cmd", ".js", ".py", ".ps1", ".html", ".svg", ".xspf", ".csproj", ".ts"],
+            "Stilion never becomes the default for these, but Open with has it"
+        );
+        types.Should().NotContain([".sln", ".slnx"], "a solution is Visual Studio's");
+    }
+
+    // An extension's own key holds its default program, and belongs to every program that opens it.
+    [Fact]
+    public void ChangesNoExtensionsOwnKey() => SectionLines("Registry")
+        .Where(line => !line.StartsWith('#'))
+        .Select(line => Parameter(line, "Subkey"))
+        .Should().OnlyContain(key => key.StartsWith(@"Software\Classes\", StringComparison.Ordinal)
+            && !key.StartsWith(@"Software\Classes\.", StringComparison.Ordinal)
+            && !key.Contains('.'));
 
     [Fact]
     public void HasTheInterfacesLanguages() {

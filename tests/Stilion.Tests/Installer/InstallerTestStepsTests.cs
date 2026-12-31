@@ -45,9 +45,10 @@ public sealed class InstallerTestStepsTests: IDisposable {
         $scope.Hive.CreateSubKey("Environment").Dispose()
         Write-StoredValue $scope.Hive "Environment" "Path" $original
 
-        # A real Stilion's command in the menu, and another application of Oire's.
-        $others = $menuKeys[0]
-        $scope.Hive.CreateSubKey("$others\command").SetValue("", '"C:\Program Files\Oire\Stilion\stilion.exe" "%1"')
+        # A real Stilion's command in the menu, and another application in Open with.
+        $others = $menuKeys[0], "Software\Classes\Applications\other.exe"
+        $scope.Hive.CreateSubKey("$($others[0])\command").SetValue("", '"C:\Program Files\Oire\Stilion\stilion.exe" "%1"')
+        $scope.Hive.CreateSubKey("$($others[1])\shell\open\command").SetValue("", '"C:\Other\other.exe" "%1"')
 
         $setup = "$folder\setup.exe"
         [IO.File]::WriteAllText($setup, "the installer")
@@ -62,10 +63,12 @@ public sealed class InstallerTestStepsTests: IDisposable {
                 New-Item -ItemType Directory $scope.InstallFolder | Out-Null
                 Set-Content "$($scope.InstallFolder)\unins000.exe" "not a program"
                 $scope.Hive.CreateSubKey($uninstallKey).SetValue("InstallLocation", "$($scope.InstallFolder)\")
+                $scope.Hive.CreateSubKey("$openWithKey\shell\open\command").SetValue("", "`"$($scope.InstallFolder)\stilion.exe`" `"%1`"")
                 $scope.Hive.OpenSubKey("Environment", $true).SetValue("Path", "%A%;C:\B;$($scope.InstallFolder)\bin;", "ExpandString")
             } elseif ($uninstallerWorks) {
                 Remove-Item $scope.InstallFolder -Recurse
                 $scope.Hive.DeleteSubKeyTree($uninstallKey)
+                $scope.Hive.DeleteSubKeyTree($openWithKey)
                 Write-StoredValue $scope.Hive "Environment" "Path" $original
             } else {
                 Remove-Item "$($scope.InstallFolder)\unins000.exe"
@@ -76,9 +79,9 @@ public sealed class InstallerTestStepsTests: IDisposable {
         function Show-State {
             "ran: $($ran -join ', ')"
             "folder: $(Test-Path $scope.TestFolder)"
-            "installed: $(Test-RegistryKey $scope $uninstallKey)"
+            "installed: $(($uninstallKey, $openWithKey | Where-Object { Test-RegistryKey $scope $_ }).Count)"
             "same PATH: $(Test-SameValue $original (Read-Path $scope))"
-            "others: $(Test-RegistryKey $scope $others)"
+            "others: $(($others | Where-Object { Test-RegistryKey $scope $_ }).Count)"
         }
 
         """;
@@ -165,15 +168,15 @@ public sealed class InstallerTestStepsTests: IDisposable {
             "0",
             "ran: setup.exe",
             "folder: True",
-            "installed: True",
+            "installed: 2",
             "same PATH: False",
-            "others: True",
+            "others: 2",
             "0",
             @"ran: setup.exe, Stilion\unins000.exe",
             "folder: False",
-            "installed: False",
+            "installed: 0",
             "same PATH: True",
-            "others: True"
+            "others: 2"
         );
     }
 
@@ -185,7 +188,7 @@ public sealed class InstallerTestStepsTests: IDisposable {
             Show-State
             """);
 
-        output.Should().Equal("101", "ran: ", "folder: False", "installed: False", "same PATH: True", "others: True");
+        output.Should().Equal("101", "ran: ", "folder: False", "installed: 0", "same PATH: True", "others: 2");
     }
 
     [Fact]
@@ -199,7 +202,7 @@ public sealed class InstallerTestStepsTests: IDisposable {
             Get-Content "$($scope.TestFolder)\error.txt"
             """);
 
-        output[..7].Should().Equal("100", "ran: ", "folder: True", "installed: False", "same PATH: True", "others: True", "True");
+        output[..7].Should().Equal("100", "ran: ", "folder: True", "installed: 0", "same PATH: True", "others: 2", "True");
         output[7].Should().Contain("already exists");
     }
 
@@ -218,13 +221,13 @@ public sealed class InstallerTestStepsTests: IDisposable {
             """);
 
         output.Should().Equal(
-            "2, still installed: True",
+            "3, still installed: True",
             "0",
             @"ran: setup.exe, Stilion\unins000.exe",
             "folder: False",
-            "installed: False",
+            "installed: 0",
             "same PATH: True",
-            "others: True"
+            "others: 2"
         );
     }
 
@@ -237,7 +240,7 @@ public sealed class InstallerTestStepsTests: IDisposable {
             Show-State
             """);
 
-        output.Should().Equal("0", "ran: ", "folder: False", "installed: False", "same PATH: True", "others: True");
+        output.Should().Equal("0", "ran: ", "folder: False", "installed: 0", "same PATH: True", "others: 2");
     }
 
     // What the script has PowerShell do as administrator, done here without: a harmless step.

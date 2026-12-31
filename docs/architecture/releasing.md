@@ -40,6 +40,10 @@ own, and `installer/README.md` tells users. A file added goes into all three.
   `App.ToastShortcutPath`. "Open with Stilion" in File Explorer's menu is in the registry.
 - Windows' list of installed apps names it with its version, "Stilion 1.0.0.250". Nothing looks Stilion up by that name:
   its key there is `AppId`.
+- Stilion is in Open with, as "Stilion Code Editor", for the extensions of `OpenWithTypes` in `installer/stilion.iss`:
+  `Software\Classes\Applications\stilion.exe` holds all of it, its name, its icon, its command and `SupportedTypes`. The
+  installer changes no default program and no extension's own key, which other programs share. The name is the exe's
+  description too (`AssemblyTitle` in `src/Stilion/Stilion.csproj`); everywhere else Stilion is called Stilion.
 - **Stilion never writes beside `stilion.exe`**, where a user has no right to. What it downloads goes under
   `%LOCALAPPDATA%\Oire\Stilion`, and the installer replaces only what it installed.
 - The uninstaller asks whether the settings go too: the `Oire\Stilion` folder in `%APPDATA%` and in

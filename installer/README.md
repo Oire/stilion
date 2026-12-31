@@ -47,6 +47,8 @@ before version 1. The steps of a release are in `docs/architecture/releasing.md`
 - `stilion.exe`, `rg.exe` (ripgrep, which Stilion searches files with), the `stilion` command in `bin`, the license and
   the third-party notices.
 - A shortcut in the Start menu, which Windows also needs to show Stilion's notifications.
+- Stilion in Open with, as "Stilion Code Editor", for text and code files. Files still open in the programs they did
+  before.
 - The `stilion` command on `PATH`, unless you uncheck it, and "Open with Stilion" in File Explorer's menu, if you
   check it.
 
@@ -74,15 +76,16 @@ Start it from an ordinary PowerShell: it doesn't run as administrator, nor when 
 While it runs:
 
 - Your own `PATH`, and then the one for every user, get a folder at their end for a few seconds each.
-- The Start menu has a Stilion shortcut, File Explorer's menu has "Open with Stilion", and Windows' list of
-  installed apps has Stilion.
+- The Start menu has a Stilion shortcut, File Explorer's menu has "Open with Stilion", Open with has Stilion Code Editor,
+  and Windows' list of installed apps has Stilion.
 - Windows may ask for administrator rights, twice or more, for PowerShell.
 - A folder, `Program Files\Stilion.InstallerTest`, holds the copy installed for every user. The test doesn't start when
   that folder is there already.
 - A registry key, `HKEY_CURRENT_USER\Software\Oire\Stilion.InstallerTest`, and a folder of the same name in each of
   your two `AppData\...\Oire` folders exist for the test alone.
 
-Before it changes anything, it copies both `PATH`s and your Stilion settings into a folder under `%TEMP%`. At the
+Before it changes anything, it copies both `PATH`s, your Stilion settings and what Windows itself keeps once you have
+picked Stilion in Open with into a folder under `%TEMP%`. At the
 end, or as soon as something fails, it uninstalls what it installed, compares everything with those copies and puts
 back what differs. If the run is cut short, by a power cut for example, put everything back with
 `./installer/Test-Installer.ps1 -Restore <folder>`; the run says the folder's name as it starts.

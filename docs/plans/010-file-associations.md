@@ -54,8 +54,8 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
   - `DefaultIcon`, its default value `{app}\stilion.exe,0`
   - `shell\open\command`, its default value `"{app}\stilion.exe" "%1"`
   - `SupportedTypes`, an empty value for each extension of `OpenWithTypes`, at the top of the script: the kinds of the
-    Decisions below and those left out of them, "and the like" being `.slnx`, `.fsproj`, `.vbproj` and `.vcxproj`. It's
-    written again whole by each installation
+    Decisions below and those left out of them, but for `.sln` and `.slnx`, which are left to Visual Studio. "And the
+    like" is `.fsproj`, `.vbproj` and `.vcxproj`. It's written again whole by each installation
 - `[Setup]` has `ChangesAssociations=yes`, so File Explorer reads all of it again after installing and uninstalling.
 - Windows makes the same key by itself, under `HKEY_CURRENT_USER` and with `shell\open\command` alone, once the user picks
   `stilion.exe` in Open with. It stays after an installation for everyone is uninstalled. `Test-Installer.ps1` tells it by
@@ -106,7 +106,7 @@ This plan's:
 - **A field, "Other extensions"**, takes any the user types, for what no kind has.
 - **The kinds**, fifteen branches in this order (the user agreed to about so many on 2026-12-31), and only these:
   - Plain text and logs: `.txt`, `.log`
-  - Markdown and AsciiDoc: `.md`, `.markdown`, `.adoc`
+  - Markdown, AsciiDoc, Textile and OireMark: `.md`, `.markdown`, `.adoc`, `.textile`, `.om`
   - Settings and data: `.json`, `.jsonc`, `.yaml`, `.yml`, `.toml`, `.ini`, `.cfg`, `.conf`, `.properties`, `.editorconfig`
   - XML: `.xml`, `.xsd`, `.xsl`, `.xslt`, `.xaml`, `.axaml`, `.opml`, `.xlf`, `.xliff`, `.wsdl`, `.config`, `.resx`
   - SQL and patches: `.sql`, `.diff`, `.patch`
@@ -125,10 +125,10 @@ This plan's:
     `.ps1`
   - what people see in a browser, a viewer or a player: `.html`, `.htm`, `.xhtml`, `.svg`, `.xspf` (the user's decision, of
     2026-12-31, for HTML and for XSPF playlists)
-  - what opens a whole project elsewhere: `.sln`, `.csproj` and the like
+  - what opens a whole project elsewhere: `.csproj` and the like, but not `.sln` and `.slnx`, left to Visual Studio
   - `.ts`, which is a video as often as TypeScript
-- **Some of these have no grammar yet** and open as plain text, until one is bundled or the user imports it: `.twig`, `.latte`,
-  `.config` and `.resx`. `.config` and `.resx` are XML: Task 2 has them colored as XML, if that's a small change.
+- **Some of these have no grammar yet** and open as plain text, until one is bundled or the user imports it: `.textile`, `.om`,
+  `.twig`, `.latte`, `.config` and `.resx`. `.config` and `.resx` are XML: Task 2 has them colored as XML, if that's a small change.
 - **Each kind has a ProgID of its own**, so File Explorer's Type column, which screen readers read, says "C# source
   file" rather than the same words for everything.
 - **Other extensions** are typed with spaces or commas between them, with or without the dot. They share one ProgID, and are read

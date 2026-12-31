@@ -11,6 +11,7 @@
 
 $uninstallKey = "Software\Microsoft\Windows\CurrentVersion\Uninstall\${appId}_is1"
 $menuKeys = "*", "Directory", "Directory\Background", "Drive" | ForEach-Object { "Software\Classes\$_\shell\Stilion" }
+$openWithKey = "Software\Classes\Applications\stilion.exe"
 
 # Windows' own answer: the user can give the environment variable another value.
 $programFiles = [Environment]::GetFolderPath("ProgramFiles")
@@ -105,9 +106,10 @@ function Get-Traces($Scope) {
         $location = Get-RegistryValue $Scope $uninstallKey "InstallLocation"
         [pscustomobject]@{ Kind = "key"; Place = $uninstallKey; Owner = $location }
     }
-    foreach ($key in $menuKeys) {
+    foreach ($key in $menuKeys + $openWithKey) {
         if (Test-RegistryKey $Scope $key) {
-            $command = "$(Get-RegistryValue $Scope "$key\command" '')".TrimStart('"')
+            $commandKey = $key -eq $openWithKey ? "$key\shell\open\command" : "$key\command"
+            $command = "$(Get-RegistryValue $Scope $commandKey '')".TrimStart('"')
             [pscustomobject]@{ Kind = "key"; Place = $key; Owner = $command }
         }
     }

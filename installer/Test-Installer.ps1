@@ -3,8 +3,8 @@
 # administrators can change. It takes a minute or two. In parts, in this order:
 #
 #   PathCode     the code that edits PATH, on registry keys made for the test, before it touches the real PATH
-#   CurrentUser  a whole install for this user alone: files, PATH, shortcut, File Explorer's menu, the installed
-#                program's smoke check and --version, installing again, uninstalling
+#   CurrentUser  a whole install for this user alone: files, PATH, shortcut, File Explorer's menu, Open with, the
+#                installed program's smoke check and --version, installing again, uninstalling
 #   AllUsers     the same for every user, which needs administrator rights: Windows may ask for them several times
 #   Settings     "Remove your settings too?", with a second installer that knows only folders made for the test
 #
@@ -39,8 +39,12 @@ $testName = "Stilion.InstallerTest"
 Add-Type -Path (Join-Path $root "scripts\DesktopRunner.cs")
 Import-Module (Join-Path $PSScriptRoot "InnoSetup.psm1") -Force
 
-$appId = [regex]::Match((Get-Content (Join-Path $PSScriptRoot "stilion.iss") -Raw), 'AppId=\{(\{[0-9A-F-]+\})').Groups[1].Value
+$script = Get-Content (Join-Path $PSScriptRoot "stilion.iss") -Raw
+$appId = [regex]::Match($script, 'AppId=\{(\{[0-9A-F-]+\})').Groups[1].Value
 if (-not $appId) { throw "stilion.iss has no AppId." }
+# The extensions that have Stilion in their Open with.
+$openWithTypes = [regex]::Matches([regex]::Match($script, '(?s)#define OpenWithTypes (.+?)\r?\n\r?\n').Value, '\.\w+').Value
+if (-not $openWithTypes) { throw "stilion.iss has no OpenWithTypes." }
 # Read once: what runs here is what runs as administrator too.
 $registryBytes = Get-Content (Join-Path $PSScriptRoot "tests\RegistryBytes.cs") -Raw
 $steps = Get-Content (Join-Path $PSScriptRoot "tests\TestSteps.ps1") -Raw
@@ -148,8 +152,21 @@ function Set-WorkFolder([string]$Folder) {
     $scopes.CurrentUser.InstallFolder = "$Folder\CurrentUser install\Stilion"
 }
 
+# What Windows opens files with each of Stilion's extensions with, as this scope has it registered.
+function Get-DefaultPrograms($Scope) {
+    ($openWithTypes | ForEach-Object {
+        "$_ $(Test-RegistryKey $Scope "Software\Classes\$_") $(Get-RegistryValue $Scope "Software\Classes\$_" '')"
+    }) -join "`n"
+}
+
 function Save-State {
     New-Item -ItemType Directory -Force "$work\logs", "$work\settings" | Out-Null
+    # Windows itself makes this key once the user has chosen Stilion's file in Open with, and it stays when Stilion is
+    # uninstalled. An install for this user alone writes over it, and its uninstaller deletes it.
+    if (Test-RegistryKey $scopes.CurrentUser $openWithKey) {
+        $null = & "$env:SystemRoot\System32\reg.exe" export "HKCU\$openWithKey" "$work\open-with.reg" /y
+        if ($LASTEXITCODE -ne 0) { throw "What Windows keeps of Stilion in Open with couldn't be saved." }
+    }
     $state = [ordered]@{ Folders = @{} }
     foreach ($scope in $scopes.Values) { $state[$scope.Name] = Read-Path $scope }
     foreach ($name in $settingsFolders.Keys) {
@@ -174,6 +191,10 @@ function Restore-Everything($State) {
         }
     }
     Restore-Scope $scopes.CurrentUser $State
+    if ((Test-Path "$work\open-with.reg") -and -not (Test-RegistryKey $scopes.CurrentUser $openWithKey)) {
+        $null = & "$env:SystemRoot\System32\reg.exe" import "$work\open-with.reg" 2>&1
+        if ($LASTEXITCODE -ne 0) { "What Windows kept of Stilion in Open with couldn't be put back. It is in $work\open-with.reg" }
+    }
     Restore-AllUsers $State
 
     $users = $scopes.CurrentUser.Hive
@@ -320,6 +341,7 @@ function Test-Scope($Scope) {
     $other = $scopes[$Scope.Name -eq "AllUsers" ? "CurrentUser" : "AllUsers"]
     $before = Read-Path $Scope
     $otherBefore = Read-Path $other
+    $defaults = Get-DefaultPrograms $Scope
 
     Install-Stilion $Installer $Scope $folder "path,explorermenu"
 
@@ -341,6 +363,13 @@ function Test-Scope($Scope) {
         Confirm-That ((Get-RegistryValue $Scope $key "") -eq "Open with Stilion" -and
             (Get-RegistryValue $Scope "$key\command" "") -eq "`"$executable`" `"$argument`"") "File Explorer's menu has the command: $key"
     }
+    Confirm-That ((Get-RegistryValue $Scope $openWithKey "FriendlyAppName") -eq "Stilion Code Editor" -and
+        (Get-RegistryValue $Scope "$openWithKey\DefaultIcon" "") -eq "$executable,0" -and
+        (Get-RegistryValue $Scope "$openWithKey\shell\open\command" "") -eq "`"$executable`" `"%1`"") "Open with has Stilion, with its name, its icon and its command"
+    $supported = $Scope.Hive.OpenSubKey("$openWithKey\SupportedTypes")
+    try { $types = $supported.GetValueNames() } finally { $supported.Dispose() }
+    Confirm-That (-not (Compare-Object $openWithTypes $types)) "Open with has it for the $($openWithTypes.Count) kinds of files of stilion.iss"
+    Confirm-That ((Get-DefaultPrograms $Scope) -ceq $defaults) "no file opens in another program than before"
 
     # On a desktop of its own, since it opens a window. With rg.exe beside stilion.exe, the check also searches with it.
     $exitCode = [DesktopRunner]::Run("StilionInstaller-$PID", "`"$executable`" --smoke", $work, $TimeoutSeconds * 1000)
@@ -378,7 +407,8 @@ function Test-Scope($Scope) {
     Confirm-That ($exitCode -eq 0) "the uninstaller ends with success"
     Confirm-That (-not (Test-Path $folder)) "the installed folder is gone"
     Confirm-That (Test-SameValue $before (Read-Path $Scope)) "PATH is byte for byte as before"
-    Confirm-That (-not (Get-Traces $Scope)) "the shortcut, the menu's commands and the entry among the installed apps are gone"
+    Confirm-That (-not (Get-Traces $Scope)) "the shortcut, the menu's commands, Open with's and the entry among the installed apps are gone"
+    Confirm-That ((Get-DefaultPrograms $Scope) -ceq $defaults) "files open in the programs they did before"
 }
 
 # With an installer built for the test, whose uninstaller knows the settings under another name than Stilion's: the
@@ -437,7 +467,8 @@ if ("Settings" -in $Part) {
 
 $obstacles = @(
     foreach ($scope in $scopes.Values) {
-        Get-Traces $scope | ForEach-Object { "Stilion is installed ($($scope.Name)): $($_.Place)" }
+        # What Windows made of the user's own choice in Open with has no name. It's saved, and put back.
+        Get-Traces $scope | Where-Object { $_.Place -ne $openWithKey -or (Get-RegistryValue $scope $openWithKey "FriendlyAppName") } | ForEach-Object { "Stilion is installed ($($scope.Name)): $($_.Place)" }
         if (Test-Path $scope.DefaultFolder) { "Stilion is installed ($($scope.Name)): $($scope.DefaultFolder)" }
     }
     if (Get-Process stilion -ErrorAction Ignore) { "Stilion is running." }
