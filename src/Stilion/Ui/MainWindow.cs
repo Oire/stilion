@@ -1547,6 +1547,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Group = 3,
             Label = _("&Close Tab"),
             Shortcut = "Ctrl+W",
+            // Windows' own key for closing a document inside a window, as Alt+F4 closes the window.
+            ExtraShortcuts = ["Ctrl+F4"],
             Run = async () => {
                 if (Tabs.Current is { } page) {
                     await Tabs.CloseAsync(page);

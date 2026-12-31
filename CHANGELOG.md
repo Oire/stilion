@@ -11,7 +11,7 @@ JAWS or NVDA, and just as well by sight.
 ### Editing
 
 - Open files in tabs, and a folder's files in a tree beside them. Ctrl+Tab goes to the tab you used last, or to the
-  next one if you prefer.
+  next one if you prefer. Ctrl+W or Ctrl+F4 closes one.
 - Your code is colored in many languages, among them C#, C++, JavaScript, Python, PHP, Rust, Kotlin and Haskell. You
   can add more from VS Code extensions.
 - Find and replace text in the open file, with regular expressions if you like, and go to any line by its number.

@@ -151,7 +151,7 @@ File menu:
 - Save All: Ctrl+K S
 - Reopen with Encoding, Save with Encoding, and the Line Endings submenu (LF, CRLF, CR): no
   shortcut
-- Close Tab: Ctrl+W
+- Close Tab: Ctrl+W or Ctrl+F4
 - Close Window: Alt+F4
 - Settings: Ctrl+Comma
 - Exit: no shortcut. It closes every window.

@@ -200,6 +200,53 @@ public sealed class EditorTabsTests: IDisposable {
         File.ReadAllText(path).Should().Be("on disk\n");
     });
 
+    [Theory]
+    [InlineData('W')]
+    [InlineData(KeyPresser.F4)]
+    public Task CtrlWAndCtrlF4CloseTheTabFromTheEditor(int key) => WithWindow(async window => {
+        window.Commands.Run(CommandId.New);
+        var first = window.Tabs.Pages[0];
+
+        await KeyPresser.PostWithControl(window.Editor.NativeHandle, key, () => window.Tabs.Count < 2);
+
+        window.Tabs.Pages.Should().Equal(first);
+        window.IsDisposed.Should().BeFalse("the key closes the tab alone");
+    });
+
+    [Theory]
+    [InlineData('W')]
+    [InlineData(KeyPresser.F4)]
+    public Task CtrlWAndCtrlF4CloseTheTabFromAPanesTextField(int key) => WithWindow(async window => {
+        window.Commands.Run(CommandId.New);
+        var first = window.Tabs.Pages[0];
+        window.Commands.Run(CommandId.Search);
+        var field = window.SearchPane.QueryField!;
+        await Gui.WaitUntil(() => field.HasFocus);
+
+        await KeyPresser.PostWithControl(field.NativeHandle, key, () => window.Tabs.Count < 2);
+
+        window.Tabs.Pages.Should().Equal(first);
+        window.PanelSplitter.IsPaneShown.Should().BeTrue("the key closes the tab, not the pane");
+    });
+
+    [Theory]
+    [InlineData('W')]
+    [InlineData(KeyPresser.F4)]
+    public Task CtrlWAndCtrlF4AskAboutUnsavedChanges(int key) => WithWindow(async window => {
+        var asked = AnswerSaveChanges(window, SaveChangesAnswer.Cancel);
+        var page = window.Page;
+        window.Editor.WriteText("keep me");
+
+        await KeyPresser.PostWithControl(window.Editor.NativeHandle, key, () => asked.Count > 0);
+
+        asked.Should().Equal("Untitled 1");
+        window.Tabs.Pages.Should().Equal(page);
+        page.Editor.Value.Should().Be("keep me");
+
+        AnswerSaveChanges(window, SaveChangesAnswer.DontSave);
+        await KeyPresser.PostWithControl(window.Editor.NativeHandle, key, () => window.Tabs.Count == 0);
+    });
+
     [Fact]
     public Task SaveWritesTheFileThenClosesTheTab() => WithWindow(async window => {
         var path = WriteFile("notes.txt", "on disk\r\n");
