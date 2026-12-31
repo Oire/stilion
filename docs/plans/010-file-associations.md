@@ -106,7 +106,7 @@ This plan's:
 - **A field, "Other extensions"**, takes any the user types, for what no kind has.
 - **The kinds**, fifteen branches in this order (the user agreed to about so many on 2026-12-31), and only these:
   - Plain text and logs: `.txt`, `.log`
-  - Markdown, AsciiDoc, Textile and OireMark: `.md`, `.markdown`, `.adoc`, `.textile`, `.om`
+  - Markdown and other markup: `.md`, `.markdown`, `.adoc`, `.textile`, `.om`
   - Settings and data: `.json`, `.jsonc`, `.yaml`, `.yml`, `.toml`, `.ini`, `.cfg`, `.conf`, `.properties`, `.editorconfig`
   - XML: `.xml`, `.xsd`, `.xsl`, `.xslt`, `.xaml`, `.axaml`, `.opml`, `.xlf`, `.xliff`, `.wsdl`, `.config`, `.resx`
   - SQL and patches: `.sql`, `.diff`, `.patch`
