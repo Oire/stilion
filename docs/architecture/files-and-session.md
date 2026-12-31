@@ -15,6 +15,9 @@ these files.
   (`WindowsRecycleBin`). The Engine writes no log: what a search went on without, such as a file it couldn't read,
   reaches the app's through the callback `LocalWorkspace` is given. The app's own files, below, are local and use
   `File` directly.
+- **A save goes through a temporary file** beside its target (`TemporaryFileName`), which neither a watch nor a listing
+  ever shows. A save on a slow disk spans several of the watch's batches, so what is told must not depend on hearing
+  all of it in one.
 - **Opening a file** (`DocumentService.OpenAsync`). It's read and decoded off the GUI thread, then shown (`editor.md`).
   - **Slow files.** Once it takes over a second, a dialog shows how far it has come (`FileOpenings`, `FileOpening`,
     `OpeningDialog`), with Cancel, which works at every stage and leaves no tab. One percentage stands for reading and

@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
-using System.Security.Cryptography;
 using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Utils.Constants;
 
@@ -27,15 +26,6 @@ public sealed class LocalWorkspace: IWorkspace {
 
     /// <summary>How many bytes are read at a time for whoever is told of the progress: 1 MB, a moment even over a network.</summary>
     private const int ReadBlockLength = 1024 * 1024;
-
-    /// <summary>How the temporary file a write goes through begins, so it can be told apart.</summary>
-    private const string TemporaryFilePrefix = ".stilion-";
-
-    /// <summary>How the temporary file a write goes through ends.</summary>
-    private const string TemporaryFileExtension = ".tmp";
-
-    /// <summary>How many random bytes name a temporary file, in hexadecimal.</summary>
-    private const int TemporaryFileRandomBytes = 8;
 
     private static readonly StringComparison LocalPathComparison =
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
@@ -256,12 +246,7 @@ public sealed class LocalWorkspace: IWorkspace {
                 );
             }
 
-            temporary = Path.Join(
-                folder,
-                TemporaryFilePrefix
-                    + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(TemporaryFileRandomBytes))
-                    + TemporaryFileExtension
-            );
+            temporary = Path.Join(folder, TemporaryFileName.Create());
         } catch (Exception exception) when (IsFileSystemFailure(exception)) {
             throw DescribeWriteFailure(path, step, exception, retries);
         }
@@ -349,6 +334,11 @@ public sealed class LocalWorkspace: IWorkspace {
                 List<WorkspaceEntry> entries = [];
                 foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options)) {
                     cancellationToken.ThrowIfCancellationRequested();
+                    // A save's own: the watch, which never tells of it, wouldn't say that it's gone.
+                    if (entry is FileInfo && TemporaryFileName.IsAt(entry.Name)) {
+                        continue;
+                    }
+
                     var (kind, size, lastWriteTime) = Describe(entry);
                     entries.Add(new WorkspaceEntry(entry.Name, entry.FullName, kind, size, lastWriteTime));
                 }

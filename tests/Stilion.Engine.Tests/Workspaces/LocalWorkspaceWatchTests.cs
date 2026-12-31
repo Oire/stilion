@@ -267,6 +267,35 @@ public sealed class LocalWorkspaceWatchTests: IAsyncDisposable {
         recorder.Changes.Should().NotContain(change => change.Path != file);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ReportsASaveThatSpansTwoBatchesAsAChangeToItsFile(bool includeSubfolders, bool fileIsThere) {
+        var file = Path.Combine(root, "a.txt");
+        var other = Path.Combine(root, "b.txt");
+        if (fileIsThere) {
+            await File.WriteAllTextAsync(file, "one", Token);
+        }
+
+        var (_, recorder) = Watch(includeSubfolders);
+        await using LocalWorkspace slow = new(root, recycleBin: null, temporary => {
+            var stream = LocalWorkspace.OpenTemporaryFile(temporary);
+            // The watch reports in order: once it has told of a file made later, the batch that heard the
+            // temporary file created has closed, however long the disk takes.
+            File.WriteAllText(other, "one");
+            SpinWait.SpinUntil(() => recorder.Changes.Contains(Created(other)), WatchRecorder.Timeout)
+                .Should().BeTrue("the watch tells of the other file");
+            return stream;
+        });
+
+        await slow.WriteFileAsync(file, "two"u8.ToArray(), Token);
+
+        (await recorder.WaitForAsync(file, Token)).Should().Equal(Changed(file));
+        recorder.Changes.Should().OnlyContain(change => change.Path == file || change.Path == other);
+    }
+
     [Fact]
     public async Task RaisesBatchesOnTheThreadPool() {
         var (_, recorder) = Watch();

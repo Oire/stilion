@@ -10,7 +10,8 @@ namespace Oire.Stilion.Engine.Workspaces;
 /// <remarks>
 /// A batch closes once <see cref="QuietPeriod"/> passes with nothing heard, or
 /// <see cref="LongestBatch"/> after its first event while things keep changing, so a save, whose
-/// temporary file is created, written and renamed within moments, arrives whole. A watcher error,
+/// temporary file is created, written and renamed within moments, arrives whole; one that takes longer, on a
+/// slow disk, spans two batches, and <see cref="WorkspaceChangeBatch"/> tells it as the same. A watcher error,
 /// its buffer overflowing above all, makes the batch one rescan of the folder.
 /// </remarks>
 internal sealed class LocalWorkspaceWatch: IWorkspaceWatch {

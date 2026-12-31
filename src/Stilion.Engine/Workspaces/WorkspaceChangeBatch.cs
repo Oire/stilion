@@ -5,7 +5,10 @@ namespace Oire.Stilion.Engine.Workspaces;
 /// with what undid itself left out. A file created and then changed was created; one created and
 /// deleted, or renamed away, never shows; one deleted and created again, or replaced by a file
 /// renamed over it (a save through a temporary file), changed; a rename stays a rename through any
-/// chain of them. Not thread-safe: the watch holds a lock around it.
+/// chain of them. The temporary files a <see cref="LocalWorkspace"/> writes through
+/// (<see cref="TemporaryFileName"/>) never show, since a save on a slow disk may span two batches: one renamed
+/// to a path changed what is there, and a file renamed to such a name is gone. Not thread-safe: the watch holds a
+/// lock around it.
 /// </summary>
 /// <param name="folder">The watched folder, which a rescan names.</param>
 internal sealed class WorkspaceChangeBatch(string folder) {
@@ -24,6 +27,14 @@ internal sealed class WorkspaceChangeBatch(string folder) {
     /// <param name="oldPath">A rename's old path; null for anything else.</param>
     public void Add(WorkspaceChangeKind kind, string path, string? oldPath = null) {
         ArgumentException.ThrowIfNullOrEmpty(path);
+
+        if (TemporaryFileName.IsAt(path)) {
+            if (kind != WorkspaceChangeKind.Renamed || oldPath is null || TemporaryFileName.IsAt(oldPath)) {
+                return;
+            }
+
+            (kind, path, oldPath) = (WorkspaceChangeKind.Deleted, oldPath, null);
+        }
 
         switch (kind) {
             case WorkspaceChangeKind.Created: {
@@ -54,12 +65,17 @@ internal sealed class WorkspaceChangeBatch(string folder) {
 
             case WorkspaceChangeKind.Renamed: {
                     ArgumentException.ThrowIfNullOrEmpty(oldPath);
-                    var source = Get(oldPath, existedBefore: true);
-                    var item = source.Exists ? source.Item : null;
-                    var contentChanged = source.Exists && source.ContentChanged;
-                    source.Exists = false;
-                    source.Item = null;
-                    source.ContentChanged = false;
+                    string? item = null;
+                    var contentChanged = false;
+                    // What comes from a temporary file is new, whichever batch heard the file created.
+                    if (!TemporaryFileName.IsAt(oldPath)) {
+                        var source = Get(oldPath, existedBefore: true);
+                        item = source.Exists ? source.Item : null;
+                        contentChanged = source.Exists && source.ContentChanged;
+                        source.Exists = false;
+                        source.Item = null;
+                        source.ContentChanged = false;
+                    }
 
                     var target = Get(path, existedBefore: null);
                     target.Exists = true;

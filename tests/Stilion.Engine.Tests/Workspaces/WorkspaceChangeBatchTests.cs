@@ -10,6 +10,12 @@ namespace Oire.Stilion.Engine.Tests.Workspaces;
 public sealed class WorkspaceChangeBatchTests {
     private const string Folder = "/w";
 
+    /// <summary>The name of a temporary file a save of Stilion's goes through.</summary>
+    private const string OwnTemporary = ".stilion-0123456789abcdef.tmp";
+
+    /// <summary>The name of one another program saves through.</summary>
+    private const string OthersTemporary = ".other-1.tmp";
+
     private readonly WorkspaceChangeBatch batch = new(Folder);
 
     private static WorkspaceChange Created(string path) => new(WorkspaceChangeKind.Created, path);
@@ -152,46 +158,94 @@ public sealed class WorkspaceChangeBatchTests {
         batch.Take().Should().Equal(Renamed("/w/a.txt", "/w/b.txt"));
     }
 
-    [Fact]
-    public void TellsANewFileThroughATemporaryOneAsChanged() {
+    [Theory]
+    [InlineData(OwnTemporary)]
+    [InlineData(OthersTemporary)]
+    public void TellsANewFileThroughATemporaryOneAsChanged(string temporary) {
         // A save of a new file: written to a temporary file, renamed to its name. Whether a file
         // was there before can't be told from the events.
-        batch.Add(WorkspaceChangeKind.Created, "/w/.stilion-1.tmp");
-        batch.Add(WorkspaceChangeKind.Changed, "/w/.stilion-1.tmp");
-        batch.Add(WorkspaceChangeKind.Renamed, "/w/d.txt", "/w/.stilion-1.tmp");
+        batch.Add(WorkspaceChangeKind.Created, $"/w/{temporary}");
+        batch.Add(WorkspaceChangeKind.Changed, $"/w/{temporary}");
+        batch.Add(WorkspaceChangeKind.Renamed, "/w/d.txt", $"/w/{temporary}");
 
         batch.Take().Should().Equal(Changed("/w/d.txt"));
     }
 
-    [Fact]
-    public void TellsASaveOnLinuxAsAChange() {
+    [Theory]
+    [InlineData(OwnTemporary)]
+    [InlineData(OthersTemporary)]
+    public void TellsASaveOnLinuxAsAChange(string temporary) {
         // A temporary file renamed over the original.
-        batch.Add(WorkspaceChangeKind.Created, "/w/sub/.stilion-1.tmp");
-        batch.Add(WorkspaceChangeKind.Changed, "/w/sub/.stilion-1.tmp");
-        batch.Add(WorkspaceChangeKind.Renamed, "/w/sub/c.txt", "/w/sub/.stilion-1.tmp");
+        batch.Add(WorkspaceChangeKind.Created, $"/w/sub/{temporary}");
+        batch.Add(WorkspaceChangeKind.Changed, $"/w/sub/{temporary}");
+        batch.Add(WorkspaceChangeKind.Renamed, "/w/sub/c.txt", $"/w/sub/{temporary}");
 
         batch.Take().Should().Equal(Changed("/w/sub/c.txt"));
     }
 
-    [Fact]
-    public void TellsASaveOnWindowsAsAChange() {
+    [Theory]
+    [InlineData(OwnTemporary)]
+    [InlineData(OthersTemporary)]
+    public void TellsASaveOnWindowsAsAChange(string temporary) {
         // ReplaceFile: the original renamed to a backup of ReplaceFile's own, the temporary file
         // renamed to the original's name, the backup deleted; the folder changes throughout.
         batch.Add(WorkspaceChangeKind.Changed, "/w/sub");
-        batch.Add(WorkspaceChangeKind.Created, "/w/sub/.stilion-1.tmp");
-        batch.Add(WorkspaceChangeKind.Changed, "/w/sub/.stilion-1.tmp");
+        batch.Add(WorkspaceChangeKind.Created, $"/w/sub/{temporary}");
+        batch.Add(WorkspaceChangeKind.Changed, $"/w/sub/{temporary}");
         batch.Add(WorkspaceChangeKind.Changed, "/w/sub");
         batch.Add(WorkspaceChangeKind.Created, "/w/sub/c.txt~RF1.TMP");
         batch.Add(WorkspaceChangeKind.Changed, "/w/sub");
         batch.Add(WorkspaceChangeKind.Deleted, "/w/sub/c.txt~RF1.TMP");
         batch.Add(WorkspaceChangeKind.Renamed, "/w/sub/c.txt~RF1.TMP", "/w/sub/c.txt");
         batch.Add(WorkspaceChangeKind.Changed, "/w/sub");
-        batch.Add(WorkspaceChangeKind.Renamed, "/w/sub/c.txt", "/w/sub/.stilion-1.tmp");
+        batch.Add(WorkspaceChangeKind.Renamed, "/w/sub/c.txt", $"/w/sub/{temporary}");
         batch.Add(WorkspaceChangeKind.Changed, "/w/sub");
         batch.Add(WorkspaceChangeKind.Deleted, "/w/sub/c.txt~RF1.TMP");
         batch.Add(WorkspaceChangeKind.Changed, "/w/sub");
 
         batch.Take().Should().Equal(Changed("/w/sub"), Changed("/w/sub/c.txt"));
+    }
+
+    [Fact]
+    public void NeverShowsStilionsTemporaryFileWhenASaveSpansTwoBatches() {
+        // Writing it through to a slow disk takes longer than a batch waits.
+        batch.Add(WorkspaceChangeKind.Created, $"/w/{OwnTemporary}");
+        batch.Add(WorkspaceChangeKind.Changed, $"/w/{OwnTemporary}");
+        batch.HasEvents.Should().BeFalse("nothing is told of the app's own temporary file");
+        batch.Take().Should().BeEmpty();
+
+        batch.Add(WorkspaceChangeKind.Changed, $"/w/{OwnTemporary}");
+        batch.Add(WorkspaceChangeKind.Renamed, "/w/a.txt", $"/w/{OwnTemporary}");
+
+        batch.Take().Should().Equal(Changed("/w/a.txt"));
+    }
+
+    [Fact]
+    public void TellsNothingOfAFailedSaveThatSpansTwoBatches() {
+        batch.Add(WorkspaceChangeKind.Created, $"/w/{OwnTemporary}");
+        batch.Take();
+
+        batch.Add(WorkspaceChangeKind.Deleted, $"/w/{OwnTemporary}");
+
+        batch.Take().Should().BeEmpty();
+    }
+
+    [Fact]
+    public void TellsAFileRenamedToStilionsTemporaryNameAsDeleted() {
+        batch.Add(WorkspaceChangeKind.Renamed, $"/w/{OwnTemporary}", "/w/a.txt");
+
+        batch.Take().Should().Equal(Deleted("/w/a.txt"));
+    }
+
+    [Theory]
+    [InlineData(".stilion-0123456789abcde.tmp")]
+    [InlineData(".stilion-0123456789abcdeg.tmp")]
+    [InlineData(".stilion-0123456789abcdef.txt")]
+    [InlineData("a.stilion-0123456789abcdef.tmp")]
+    public void ShowsAFileWhoseNameOnlyLooksLikeStilionsTemporaryOne(string name) {
+        batch.Add(WorkspaceChangeKind.Created, $"/w/{name}");
+
+        batch.Take().Should().Equal(Created($"/w/{name}"));
     }
 
     [Fact]

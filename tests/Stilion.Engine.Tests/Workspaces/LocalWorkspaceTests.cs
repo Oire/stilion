@@ -324,6 +324,21 @@ public sealed class LocalWorkspaceTests: IAsyncDisposable {
     }
 
     [Fact]
+    public async Task LeavesOutTheTemporaryFileOfASaveBeingWritten() {
+        IReadOnlyList<WorkspaceEntry> listed = [];
+        await using LocalWorkspace writing = new(root, recycleBin: null, temporary => {
+            var stream = LocalWorkspace.OpenTemporaryFile(temporary);
+            File.WriteAllText(Path.Combine(root, "other.tmp"), "");
+            listed = workspace.ListAsync(root, Token).GetAwaiter().GetResult();
+            return stream;
+        });
+
+        await writing.WriteFileAsync(Path.Combine(root, "a.txt"), "one"u8.ToArray(), Token);
+
+        listed.Select(entry => entry.Name).Should().Equal("other.tmp");
+    }
+
+    [Fact]
     public async Task ListsFilesWindowsHides() {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Hidden and System are Windows' attributes.");
         var path = Path.Combine(root, "desktop.ini");
