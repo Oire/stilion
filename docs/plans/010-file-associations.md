@@ -47,9 +47,19 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 ### What there is
 
 - `installer/stilion.iss`: `[Registry]` with "Open with Stilion" for File Explorer's menu (a task, off by default) and, from
-  Phase 3's last commits, Stilion's entry in Open with: `Software\Classes\Applications\stilion.exe` with its name, its
-  command and `SupportedTypes`. Check its exact keys before Task 2. `HKA` writes for everyone or for one user, as it's
-  installed. `[Setup]` has no `ChangesAssociations` yet.
+  Phase 3's last commits, Stilion's entry in Open with, for everyone or for one user, as it's installed (`HKA`), with no
+  task to leave it out. It changes no default and no extension's own key. All of it is under
+  `Software\Classes\Applications\stilion.exe`, which the uninstaller deletes whole:
+  - the value `FriendlyAppName`, "Stilion Code Editor", the exe's own description (`AssemblyTitle`)
+  - `DefaultIcon`, its default value `{app}\stilion.exe,0`
+  - `shell\open\command`, its default value `"{app}\stilion.exe" "%1"`
+  - `SupportedTypes`, an empty value for each extension of `OpenWithTypes`, at the top of the script: the kinds of the
+    Decisions below and those left out of them, "and the like" being `.slnx`, `.fsproj`, `.vbproj` and `.vcxproj`. It's
+    written again whole by each installation
+- `[Setup]` has `ChangesAssociations=yes`, so File Explorer reads all of it again after installing and uninstalling.
+- Windows makes the same key by itself, under `HKEY_CURRENT_USER` and with `shell\open\command` alone, once the user picks
+  `stilion.exe` in Open with. It stays after an installation for everyone is uninstalled. `Test-Installer.ps1` tells it by
+  its missing `FriendlyAppName`, saves it and puts it back.
 - `src/Stilion/Ui/Dialogs/SettingsDialog.cs` and `Ui/SettingsPages/`: a page derives from `SettingsPanel`, which has only
   `Check()` and `WriteTo(AppSettings)`. All pages are made as the dialog opens. OK and Apply go through `Apply`, for every
   page each time.
@@ -203,7 +213,7 @@ change the rest of the plan.
 - [ ] the installer registers a ProgID for each kind, with its type's name in the installer's language, its icon and its
   "open" command; `Capabilities` with every extension; `RegisteredApplications`; and `OpenWithProgids`
 - [ ] extensions belong to other programs too: the uninstaller removes values (`uninsdeletevalue`), and an extension's keys only
-  if they're empty (`uninsdeletekeyifempty`), never with `uninsdeletekey`; `[Setup]` gets `ChangesAssociations=yes`
+  if they're empty (`uninsdeletekeyifempty`), never with `uninsdeletekey`; `[Setup]` has `ChangesAssociations=yes` already
 - [ ] tests: the installer's extensions are the catalog's; none twice, and none the Decisions leave out; Stilion colors each,
   but for plain text and the ones the Decisions name
 - [ ] the installer's test knows the new traces, for one user and for everyone; a made-up program's entries for the same
