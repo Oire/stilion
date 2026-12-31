@@ -1819,6 +1819,226 @@ public sealed class SessionServiceTests: IDisposable {
             File.ReadAllText(backup).Should().Be("large more", "it's tried again");
         });
 
+    /// <summary>What a run whose last write failed left on disk (<see cref="WithAFailedWrite"/>).</summary>
+    /// <param name="Tab">The tab as the session file has it.</param>
+    /// <param name="Files">The test's files as the first run left them, by their paths.</param>
+    private sealed record Left(TabState Tab, Dictionary<string, byte[]> Files);
+
+    private Dictionary<string, byte[]> ReadFiles() =>
+        Directory.EnumerateFiles(Path.Combine(folder, "files")).ToDictionary(path => path, File.ReadAllBytes);
+
+    /// <summary>
+    /// A run in which base.txt gets "old " typed before its text and is backed up, then <paramref name="what"/> happens to
+    /// it, then "new " is typed and the backup after that fails as <paramref name="failure"/> says; the app then ends as if
+    /// it was killed.
+    /// </summary>
+    private async Task<Left> WithAFailedWrite(string what, string failure) {
+        var path = WriteFile("base.txt", "base \u00E9\n");
+        await WithSession(async (session, window) => {
+            await window.OpenAsync(path);
+            window.Documents.Ask = static _ => true;
+            window.Page.Editor.WriteText("old ");
+            await session.BackUpAsync();
+            ReadSession().Windows[0].Tabs[0].Backup.Should().NotBeNull();
+
+            var documents = window.Documents;
+            documents.ChooseEncoding = static (_, _, _) => new EncodingChoice("Western", 1252, false);
+            switch (what) {
+                case "saved":
+                    window.Page.Editor.WriteText("saved ");
+                    (await documents.SaveAsync(window.Page)).Should().BeTrue();
+                    break;
+                case "loaded again":
+                    File.WriteAllText(path, "theirs\n");
+                    (await documents.ReloadAsync(window.Page)).Should().BeTrue();
+                    break;
+                case "saved elsewhere":
+                    window.Page.Editor.WriteText("saved ");
+                    documents.ChooseSavePath = (_, _) => Path.Combine(folder, "files", "other.txt");
+                    (await documents.SaveAsAsync(window.Page)).Should().BeTrue();
+                    break;
+                case "saved with an encoding":
+                    (await documents.SaveWithEncodingAsync(window.Page)).Should().BeTrue();
+                    break;
+                case "reopened with an encoding":
+                    (await documents.ReopenWithEncodingAsync(window.Page)).Should().BeTrue();
+                    window.Page.Text.Should().Be("base \u00C3\u00A9\n");
+                    break;
+                case "renamed":
+                    var renamed = Path.Combine(folder, "files", "renamed.txt");
+                    File.Move(path, renamed);
+                    documents.FollowRename(window.Page.Document.Workspace!, path, renamed);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(what), what, null);
+            }
+
+            window.Page.Editor.WriteText("new ");
+            window.Page.Document.IsModified.Should().BeTrue();
+            switch (failure) {
+                case "its text isn't taken":
+                    session.BeforeCapture = static _ => throw new OutOfMemoryException();
+                    break;
+                case "its edit isn't found":
+                    window.Page.BeforeReadingWhole = static () => throw new OutOfMemoryException();
+                    window.Page.Undo().Should().BeTrue();
+                    window.Page.IsBehind.Should().BeTrue();
+                    window.Page.Editor.IsModified = true;
+                    break;
+                case "its backup isn't written":
+                    session.BeforeWrite = static written => {
+                        if (written.EndsWith(SessionService.BackupExtension, StringComparison.Ordinal)) {
+                            throw new IOException();
+                        }
+                    };
+                    break;
+                case "the session isn't written":
+                    session.BeforeWrite = written => {
+                        if (written == SessionFile) {
+                            throw new IOException();
+                        }
+                    };
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(failure), failure, null);
+            }
+
+            await session.BackUpAsync();
+            // Nothing is written as the window goes.
+            session.Dispose();
+        });
+
+        var tab = ReadSession().Windows.Should().ContainSingle().Subject.Tabs.Should().ContainSingle().Subject;
+        return new Left(tab, ReadFiles());
+    }
+
+    /// <summary>
+    /// The next start: the older text is back, unsaved, in UTF-8, in the file <paramref name="name"/>, and a file changed
+    /// since that text was made was asked about, when <paramref name="isAsked"/>; no file is written.
+    /// </summary>
+    private async Task OlderTextComesBack(Left left, string name, bool isAsked) {
+        List<string> asked = [];
+        await WithStarted(new CapturingAnnouncer(), async (_, window, state) => {
+            window.Documents.Ask = question => {
+                asked.Add(question.Text);
+                return false;
+            };
+            await window.RestoreAsync(state);
+
+            var page = window.Tabs.Pages.Should().ContainSingle().Subject;
+            page.DocumentName.Should().Be(name);
+            page.Text.Should().Be("old base \u00E9\n");
+            page.Document.IsModified.Should().BeTrue();
+            page.Document.Format.Should().Be(new TextFileFormat(CodePage.Utf8, false, LineEnding.Lf));
+            if (isAsked) {
+                asked.Should().Equal($"{name} changed on disk. Reload it and lose your changes?");
+            } else {
+                asked.Should().BeEmpty();
+            }
+        });
+        ReadFiles().Should().BeEquivalentTo(left.Files);
+    }
+
+    // The older text with what the document knows of its file now would be saved over a newer file without a question.
+    [Theory]
+    [InlineData("saved", "its text isn't taken", "base.txt", true)]
+    [InlineData("saved", "its edit isn't found", "base.txt", true)]
+    [InlineData("saved", "its backup isn't written", "base.txt", true)]
+    [InlineData("loaded again", "its text isn't taken", "base.txt", true)]
+    [InlineData("loaded again", "its backup isn't written", "base.txt", true)]
+    [InlineData("saved elsewhere", "its text isn't taken", "other.txt", true)]
+    [InlineData("saved elsewhere", "its backup isn't written", "other.txt", true)]
+    [InlineData("saved with an encoding", "its text isn't taken", "base.txt", true)]
+    [InlineData("saved with an encoding", "its backup isn't written", "base.txt", true)]
+    // The file holds what it did: only the encoding must be the older text's.
+    [InlineData("reopened with an encoding", "its text isn't taken", "base.txt", false)]
+    [InlineData("reopened with an encoding", "its backup isn't written", "base.txt", false)]
+    // The same file under another name.
+    [InlineData("renamed", "its text isn't taken", "renamed.txt", false)]
+    [InlineData("renamed", "its backup isn't written", "renamed.txt", false)]
+    public async Task AFailedBackupKeepsTheOneBeforeWithTheFileItWasMadeAgainst(string what, string failure, string name, bool isAsked) {
+        var left = await WithAFailedWrite(what, failure);
+
+        left.Tab.Path.Should().Be(Path.Combine(folder, "files", name));
+        File.ReadAllText(Path.Combine(BackupsFolder, left.Tab.Backup!)).Should().Be("old base \u00E9\n");
+        left.Tab.DiskContent.Should().Be(ContentFingerprint.Of("base \u00E9\n"u8));
+        await OlderTextComesBack(left, name, isAsked);
+    }
+
+    // As when the app is killed after the backups are written and before the session file is, which names the older backup
+    // still: were the new text written over that one, a text saved elsewhere since would come back as base.txt's.
+    [Theory]
+    [InlineData("saved", true)]
+    [InlineData("loaded again", true)]
+    [InlineData("saved elsewhere", false)]
+    [InlineData("saved with an encoding", true)]
+    [InlineData("reopened with an encoding", false)]
+    public async Task ABackupWrittenWithoutItsSessionFileLeavesTheOneBeforeWhole(string what, bool isAsked) {
+        var left = await WithAFailedWrite(what, "the session isn't written");
+
+        left.Tab.Path.Should().Be(Path.Combine(folder, "files", "base.txt"));
+        BackupFiles().Should().HaveCount(2, "the new text is beside the one before");
+        await OlderTextComesBack(left, "base.txt", isAsked);
+    }
+
+    [Fact]
+    public Task ABackupAfterASaveIsKeptWithTheFileSavedAndTheOneBeforeGoes() => WithSession(async (session, window) => {
+        var path = WriteFile("base.txt", "base\n");
+        await window.OpenAsync(path);
+        var page = window.Page;
+        page.Editor.WriteText("old ");
+        await session.BackUpAsync();
+        var before = ReadSession().Windows[0].Tabs[0].Backup;
+        (await window.Documents.SaveAsync(page)).Should().BeTrue();
+        page.Editor.WriteText("new ");
+        session.BeforeCapture = static _ => throw new OutOfMemoryException();
+
+        session.WriteNow().Should().BeFalse("the window must ask on exiting");
+        ReadSession().Windows[0].Tabs[0].Backup.Should().Be(before);
+
+        session.BeforeCapture = null;
+        session.WriteNow().Should().BeTrue();
+        var tab = ReadSession().Windows[0].Tabs[0];
+        tab.DiskContent.Should().Be(ContentFingerprint.Of("old base\n"u8)).And.Be(page.Document.DiskContent);
+        File.ReadAllText(Path.Combine(BackupsFolder, tab.Backup!)).Should().Be("old new base\n");
+        BackupFiles().Should().Equal(tab.Backup);
+    });
+
+    // The new backup is on disk, but no session file names it: a later one must, or delete it.
+    [Fact]
+    public Task ABackupNoSessionFileCameToNameIsDeletedOnceItIsNoLongerNeeded() => WithSession(async (session, window) => {
+        await window.OpenAsync(WriteFile("base.txt", "base\n"));
+        var page = window.Page;
+        page.Editor.WriteText("old ");
+        session.BeforeWrite = written => {
+            if (written == SessionFile) {
+                throw new IOException();
+            }
+        };
+        await session.BackUpAsync();
+        BackupFiles().Should().ContainSingle();
+
+        (await window.Documents.SaveAsync(page)).Should().BeTrue();
+        session.BeforeWrite = null;
+        await session.BackUpAsync();
+
+        ReadSession().Windows[0].Tabs[0].Backup.Should().BeNull();
+        BackupFiles().Should().BeEmpty();
+    });
+
+    // Named with no backup, it's read from its file, rather than from a backup that was never there.
+    [Fact]
+    public Task ATabWhoseFirstBackupFailsIsNamedWithNone() => WithSession(async (session, window) => {
+        await window.OpenAsync(WriteFile("base.txt", "base\n"));
+        window.Page.Editor.WriteText("new ");
+        session.BeforeCapture = static _ => throw new OutOfMemoryException();
+
+        session.WriteNow().Should().BeFalse();
+
+        ReadSession().Windows[0].Tabs.Should().ContainSingle().Which.Backup.Should().BeNull();
+        BackupFiles().Should().BeEmpty();
+    });
+
     [Fact]
     public Task TheTimerGoesOnWhateverABackupFailsWith() => WithSession((session, window) => {
         var timer = (ManualDelayTimer)session.Timer;

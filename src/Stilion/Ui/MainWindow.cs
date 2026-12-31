@@ -1095,11 +1095,11 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             }
 
             restored[index] = page;
-            if (backup is not null && tab.Backup is { } kept) {
+            if (backup is not null) {
                 fromBackups.Add(page);
                 notCheckedYet.Add(page);
                 if (page.Document.IsModified) {
-                    Session?.Adopt(page, kept);
+                    Session?.Adopt(page, tab);
                 }
             }
 

@@ -65,7 +65,12 @@ these files.
   since its session isn't kept. When a backup or `session.json` can't be written, too little memory included, or the session
   couldn't be read at startup, the last window and File, Exit ask instead, as without a session
   (only Windows ending the session goes on regardless). A tab whose backup fails keeps the one before, and the other tabs
-  and `session.json` are written all the same. **Unsaved text that doesn't come back is
+  and `session.json` are written all the same. **A backup and the file it was made against are kept as one**
+  (`PageBackup`, `FileBehind`): the path, the format, `Lossy` and `DiskContent`, which a save goes by to write without
+  asking. So a tab that keeps the backup before keeps those of that moment, but the path it has now, and when its file was
+  saved or loaded again since, the next start asks, as for any file changed on disk. A backup's name stands for one such
+  file: once any of it changed, the text goes to a backup of a new name, and the old one goes only once `session.json` names
+  the new one, so an app killed in between leaves the older text with its own file. **Unsaved text that doesn't come back is
   never lost** (`SessionService.KeepForLater`): when its backup can't be read, the memory runs out, or a tab has its file
   already, no write of that run deletes the backup, and every session written, even once the last window is gone, has the tab as it was, in
   the place of a tab that shows the same file unchanged or after the others, so the next start tries again. The same goes for
