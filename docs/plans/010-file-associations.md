@@ -85,10 +85,15 @@ This plan's:
 
 - **One list, in Stilion**, which the installer opens. The installer has no list of its own to keep the same and to
   translate, and Stilion's page is tested with screen readers.
-- **Kinds of files, not single extensions**: ordinary check boxes. They read well everywhere, where a list with check
-  boxes would first have to prove it. There's no Select All: with eleven boxes it saves little, and it invites taking
-  everything at once. **A field, "Other extensions"**, takes any the user types, for what no kind has (the user agreed to
-  both the kinds and the field on 2026-12-31).
+- **A tree with check boxes** (the user's decision, of 2026-12-31): the kinds are branches, with their extensions under them.
+  Checking a kind checks all its extensions, and unchecking it unchecks them all. A kind is **partly checked** when some of
+  its extensions are checked and some aren't, and changes at once as they do. Space on a partly checked kind checks it all; the
+  user can't choose the part state itself. There's no Select All, which would invite taking everything at once.
+- **The states are the tree's state images**, 1 for unchecked, 2 for checked and 3 for partly checked, set through wxWidgets'
+  `SetStateImages` and `SetItemState`, which counts from 0. NVDA reads exactly these from Windows' tree
+  (`TVIS_STATEIMAGEMASK`, in its `sysTreeView32.py`, read on 2026-12-31). What JAWS and Narrator say, and what MSAA and
+  UI Automation give, Task 1 finds out.
+- **A field, "Other extensions"**, takes any the user types, for what no kind has.
 - **The kinds**, and only these:
   - Plain text and logs: `.txt`, `.log`
   - Markdown and AsciiDoc: `.md`, `.markdown`, `.adoc`
@@ -130,7 +135,7 @@ This plan's:
 - **What Stilion replaced is kept** in `HKEY_CURRENT_USER\Software\Oire\Stilion\Associations`, a value for each extension, also
   when there was nothing. The page and the uninstaller read it. An earlier default comes back only while the present one is
   still Stilion's, and only if its ProgID is still registered; otherwise the value alone is deleted, never the key.
-- **Only boxes the user changed are applied.** A box in its third state changes nothing.
+- **Only extensions the user changed are applied**, each on its own; a kind has no state of its own to apply.
 - **Associations are the user's**, written under `HKEY_CURRENT_USER`, also when Stilion is installed for everyone. The ProgIDs
   and the capabilities are the installer's.
 - **Nothing is preselected.** Opening the page or installing changes nothing until the user checks a box.
@@ -171,6 +176,12 @@ change the rest of the plan.
 - [ ] whether a new registration makes Windows say that a new program can open a type the user has already chosen one for, and
   whether Stilion shows in Open with twice
 - [ ] what the `ms-settings` addresses do on this version of Windows
+- [ ] **a trial of the tree, by ear**: a throwaway window with a WxKit tree of three kinds, with state images and Space. The user
+  listens with JAWS and NVDA, and Narrator if they like, and braille: is an item's state said as it's reached, as Space
+  changes it, and for a kind as one of its extensions changes; is "partly checked" said? If JAWS doesn't say it, try
+  Windows' own check boxes (`TVS_EX_PARTIALCHECKBOXES`, set before the tree is filled, and never with `TVS_CHECKBOXES`), then
+  the state in the item's words. If none is good, one ordinary check box for each kind, as this plan first had it
+- [ ] the trial also records what MSAA and UI Automation give for the three states, which Task 4's tests then hold
 - [ ] everything made for the trial is removed, and the results are written here
 - [ ] if the default value doesn't make Stilion the default, **stop**: the page would then only show what Stilion opens, with a
   button for Windows' settings, and the user decides whether that's worth having before Task 2
@@ -226,21 +237,22 @@ change the rest of the plan.
   `MainWindowBuilder.cs`, `WindowCatalog.cs`, `LabelFitTests.cs`, `SettingsDialogTests.cs`
 
 #### Steps
-- [ ] a check box for each kind, its label a phrase with a noun and at most four extensions, such as "C#, F# and Visual Basic
-  source files (.cs, .fs, .vb...)", the extensions joined by `RightToLeftText.Join`; all of them stand in a read-only field
-  below that follows the focused box. Each has a letter that can be typed on the language's own keyboard
-- [ ] the field "Other extensions", after the boxes, left to right in Hebrew, with `ClipboardHandler.AttachToField`; what can't be
+- [ ] a tree labeled "Files Stilion opens", its `AccessibleName` the same words, collapsed at first, the first kind selected. A
+  kind's text is its name alone, such as "C and C++"; an extension's is the extension with the program that has it now, if
+  that isn't Stilion, such as ".cs, Visual Studio". Extensions read left to right in Hebrew
+- [ ] Space changes the selected item, as does a click on its box; arrows, letters and Enter do what they do in any tree. The
+  boxes are drawn for the DPI, in light, dark and high contrast
+- [ ] a kind's state follows its extensions at once, and nothing but the item the user is on is announced
+- [ ] the field "Other extensions", after the tree, left to right in Hebrew, with `ClipboardHandler.AttachToField`; what can't be
   an extension, or what Windows runs, is told on OK and Apply, with the focus back in the field
-- [ ] the third state, for a kind of which Stilion opens a part: Space checks it, Space again unchecks it, and the user can't
-  choose it
-- [ ] applying comes after the settings are saved, for the boxes the user changed. First the question about types another
+- [ ] applying comes after the settings are saved, for the extensions the user changed. First the question about types another
   program is registered for, then the one about Windows' settings: "You chose another program for .txt. Only Windows'
   settings can change that. Open them?", or the other way around for a box unchecked. On Yes the dialog stays open, after
   OK too. "Settings applied." is said only when nothing was left out; Cancel doesn't undo what Apply did
 - [ ] a button, "Windows' Default Apps...", that opens Stilion's page there, or the general one where Windows has none
-- [ ] coming back to the dialog, the boxes the user hasn't changed are read again before the focus returns; the changed ones
-  and the focus stay
-- [ ] a copy that isn't installed: the boxes are disabled, and a line above them says why
+- [ ] coming back to the dialog, the extensions the user hasn't changed are read again before the focus returns; the changed
+  ones, the selected item, what's expanded and the focus stay
+- [ ] a copy that isn't installed: the tree and the field are disabled, and a line above them says why
 - [ ] tests: MSAA names, roles and states, the third one included, and its keys; an untouched page writes and asks nothing; OK
   right after Apply asks nothing; each question's words and choices; coming back with an unapplied change
 - [ ] validation commands pass
@@ -272,11 +284,6 @@ change the rest of the plan.
 
 ## Post-completion
 
-- **By the user, with JAWS and NVDA**: the page and its third state; the installer's last page; the way to Windows' settings
+- **By the user, with JAWS and NVDA**: the page, with a kind partly checked; the installer's last page; the way to Windows' settings
   and back; one type with no program, and one that Notepad opens.
-- **A tree, perhaps, later** (the user's idea, of 2026-12-31): the kinds as branches with their extensions under them, each with a
-  check box, so that one can be left out of a kind. It needs a trial by ear first: the tree of wxWidgets draws its check
-  boxes as pictures, which screen readers may not be told of. If they aren't, Windows' own check boxes for trees
-  (`TVS_CHECKBOXES`) or the state in the item's words are the next things to try. The registry and the service stay as they
-  are, since they work by extension already.
 - A look at Windows 10, which the installer accepts: until then, the button opens the general Default Apps page there.
