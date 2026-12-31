@@ -92,7 +92,7 @@ This plan's:
 - **The kinds**, and only these:
   - Plain text and logs: `.txt`, `.log`
   - Markdown and AsciiDoc: `.md`, `.markdown`, `.adoc`
-  - Settings and data: `.json`, `.jsonc`, `.yaml`, `.yml`, `.ini`, `.cfg`, `.conf`, `.properties`, `.editorconfig`
+  - Settings and data: `.json`, `.jsonc`, `.yaml`, `.yml`, `.toml`, `.ini`, `.cfg`, `.conf`, `.properties`, `.editorconfig`
   - XML: `.xml`, `.xsd`, `.xsl`, `.xslt`, `.xaml`, `.axaml`, `.opml`, `.xlf`, `.xliff`, `.wsdl`, `.config`, `.resx`
   - C#, F# and Visual Basic: `.cs`, `.csx`, `.fs`, `.fsx`, `.vb`
   - C and C++: `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.cxx`, `.hxx`
@@ -100,7 +100,7 @@ This plan's:
   - Web styles, scripts and templates: `.css`, `.scss`, `.less`, `.jsx`, `.tsx`, `.mjs`, `.cjs`, `.php` (Blade's `.blade.php`
     too, since Windows sees only the last part of a name), `.twig`, `.latte`, `.hbs`, `.pug`, `.ejs`, `.cshtml`, `.razor`
   - Scripting languages: `.sh`, `.psm1`, `.psd1`, `.rb`, `.lua`, `.pl`, `.r`, `.pyi`
-  - Other languages: `.rs`, `.go`, `.swift`, `.dart`
+  - Other languages: `.rs`, `.go`, `.swift`, `.dart`, `.scala`, `.hs`, `.ml`, `.ex`, `.exs`, `.erl`, `.nim`, `.zig`
   - Databases and changes: `.sql`, `.diff`, `.patch`
 - **Left out, and only in Open with**:
   - what a double click runs: `.bat`, `.cmd`, `.reg`, `.vbs`, `.wsf`, `.js` (Windows Script Host), `.py` and `.pyw` (Python),
