@@ -19,6 +19,12 @@ internal static class WinEvent {
     public const uint ObjectSelection = 0x8006;
 
     /// <summary>
+    /// <c>EVENT_OBJECT_SELECTIONWITHIN</c> (<c>WinUser.h</c>): many of a list's items were selected, or no longer are, at
+    /// once.
+    /// </summary>
+    public const uint ObjectSelectionWithin = 0x8009;
+
+    /// <summary>
     /// <c>EVENT_OBJECT_LOCATIONCHANGE</c> (<c>WinUser.h</c>): an object moved; with
     /// <see cref="ObjectId.Caret"/>, the caret moved.
     /// </summary>

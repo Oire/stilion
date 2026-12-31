@@ -30,6 +30,7 @@ public sealed class SearchResultsSilenceTests {
         Func<SearchWindow, Task> act,
         string? folder = null
     ) {
+        await UiaTreeEventRecorder.PrepareClient();
         TaskCompletionSource<nint> prepared = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource listened = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -62,15 +63,21 @@ public sealed class SearchResultsSilenceTests {
         IReadOnlyList<string> uia = [];
         // Off the GUI thread, which goes on taking work meanwhile.
         var window = await prepared.Task;
-        using (UiaTreeEventRecorder recorder = new(window)) {
+        try {
+            using UiaTreeEventRecorder recorder = new(window);
             await Task.Delay(QuietPeriod, TestContext.Current.CancellationToken);
+            await recorder.CatchUp();
             recorder.Clear();
             listening.SetResult();
-            await Task.WhenAny(listened.Task, running);
+            if (await Task.WhenAny(listened.Task, running) == listened.Task) {
+                await recorder.CatchUp();
+            }
+
             uia = recorder.Events;
+        } finally {
+            stopped.SetResult();
         }
 
-        stopped.SetResult();
         await running;
         return (msaa, uia);
     }

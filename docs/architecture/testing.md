@@ -108,7 +108,11 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   (`UiaProviderBlocker.Dispose`), so a deaf recorder can't make silence pass. With the provider
   refused, the managed client hears nothing from UI Automation's proxy, typing included, so only
   the WinEvent recorder has a control there (`docs/spikes/coloring.md`). A tree has `UiaTreeEventRecorder`, which hears
-  the focus, the selection and new names of its items, or a list's. Stop a UI Automation recorder before its window goes:
+  the focus, the selection and new names of its items, or a list's. With JAWS running, the managed client can wait for itself
+  for 20 seconds as it raises an event, and hears nothing meanwhile (the recorder's remarks say why), so a silence test calls
+  its `PrepareClient` before its window opens, and `CatchUp` before it reads or clears the events: it fails if the client is
+  deaf. Only that client in the test's own process is held up: one in another process that uses Windows' own UI Automation
+  hears each item at once. Stop a UI Automation recorder before its window goes:
   the client takes in the events of the window's end too, and on a desktop apart it needs six seconds more to stop.
 - **Languages.** A test in another language opens an `InterfaceLanguageScope` before its first window, which
   puts English back after the last. `SampleCatalogs` hold small catalogs of the tests' own, one of them in

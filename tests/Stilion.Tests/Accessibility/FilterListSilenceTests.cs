@@ -37,6 +37,7 @@ public sealed class FilterListSilenceTests {
         Action<FilterListDialog> prepare,
         Action<FilterListDialog> act
     ) {
+        await UiaTreeEventRecorder.PrepareClient();
         Frame? frame = null;
         FilterListDialog? dialog = null;
         try {
@@ -56,6 +57,7 @@ public sealed class FilterListSilenceTests {
             });
             using UiaTreeEventRecorder uia = new(window);
             await Task.Delay(QuietPeriod, TestContext.Current.CancellationToken);
+            await uia.CatchUp();
             uia.Clear();
             var msaa = await Gui.Run(async () => {
                 using WinEventRecorder recorder = new(window);
@@ -63,6 +65,7 @@ public sealed class FilterListSilenceTests {
                 await Task.Delay(QuietPeriod);
                 return recorder.Events;
             });
+            await uia.CatchUp();
             return ([
                 // The list's own: the managed UI Automation client raises some for what it tells of, in this process.
                 .. msaa.Where(static recorded => recorded.ObjectId == ObjectId.Client && recorded.EventType is
