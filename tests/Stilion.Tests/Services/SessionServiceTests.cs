@@ -1886,6 +1886,114 @@ public sealed class SessionServiceTests: IDisposable {
         }
     });
 
+    // Its backup is of the text before the undo, and so is the page's own copy.
+    [Fact]
+    public Task AnUndoThereIsTooLittleMemoryToFindIsNeverTakenForBackedUp() => WithSession(async (session, window) => {
+        var page = window.Page;
+        page.Editor.WriteText("kept");
+        page.Editor.WriteText(" undone");
+        await session.BackUpAsync();
+        var backup = Path.Combine(BackupsFolder, ReadSession().Windows[0].Tabs[0].Backup!);
+        var before = page.Editor.Value;
+        File.ReadAllText(backup).Should().Be(before);
+
+        page.BeforeReadingWhole = static () => throw new OutOfMemoryException();
+        page.Undo().Should().BeTrue();
+        page.Editor.IsModified = true;
+        var after = page.Editor.Value;
+        after.Should().NotBe(before);
+
+        session.Exit().Should().BeFalse("the windows must ask");
+        session.IsExiting.Should().BeFalse();
+        File.ReadAllText(backup).Should().Be(before, "the backup before stays");
+
+        page.BeforeReadingWhole = null;
+        ((ManualDelayTimer)session.Timer).Fire().Should().BeTrue();
+        await Gui.WaitUntil(() => session.BackupsWritten == 2);
+        File.ReadAllText(backup).Should().Be(after);
+        session.Exit().Should().BeTrue();
+    });
+
+    // The last window closes though its session couldn't all be written, and what is written after has no window left: the
+    // tab whose unsaved text didn't come back must be there still, since the user was told that it's tried again.
+    [Theory]
+    [InlineData("a tab changed", true)]
+    [InlineData("nothing changed", true)]
+    [InlineData("nothing changed", false)]
+    public async Task ATabKeptForLaterOutlivesTheLastWindowWhenExitingFails(string what, bool isRestored) {
+        var path = WriteFile("dump.sql", "on disk\n");
+        WriteSession(
+            OneWindow(new TabState { Path = path, Backup = "w-1.txt", DiskContent = ContentFingerprint.Of(File.ReadAllBytes(path)) }),
+            ("w-1.txt", "unsaved text")
+        );
+        var backup = Path.Combine(BackupsFolder, "w-1.txt");
+
+        await WithStarted(new CapturingAnnouncer(), async (session, window, state) => {
+            // Otherwise closed before its tabs came back.
+            if (isRestored) {
+                using (new FileStream(backup, FileMode.Open, FileAccess.Read, FileShare.None)) {
+                    await window.RestoreAsync(state);
+                }
+            }
+
+            session.IsRestoring = false;
+            var asked = 0;
+            if (what == "a tab changed") {
+                window.Tabs.AddUntitled().Editor.WriteText("not kept");
+                session.BeforeCapture = static _ => throw new OutOfMemoryException();
+                window.AskToSaveWindow = _ => {
+                    asked++;
+                    return SaveChangesAnswer.DontSave;
+                };
+            } else {
+                var isFirst = true;
+                session.BeforeWrite = _ => {
+                    if (isFirst) {
+                        isFirst = false;
+                        throw new IOException();
+                    }
+                };
+            }
+
+            window.Close();
+            await Gui.WaitUntil(() => session.Windows.Count == 0);
+            // Waits for what is written as the window goes.
+            session.Dispose();
+
+            asked.Should().Be(what == "a tab changed" ? 1 : 0);
+            session.IsExiting.Should().BeFalse();
+            var tab = ReadSession().Windows.Should().ContainSingle().Subject.Tabs.Should().ContainSingle().Subject;
+            tab.Path.Should().Be(path);
+            tab.Backup.Should().Be("w-1.txt");
+            File.ReadAllText(backup).Should().Be("unsaved text");
+        });
+
+        await WithStarted(new CapturingAnnouncer(), async (_, window, state) => {
+            await window.RestoreAsync(state);
+
+            window.Page.Document.Path.Should().Be(path);
+            window.Page.Text.Should().Be("unsaved text");
+            window.Page.Document.IsModified.Should().BeTrue();
+        });
+    }
+
+    [Fact]
+    public Task WithNothingKeptForLaterTheLastWindowLeavesNoneBehind() => Gui.Run(async () => {
+        var session = CreateSession();
+        var window = CreateWindow();
+        session.Attach(window);
+        session.BeforeWrite = _ => {
+            session.BeforeWrite = null;
+            throw new IOException();
+        };
+
+        window.Close();
+        await Gui.WaitUntil(() => session.Windows.Count == 0);
+        session.Dispose();
+
+        ReadSession().Windows.Should().BeEmpty();
+    });
+
     [Fact]
     public Task ACorruptSessionIsSetAsideLoggedAndTheAppStartsEmpty() => Gui.Run(() => {
         Directory.CreateDirectory(BackupsFolder);

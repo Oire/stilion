@@ -875,6 +875,25 @@ public sealed class DocumentServiceTests: IDisposable {
     });
 
     [Fact]
+    public Task ATextTidiedThatThePageCantReadStaysModified() => WithWindow(async window => {
+        WriteEditorConfig("[*]\ntrim_trailing_whitespace = true\ninsert_final_newline = true\n");
+        var path = WriteFile("notes.txt", "first  \nlast"u8.ToArray());
+        var page = (await window.OpenAsync(path))!;
+        page.BeforeReadingWhole = static () => throw new OutOfMemoryException();
+
+        (await window.Documents.SaveAsync(page)).Should().BeTrue();
+
+        File.ReadAllBytes(path).Should().Equal("first\nlast\n"u8.ToArray());
+        page.Editor.Value.Should().Be("first\nlast\n");
+        page.Document.IsModified.Should().BeTrue();
+
+        page.BeforeReadingWhole = null;
+        (await window.Documents.SaveAsync(page)).Should().BeTrue();
+        page.Document.IsModified.Should().BeFalse();
+        page.Text.Should().Be("first\nlast\n");
+    });
+
+    [Fact]
     public Task ASaveBegunWhileAnotherWritesWaitsForIt() => WithWindow(async window => {
         var path = WriteFile("twice.txt", "first\n"u8.ToArray());
         await using GatedWorkspace workspace = new(folder);

@@ -46,7 +46,10 @@ How its text is colored is in `docs/architecture/coloring.md`.
   - Letting the event loop run takes a real wait (`Task.Delay`), not a post: Windows gives posted messages before keys, so a
     Cancel would never come.
 - **An edit is found by reading only around the selection** (`TextCtrl.GetRange`, which costs the same
-  in a text of any length), and only otherwise by comparing the whole text.
+  in a text of any length), and only otherwise by comparing the whole text. That may need more memory than is free: the page
+  `IsBehind` then, with the lines and the text of before, and the next edit, or `CatchUp`, finds all it missed as one
+  change. `EditorPage.Text` catches up first, or throws, so it's never an older text; code that changes the text by
+  `Lines` and `GetText` alone, as `AutoIndenter` does, calls `TryCatchUp` before.
 - **Word wrap** is the control's `DontWrap` style, changed as it's turned on and off
   (`EditorPage.IsWordWrapped`), which puts the first text line back at the top.
 - **No soft line breaks.** RichEdit ends a line at a VT (U+000B) too, which the text's lines, the

@@ -34,7 +34,9 @@ these files.
     `page.IsDisposed` before using its answer.
   - **The memory may run out anywhere a whole text is held**: opening, saving, backing up, loading again. `Program` only logs
     what an event handler throws, so whatever holds one catches `OutOfMemoryException` itself, for each file or tab on its
-    own, tells the user as for any other failure, and goes on with the others.
+    own, tells the user as for any other failure, and goes on with the others. An edit's own event is such a handler:
+    `EditorPage` counts an edit it couldn't find and stays `IsBehind` until it does (`editor.md`), so a backup, and a text
+    loaded again or tidied, fail rather than go by the text before.
   - **Large files.** `FileLimit` has both limits: over 100 MB it asks first, with the time and the memory it takes
     (`OpeningCost`) and how much is free when that is less; over the largest size that was tried, it says why it
     doesn't open. A file already open that grows past 100 MB isn't loaded again by itself, unless the user agreed to
@@ -62,9 +64,9 @@ these files.
   (only Windows ending the session goes on regardless). A tab whose backup fails keeps the one before, and the other tabs
   and `session.json` are written all the same. **Unsaved text that doesn't come back is
   never lost** (`SessionService.KeepForLater`): when its backup can't be read, the memory runs out, or a tab has its file
-  already, no write of that run deletes the backup, and every session written has the tab as it was, in the place of a tab
-  that shows the same file unchanged or after the others, so the next start tries again. The same goes for the tabs still to
-  come when their window is closed while another stays open, which then has them, or when restoring it fails. A tab keeps its
+  already, no write of that run deletes the backup, and every session written, even once the last window is gone, has the tab as it was, in
+  the place of a tab that shows the same file unchanged or after the others, so the next start tries again. The same goes for
+  the tabs still to come when their window is closed while another stays open, which then has them, or when restoring it fails. A tab keeps its
   `Lossy` flag through the session. The window shows once its place, folder and current tab are back;
   the other tabs come back behind it, never taking the focus. A file over 100 MB comes back without a question, since the user
   agreed to it, but last, after every window's other tabs, and neither the window nor the command line waits for it: were

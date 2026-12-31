@@ -747,6 +747,32 @@ public sealed class LargeFileOpeningTests: IDisposable {
         large.Document.IsModified.Should().BeFalse();
     });
 
+    // The editor has the file's new text by then, and the page couldn't read it back.
+    [Fact]
+    public Task AFileLoadedAgainThatThePageCantReadIsToldAndStaysModified() => WithWindow(async (window, _) => {
+        window.Documents.Openings.Delay = TimeSpan.FromSeconds(30);
+        var page = (await window.OpenAsync(WriteFile("large.log", "one\ntwo\n")))!;
+        var known = page.Document.DiskContent;
+        WriteFile("large.log", "one\nmore\ntwo\n");
+        page.BeforeReadingWhole = static () => throw new OutOfMemoryException();
+
+        await window.DiskWatcher.CheckFilesAsync([page]);
+
+        var notification = NotificationOf(window);
+        notification.Message.Should().StartWith("large.log changed on disk, but there isn't enough memory to load it again");
+        page.Document.DiskContent.Should().Be(known, "a save asks first");
+        page.Document.IsModified.Should().BeTrue();
+
+        page.BeforeReadingWhole = null;
+        Answer(window, true);
+        (await window.Documents.ReloadAsync(page)).Should().BeTrue();
+        page.Text.Should().Be("one\nmore\ntwo\n");
+        page.Lines.LineCount.Should().Be(4);
+        page.Document.IsModified.Should().BeFalse();
+        page.Document.DiskContent.Should().NotBe(known);
+        window.Notifications.For(window).Should().BeEmpty();
+    });
+
     // The question is gone by then: nothing else would say that Reload did nothing.
     [Fact]
     public Task WhenTheMemoryRunsOutAfterTheUserChoseReloadItsToldAndReloadAsksAgain() => WithWindow(async (window, _) => {

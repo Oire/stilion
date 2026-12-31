@@ -610,13 +610,18 @@ internal sealed class SessionService: IDisposable {
     /// <summary>
     /// Puts the tabs whose unsaved text didn't come back into <paramref name="states"/>, each in its window, or in the
     /// first once that is gone: in the place of a tab that shows the same document with no unsaved text, which would have
-    /// its file at the next start, or else after the others.
+    /// its file at the next start, or else after the others. With no window left, as after the last closed because the
+    /// session couldn't all be written, they get one of their own, or the session written then would name them nowhere.
     /// </summary>
     /// <param name="states">The windows as they show now.</param>
     /// <param name="captured">The window of each.</param>
     private void AddKeptTabs(List<WindowState> states, List<MainWindow> captured) {
-        if (states.Count == 0) {
+        if (keptTabs.Count == 0) {
             return;
+        }
+
+        if (states.Count == 0) {
+            states.Add(new WindowState { ActiveTab = 0 });
         }
 
         foreach (var (window, tab) in keptTabs) {

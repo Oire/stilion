@@ -39,8 +39,16 @@ internal sealed class AutoIndenter(EditorPage page) {
     /// </summary>
     internal Action<string>? Announce { get; set; }
 
-    /// <summary>Enter: a line break, and the current line's indentation up to the insertion point.</summary>
+    /// <summary>
+    /// Enter: a line break, and the current line's indentation up to the insertion point, or none while the page can't tell
+    /// where the line starts (<see cref="EditorPage.IsBehind"/>).
+    /// </summary>
     public void BreakLine() {
+        if (!page.TryCatchUp()) {
+            page.Editor.WriteText(ControlText.LineBreakText);
+            return;
+        }
+
         var start = page.Editor.SelectionStart;
         var lineStart = LineStartOf(start);
         var before = page.GetText(lineStart, start - lineStart);
@@ -49,6 +57,11 @@ internal sealed class AutoIndenter(EditorPage page) {
 
     /// <summary>Tab: one indentation level at the insertion point, or before each line of a selection over several.</summary>
     public void Indent() {
+        // The lines of an older text would put it in the wrong places.
+        if (!page.TryCatchUp()) {
+            return;
+        }
+
         var (start, end) = Selection;
         if (!SpansLines(start, end)) {
             var lineStart = LineStartOf(start);
@@ -78,6 +91,10 @@ internal sealed class AutoIndenter(EditorPage page) {
     /// or one level from each line of a selection.
     /// </summary>
     public void Outdent() {
+        if (!page.TryCatchUp()) {
+            return;
+        }
+
         var (start, end) = Selection;
         if (start == end) {
             var lineStart = LineStartOf(start);

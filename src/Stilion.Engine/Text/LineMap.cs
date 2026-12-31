@@ -61,7 +61,7 @@ public sealed class LineMap {
 
     /// <summary>
     /// Applies one edit: the lines whose breaks it removed go, a line for each break it inserted
-    /// comes in, and the lines after it move.
+    /// comes in, and the lines after it move. When it fails, as when the memory runs out, the lines are as they were.
     /// </summary>
     /// <param name="change">
     /// The edit, from <see cref="TextChangeTracker"/>, as it is or with its slide
@@ -91,19 +91,19 @@ public sealed class LineMap {
         // Every line after the first carries the pending shift now, the new ones included: they go
         // in short by it, as the others are.
         MoveShift(first);
-        starts.RemoveRange(first + 1, removedLines);
         var inserted = change.InsertedText;
         var insertedLines = inserted.AsSpan().Count(ControlText.LineBreak);
-        if (insertedLines > 0) {
-            var newStarts = new int[insertedLines];
-            var breakAt = -1;
-            for (var index = 0; index < insertedLines; index++) {
-                breakAt = inserted.IndexOf(ControlText.LineBreak, breakAt + 1);
-                newStarts[index] = change.Start + breakAt + 1 - shift;
-            }
-
-            starts.InsertRange(first + 1, newStarts);
+        var newStarts = insertedLines > 0 ? new int[insertedLines] : [];
+        var breakAt = -1;
+        for (var index = 0; index < insertedLines; index++) {
+            breakAt = inserted.IndexOf(ControlText.LineBreak, breakAt + 1);
+            newStarts[index] = change.Start + breakAt + 1 - shift;
         }
+
+        // All the memory it takes, before any line changes.
+        starts.EnsureCapacity(starts.Count - removedLines + insertedLines);
+        starts.RemoveRange(first + 1, removedLines);
+        starts.InsertRange(first + 1, newStarts);
 
         // The new lines are where they belong; the lines after them move by what the edit added.
         MoveShift(first + insertedLines);
