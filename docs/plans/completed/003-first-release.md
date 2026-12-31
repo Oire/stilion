@@ -924,6 +924,6 @@ maintainer's machine, as Ondine's CLAUDE.md says:
   read once; the interface in the languages they read, Hebrew mirrored.
 - The repository can go public as soon as Tasks 2 and 3 are done: Claude says so then, and when is the
   user's decision. The source being public isn't a release: there is still nothing to download.
-- Phase 3's plan (`004-navigation-and-search.md`) was written before this phase: it no longer builds the
+- Phase 3's plan (`completed/004-navigation-and-search.md`) was written before this phase: it no longer builds the
   bottom pane, and its missing-ripgrep message becomes a notification. Check its names against what this
   phase built, and update it before it starts.

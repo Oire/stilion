@@ -25,7 +25,7 @@ differ (mark the changes with "➕"). ➕ Phase 2 (`completed/003-first-release.
 bottom pane, notifications (`NotificationCenter`), the installer and the release script; Phase 3
 built `tools.json` and `ToolDownloader`; Phase 4 built the server catalog
 (`LanguageServerCatalog.json`). ➕ What Phase 2 left for later phases (strings and catalogs, letters, right to left,
-the tests' parts) is listed in Phase 3's plan (`004-navigation-and-search.md`, or its copy in `completed/`) and holds
+the tests' parts) is listed in Phase 3's plan (`completed/004-navigation-and-search.md`) and holds
 here too: a remote path, in a field or a list, reads left to right in Hebrew.
 
 ➕ **What Phase 3 left for this one**, checked on 2026-12-24 (`docs/architecture/search.md` has the rules):

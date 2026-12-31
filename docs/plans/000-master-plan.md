@@ -69,7 +69,7 @@ v1 does five things:
   phase numbers.
   Done, and checked with an installed copy on 2026-12-23: the installer, a real update and a Windows notification.
   What is left to check by hand is in the plan's Post-completion.
-- [x] **Phase 3: navigation and search** (`004-navigation-and-search.md`). The search pane with ripgrep, Quick Open, the command
+- [x] **Phase 3: navigation and search** (`completed/004-navigation-and-search.md`). The search pane with ripgrep, Quick Open, the command
   palette; ripgrep in the installer, downloaded on request when missing, and pinned tools kept current
   by a weekly workflow. (Go to Symbol needs a language server and moves to Phase 4.) Built on 2026-12-24;
   its numbers are in `docs/measurements.md`. The check by ear is still to do: plan 004's Post-completion.

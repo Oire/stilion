@@ -16,7 +16,7 @@ keep their numbers.
 
 See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already made" are binding.
 
-**Before Task 1**, check this plan against what Phase 3 (`004-navigation-and-search.md`) built: its last tasks add a
+**Before Task 1**, check this plan against what Phase 3 (`completed/004-navigation-and-search.md`) built: its last tasks add a
 warning before a file over 100 MB opens and a progress dialog for slow files, which this phase uses. Where a name differs,
 follow the code, and mark the change with "➕".
 
@@ -60,7 +60,7 @@ follow the code, and mark the change with "➕".
 
 ### How it works before this phase
 
-➕ What Phase 3's last task built (`004-navigation-and-search.md`, Task 12a), checked on 2026-12-24:
+➕ What Phase 3's last task built (`completed/004-navigation-and-search.md`, Task 12a), checked on 2026-12-24:
 
 - The progress dialog is `OpeningDialog`, shown by `FileOpenings` and `FileOpening`, which work out the percentage; close it
   with `CloseAsync` before anything else is shown (`docs/architecture/files-and-session.md`). Its bar can go without a

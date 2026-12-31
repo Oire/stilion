@@ -6,7 +6,7 @@ Stilion's installer registers it in "Open with", but nobody can make Stilion ope
 way through Windows' settings. This adds a File Associations page to Stilion's Settings, where the user chooses kinds of
 files, and an offer at the end of the installation that opens this page.
 
-It comes after Phase 3 (`004-navigation-and-search.md`) and before large files in parts (`009-large-files.md`), as a pull
+It comes after Phase 3 (`completed/004-navigation-and-search.md`) and before large files in parts (`009-large-files.md`), as a pull
 request of its own.
 
 See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already made" are binding.

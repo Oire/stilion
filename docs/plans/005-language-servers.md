@@ -19,7 +19,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 the Interface section's IntelliSense, method navigation and problems pane above all.
 
 **Written before Phases 1 to 3 landed.** This plan names types their plans (`002-local-editor-core.md`,
-`004-navigation-and-search.md`, or their copies in `completed/`) create: `IWorkspace`,
+`completed/004-navigation-and-search.md`) create: `IWorkspace`,
 `LocalWorkspace`, `EditorPage` (with its `Edited` event and `TextChangeTracker`), `Document`,
 `LineMap`, `CommandCatalog`, `EditorContextMenu`, `BottomPane`, `SearchPane`, `FilterListDialog`,
 `IAnnouncer`, `CapturingAnnouncer`, `SettingsService`, `SettingsDialog`, `ColoringController`,
@@ -29,7 +29,7 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 (`NotificationCenter`) and the installer; Phase 3 built `tools.json`, `Update-Tools.ps1` and
 `ToolDownloader`, which this plan uses for the servers. ➕ What Phase 2 left for later phases (the panel's pages,
 strings and catalogs, letters, right to left, the tests' parts) is listed in Phase 3's plan
-(`004-navigation-and-search.md`, or its copy in `completed/`) and holds here too.
+(`completed/004-navigation-and-search.md`) and holds here too.
 
 ➕ **What Phase 3 left for this one**, checked on 2026-12-24 (`docs/architecture/search.md` has the rules):
 
