@@ -86,18 +86,21 @@ This plan's:
 - **One list, in Stilion**, which the installer opens. The installer has no list of its own to keep the same and to
   translate, and Stilion's page is tested with screen readers.
 - **Kinds of files, not single extensions**: ordinary check boxes. They read well everywhere, where a list with check
-  boxes would first have to prove it. There's no Select All: with nine boxes it saves little, and it invites taking
-  everything at once.
+  boxes would first have to prove it. There's no Select All: with eleven boxes it saves little, and it invites taking
+  everything at once. **A field, "Other extensions"**, takes any the user types, for what no kind has (the user agreed to
+  both the kinds and the field on 2026-12-31).
 - **The kinds**, and only these:
   - Plain text and logs: `.txt`, `.log`
   - Markdown and AsciiDoc: `.md`, `.markdown`, `.adoc`
   - Settings and data: `.json`, `.jsonc`, `.yaml`, `.yml`, `.ini`, `.cfg`, `.conf`, `.properties`, `.editorconfig`
   - XML: `.xml`, `.xsd`, `.xsl`, `.xslt`, `.xaml`, `.axaml`, `.opml`, `.xlf`, `.xliff`, `.wsdl`, `.config`, `.resx`
   - C#, F# and Visual Basic: `.cs`, `.csx`, `.fs`, `.fsx`, `.vb`
-  - C, C++, Rust, Go, Java and Swift: `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.rs`, `.go`, `.java`, `.swift`
+  - C and C++: `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.cxx`, `.hxx`
+  - Java and Kotlin: `.java`, `.kt`, `.kts`
   - Web styles, scripts and templates: `.css`, `.scss`, `.less`, `.jsx`, `.tsx`, `.mjs`, `.cjs`, `.php` (Blade's `.blade.php`
     too, since Windows sees only the last part of a name), `.twig`, `.latte`, `.hbs`, `.pug`, `.ejs`, `.cshtml`, `.razor`
-  - Scripts and other languages: `.sh`, `.psm1`, `.psd1`, `.rb`, `.lua`, `.pl`, `.r`, `.dart`, `.pyi`
+  - Scripting languages: `.sh`, `.psm1`, `.psd1`, `.rb`, `.lua`, `.pl`, `.r`, `.pyi`
+  - Other languages: `.rs`, `.go`, `.swift`, `.dart`
   - Databases and changes: `.sql`, `.diff`, `.patch`
 - **Left out, and only in Open with**:
   - what a double click runs: `.bat`, `.cmd`, `.reg`, `.vbs`, `.wsf`, `.js` (Windows Script Host), `.py` and `.pyw` (Python),
@@ -110,6 +113,10 @@ This plan's:
   `.config` and `.resx`. `.config` and `.resx` are XML: Task 2 has them colored as XML, if that's a small change.
 - **Each kind has a ProgID of its own**, so File Explorer's Type column, which screen readers read, says "C#, F# or Visual
   Basic source file" rather than the same words for everything.
+- **Other extensions** are typed with spaces or commas between them, with or without the dot. They share one ProgID, and are read
+  back from the key that keeps what Stilion replaced, so the field shows them again. What Windows itself runs (`.exe`, `.com`,
+  `.bat`, `.cmd`, `.msi`, `.scr`, `.lnk` and the like) is refused in a sentence; the other types left out below may be typed,
+  since the user then means it. The five states and their questions hold for these as for the rest.
 - **Five states, for each extension**, and what checking its box does:
   - Stilion opens it, by a default Stilion set: nothing to do. `Applications\stilion.exe`, which "Open with, Always" uses,
     counts as Stilion too
@@ -222,6 +229,8 @@ change the rest of the plan.
 - [ ] a check box for each kind, its label a phrase with a noun and at most four extensions, such as "C#, F# and Visual Basic
   source files (.cs, .fs, .vb...)", the extensions joined by `RightToLeftText.Join`; all of them stand in a read-only field
   below that follows the focused box. Each has a letter that can be typed on the language's own keyboard
+- [ ] the field "Other extensions", after the boxes, left to right in Hebrew, with `ClipboardHandler.AttachToField`; what can't be
+  an extension, or what Windows runs, is told on OK and Apply, with the focus back in the field
 - [ ] the third state, for a kind of which Stilion opens a part: Space checks it, Space again unchecks it, and the user can't
   choose it
 - [ ] applying comes after the settings are saved, for the boxes the user changed. First the question about types another
@@ -265,4 +274,9 @@ change the rest of the plan.
 
 - **By the user, with JAWS and NVDA**: the page and its third state; the installer's last page; the way to Windows' settings
   and back; one type with no program, and one that Notepad opens.
+- **A tree, perhaps, later** (the user's idea, of 2026-12-31): the kinds as branches with their extensions under them, each with a
+  check box, so that one can be left out of a kind. It needs a trial by ear first: the tree of wxWidgets draws its check
+  boxes as pictures, which screen readers may not be told of. If they aren't, Windows' own check boxes for trees
+  (`TVS_CHECKBOXES`) or the state in the item's words are the next things to try. The registry and the service stay as they
+  are, since they work by extension already.
 - A look at Windows 10, which the installer accepts: until then, the button opens the general Default Apps page there.
