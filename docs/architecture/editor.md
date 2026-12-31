@@ -61,5 +61,5 @@ How its text is colored is in `docs/architecture/coloring.md`.
 - **The editor's window is subclassed** (`SetWindowSubclass`) by `UiaProviderBlocker`,
   `AccessibleNamer` and `SidewaysScroller` (which scrolls sideways by a third of the width, as the
   plain Edit control does, rather than a character at a time), until WxKit offers a hook
-  (trypsynth/wxkit#52, agreed on, not made yet). A subclass procedure is a static `UnmanagedCallersOnly` method, for Native
+  (trypsynth/wxkit#52, pull request trypsynth/wxkit#73). A subclass procedure is a static `UnmanagedCallersOnly` method, for Native
   AOT, and removes itself on `WM_NCDESTROY`.

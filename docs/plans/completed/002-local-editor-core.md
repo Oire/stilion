@@ -220,11 +220,11 @@ section says what still waits; what landed, and what Punctum keeps all the same,
   on Windows the tree has made its field when it asks, but wxWidgets wraps it only after the handler,
   so `EditControl` gives nothing there. Until then `ExplorerPane` names the field through
   `TVM_GETEDITCONTROL` and `AccessibleNamer` (Dynamic Annotation).
-- **Seeing a control's window messages first**, trypsynth/wxkit#52 (open; the maintainer agrees to a
-  hook, once its shape is agreed in the issue): until then `UiaProviderBlocker` and `SidewaysScroller`
+- **Seeing a control's window messages first**, trypsynth/wxkit#52 (➕ pull request
+  trypsynth/wxkit#73, of 2026-12-31, open): until a pinned release has it, `UiaProviderBlocker` and `SidewaysScroller`
   each subclass the editor's window with `SetWindowSubclass`, and so does `AccessibleNamer`, for the
   windows it names.
-- ➕ **wxWidgets' own dialog when another program has the clipboard open**, trypsynth/wxkit#70 (posted 2026-12-23):
+- ➕ **wxWidgets' own dialog when another program has the clipboard open**, trypsynth/wxkit#70 (posted 2026-12-23, fixed in WxKit 0.2.0):
   it opens at the next idle time, though WxKit's calls say that they failed. `WxErrorCollector` takes what wxWidgets
   logs, through entry points WxKit keeps for itself: the app writes it to its log, and says itself what failed. Check
   those entry points when WxKit moves; a public way to receive wxWidgets' errors would replace them.

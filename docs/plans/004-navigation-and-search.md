@@ -160,7 +160,7 @@ workaround, and what goes when the fix lands.
   doesn't take the focus (tried on 2026-12-24 with the root, a folder, and a file in the middle and at the end selected).
 - **The character typed, in a key event**, trypsynth/wxkit#71 (posted 2026-12-24): `KeyEventArgs` gives no character.
   On Windows `RawKeyCode` holds the right one in the BMP, and only the second half of one outside it, such as an emoji.
-  WxKit 0.2.0, out that day, doesn't have it, so the pinned version stays. Until a release does, a character outside the
+  Fixed on WxKit's `master` on 2026-12-30; WxKit 0.2.0, of 2026-12-24, doesn't have it, so the pinned version stays. Until a release does, a character outside the
   BMP typed in the list of a `FilterListDialog` only takes the focus to the filter box. Then `HandleListCharacter` takes
   the character from there rather than from `RawKeyCode`, and types it.
 
