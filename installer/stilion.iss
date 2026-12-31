@@ -37,7 +37,7 @@ AppSupportURL={#MyAppURL}/issues
 AppUpdatesURL={#MyAppURL}/releases
 AppCopyright=Copyright © 2026 {#MyAppPublisher}.
 VersionInfoVersion={#MyAppVersion}
-UninstallDisplayName={#MyAppName}
+UninstallDisplayName={#MyAppName} {#MyAppVersion}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
 ; For every user, into Program Files. Setup first asks whether to install for this user alone instead, which goes

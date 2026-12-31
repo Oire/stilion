@@ -331,7 +331,8 @@ function Test-Scope($Scope) {
     Confirm-That ((Get-FileHash "$folder\rg.exe").Hash -eq (Get-FileHash $ripgrep).Hash) "rg.exe is the ripgrep that Get-Ripgrep.ps1 checked"
     Confirm-That (Test-IsOnPath $before (Read-Path $Scope) "$folder\bin") "bin is on PATH once, and PATH keeps its other entries and its type"
     Confirm-That (Test-SameValue $otherBefore (Read-Path $other)) "the other PATH ($($other.Name)) is untouched"
-    Confirm-That ((Get-RegistryValue $Scope $uninstallKey "DisplayVersion") -eq $version) "Windows' list of installed apps has Stilion $version"
+    Confirm-That ((Get-RegistryValue $Scope $uninstallKey "DisplayName") -eq "Stilion $version" -and
+        (Get-RegistryValue $Scope $uninstallKey "DisplayVersion") -eq $version) "Windows' list of installed apps has Stilion $version, the version in its name too"
     $shortcut = "$($Scope.Programs)\Oire\Stilion.lnk"
     Confirm-That ((Get-ShortcutProperty $shortcut "System.Link.TargetParsingPath") -eq $executable -and
         (Get-ShortcutProperty $shortcut "System.AppUserModel.ID") -eq "Oire.Stilion") "the Start menu's shortcut has the identity Windows notifications need"

@@ -40,6 +40,11 @@ public sealed class InstallerScriptTests {
         Script.Should().Contain("\nUninstallDisplayIcon={app}\\{#MyAppExeName}\n", "Windows' list of apps shows it");
     }
 
+    // As https://github.com/Oire/plan-cake and https://github.com/Oire/sic show theirs.
+    [Fact]
+    public void WindowsListOfAppsHasTheVersionInTheName() =>
+        Script.Should().Contain("\nUninstallDisplayName={#MyAppName} {#MyAppVersion}\n");
+
     // The app finds its installation by the first, and tells the installer to update it with the others.
     [Fact]
     public void TheInstallerAndTheAppKnowEachOther() {

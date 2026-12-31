@@ -38,6 +38,8 @@ own, and `installer/README.md` tells users. A file added goes into all three.
   (Phase 7). Plan 003's "Installed layout" has their folders.
 - `Oire\Stilion.lnk` in the Start menu, with `App.AppUserModelId`, which Windows notifications need: its place is
   `App.ToastShortcutPath`. "Open with Stilion" in File Explorer's menu is in the registry.
+- Windows' list of installed apps names it with its version, "Stilion 1.0.0.250". Nothing looks Stilion up by that name:
+  its key there is `AppId`.
 - **Stilion never writes beside `stilion.exe`**, where a user has no right to. What it downloads goes under
   `%LOCALAPPDATA%\Oire\Stilion`, and the installer replaces only what it installed.
 - The uninstaller asks whether the settings go too: the `Oire\Stilion` folder in `%APPDATA%` and in
