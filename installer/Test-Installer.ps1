@@ -468,7 +468,8 @@ if ("Settings" -in $Part) {
 $obstacles = @(
     foreach ($scope in $scopes.Values) {
         # What Windows made of the user's own choice in Open with has no name. It's saved, and put back.
-        Get-Traces $scope | Where-Object { $_.Place -ne $openWithKey -or (Get-RegistryValue $scope $openWithKey "FriendlyAppName") } | ForEach-Object { "Stilion is installed ($($scope.Name)): $($_.Place)" }
+        $isNamed = [bool](Get-RegistryValue $scope $openWithKey "FriendlyAppName")
+        Get-Traces $scope | Where-Object { $_.Place -ne $openWithKey -or $isNamed } | ForEach-Object { "Stilion is installed ($($scope.Name)): $($_.Place)" }
         if (Test-Path $scope.DefaultFolder) { "Stilion is installed ($($scope.Name)): $($scope.DefaultFolder)" }
     }
     if (Get-Process stilion -ErrorAction Ignore) { "Stilion is running." }

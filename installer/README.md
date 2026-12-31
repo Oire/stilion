@@ -85,10 +85,10 @@ While it runs:
   your two `AppData\...\Oire` folders exist for the test alone.
 
 Before it changes anything, it copies both `PATH`s, your Stilion settings and what Windows itself keeps once you have
-picked Stilion in Open with into a folder under `%TEMP%`. At the
-end, or as soon as something fails, it uninstalls what it installed, compares everything with those copies and puts
-back what differs. If the run is cut short, by a power cut for example, put everything back with
-`./installer/Test-Installer.ps1 -Restore <folder>`; the run says the folder's name as it starts.
+picked Stilion in Open with into a folder under `%TEMP%`. At the end, or as soon as something fails, it uninstalls what
+it installed, compares everything with those copies and puts back what differs. If the run is cut short, by a power cut
+for example, put everything back with `./installer/Test-Installer.ps1 -Restore <folder>`; the run says the folder's name
+as it starts.
 
 What is installed for every user is there, and not under `%TEMP%` with the rest, because its uninstaller runs as
 administrator: from a folder of yours, any program you run could put another file in its place first, and get those
