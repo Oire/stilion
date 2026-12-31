@@ -92,18 +92,22 @@ This plan's:
   - Plain text and logs: `.txt`, `.log`
   - Markdown and AsciiDoc: `.md`, `.markdown`, `.adoc`
   - Settings and data: `.json`, `.jsonc`, `.yaml`, `.yml`, `.ini`, `.cfg`, `.conf`, `.properties`, `.editorconfig`
-  - XML: `.xml`, `.xsd`, `.xsl`, `.xslt`
+  - XML: `.xml`, `.xsd`, `.xsl`, `.xslt`, `.xaml`, `.axaml`, `.opml`, `.xlf`, `.xliff`, `.wsdl`, `.config`, `.resx`
   - C#, F# and Visual Basic: `.cs`, `.csx`, `.fs`, `.fsx`, `.vb`
   - C, C++, Rust, Go, Java and Swift: `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.rs`, `.go`, `.java`, `.swift`
-  - Web: `.css`, `.scss`, `.less`, `.jsx`, `.tsx`, `.mjs`, `.cjs`, `.php`
+  - Web styles, scripts and templates: `.css`, `.scss`, `.less`, `.jsx`, `.tsx`, `.mjs`, `.cjs`, `.php` (Blade's `.blade.php`
+    too, since Windows sees only the last part of a name), `.twig`, `.latte`, `.hbs`, `.pug`, `.ejs`, `.cshtml`, `.razor`
   - Scripts and other languages: `.sh`, `.psm1`, `.psd1`, `.rb`, `.lua`, `.pl`, `.r`, `.dart`, `.pyi`
   - Databases and changes: `.sql`, `.diff`, `.patch`
 - **Left out, and only in Open with**:
   - what a double click runs: `.bat`, `.cmd`, `.reg`, `.vbs`, `.wsf`, `.js` (Windows Script Host), `.py` and `.pyw` (Python),
     `.ps1`
-  - what people see in a browser or a viewer: `.html`, `.htm`, `.xhtml`, `.svg`
+  - what people see in a browser, a viewer or a player: `.html`, `.htm`, `.xhtml`, `.svg`, `.xspf` (the user's decision, of
+    2026-12-31, for HTML and for XSPF playlists)
   - what opens a whole project elsewhere: `.sln`, `.csproj` and the like
   - `.ts`, which is a video as often as TypeScript
+- **Some of these have no grammar yet** and open as plain text, until one is bundled or the user imports it: `.twig`, `.latte`,
+  `.config` and `.resx`. `.config` and `.resx` are XML: Task 2 has them colored as XML, if that's a small change.
 - **Each kind has a ProgID of its own**, so File Explorer's Type column, which screen readers read, says "C#, F# or Visual
   Basic source file" rather than the same words for everything.
 - **Five states, for each extension**, and what checking its box does:
@@ -133,6 +137,10 @@ This plan's:
   and the few that need the real registry use extensions and ProgIDs made up for them, removed at the end.
 - A task that adds or changes a string translates it in every catalog, and in the installer's six languages, in the same task.
 - When scope changes, update this plan: new tasks get a "➕" prefix, blockers a "⚠️" prefix.
+- **A gap in WxKit or wxWidgets goes upstream as a pull request** (the user's wish, of 2026-12-31). First search that
+  project's open issues and pull requests, wxWidgets' above all, which has many open, for the same thing; if it's there, name
+  it here rather than send another. Stilion keeps a small workaround until a pinned release has the fix, and this plan lists
+  it under "Waiting upstream".
 
 ## Implementation steps
 
@@ -176,7 +184,7 @@ change the rest of the plan.
 - [ ] extensions belong to other programs too: the uninstaller removes values (`uninsdeletevalue`), and an extension's keys only
   if they're empty (`uninsdeletekeyifempty`), never with `uninsdeletekey`; `[Setup]` gets `ChangesAssociations=yes`
 - [ ] tests: the installer's extensions are the catalog's; none twice, and none the Decisions leave out; Stilion colors each,
-  but for plain text
+  but for plain text and the ones the Decisions name
 - [ ] the installer's test knows the new traces, for one user and for everyone; a made-up program's entries for the same
   extension are still there after uninstalling
 - [ ] validation commands pass
