@@ -94,19 +94,22 @@ This plan's:
   (`TVIS_STATEIMAGEMASK`, in its `sysTreeView32.py`, read on 2026-12-31). What JAWS and Narrator say, and what MSAA and
   UI Automation give, Task 1 finds out.
 - **A field, "Other extensions"**, takes any the user types, for what no kind has.
-- **The kinds**, and only these:
+- **The kinds**, fifteen branches in this order (the user agreed to about so many on 2026-12-31), and only these:
   - Plain text and logs: `.txt`, `.log`
   - Markdown and AsciiDoc: `.md`, `.markdown`, `.adoc`
   - Settings and data: `.json`, `.jsonc`, `.yaml`, `.yml`, `.toml`, `.ini`, `.cfg`, `.conf`, `.properties`, `.editorconfig`
   - XML: `.xml`, `.xsd`, `.xsl`, `.xslt`, `.xaml`, `.axaml`, `.opml`, `.xlf`, `.xliff`, `.wsdl`, `.config`, `.resx`
-  - C#, F# and Visual Basic: `.cs`, `.csx`, `.fs`, `.fsx`, `.vb`
+  - SQL and patches: `.sql`, `.diff`, `.patch`
+  - C#: `.cs`, `.csx`
+  - F# and Visual Basic: `.fs`, `.fsx`, `.vb`
   - C and C++: `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.cxx`, `.hxx`
-  - Java and Kotlin: `.java`, `.kt`, `.kts`
-  - Web styles, scripts and templates: `.css`, `.scss`, `.less`, `.jsx`, `.tsx`, `.mjs`, `.cjs`, `.php` (Blade's `.blade.php`
-    too, since Windows sees only the last part of a name), `.twig`, `.latte`, `.hbs`, `.pug`, `.ejs`, `.cshtml`, `.razor`
+  - Java, Kotlin and Scala: `.java`, `.kt`, `.kts`, `.scala`
+  - Rust and Go: `.rs`, `.go`
+  - PHP: `.php` (Blade's `.blade.php` too, since Windows sees only the last part of a name)
+  - Web styles and scripts: `.css`, `.scss`, `.less`, `.jsx`, `.tsx`, `.mjs`, `.cjs`
+  - Web templates: `.twig`, `.latte`, `.hbs`, `.pug`, `.ejs`, `.cshtml`, `.razor`
   - Scripting languages: `.sh`, `.psm1`, `.psd1`, `.rb`, `.lua`, `.pl`, `.r`, `.pyi`
-  - Other languages: `.rs`, `.go`, `.swift`, `.dart`, `.scala`, `.hs`, `.ml`, `.ex`, `.exs`, `.erl`, `.nim`, `.zig`
-  - Databases and changes: `.sql`, `.diff`, `.patch`
+  - Other languages: `.swift`, `.dart`, `.hs`, `.ml`, `.ex`, `.exs`, `.erl`, `.nim`, `.zig`
 - **Left out, and only in Open with**:
   - what a double click runs: `.bat`, `.cmd`, `.reg`, `.vbs`, `.wsf`, `.js` (Windows Script Host), `.py` and `.pyw` (Python),
     `.ps1`
@@ -116,8 +119,8 @@ This plan's:
   - `.ts`, which is a video as often as TypeScript
 - **Some of these have no grammar yet** and open as plain text, until one is bundled or the user imports it: `.twig`, `.latte`,
   `.config` and `.resx`. `.config` and `.resx` are XML: Task 2 has them colored as XML, if that's a small change.
-- **Each kind has a ProgID of its own**, so File Explorer's Type column, which screen readers read, says "C#, F# or Visual
-  Basic source file" rather than the same words for everything.
+- **Each kind has a ProgID of its own**, so File Explorer's Type column, which screen readers read, says "C# source
+  file" rather than the same words for everything.
 - **Other extensions** are typed with spaces or commas between them, with or without the dot. They share one ProgID, and are read
   back from the key that keeps what Stilion replaced, so the field shows them again. What Windows itself runs (`.exe`, `.com`,
   `.bat`, `.cmd`, `.msi`, `.scr`, `.lnk` and the like) is refused in a sentence; the other types left out below may be typed,
