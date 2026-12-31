@@ -17,6 +17,7 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
     private int readCount;
     private int writeCount;
     private int heldReadCount;
+    private int failedReadCount;
     private TaskCompletionSource? writeGate;
     private readonly Lock readHoldLock = new();
     private string? heldPath;
@@ -45,6 +46,9 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
 
     /// <summary>The name of the only file whose reads fail with <see cref="ReadFailure"/>, or null for every file.</summary>
     public string? FailingFile { get; set; }
+
+    /// <summary>How many reads failed with <see cref="ReadFailure"/>.</summary>
+    public int FailedReadCount => Volatile.Read(ref failedReadCount);
 
     /// <summary>Makes every write to come wait for <see cref="ReleaseWrites"/>.</summary>
     public void HoldWrites() =>
@@ -116,6 +120,7 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
         Interlocked.Increment(ref readCount);
         await gate.Task.WaitAsync(cancellationToken);
         if (ReadFailure is { } failure && (FailingFile is null || GetName(path) == FailingFile)) {
+            Interlocked.Increment(ref failedReadCount);
             throw failure;
         }
 

@@ -488,6 +488,109 @@ public sealed class DocumentServiceTests: IDisposable {
         window.Page.Document.IsModified.Should().BeFalse();
     });
 
+    /// <summary>What a save by hand asks before writing over <paramref name="name"/>, which it couldn't read.</summary>
+    private static string UncheckedQuestion(string name) =>
+        $"Stilion couldn't check whether {name} changed on disk. Save over it?";
+
+    // The write would succeed: only the question keeps what is on the disk.
+    [Theory]
+    [InlineData(WorkspaceError.InUse, false)]
+    [InlineData(WorkspaceError.InUse, true)]
+    [InlineData(WorkspaceError.Other, false)]
+    [InlineData(WorkspaceError.Other, true)]
+    public Task ASaveAsksBeforeWritingOverAFileItCannotCheck(WorkspaceError error, bool answer) => WithWindow(async window => {
+        List<Question> asked = [];
+        window.Documents.Ask = question => {
+            asked.Add(question);
+            return answer;
+        };
+        var path = WriteFile("notes.txt", "on disk\n"u8.ToArray());
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        page.Editor.WriteText("changed ");
+        // Only the test looks at the file.
+        window.DiskWatcher.Dispose();
+        (workspace.FailingFile, workspace.ReadFailure) = ("notes.txt", new WorkspaceException(error, path, "In this test."));
+
+        (await window.Documents.SaveAsync(page)).Should().Be(answer);
+
+        asked.Should().ContainSingle();
+        asked[0].Text.Should().Be(UncheckedQuestion("notes.txt"));
+        asked[0].IsNoDefault.Should().BeTrue();
+        workspace.FailedReadCount.Should().Be(
+            error == WorkspaceError.InUse ? LocalWorkspace.HeldFileRetryDelays.Count + 1 : 1,
+            "only a file in use is worth waiting for"
+        );
+        workspace.WriteCount.Should().Be(answer ? 1 : 0);
+        File.ReadAllText(path).Should().Be(answer ? "changed on disk\n" : "on disk\n");
+        page.Text.Should().Be("changed on disk\n");
+        page.Document.IsModified.Should().Be(!answer);
+    });
+
+    [Fact]
+    public Task ASaveOfAFileInUseForAMomentAsksNothing() => WithWindow(async window => {
+        var path = WriteFile("notes.txt", "on disk\n"u8.ToArray());
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        page.Editor.WriteText("changed ");
+        window.DiskWatcher.Dispose();
+        workspace.FailingFile = "notes.txt";
+        workspace.ReadFailure = new WorkspaceException(WorkspaceError.InUse, path, "In this test.");
+
+        var saving = window.Documents.SaveAsync(page);
+        await Gui.WaitUntil(() => workspace.FailedReadCount == 2);
+        workspace.ReadFailure = null;
+
+        (await saving).Should().BeTrue();
+        File.ReadAllText(path).Should().Be("changed on disk\n");
+        page.Document.IsModified.Should().BeFalse();
+    });
+
+    // Its size says nothing, and it can't be read until the other program is done.
+    [Fact]
+    public Task ASaveWaitsForAnotherProgramThatWritesTheFileAndAsksAboutWhatItWrote() => WithWindow(async window => {
+        var asked = AnswerQuestions(window, false);
+        var path = WriteFile("notes.txt", "on disk\n"u8.ToArray());
+        var page = (await window.OpenAsync(path))!;
+        page.Editor.WriteText("changed ");
+        window.DiskWatcher.Dispose();
+        var writer = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+        try {
+            var saving = window.Documents.SaveAsync(page);
+            await Task.Delay(TimeSpan.FromMilliseconds(100));
+            writer.Write("theirs!\n"u8);
+            await writer.DisposeAsync();
+
+            (await saving).Should().BeFalse();
+        } finally {
+            await writer.DisposeAsync();
+        }
+
+        asked.Should().Equal("notes.txt changed on disk since Stilion read it. Save over it?");
+        File.ReadAllText(path).Should().Be("theirs!\n");
+        page.Document.IsModified.Should().BeTrue();
+    });
+
+    // There is no file to write over, so the write's own failure says enough.
+    [Fact]
+    public Task ASaveWhereAFolderIsNowAsksNothingAboutTheFile() => WithWindow(async window => {
+        var asked = AnswerQuestions(window, false);
+        var errors = CollectErrors(window);
+        var path = WriteFile("notes.txt", "on disk\n"u8.ToArray());
+        var page = (await window.OpenAsync(path))!;
+        page.Editor.WriteText("changed ");
+        window.DiskWatcher.Dispose();
+        File.Delete(path);
+        Directory.CreateDirectory(path);
+
+        (await window.Documents.SaveAsync(page)).Should().BeFalse();
+
+        asked.Concat(errors).Should().ContainSingle().Which.Should().StartWith("Stilion couldn't save notes.txt");
+        page.Document.IsModified.Should().BeTrue();
+    });
+
     [Fact]
     public Task LogsTheStepAndTheHResultWhenAFileStaysHeld() => WithWindow(async window => {
         var errors = CollectErrors(window);

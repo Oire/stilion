@@ -381,14 +381,21 @@ msgid ""
 msgstr ""
 "בקובץ {0} יש תווים שהעורך לא יכול לשמר, כמו מפרידי שורות. השמירה תשנה אותם."
 
+#. TRANSLATORS: {0} is a file's name. Another program has the file open, or its disk doesn't answer.
+#. The buttons are Save and Don't Save.
+#: Documents/DocumentService.cs:2025
+#, csharp-format
+msgid "Stilion couldn't check whether {0} changed on disk. Save over it?"
+msgstr "Stilion לא הצליח לבדוק אם הקובץ {0} השתנה בדיסק. לשמור ולהחליף אותו?"
+
 #. TRANSLATORS: {0} is a file's name. The buttons are Save and Don't Save.
-#: Documents/DocumentService.cs:2020
+#: Documents/DocumentService.cs:2027
 #, csharp-format
 msgid "{0} changed on disk since Stilion read it. Save over it?"
 msgstr "הקובץ {0} השתנה בדיסק מאז ש-Stilion קרא אותו. לשמור ולהחליף אותו?"
 
 #. TRANSLATORS: The title of Windows' dialog for saving a file.
-#: Documents/DocumentService.cs:2104
+#: Documents/DocumentService.cs:2122
 msgid "Save As"
 msgstr "שמירה בשם"
 

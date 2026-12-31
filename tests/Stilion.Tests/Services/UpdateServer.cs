@@ -22,8 +22,11 @@ internal sealed class UpdateServer: IDisposable {
 
     public UpdateServer() {
         listener.Start();
-        _ = ServeAsync();
+        Serving = ServeAsync();
     }
+
+    /// <summary>Ends once the server took its last connection; it fails with what stopped it but <see cref="Dispose"/>.</summary>
+    public Task Serving { get; }
 
     /// <summary>The server's host and port, as a request names it.</summary>
     public string Authority => listener.LocalEndpoint.ToString()!;
@@ -103,8 +106,11 @@ internal sealed class UpdateServer: IDisposable {
                 var client = await listener.AcceptTcpClientAsync(token);
                 _ = AnswerAsync(client, token);
             }
-        } catch (Exception error) when (error is OperationCanceledException or SocketException or ObjectDisposedException) {
-            // The test ended.
+        } catch (Exception error) when (
+            error is OperationCanceledException or SocketException
+            || (error is InvalidOperationException && token.IsCancellationRequested)
+        ) {
+            // The test ended. Between two accepts, the listener says that it isn't listening before it looks at the token.
         }
     }
 

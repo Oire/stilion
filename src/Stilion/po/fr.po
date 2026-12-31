@@ -397,8 +397,17 @@ msgstr ""
 "{0} contient des caractères que l’éditeur ne peut pas conserver tels quels, "
 "comme des séparateurs de ligne. L’enregistrement les modifiera."
 
+#. TRANSLATORS: {0} is a file's name. Another program has the file open, or its disk doesn't answer.
+#. The buttons are Save and Don't Save.
+#: Documents/DocumentService.cs:2025
+#, csharp-format
+msgid "Stilion couldn't check whether {0} changed on disk. Save over it?"
+msgstr ""
+"Stilion n’a pas pu vérifier si {0} a changé sur le disque. Enregistrer par-"
+"dessus ?"
+
 #. TRANSLATORS: {0} is a file's name. The buttons are Save and Don't Save.
-#: Documents/DocumentService.cs:2020
+#: Documents/DocumentService.cs:2027
 #, csharp-format
 msgid "{0} changed on disk since Stilion read it. Save over it?"
 msgstr ""
@@ -406,7 +415,7 @@ msgstr ""
 "dessus ?"
 
 #. TRANSLATORS: The title of Windows' dialog for saving a file.
-#: Documents/DocumentService.cs:2104
+#: Documents/DocumentService.cs:2122
 msgid "Save As"
 msgstr "Enregistrer sous"
 

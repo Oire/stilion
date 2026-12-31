@@ -1985,8 +1985,9 @@ internal sealed class DocumentService {
     /// <paramref name="path"/> of <paramref name="workspace"/>, named <paramref name="name"/>: yes,
     /// unless another program changed the file since the app last read or wrote it, whether the
     /// watcher has a question waiting about it (<see cref="HasDiskQuestion"/>), as for a tab in the
-    /// background that Save All or closing the window saves, or hasn't heard of it yet. Then its tab is
-    /// made current, and the user is asked first (Escape is No). A file gone is written again.
+    /// background that Save All or closing the window saves, or hasn't heard of it yet; or unless it
+    /// can't be told, since the file couldn't be read. Then its tab is made current, and the user is
+    /// asked first (Escape is No). A file gone is written again.
     /// </summary>
     /// <remarks>
     /// Answered no, the document stays modified, and the question about the file waits still;
@@ -2000,8 +2001,10 @@ internal sealed class DocumentService {
         CancellationToken token
     ) {
         // A question waiting says enough: the file needn't be read.
-        if (!HasDiskQuestion(page)
-            && await ReadDiskStateAsync(workspace, path, page.Document.DiskContent, token) != DiskState.Changed) {
+        var state = HasDiskQuestion(page)
+            ? DiskState.Changed
+            : await ReadDiskStateAsync(workspace, path, page.Document.DiskContent, token);
+        if (state is not (DiskState.Changed or DiskState.Unreadable)) {
             return true;
         }
 
@@ -2009,15 +2012,19 @@ internal sealed class DocumentService {
             return false;
         }
 
-        logger.Information("{Path} changed on disk since it was read; asking before saving over it", path);
+        logger.Information("Asking before saving over {Path}: what is on disk is {DiskState}", path, state);
         // The question is about the document shown.
         if (!ReferenceEquals(tabs.Current, page)) {
             tabs.Select(page);
         }
 
         return Ask(new Question(
-            // TRANSLATORS: {0} is a file's name. The buttons are Save and Don't Save.
-            _("{0} changed on disk since Stilion read it. Save over it?", name),
+            state == DiskState.Unreadable
+                // TRANSLATORS: {0} is a file's name. Another program has the file open, or its disk doesn't answer.
+                // The buttons are Save and Don't Save.
+                ? _("Stilion couldn't check whether {0} changed on disk. Save over it?", name)
+                // TRANSLATORS: {0} is a file's name. The buttons are Save and Don't Save.
+                : _("{0} changed on disk since Stilion read it. Save over it?", name),
             QuestionButtons.Save,
             IsNoDefault: true
         )) && !page.IsDisposed;
@@ -2031,6 +2038,8 @@ internal sealed class DocumentService {
     /// <remarks>
     /// Before an automatic save (<paramref name="isAutomatic"/>), one that can't be looked at, as when its share doesn't
     /// answer, throws, so the user is told that nothing is saved; one another program has open for a moment doesn't.
+    /// Before a save by hand, one another program has open is tried again for as long as a write waits for it
+    /// (<see cref="LocalWorkspace.HeldFileRetryDelays"/>): that program may be writing it.
     /// </remarks>
     private async Task<DiskState> ReadDiskStateAsync(
         IWorkspace workspace,
@@ -2039,33 +2048,42 @@ internal sealed class DocumentService {
         CancellationToken token,
         bool isAutomatic = false
     ) {
-        try {
-            return await Task.Run(
-                async () => {
-                    var info = await workspace.GetInfoAsync(path, token).ConfigureAwait(false);
-                    if (info is null) {
-                        return DiskState.Missing;
-                    }
+        var delays = LocalWorkspace.HeldFileRetryDelays;
+        for (var waits = 0; ; waits++) {
+            try {
+                return await Task.Run(
+                    async () => {
+                        var info = await workspace.GetInfoAsync(path, token).ConfigureAwait(false);
+                        if (info is null) {
+                            return DiskState.Missing;
+                        }
 
-                    if (IgnoreRules.IsFolder(info.Kind)) {
-                        return DiskState.Unreadable;
-                    }
+                        if (IgnoreRules.IsFolder(info.Kind)) {
+                            return DiskState.Folder;
+                        }
 
-                    // Another size says enough, however large the file is.
-                    if (known is null || info.Size != known.Length) {
-                        return DiskState.Changed;
-                    }
+                        // Another size says enough, however large the file is.
+                        if (known is null || info.Size != known.Length) {
+                            return DiskState.Changed;
+                        }
 
-                    var bytes = await workspace.ReadFileAsync(path, token).ConfigureAwait(false);
-                    return ContentFingerprint.Of(bytes) == known ? DiskState.AsKnown : DiskState.Changed;
-                },
-                token
-            );
-        } catch (WorkspaceException error) when (error.Error == WorkspaceError.NotFound) {
-            return DiskState.Missing;
-        } catch (WorkspaceException error) when (!isAutomatic || error.Error == WorkspaceError.InUse) {
-            logger.Debug(error, "Unable to read {Path} to check it before saving it", path);
-            return DiskState.Unreadable;
+                        var bytes = await workspace.ReadFileAsync(path, token).ConfigureAwait(false);
+                        return ContentFingerprint.Of(bytes) == known ? DiskState.AsKnown : DiskState.Changed;
+                    },
+                    token
+                );
+            } catch (WorkspaceException error) when (error.Error == WorkspaceError.NotFound) {
+                return DiskState.Missing;
+            } catch (WorkspaceException error) when (
+                error.Error == WorkspaceError.InUse && !isAutomatic && waits < delays.Count
+            ) {
+                logger.Debug(error, "{Path} is in use; trying again to check it before saving it", path);
+            } catch (WorkspaceException error) when (!isAutomatic || error.Error == WorkspaceError.InUse) {
+                logger.Debug(error, "Unable to read {Path} to check it before saving it", path);
+                return DiskState.Unreadable;
+            }
+
+            await Task.Delay(delays[waits], token);
         }
     }
 

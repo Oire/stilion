@@ -14,9 +14,10 @@ public sealed class LocalWorkspace: IWorkspace {
     /// <summary>
     /// The waits a write makes on Windows, in order, while another process holds the file or its
     /// temporary file for a moment (an antivirus scanner, the search indexer, a backup or sync
-    /// tool): growing, a second in all, shared by all of a write's steps.
+    /// tool): growing, a second in all, shared by all of a write's steps. A save by hand waits as
+    /// long for a file it can't read before it asks whether to write over it.
     /// </summary>
-    internal static readonly IReadOnlyList<TimeSpan> HeldFileRetryDelays = [
+    public static readonly IReadOnlyList<TimeSpan> HeldFileRetryDelays = [
         TimeSpan.FromMilliseconds(20),
         TimeSpan.FromMilliseconds(40),
         TimeSpan.FromMilliseconds(80),

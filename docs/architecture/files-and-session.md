@@ -21,7 +21,9 @@ these files.
   by them alone: `PathPresence` (Engine) says that something is missing only when the system does (file or path not found), and
   whatever else it answers is "couldn't be read". A backup is then kept, a file open isn't marked deleted, a recent file
   or folder stays on its list, a path from the command line isn't opened as a new file, and no message says "isn't there anymore".
-  An automatic save of such a file is a failure, which is told.
+  An automatic save of such a file is a failure, which is told. A save by hand asks before it writes over a file it
+  couldn't read to check it, once it has waited for another program that has it open as long as a write does: the write
+  may succeed just after, over what nobody saw.
 - **A save goes through a temporary file** beside its target (`TemporaryFileName`), which neither a watch nor a listing
   ever shows. A save on a slow disk spans several of the watch's batches, so what is told must not depend on hearing
   all of it in one.

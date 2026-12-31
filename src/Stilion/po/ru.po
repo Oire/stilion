@@ -404,15 +404,22 @@ msgstr ""
 "В файле {0} есть символы, которые редактор не может оставить как есть, "
 "например разделители строк. При сохранении они изменятся."
 
+#. TRANSLATORS: {0} is a file's name. Another program has the file open, or its disk doesn't answer.
+#. The buttons are Save and Don't Save.
+#: Documents/DocumentService.cs:2025
+#, csharp-format
+msgid "Stilion couldn't check whether {0} changed on disk. Save over it?"
+msgstr "Не удалось проверить, изменился ли файл {0} на диске. Сохранить поверх?"
+
 #. TRANSLATORS: {0} is a file's name. The buttons are Save and Don't Save.
-#: Documents/DocumentService.cs:2020
+#: Documents/DocumentService.cs:2027
 #, csharp-format
 msgid "{0} changed on disk since Stilion read it. Save over it?"
 msgstr ""
 "Файл {0} изменился на диске после того, как был открыт. Сохранить поверх?"
 
 #. TRANSLATORS: The title of Windows' dialog for saving a file.
-#: Documents/DocumentService.cs:2104
+#: Documents/DocumentService.cs:2122
 msgid "Save As"
 msgstr "Сохранить как"
 
