@@ -176,7 +176,7 @@ internal sealed class QuickOpenController: IDisposable {
     /// any event handler's.
     /// </remarks>
     private async void CheckRecent(string path, QuickOpenDialog shown) {
-        if (await window.IsFileThereAsync(path) && ReferenceEquals(dialog, shown)) {
+        if (await window.IsFileThereAsync(path) == true && ReferenceEquals(dialog, shown)) {
             there.Add(path);
             shown.ShowFiles(ListFiles(), Files.IsListing);
         }

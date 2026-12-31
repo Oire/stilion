@@ -680,6 +680,92 @@ public sealed class SessionServiceTests: IDisposable {
         });
     }
 
+    // A folder that denies access hides its files from File.Exists too. Whether it lets the app in again before the next
+    // session is written or after, the text comes back with a later start.
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ABackupInAFolderThatDeniesAccessIsKeptAndComesBackLater(bool isUntitled, bool isBackBeforeTheWrite) {
+        var path = WriteFile("denied.txt", "on disk\n");
+        var name = isUntitled ? "Untitled 7" : "denied.txt";
+        WriteSession(
+            OneWindow(new TabState {
+                Path = isUntitled ? null : path,
+                UntitledName = isUntitled ? name : null,
+                Backup = "w-1.txt",
+                DiskContent = isUntitled ? null : ContentFingerprint.Of(File.ReadAllBytes(path)),
+            }),
+            ("w-1.txt", "unsaved text")
+        );
+        var backup = Path.Combine(BackupsFolder, "w-1.txt");
+        CapturingAnnouncer announcer = new();
+
+        await WithStarted(announcer, async (session, window, state) => {
+            using (DeniedFolder denied = new(BackupsFolder)) {
+                File.Exists(backup).Should().BeFalse("it can't be told from one that's gone that way");
+                await window.RestoreAsync(state);
+                session.IsRestoring = false;
+                if (isBackBeforeTheWrite) {
+                    denied.Dispose();
+                }
+
+                await session.BackUpAsync();
+                ReadSession().Windows[0].Tabs.Should().ContainSingle().Which.Backup.Should().Be("w-1.txt");
+            }
+
+            announcer.Messages.Should().Equal($"Stilion couldn't read the unsaved changes to {name}. It will try again next time it starts.");
+            session.Exit().Should().BeTrue();
+            ReadSession().Windows[0].Tabs.Should().ContainSingle().Which.Backup.Should().Be("w-1.txt");
+            File.ReadAllText(backup).Should().Be("unsaved text");
+        });
+
+        CapturingAnnouncer later = new();
+        await WithStarted(later, async (_, window, state) => {
+            await window.RestoreAsync(state);
+
+            window.Page.DocumentName.Should().Be(name);
+            window.Page.Text.Should().Be("unsaved text");
+            window.Page.Document.IsModified.Should().BeTrue();
+            later.Messages.Should().BeEmpty();
+        });
+    }
+
+    // The control: there's nothing to try again, so nothing is said of it, now or at a later start.
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ABackupThatIsGoneIsDroppedWithoutAWord(bool isUntitled, bool isItsFolderGone) {
+        var path = WriteFile("a.txt", "on disk\n");
+        WriteSession(OneWindow(new TabState {
+            Path = isUntitled ? null : path,
+            UntitledName = isUntitled ? "Untitled 7" : null,
+            Backup = "w-1.txt",
+            DiskContent = isUntitled ? null : ContentFingerprint.Of(File.ReadAllBytes(path)),
+        }));
+        if (isItsFolderGone) {
+            Directory.Delete(BackupsFolder);
+        }
+
+        for (var start = 0; start < 2; start++) {
+            CapturingAnnouncer announcer = new();
+            await WithStarted(announcer, async (session, window, state) => {
+                session.HasBackup("w-1.txt").Should().BeFalse();
+                await window.RestoreAsync(state);
+                session.IsRestoring = false;
+
+                window.Page.Text.Should().Be(isUntitled ? "" : "on disk\n");
+                window.Page.Document.IsModified.Should().BeFalse();
+                announcer.Messages.Should().BeEmpty();
+                session.Exit().Should().BeTrue();
+                ReadSession().Windows[0].Tabs.Should().ContainSingle().Which.Backup.Should().BeNull();
+            });
+        }
+    }
+
     // Held by a scanner as the app starts: the tab comes back without it, and it's never deleted.
     [Fact]
     public Task ABackupThatCantBeReadAtRestoreIsKeptAndNamedAgain() {
@@ -763,6 +849,24 @@ public sealed class SessionServiceTests: IDisposable {
                 .Which.Message.Should().Be($"Stilion couldn't reopen {gone}: it isn't there anymore.");
             return Task.CompletedTask;
         }, announcer);
+    }
+
+    [Fact]
+    public Task AFileThatCantBeLookedAtWithNoBackupIsNeverSaidToBeGone() {
+        var kept = WriteFile("kept.txt", "here\n");
+        Directory.CreateDirectory(Path.Combine(folder, "files", "barred"));
+        var barred = WriteFile(Path.Combine("barred", "barred.txt"), "barred\n");
+        WriteSession(OneWindow(new TabState { Path = barred }, new TabState { Path = kept }));
+        CapturingAnnouncer announcer = new();
+
+        return WithStarted(announcer, async (_, window, state) => {
+            using (new DeniedFolder(Path.GetDirectoryName(barred)!)) {
+                await window.RestoreAsync(state);
+            }
+
+            NamesOf(window).Should().Equal("kept.txt");
+            announcer.Messages.Should().Equal($"Stilion couldn't reopen {barred}. The log has the details.");
+        });
     }
 
     /// <summary>
@@ -1184,9 +1288,12 @@ public sealed class SessionServiceTests: IDisposable {
         );
     }
 
-    // Closing one window of several asks about the tabs that are there, not about those still to come.
-    [Fact]
-    public Task AWindowClosedBeforeItsUnsavedChangesAreBackLeavesThemToAnother() {
+    // Closing one window of several asks about the tabs that are there, not about those still to come, even while their
+    // backups can't be reached.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task AWindowClosedBeforeItsUnsavedChangesAreBackLeavesThemToAnother(bool isDenied) {
         var large = WriteFile("large.sql", new string('x', 500));
         var a = WriteFile("a.txt", "first\n");
         WriteSession(
@@ -1207,8 +1314,10 @@ public sealed class SessionServiceTests: IDisposable {
                 window.Documents.UnaskedFileBytes = 100;
 
                 await window.RestoreAsync(state, static () => { }, async () => {
-                    window.Close();
-                    await Gui.WaitUntil(() => window.IsDisposed);
+                    using (isDenied ? new DeniedFolder(BackupsFolder) : null) {
+                        window.Close();
+                        await Gui.WaitUntil(() => window.IsDisposed);
+                    }
                 });
                 session.IsRestoring = false;
                 await session.BackUpAsync();
@@ -2235,17 +2344,55 @@ public sealed class SessionServiceTests: IDisposable {
         File.Exists(SessionFile).Should().BeTrue();
     });
 
+    // Another program has one of its backups at that moment: neither it nor those set aside before are lost.
     [Fact]
-    public Task ASessionThatCantBeReadIsNeverOverwritten() => Gui.Run(() => {
-        File.WriteAllText(SessionFile, "{}");
-        using (new FileStream(SessionFile, FileMode.Open, FileAccess.Read, FileShare.None)) {
-            using var session = CreateSession();
+    public Task BackupsThatCantBeSetAsideStayAndSoDoTheOnesBefore() => Gui.Run(() => {
+        var before = Directory.CreateDirectory(BackupsFolder + SessionService.BrokenSuffix).FullName;
+        File.WriteAllText(Path.Combine(before, "w-0.txt"), "older text");
+        Directory.CreateDirectory(BackupsFolder);
+        File.WriteAllText(SessionFile, "{ broken");
+        var backup = Path.Combine(BackupsFolder, "w-t.txt");
+        File.WriteAllText(backup, "the user's text");
 
+        using (new FileStream(backup, FileMode.Open, FileAccess.Read, FileShare.None)) {
+            using var session = CreateSession();
             session.Load().Should().BeNull();
-            session.WriteNow();
+            session.WriteNow().Should().BeTrue();
         }
 
-        File.ReadAllText(SessionFile).Should().Be("{}");
+        File.ReadAllText(backup).Should().Be("the user's text");
+        File.ReadAllText(Path.Combine(before, "w-0.txt")).Should().Be("older text");
+
+        // The next one that can be set aside takes their place.
+        File.WriteAllText(SessionFile, "{ broken");
+        using var next = CreateSession();
+        next.Load().Should().BeNull();
+
+        Directory.Exists(BackupsFolder).Should().BeFalse();
+        Directory.GetFiles(before).Should().Equal(Path.Combine(before, "w-t.txt"));
+        Directory.GetDirectories(folders.Session).Should().Equal(before);
+    });
+
+    // Held by another program, or in a folder that denies access: nothing is written, and no backup is deleted.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task ASessionThatCantBeReadIsNeverOverwritten(bool isDenied) => Gui.Run(() => {
+        WriteSession(OneWindow(new TabState { UntitledName = "Untitled 1", Backup = "w-1.txt" }), ("w-1.txt", "unsaved text"));
+        var before = File.ReadAllBytes(SessionFile);
+
+        using var session = CreateSession();
+        using (IDisposable barred = isDenied
+            ? new DeniedFolder(folders.Session)
+            : new FileStream(SessionFile, FileMode.Open, FileAccess.Read, FileShare.None)) {
+            session.Load().Should().BeNull();
+            session.WriteNow().Should().BeFalse();
+        }
+
+        // It can be read again, and still isn't this run's to write.
+        session.WriteNow().Should().BeFalse();
+        File.ReadAllBytes(SessionFile).Should().Equal(before);
+        File.ReadAllText(Path.Combine(BackupsFolder, "w-1.txt")).Should().Be("unsaved text");
     });
 
     // Its unsaved tabs wouldn't come back: the last window asks, as a window with no session does.

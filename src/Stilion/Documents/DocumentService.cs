@@ -1838,7 +1838,7 @@ internal sealed class DocumentService {
             // since the app last read or wrote it, which the watch hasn't reported yet, or never will.
             if (isAutomatic) {
                 var known = document.DiskContent;
-                var state = await ReadDiskStateAsync(workspace, path, known, token);
+                var state = await ReadDiskStateAsync(workspace, path, known, token, isAutomatic: true);
                 if (state is not DiskState.AsKnown && !(state is DiskState.Missing && known is null)) {
                     logger.Information("Not saving {Path} automatically: it changed on disk, or went, since it was read", path);
                     if (!page.IsDisposed) {
@@ -2028,11 +2028,16 @@ internal sealed class DocumentService {
     /// read from it or wrote to it (<paramref name="known"/>, null when no file held anything yet, as
     /// for a new file), read off the GUI thread.
     /// </summary>
+    /// <remarks>
+    /// Before an automatic save (<paramref name="isAutomatic"/>), one that can't be looked at, as when its share doesn't
+    /// answer, throws, so the user is told that nothing is saved; one another program has open for a moment doesn't.
+    /// </remarks>
     private async Task<DiskState> ReadDiskStateAsync(
         IWorkspace workspace,
         string path,
         ContentFingerprint? known,
-        CancellationToken token
+        CancellationToken token,
+        bool isAutomatic = false
     ) {
         try {
             return await Task.Run(
@@ -2058,7 +2063,7 @@ internal sealed class DocumentService {
             );
         } catch (WorkspaceException error) when (error.Error == WorkspaceError.NotFound) {
             return DiskState.Missing;
-        } catch (WorkspaceException error) {
+        } catch (WorkspaceException error) when (!isAutomatic || error.Error == WorkspaceError.InUse) {
             logger.Debug(error, "Unable to read {Path} to check it before saving it", path);
             return DiskState.Unreadable;
         }

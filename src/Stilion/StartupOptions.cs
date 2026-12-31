@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Oire.Stilion.Engine.Utils;
 using CommandLine = Oire.Stilion.Utils.Constants.CommandLine;
 using ExitCode = Oire.Stilion.Utils.Constants.ExitCode;
 
@@ -125,8 +126,8 @@ internal sealed partial record StartupOptions(
     /// <para>
     /// A file that isn't there is a new file when its folder is (<see cref="OpenRequestKind.NewFile"/>),
     /// as the master plan's command line has it; a path whose folder isn't there, or that ends in a
-    /// separator and isn't a folder, can't be opened (<see cref="OpenRequestKind.Missing"/>). A folder
-    /// given with a line opens the folder.
+    /// separator and isn't a folder, can't be opened (<see cref="OpenRequestKind.Missing"/>). One that can't be looked at,
+    /// as in a folder that denies access, is a file, never a new one. A folder given with a line opens the folder.
     /// </para>
     /// </remarks>
     public static OpenRequest ResolvePath(string argument, string currentFolder) {
@@ -170,6 +171,11 @@ internal sealed partial record StartupOptions(
         // Meant for a folder, which isn't there.
         if (Path.EndsInDirectorySeparator(path)) {
             return new OpenRequest(OpenRequestKind.Missing, Path.TrimEndingDirectorySeparator(path));
+        }
+
+        // It can't be looked at, so it's no new file: opening it says why.
+        if (PathPresence.MayBeThere(path)) {
+            return new OpenRequest(OpenRequestKind.File, path, line, column);
         }
 
         return Path.GetDirectoryName(path) is { } folder && Directory.Exists(folder)

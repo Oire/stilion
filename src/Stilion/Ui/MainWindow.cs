@@ -777,13 +777,19 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <summary>
     /// Opens <paramref name="folder"/> in the explorer, which takes the focus, and puts it first on
     /// File, Open Recent. A window that has a folder closes its tabs first, asking to save those with
-    /// changes: a window shows one folder. A folder that isn't there says so, and leaves the list.
+    /// changes: a window shows one folder. A folder that isn't there says so, and leaves the list; one that can't be looked
+    /// at now, as on a share that doesn't answer, says so and stays there.
     /// </summary>
-    /// <returns>Whether it opened: false when it isn't there, or the user kept a tab open.</returns>
+    /// <returns>Whether it opened: false when it isn't there or can't be looked at, or the user kept a tab open.</returns>
     internal async Task<bool> OpenFolderAsync(string folder) {
         ArgumentException.ThrowIfNullOrEmpty(folder);
 
-        var (workspace, isThere) = await FindFolderAsync(folder);
+        var (workspace, isThere, error) = await FindFolderAsync(folder);
+        if (error is { } reason) {
+            ShowError(ExplorerPane.ListFailureMessage(workspace.Root, reason));
+            return false;
+        }
+
         if (!isThere) {
             Recent.Remove(workspace.Root);
             // TRANSLATORS: {0} is the folder's path.
@@ -807,23 +813,23 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         return true;
     }
 
-    /// <summary>A workspace on <paramref name="folder"/>, and whether it's there, a folder.</summary>
-    private async Task<(LocalWorkspace Workspace, bool IsThere)> FindFolderAsync(string folder) {
+    /// <summary>
+    /// A workspace on <paramref name="folder"/>, whether it's there, a folder, and why when that can't be told; null when it can.
+    /// </summary>
+    private async Task<(LocalWorkspace Workspace, bool IsThere, WorkspaceError? Error)> FindFolderAsync(string folder) {
         LocalWorkspace workspace = new(
             folder,
             RecycleBin,
             RipgrepController.Locator,
             problem => logger.Warning("Searching {Folder}: {Problem}", folder, problem)
         );
-        WorkspaceFileInfo? info;
         try {
-            info = await workspace.GetInfoAsync(workspace.Root, CancellationToken.None);
+            var info = await workspace.GetInfoAsync(workspace.Root, CancellationToken.None);
+            return (workspace, info is not null && IgnoreRules.IsFolder(info.Kind), null);
         } catch (WorkspaceException error) {
             logger.Warning(error, "Unable to open the folder {Folder}", workspace.Root);
-            info = null;
+            return (workspace, false, error.Error == WorkspaceError.NotFound ? null : error.Error);
         }
-
-        return (workspace, info is not null && IgnoreRules.IsFolder(info.Kind));
     }
 
     /// <summary>
@@ -1004,10 +1010,11 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
         RestoreBottomPane(state);
         List<string> missing = [];
+        List<string> unreachable = [];
         List<string> tooLarge = [];
         List<string> unread = [];
         if (state.Folder is { } folderPath) {
-            var (workspace, isThere) = await FindFolderAsync(folderPath);
+            var (workspace, isThere, error) = await FindFolderAsync(folderPath);
             if (isThere) {
                 if (state.ExplorerVisible) {
                     Splitter.ShowPane();
@@ -1015,8 +1022,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
                 await ShowFolderAsync(workspace);
             } else {
-                logger.Warning("Not restoring the folder {Folder}: it isn't there anymore", folderPath);
-                missing.Add(folderPath);
+                logger.Warning("Not restoring the folder {Folder}: it isn't there anymore, or can't be looked at", folderPath);
+                (error is null ? missing : unreachable).Add(folderPath);
             }
         }
 
@@ -1064,7 +1071,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             }
 
             // Whether its unsaved text is still in the backup alone: another program has that or it's barred, there was too
-            // little memory, or a tab has the file, one before it or one the user opened meanwhile.
+            // little memory, or a tab has the file, one before it or one the user opened meanwhile. Only a backup Windows
+            // says is gone isn't kept.
             var isKept = (backup is null || page is null || isAnothers)
                 && tab.Backup is { } named
                 && Session?.HasBackup(named) == true;
@@ -1076,7 +1084,13 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
             if (page is null) {
                 if (!isKept) {
-                    (isOutOfMemory || large.Contains(index) ? tooLarge : missing).Add(tab.Path ?? tab.UntitledName ?? String.Empty);
+                    var isUnreachable = tab.Path is { } sought && await IsFileThereAsync(sought) != false;
+                    if (IsDisposed) {
+                        return false;
+                    }
+
+                    (isOutOfMemory || large.Contains(index) ? tooLarge : isUnreachable ? unreachable : missing)
+                        .Add(tab.Path ?? tab.UntitledName ?? String.Empty);
                 }
 
                 progress?.Restored(index, null);
@@ -1229,6 +1243,12 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 missing.Count,
                 RightToLeftText.Join(missing)
             ));
+        }
+
+        if (unreachable.Count > 0) {
+            // TRANSLATORS: {0} is a file's or a folder's name, or several with commas between them. They may be there still,
+            // but access is denied, or the network doesn't answer.
+            Documents.Tell(_("Stilion couldn't reopen {0}. The log has the details.", RightToLeftText.Join(unreachable)));
         }
 
         if (tooLarge.Count > 0) {
@@ -2559,7 +2579,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
     /// <summary>
     /// Opens a folder or file of File, Open Recent; one that isn't there anymore says so, and leaves
-    /// the list.
+    /// the list. One that can't be looked at stays there, and opening it says why.
     /// </summary>
     internal async Task OpenRecentAsync(string path, bool isFolder) {
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -2569,7 +2589,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             return;
         }
 
-        if (!await IsFileThereAsync(path)) {
+        if (await IsFileThereAsync(path) == false) {
             Recent.Remove(path);
             // TRANSLATORS: {0} is the file's path.
             ShowError(_("The file {0} isn't there anymore.", path));
@@ -2579,16 +2599,19 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         await OpenAsync(path);
     }
 
-    /// <summary>Whether a file of this computer opened recently is there still, at <paramref name="path"/>, a full path.</summary>
-    internal async Task<bool> IsFileThereAsync(string path) {
+    /// <summary>
+    /// Whether a file this computer reaches is there still, at <paramref name="path"/>, a full path; null when it can't be
+    /// told, as in a folder that denies access or on a share that doesn't answer.
+    /// </summary>
+    internal async Task<bool?> IsFileThereAsync(string path) {
         ArgumentException.ThrowIfNullOrEmpty(path);
 
         try {
             var info = await WorkspaceOf(path).GetInfoAsync(path, CancellationToken.None);
             return info is not null && !IgnoreRules.IsFolder(info.Kind);
         } catch (WorkspaceException error) {
-            logger.Warning(error, "Unable to find the recent file {Path}", path);
-            return false;
+            logger.Warning(error, "Unable to look for the file {Path}", path);
+            return error.Error == WorkspaceError.NotFound ? false : null;
         }
     }
 

@@ -454,6 +454,33 @@ public sealed class AutoSaverTests: IDisposable {
         );
     });
 
+    // It isn't taken for deleted, so nothing else would tell the user that it isn't saved.
+    [Fact]
+    public Task AFileThatCantBeLookedAtIsSaidNotToBeSaved() => WithWindow(AutoSaveMode.AfterDelay, async context => {
+        Directory.CreateDirectory(Path.Combine(folder, "barred"));
+        var path = Write(Path.Combine("barred", "notes.txt"), "first\n");
+        var page = await OpenAsync(context.Window, path);
+        Type(page, "more ");
+
+        using (new DeniedFolder(Path.GetDirectoryName(path)!)) {
+            await FireAsync(context);
+            Type(page, "and ");
+            await FireAsync(context);
+        }
+
+        var failure = "Stilion couldn't save notes.txt: you don't have permission to write there.";
+        context.Announcer.Messages.Should().Equal(failure);
+        context.Window.Notifications.For(context.Window).Should().ContainSingle().Which.Message.Should().Be(failure);
+        page.Document.IsDeletedFromDisk.Should().BeFalse();
+        page.Text.Should().Be("first\nmore and ");
+        File.ReadAllText(path).Should().Be("first\n");
+
+        Type(page, "still ");
+        await FireAsync(context);
+        File.ReadAllText(path).Should().Be("first\nmore and still ");
+        context.Window.Notifications.For(context.Window).Should().BeEmpty();
+    });
+
     // As the .editorconfig files are read, as the file is compared with what the document knows, and as it's written.
     [Theory]
     [InlineData(".editorconfig")]

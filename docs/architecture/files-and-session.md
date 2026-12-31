@@ -11,10 +11,17 @@ these files.
   the workspace it was read through, to save through: the open folder's, or a `LocalWorkspace` on
   its own folder (`MainWindow.WorkspaceOf`). Paths are strings in the workspace's own form, and a
   workspace's path is joined and split by the workspace (`Combine`, `GetParent`, `GetName`), since a
-  remote one is a Linux path. `LocalWorkspace` gets the Recycle Bin through `IRecycleBin`
+  remote one is a Linux path. `GetInfoAsync` gives null only for what the system says isn't there; what can't be looked at throws
+  ("What isn't there", below). `LocalWorkspace` gets the Recycle Bin through `IRecycleBin`
   (`WindowsRecycleBin`). The Engine writes no log: what a search went on without, such as a file it couldn't read,
   reaches the app's through the callback `LocalWorkspace` is given. The app's own files, below, are local and use
   `File` directly.
+- **What isn't there and what can't be looked at are two things.** `File.Exists` and `Directory.Exists` say false for both: for
+  a folder that denies access, a share that doesn't answer, a drive that isn't ready. So nothing of the user's is taken for gone
+  by them alone: `PathPresence` (Engine) says that something is missing only when the system does (file or path not found), and
+  whatever else it answers is "couldn't be read". A backup is then kept, a file open isn't marked deleted, a recent file
+  or folder stays on its list, a path from the command line isn't opened as a new file, and no message says "isn't there anymore".
+  An automatic save of such a file is a failure, which is told.
 - **A save goes through a temporary file** beside its target (`TemporaryFileName`), which neither a watch nor a listing
   ever shows. A save on a slow disk spans several of the watch's batches, so what is told must not depend on hearing
   all of it in one.
@@ -71,10 +78,14 @@ these files.
   saved or loaded again since, the next start asks, as for any file changed on disk. A backup's name stands for one such
   file: once any of it changed, the text goes to a backup of a new name, and the old one goes only once `session.json` names
   the new one, so an app killed in between leaves the older text with its own file. **Unsaved text that doesn't come back is
-  never lost** (`SessionService.KeepForLater`): when its backup can't be read, the memory runs out, or a tab has its file
+  never lost** (`SessionService.KeepForLater`): when its backup can't be read or reached, the memory runs out, or a tab has its file
   already, no write of that run deletes the backup, and every session written, even once the last window is gone, has the tab as it was, in
   the place of a tab that shows the same file unchanged or after the others, so the next start tries again. The same goes for
-  the tabs still to come when their window is closed while another stays open, which then has them, or when restoring it fails. A tab keeps its
+  the tabs still to come when their window is closed while another stays open, which then has them, or when restoring it fails.
+  Only a backup Windows says isn't there, or whose folder isn't (`HasBackup`), is dropped, without a word. **A backup is deleted
+  only once this run read or wrote it as the session's, and a `session.json` written after doesn't name it**: with a session
+  that couldn't be read nothing is written or deleted, and after one set aside, the backups that couldn't be renamed to
+  `backups.bad` stay where they are, and so do those set aside before. A tab keeps its
   `Lossy` flag through the session. The window shows once its place, folder and current tab are back;
   the other tabs come back behind it, never taking the focus. A file over 100 MB comes back without a question, since the user
   agreed to it, but last, after every window's other tabs, and neither the window nor the command line waits for it: were

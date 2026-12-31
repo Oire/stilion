@@ -449,6 +449,34 @@ public sealed class ExplorerPaneTests: IDisposable {
         window.Recent.Folders.Should().NotContain(gone);
     });
 
+    // It may be there still: it stays on the list, and the user is told what is so.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ARecentItemThatCantBeLookedAtStaysOnTheList(bool isFolder) => WithWindow(async (window, _) => {
+        var parent = Directory.CreateDirectory(Path.Combine(top, "barred")).FullName;
+        var path = Path.Combine(parent, "item");
+        if (isFolder) {
+            Directory.CreateDirectory(path);
+            window.Recent.AddFolder(path);
+        } else {
+            await File.WriteAllTextAsync(path, "text");
+            window.Recent.AddFile(path);
+        }
+
+        List<string> errors = [];
+        window.ShowError = errors.Add;
+
+        using (new DeniedFolder(parent)) {
+            await window.OpenRecentAsync(path, isFolder);
+        }
+
+        errors.Should().Equal(isFolder
+            ? $"You don't have permission to open {path}."
+            : "Stilion couldn't open item: you don't have permission to read it.");
+        (isFolder ? window.Recent.Folders : window.Recent.Files).Should().Contain(path);
+    });
+
     [Fact]
     public Task NewWindowOpensAnotherWindowWithAnUntitledDocument() => WithWindow((window, _) => {
         MainWindow? opened = null;

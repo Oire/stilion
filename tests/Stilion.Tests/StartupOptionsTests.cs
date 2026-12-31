@@ -101,6 +101,17 @@ public sealed class StartupOptionsTests: IDisposable {
         File.Exists(path).Should().BeFalse("nothing is written until the user saves");
     }
 
+    // An empty document in its place would say that it isn't there.
+    [Fact]
+    public void AFileThatCantBeLookedAtIsNoNewFile() {
+        var path = WriteFile(Path.Combine("barred", "a.cs"));
+
+        using (new DeniedFolder(Path.GetDirectoryName(path)!)) {
+            Resolve(path).Should().Be(new OpenRequest(OpenRequestKind.File, path));
+            Resolve(path + ":4:2").Should().Be(new OpenRequest(OpenRequestKind.File, path, 4, 2));
+        }
+    }
+
     [Fact]
     public void AFileInAMissingFolderCantBeOpened() {
         var path = Path.Combine(folder, "nowhere", "new.cs");

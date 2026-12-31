@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using AwesomeAssertions;
+using Oire.Stilion.Engine.Utils;
 using Oire.Stilion.Engine.Workspaces;
 
 namespace Oire.Stilion.Engine.Tests.Workspaces;
@@ -404,6 +405,52 @@ public sealed class LocalWorkspaceTests: IAsyncDisposable {
         });
         folder!.Kind.Should().Be(WorkspaceEntryKind.Folder);
         missing.Should().BeNull();
+    }
+
+    // A share this computer doesn't have, as while its server restarts, or a folder that denies access: a file open from
+    // there isn't deleted.
+    [Fact]
+    public async Task NeverTakesWhatCantBeLookedAtForNothing() {
+        if (OperatingSystem.IsWindows()) {
+            await ShouldNotBeMissing(@"\\127.0.0.1\stilion-no-such-share\folder");
+            return;
+        }
+
+        var barred = Path.Combine(root, "barred");
+        var folder = Path.Combine(barred, "folder");
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "file.txt"), "text", Token);
+        using (new UnreadableFolder(barred)) {
+            await ShouldNotBeMissing(folder);
+        }
+    }
+
+    private async Task ShouldNotBeMissing(string folder) {
+        var file = Path.Combine(folder, "file.txt");
+        PathPresence.MayBeThere(file).Should().BeTrue();
+        Func<Task>[] operations = [
+            () => workspace.GetInfoAsync(file, Token),
+            () => workspace.GetInfoAsync(folder, Token),
+            () => workspace.ListAsync(folder, Token),
+            () => workspace.RenameAsync(file, Path.Combine(folder, "new.txt"), Token),
+            () => workspace.CreateFileAsync(Path.Combine(folder, "new.txt"), Token),
+            () => workspace.WriteFileAsync(file, "new"u8.ToArray(), Token),
+        ];
+        foreach (var operation in operations) {
+            (await operation.Should().ThrowAsync<WorkspaceException>()).Which.Error.Should().NotBe(WorkspaceError.NotFound);
+        }
+    }
+
+    [Fact]
+    public void OnlyWhatIsntThereIsMissing() {
+        var file = Path.Combine(root, "file.txt");
+        File.WriteAllText(file, "");
+
+        PathPresence.MayBeThere(file).Should().BeTrue();
+        PathPresence.MayBeThere(root).Should().BeTrue();
+        PathPresence.MayBeThere(Path.Combine(root, "missing.txt")).Should().BeFalse();
+        PathPresence.MayBeThere(Path.Combine(root, "missing", "missing.txt")).Should().BeFalse();
+        PathPresence.MayBeThere(Path.Combine(file, "under a file.txt")).Should().BeFalse();
     }
 
     [Fact]

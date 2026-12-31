@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Oire.Stilion.Documents;
+using Oire.Stilion.Engine.Utils;
 using Oire.Stilion.Services.Session;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Utils;
@@ -255,11 +256,12 @@ internal sealed class SessionService: IDisposable {
     }
 
     /// <summary>
-    /// Whether the backup <paramref name="name"/>, as the session names it, is on disk, read or not:
-    /// one that is there but didn't come back is kept (<see cref="KeepForLater"/>).
+    /// Whether the backup <paramref name="name"/>, as the session names it, is on disk, read or not, or may be: false only
+    /// when Windows says that it, or its folder, isn't there. One that didn't come back is kept
+    /// (<see cref="KeepForLater"/>), or the next write would name it no more, and delete it once it can be reached again.
     /// </summary>
     public bool HasBackup(string name) =>
-        IsBackupName(name) && File.Exists(Path.Combine(BackupsFolder, name));
+        IsBackupName(name) && PathPresence.MayBeThere(Path.Combine(BackupsFolder, name));
 
     /// <summary>
     /// Keeps the session of <paramref name="window"/>, until it's destroyed: its tabs are backed up
@@ -778,7 +780,7 @@ internal sealed class SessionService: IDisposable {
     /// <summary>
     /// Renames a session file that doesn't parse to <c>session.json.bad</c>, and its backups folder to
     /// <c>backups.bad</c>, each replacing an older one, so the text they hold is kept for the user to
-    /// find; nothing restores from them.
+    /// find; nothing restores from them. Backups that can't be renamed now stay where they are, and the older ones too.
     /// </summary>
     private void SetBrokenSessionAside() {
         var brokenPath = FilePath + BrokenSuffix;
@@ -792,12 +794,23 @@ internal sealed class SessionService: IDisposable {
 
         var brokenBackups = BackupsFolder + BrokenSuffix;
         try {
-            if (Directory.Exists(BackupsFolder)) {
-                if (Directory.Exists(brokenBackups)) {
-                    Directory.Delete(brokenBackups, recursive: true);
+            if (PathPresence.MayBeThere(BackupsFolder)) {
+                // Out of the way first, and deleted only once others are in its place.
+                var older = PathPresence.MayBeThere(brokenBackups) ? $"{brokenBackups}.{NewId()}" : null;
+                if (older is not null) {
+                    Directory.Move(brokenBackups, older);
                 }
 
-                Directory.Move(BackupsFolder, brokenBackups);
+                try {
+                    Directory.Move(BackupsFolder, brokenBackups);
+                } catch (Exception error) when (older is not null && error is IOException or UnauthorizedAccessException) {
+                    Directory.Move(older, brokenBackups);
+                    throw;
+                }
+
+                if (older is not null) {
+                    Directory.Delete(older, recursive: true);
+                }
             }
         } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
             logger.Error(error, "Couldn't set the backups of the broken session aside as {Folder}", brokenBackups);

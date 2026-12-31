@@ -72,7 +72,10 @@ public interface IWorkspace: IAsyncDisposable {
     /// </summary>
     Task WriteFileAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken);
 
-    /// <summary>What <paramref name="path"/> names; null when nothing is there.</summary>
+    /// <summary>
+    /// What <paramref name="path"/> names; null only when nothing is there. What can't be looked at, as in a folder that
+    /// denies access or on a share that doesn't answer, throws, so no file is ever taken for deleted because of it.
+    /// </summary>
     Task<WorkspaceFileInfo?> GetInfoAsync(string path, CancellationToken cancellationToken);
 
     /// <summary>

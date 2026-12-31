@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Oire.Stilion.Engine.Search;
+using Oire.Stilion.Engine.Utils;
 using Oire.Stilion.Engine.Utils.Constants;
 
 namespace Oire.Stilion.Engine.Workspaces;
@@ -238,7 +239,7 @@ public sealed class LocalWorkspace: IWorkspace {
 
             step = "finding the folder it goes in";
             var folder = Path.GetDirectoryName(target);
-            if (folder is null || !Directory.Exists(folder)) {
+            if (folder is null || (!Directory.Exists(folder) && PathPresence.IsMissing(folder))) {
                 throw new WorkspaceException(
                     WorkspaceError.NotFound,
                     path,
@@ -300,9 +301,17 @@ public sealed class LocalWorkspace: IWorkspace {
         return RunAsync(
             path,
             () => {
-                FileSystemInfo entry = Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
+                FileSystemInfo Find() => Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
+
+                var entry = Find();
                 if (!entry.Exists && entry.LinkTarget is null) {
-                    return null;
+                    // What can't be looked at throws: it isn't nothing.
+                    if (PathPresence.IsMissing(path)) {
+                        return null;
+                    }
+
+                    // It came meanwhile.
+                    entry = Find();
                 }
 
                 var (kind, size, lastWriteTime) = Describe(entry);
@@ -746,7 +755,9 @@ public sealed class LocalWorkspace: IWorkspace {
         return file.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? path;
     }
 
-    private static bool Exists(string path) => File.Exists(path) || Directory.Exists(path) || IsLink(path);
+    /// <summary>Whether something is at <paramref name="path"/>; throws when that can't be told.</summary>
+    private static bool Exists(string path) =>
+        File.Exists(path) || Directory.Exists(path) || IsLink(path) || !PathPresence.IsMissing(path);
 
     private static bool IsLink(string path) => new FileInfo(path).LinkTarget is not null;
 
@@ -762,7 +773,7 @@ public sealed class LocalWorkspace: IWorkspace {
 
     private static void ThrowIfNotFolder(string folder, string doing) {
         if (!Directory.Exists(folder)) {
-            throw File.Exists(folder)
+            throw File.Exists(folder) || !PathPresence.IsMissing(folder)
                 ? new WorkspaceException(WorkspaceError.Other, folder, $"{doing} {folder}: it is a file.")
                 : new WorkspaceException(WorkspaceError.NotFound, folder, $"{doing} {folder}: it isn't there.");
         }
@@ -789,7 +800,7 @@ public sealed class LocalWorkspace: IWorkspace {
 
     private static void ThrowIfParentMissing(string path, string doing) {
         var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)));
-        if (parent is not null && !Directory.Exists(parent)) {
+        if (parent is not null && !Directory.Exists(parent) && PathPresence.IsMissing(parent)) {
             throw new WorkspaceException(
                 WorkspaceError.NotFound,
                 path,
