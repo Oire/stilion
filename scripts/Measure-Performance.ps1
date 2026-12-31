@@ -18,7 +18,7 @@
 #
 # The JSON stays in artifacts/startup.json, artifacts/measurements.json and artifacts/search.json.
 # Windows open and take the focus throughout startup and coloring. Not run in CI: the numbers depend on
-# the machine; run it with JAWS running.
+# the machine; run it with JAWS running, and record them in docs/measurements.md.
 param(
     [string]$Runtime = "win-x64",
     [int]$TimeoutSeconds = 1800,

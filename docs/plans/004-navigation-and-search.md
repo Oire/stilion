@@ -49,13 +49,13 @@ the bottom pane, and ships `rg.exe` in that installer.
   settings, and opens one at a line with `name:line`
 - [x] Ctrl+Shift+P opens the command palette, which lists every enabled command with its shortcut and
   runs the one chosen
-- [ ] the first search result arrives in under 200 ms in a 10,000-file project, in the published
+- [x] the first search result arrives in under 200 ms in a 10,000-file project, in the published
   build's measurements
 - [x] ➕ the installer ships `rg.exe`; when no `rg` is found, a notification offers to download the pinned
   release, checked against its SHA-256, and search works once it's there
 - [x] ➕ the pinned tools (ripgrep, and gettext from Phase 2) are listed in one manifest, and a weekly
   workflow opens a pull request when a newer release of one comes out
-- [ ] all validation commands pass
+- [x] all validation commands pass
 
 ## Validation commands
 
@@ -666,7 +666,7 @@ The bottom pane this task used to add came with Phase 2.
 - [x] ➕ `scripts/Test-App.ps1` runs nine parts, four at once (`-AtOnce`), in about 75 seconds instead of 275, and keeps each
   test's time; `testing.md` says how to keep the parts even. Two tests that failed under load are fixed.
 - [x] Tick Phase 3 in `docs/plans/000-master-plan.md`, and change later phases if this one changed
-  them. ➕ Its numbers and the installer's test are still Task 13's, so this plan stays in `docs/plans/` until then.
+  them. ➕ Its numbers and the installer's test were Task 13's, done on 2026-12-31.
 - [x] validation commands pass
 
 ### ➕ Task 12a: Open files over 100 MB after a warning, and show progress when opening is slow
@@ -725,13 +725,21 @@ These install on the user's computer or open windows on their desktop, so they r
 user says so.
 
 #### Steps
-- [ ] `./installer/Build-Installer.ps1 -AllowDirty`, then `./installer/Test-Installer.ps1`
-- [ ] `./scripts/Measure-Performance.ps1` with JAWS running: record the numbers beside Phase 1's (in
+- [x] `./installer/Build-Installer.ps1 -AllowDirty`, then `./installer/Test-Installer.ps1`
+  ➕ On 2026-12-31, on 1.0.0.65, unsigned: PathCode, CurrentUser, AllUsers and Settings passed, in 52 seconds. The user's own
+  1.0.0.18 was uninstalled before and put back after.
+- [x] `./scripts/Measure-Performance.ps1` with JAWS running: record the numbers beside Phase 1's (in
   `docs/spikes/coloring.md`, or in a new `docs/measurements.md` that takes Phase 1's numbers along, if that
   reads better), and say how busy the machine was
   ➕ Search's rare word, in one file of the 10,000, is the case most likely to miss the 200 ms: opening every file, which
   an antivirus program checks, takes most of its time. If it misses, ask the user whether the budget holds for it.
-- [ ] the silence tests on the real desktop (`./scripts/Test-App.ps1 -OnDesktop`)
+  ➕ In `docs/measurements.md`, with Phase 1's. Startup met its budget at 11% load (236 ms), not at 37% (463 ms); every
+  coloring budget is met. The rare word's usual run took 168 ms, its first 227 ms and two others 263 and 276 ms. By the
+  user's decision in Phase 1 a budget is about the usual run, so it counts as met.
+- [x] the silence tests on the real desktop (`./scripts/Test-App.ps1 -OnDesktop`)
+  ➕ With JAWS running. One control failed: with JAWS's hook in the test's process, the UI Automation client there waited for
+  itself and heard nothing for 20 seconds. A client in another process heard the item at once, so only the test's recorder
+  changed (`UiaTreeEventRecorder`).
 
 ## Technical details
 

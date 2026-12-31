@@ -172,6 +172,7 @@ Quick Open, the command palette and Change Language.
 ## Measuring
 
 `stilion --measure-search` times searches in a sample project of 10,000 files (`SearchMeasurer`), and
-`Measure-Performance.ps1` runs it against the budget: the first result within 200 ms. A word in one file of them all is the
+`Measure-Performance.ps1` runs it against the budget: the first result within 200 ms
+(`docs/measurements.md` has the numbers). A word in one file of them all is the
 hardest case, since most of its time goes into opening every file, which an antivirus program checks. Measure before
 changing how ripgrep is started: more threads, and mapping the files into memory, were tried and didn't help.

@@ -71,8 +71,8 @@ v1 does five things:
   What is left to check by hand is in the plan's Post-completion.
 - [x] **Phase 3: navigation and search** (`004-navigation-and-search.md`). The search pane with ripgrep, Quick Open, the command
   palette; ripgrep in the installer, downloaded on request when missing, and pinned tools kept current
-  by a weekly workflow. (Go to Symbol needs a language server and moves to Phase 4.) Built on 2026-12-24. The
-  measurements, the installer's test and the check by ear are still to do: plan 004's Task 13 and Post-completion.
+  by a weekly workflow. (Go to Symbol needs a language server and moves to Phase 4.) Built on 2026-12-24;
+  its numbers are in `docs/measurements.md`. The check by ear is still to do: plan 004's Post-completion.
 - [ ] **File associations** (`010-file-associations.md`). Added on 2026-12-30 (the user's decision), a small pull request
   between Phase 3 and Phase 3a: a page in Settings to choose the files Stilion opens, offered as the installation ends.
 - [ ] **Phase 3a: large files in parts** (`009-large-files.md`). Added on 2026-12-24 (the user's decision), to come before

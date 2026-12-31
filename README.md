@@ -431,7 +431,7 @@ in the temporary folder, against the first result within 200 ms. The numbers go 
 `artifacts/startup.json`, `artifacts/measurements.json` and `artifacts/search.json`. It takes about ten
 minutes, with windows opening, closing and taking the focus. Add `-NoPublish` to measure the build
 already in `artifacts/publish`, or `-StartupOnly` to skip coloring and search. The numbers depend on
-the machine, so CI doesn't run it.
+the machine, so CI doesn't run it; those so far are in [`docs/measurements.md`](docs/measurements.md).
 
 ## Contributing
 
