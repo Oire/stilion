@@ -96,6 +96,8 @@ correct this file: it is how people who don't see the icon know it.
 - **The installer** and its uninstaller have it from `SetupIconFile`.
 - **Windows notifications** show it beside Stilion's name, through the Start menu's shortcut. wxWidgets puts no picture
   in the notification itself.
+- **The README** shows the logo, the one for dark pages to readers whose GitHub is dark. Its alternative text says what
+  the picture shows.
 - **The About box** doesn't show it. An icon given to it would turn Windows' own message box, which screen readers read
   whole, into a dialog of wxWidgets'.
 
