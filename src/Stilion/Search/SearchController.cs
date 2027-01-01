@@ -38,7 +38,7 @@ internal sealed class SearchController: IDisposable {
     private readonly ILogger logger = Log.ForContext<SearchController>();
 
     /// <summary>Waits for the user to stop typing.</summary>
-    private readonly DelayTimer typing = new();
+    private IDelayTimer typing = new DelayTimer();
 
     /// <summary>The search under way; null while there is none.</summary>
     private SearchAttempt? running;
@@ -90,7 +90,7 @@ internal sealed class SearchController: IDisposable {
         this.pane = pane;
         Progress = new SearchProgress(window, pane) { CanSay = () => running is { } attempt && CanSay(attempt) };
         FindWorkspace = () => window.Workspace;
-        typing.Elapsed += async (_, _) => await SearchTypedAsync();
+        typing.Elapsed += OnTypingPaused;
         pane.FieldsChanged += (_, _) => {
             openingsAsTyped = openings;
             if (SearchesAsTyped) {
@@ -120,6 +120,22 @@ internal sealed class SearchController: IDisposable {
         // said of them, are gone, as if nothing had been searched for. Search is a noun. It's said after "The panel is hidden."
         // or "The search was stopped." when they did that just after.
         _("Search cleared.");
+
+    /// <summary>
+    /// What waits <see cref="TypingPause"/> after the last change of the page's fields: WxKit's timer, or one tests fire
+    /// themselves. Setting it disposes the one before.
+    /// </summary>
+    internal IDelayTimer TypingTimer {
+        get => typing;
+        set {
+            ArgumentNullException.ThrowIfNull(value);
+
+            typing.Elapsed -= OnTypingPaused;
+            typing.Dispose();
+            typing = value;
+            typing.Elapsed += OnTypingPaused;
+        }
+    }
 
     /// <summary>How the search under way goes, on the page and for the ear.</summary>
     internal SearchProgress Progress { get; }
@@ -205,6 +221,8 @@ internal sealed class SearchController: IDisposable {
 
         await RunAsync(workspace, state, isAsked: false);
     }
+
+    private async void OnTypingPaused(object? sender, EventArgs e) => await SearchTypedAsync();
 
     /// <summary>Whether a search starts by itself as the user types.</summary>
     private bool SearchesAsTyped => window.Settings.Current.Files.SearchAsYouType;

@@ -27,6 +27,9 @@ these files.
 - **A save goes through a temporary file** beside its target (`TemporaryFileName`), which neither a watch nor a listing
   ever shows. A save on a slow disk spans several of the watch's batches, so what is told must not depend on hearing
   all of it in one.
+- **A file held for a moment** doesn't fail a save or a rename: `LocalWorkspace` tries both again for a second
+  (`HeldFileRetryDelays`), and `SafeFileWriter` the app's own files for 150 ms. Windows renames no folder while anything in
+  it is open, and Stilion itself reads a file there whenever something on the disk changed (`DiskChangeWatcher`).
 - **Opening a file** (`DocumentService.OpenAsync`). It's read and decoded off the GUI thread, then shown (`editor.md`).
   - **Slow files.** Once it takes over a second, a dialog shows how far it has come (`FileOpenings`, `FileOpening`,
     `OpeningDialog`), with Cancel, which works at every stage and leaves no tab. One percentage stands for reading and

@@ -553,11 +553,15 @@ public sealed class DocumentServiceTests: IDisposable {
         var writer = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
         try {
             var saving = window.Documents.SaveAsync(page);
-            await Task.Delay(TimeSpan.FromMilliseconds(100));
-            writer.Write("theirs!\n"u8);
-            await writer.DisposeAsync();
+            // Off the GUI thread: held up, it would let the save give up first.
+            var writing = Task.Run(async () => {
+                await Task.Delay(50);
+                writer.Write("theirs!\n"u8);
+                await writer.DisposeAsync();
+            });
 
             (await saving).Should().BeFalse();
+            await writing;
         } finally {
             await writer.DisposeAsync();
         }

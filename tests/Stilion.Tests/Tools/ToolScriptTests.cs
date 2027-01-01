@@ -91,6 +91,7 @@ public sealed class ToolScriptTests: IDisposable {
             [Console]::OutputEncoding = [Text.Encoding]::UTF8
             try {
                 Import-Module '{{RepositoryFolder.Combine("scripts", "Tools.psm1")}}'
+                & (Get-Module Tools) { $script:retryInterval = 1 }
                 $given = @(foreach ($index in 0..9) {
                     $file = Join-Path $PSScriptRoot "$index.txt"
                     if (Test-Path $file) { Get-Content $file -Raw }

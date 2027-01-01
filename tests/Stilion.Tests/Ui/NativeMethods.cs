@@ -27,6 +27,22 @@ internal static partial class NativeMethods {
     private static partial bool SystemParametersInfo(uint action, uint parameter, out int value, uint winIni);
 
     /// <summary>
+    /// <c>SendMessageTimeoutW</c> (<c>WinUser.h</c>): sends a message, and waits for its answer no longer than
+    /// <paramref name="milliseconds"/>; 0 when none came.
+    /// </summary>
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint SendMessageTimeout(
+        nint window,
+        uint message,
+        nint wParam,
+        nint lParam,
+        uint flags,
+        uint milliseconds,
+        out nint result
+    );
+
+    /// <summary>
     /// <c>GetOpenClipboardWindow</c> (<c>WinUser.h</c>): the window that has the clipboard open, or
     /// 0 when it's closed or opened with no window.
     /// </summary>

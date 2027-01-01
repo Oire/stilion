@@ -82,14 +82,17 @@ public sealed class OpeningDialogTests {
             await Task.Delay(50);
             foreach (var percent in (int?[])[20, 40, 60, null, 80, 90]) {
                 dialog.Report(percent);
-                await Task.Delay(50);
+                // However long the reader's thread waits for its turn.
+                await Gui.WaitUntil(() => percent is null || reader.Readings.Any(reading => reading.Value == $"{percent}%"));
             }
+
+            await Task.Delay(50);
         });
 
-        // Windows tells twice as the bar begins to have a percentage.
+        // Windows tells twice as the bar begins to have a percentage, and once as it shows, which may be read only then.
         var read = reader.Readings.SkipWhile(static reading => reading.Value != "20%").ToList();
         read.Select(static reading => reading.Value).Distinct().Should().Equal("20%", "40%", "60%", "80%", "90%");
-        read.Count.Should().BeLessThanOrEqualTo(6);
+        read.Count.Should().BeLessThanOrEqualTo(7);
         read.Should().OnlyContain(static reading => reading.Name == "Progress:");
     }
 

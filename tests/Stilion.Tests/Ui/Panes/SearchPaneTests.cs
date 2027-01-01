@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using AwesomeAssertions;
 using Oire.Stilion.Engine.Search;
@@ -363,7 +362,7 @@ public sealed class SearchPaneTests {
         }
 
         run.End(batches * filesInBatch * perFile, batches * filesInBatch);
-        var filling = await LongestWait(() => !search.Controller.IsRunning);
+        var filling = await LongestTurn(() => !search.Controller.IsRunning);
         search.Pane.Results.Files.Should().HaveCount(batches * filesInBatch).And.HaveCountGreaterThan(SearchResultTree.RemovedAtOnce);
 
         // What the next search finds doesn't wait for the old results to go: they do so with their tree, out of sight.
@@ -373,26 +372,29 @@ public sealed class SearchPaneTests {
         search.Tree.IsEmpty.Should().BeTrue();
         next.Find("new.cs", 1);
         next.End(1, 1);
-        var emptying = await LongestWait(() => !search.Controller.IsRunning && old.IsDisposed);
+        var emptying = await LongestTurn(() => !search.Controller.IsRunning && old.IsDisposed);
 
         search.FileTexts.Should().Equal("new.cs, 1 result");
         TestContext.Current.TestOutputHelper?.WriteLine(String.Create(
             CultureInfo.InvariantCulture,
-            $"Longest wait: {filling.TotalMilliseconds:0} ms filling, {emptying.TotalMilliseconds:0} ms emptying."
+            $"Longest turn: {filling.TotalMilliseconds:0} ms filling, {emptying.TotalMilliseconds:0} ms emptying."
         ));
-        // A tenth of it here; CI's computers are slower, and share their processors.
+        // A tenth of it here; CI's computers are slower.
         filling.Should().BeLessThan(TimeSpan.FromSeconds(1));
         emptying.Should().BeLessThan(TimeSpan.FromSeconds(1));
     });
 
-    /// <summary>The longest the GUI thread kept other work waiting until <paramref name="isDone"/>.</summary>
-    private static async Task<TimeSpan> LongestWait(Func<bool> isDone) {
+    /// <summary>
+    /// The longest the GUI thread worked while other work waited, until <paramref name="isDone"/>: not the time that passed,
+    /// which has what the rest of the computer does in it.
+    /// </summary>
+    private static async Task<TimeSpan> LongestTurn(Func<bool> isDone) {
         var longest = TimeSpan.Zero;
         while (!isDone()) {
-            var before = Stopwatch.GetTimestamp();
+            var before = Gui.ReadProcessorTime();
             await Task.Delay(1);
-            var waited = Stopwatch.GetElapsedTime(before);
-            longest = waited > longest ? waited : longest;
+            var taken = Gui.ReadProcessorTime() - before;
+            longest = taken > longest ? taken : longest;
         }
 
         return longest;

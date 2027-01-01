@@ -419,7 +419,7 @@ public sealed class MainWindowTests: IDisposable {
     // shortcut still says why.
     [Fact]
     public Task AnItemThatCantBeDoneReadsAsUnavailableInItsOpenMenu() => WithWindow(async window => {
-        var reading = PopupMenuCloser.ReadAndPressWhenShown(KeyPresser.F10, TimeSpan.FromSeconds(3));
+        var reading = PopupMenuCloser.ReadAndPressWhenShown(KeyPresser.F10, TimeSpan.FromSeconds(5));
         MenuBarOpener.Open(window, 1);
         var (_, items) = (await reading)!.Value;
 

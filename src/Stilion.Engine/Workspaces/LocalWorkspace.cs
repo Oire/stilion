@@ -402,42 +402,26 @@ public sealed class LocalWorkspace: IWorkspace {
     }
 
     /// <inheritdoc/>
-    public Task RenameAsync(string path, string newPath, CancellationToken cancellationToken) {
+    /// <remarks>
+    /// On Windows, an item another process holds for a moment is tried again as a write is, after each of
+    /// <see cref="HeldFileRetryDelays"/>: a folder can't be renamed while any file in it is open, be it by an antivirus
+    /// scanner that reads the one just saved there, or by Stilion itself.
+    /// </remarks>
+    public async Task RenameAsync(string path, string newPath, CancellationToken cancellationToken) {
         ArgumentException.ThrowIfNullOrEmpty(path);
         ArgumentException.ThrowIfNullOrEmpty(newPath);
 
-        return RunAsync(
-            path,
-            () => {
-                if (!Exists(path)) {
-                    throw new WorkspaceException(WorkspaceError.NotFound, path, $"Renaming {path}: it isn't there.");
-                }
+        RetryBudget retries = new(HeldFileRetryDelays, delay);
+        while (true) {
+            try {
+                await RunAsync(path, () => Rename(path, newPath), cancellationToken).ConfigureAwait(false);
+                return;
+            } catch (WorkspaceException error) when (retries.CanWait && IsHeldAgainstRenaming(error)) {
+                // Waited for below.
+            }
 
-                var isSameItem = String.Equals(
-                    Path.GetFullPath(path),
-                    Path.GetFullPath(newPath),
-                    PathComparison
-                );
-                if (!isSameItem) {
-                    ThrowIfTaken(newPath, "Renaming to");
-                }
-
-                ThrowIfParentMissing(newPath, "Renaming to");
-                // A link moves as itself, as a folder when it is a folder's: on Windows, as Windows
-                // made it, even with its target gone; on Linux, as its target is.
-                var isFolder = OperatingSystem.IsWindows() && IsLink(path)
-                    ? IsFolderLink(path)
-                    : Directory.Exists(path);
-                if (isFolder) {
-                    Directory.Move(path, newPath);
-                } else {
-                    File.Move(path, newPath, overwrite: false);
-                }
-
-                return true;
-            },
-            cancellationToken
-        );
+            await retries.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <inheritdoc/>
@@ -543,6 +527,44 @@ public sealed class LocalWorkspace: IWorkspace {
     private static bool IsHeld(Exception exception) =>
         OperatingSystem.IsWindows()
         && exception is IOException { HResult: HResult.SharingViolation or HResult.LockViolation };
+
+    /// <summary>Renames the item at <paramref name="path"/>, once.</summary>
+    private static bool Rename(string path, string newPath) {
+        if (!Exists(path)) {
+            throw new WorkspaceException(WorkspaceError.NotFound, path, $"Renaming {path}: it isn't there.");
+        }
+
+        var isSameItem = String.Equals(
+            Path.GetFullPath(path),
+            Path.GetFullPath(newPath),
+            LocalPathComparison
+        );
+        if (!isSameItem) {
+            ThrowIfTaken(newPath, "Renaming to");
+        }
+
+        ThrowIfParentMissing(newPath, "Renaming to");
+        // A link moves as itself, as a folder when it is a folder's: on Windows, as Windows
+        // made it, even with its target gone; on Linux, as its target is.
+        var isFolder = OperatingSystem.IsWindows() && IsLink(path)
+            ? IsFolderLink(path)
+            : Directory.Exists(path);
+        if (isFolder) {
+            Directory.Move(path, newPath);
+        } else {
+            File.Move(path, newPath, overwrite: false);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="error"/> may say that another process holds the item renamed for now: a sharing or lock
+    /// violation, or, for a folder, access denied, which is all Windows says of an open file in it.
+    /// </summary>
+    private static bool IsHeldAgainstRenaming(WorkspaceException error) =>
+        error.InnerException is { } reason
+        && (IsHeld(reason) || (OperatingSystem.IsWindows() && reason is IOException { HResult: HResult.AccessDenied }));
 
     /// <summary>
     /// Whether moving the temporary file to <paramref name="target"/> failed with

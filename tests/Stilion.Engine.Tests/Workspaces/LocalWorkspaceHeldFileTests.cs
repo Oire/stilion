@@ -7,7 +7,8 @@ namespace Oire.Stilion.Engine.Tests.Workspaces;
 /// Writing a file another process holds for a moment, as an antivirus scanner, the search indexer
 /// or a backup tool does: tried again on Windows for about a second, never on other errors, and
 /// failing as <see cref="WorkspaceError.InUse"/>, with the step and the HRESULT named, when the file
-/// stays held. Reading, renaming and deleting a held file fail as in use at once.
+/// stays held. Renaming waits as long, for a folder with an open file in it too. Reading and deleting a held file fail as in
+/// use at once.
 /// </summary>
 public sealed class LocalWorkspaceHeldFileTests: IDisposable {
     private const string WindowsOnly = "Sharing violations, and trying again after one, are Windows'.";
@@ -278,6 +279,61 @@ public sealed class LocalWorkspaceHeldFileTests: IDisposable {
 
         (await rename.Should().ThrowAsync<WorkspaceException>()).Which.Error.Should().Be(WorkspaceError.InUse);
         File.Exists(path).Should().BeTrue();
+        waits.Should().Equal(LocalWorkspace.HeldFileRetryDelays);
+    }
+
+    [Fact]
+    public async Task RenamesAFileHeldForAMoment() {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), WindowsOnly);
+        var holder = Hold(WriteFile("held.txt", "old"), FileShare.ReadWrite);
+        await using var workspace = Workspace(onWait: holder.Dispose);
+
+        await workspace.RenameAsync(Path.Combine(root, "held.txt"), Path.Combine(root, "renamed.txt"), Token);
+
+        (await File.ReadAllTextAsync(Path.Combine(root, "renamed.txt"), Token)).Should().Be("old");
+        waits.Should().ContainSingle();
+    }
+
+    // However the file is shared: Windows refuses to rename a folder while anything in it is open.
+    [Theory]
+    [InlineData(FileShare.Read)]
+    [InlineData(FileShare.ReadWrite | FileShare.Delete)]
+    public async Task RenamesAFolderWhoseFileIsHeldForAMoment(FileShare share) {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), WindowsOnly);
+        var folder = Directory.CreateDirectory(Path.Combine(root, "src")).FullName;
+        var holder = Hold(WriteFile(Path.Combine("src", "main.cs"), "text"), share);
+        await using var workspace = Workspace(onWait: holder.Dispose);
+
+        await workspace.RenameAsync(folder, Path.Combine(root, "code"), Token);
+
+        (await File.ReadAllTextAsync(Path.Combine(root, "code", "main.cs"), Token)).Should().Be("text");
+        waits.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task AFolderWhoseFileStaysHeldKeepsItsName() {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), WindowsOnly);
+        var folder = Directory.CreateDirectory(Path.Combine(root, "src")).FullName;
+        Hold(WriteFile(Path.Combine("src", "main.cs"), "text"), FileShare.Read);
+        await using var workspace = Workspace();
+
+        var rename = () => workspace.RenameAsync(folder, Path.Combine(root, "code"), Token);
+
+        await rename.Should().ThrowAsync<WorkspaceException>();
+        waits.Should().Equal(LocalWorkspace.HeldFileRetryDelays);
+        Directory.Exists(folder).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task RenamingToATakenNameWaitsForNothing() {
+        WriteFile("a.txt", "a");
+        WriteFile("b.txt", "b");
+        await using var workspace = Workspace();
+
+        var rename = () => workspace.RenameAsync(Path.Combine(root, "a.txt"), Path.Combine(root, "b.txt"), Token);
+
+        (await rename.Should().ThrowAsync<WorkspaceException>()).Which.Error.Should().Be(WorkspaceError.AlreadyExists);
+        waits.Should().BeEmpty();
     }
 
     [Fact]

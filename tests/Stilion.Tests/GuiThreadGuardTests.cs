@@ -25,11 +25,25 @@ public sealed class GuiThreadGuardTests {
         (await Gui.Run(() => 5)).Should().Be(5, "the thread takes work again");
     }
 
+    // Nobody closes it, as when whoever should had given up before it came.
+    [Fact]
+    public async Task ADialogNobodyClosesIsClosedAndTheTestFails() {
+        TaskCompletionSource<bool> done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        WxKit.Application.Post(() => {
+            WxKit.MessageBox.Show("Nobody reads it.");
+            done.SetResult(true);
+        });
+
+        var watching = () => GuiThreadGuard.Watch(done.Task, TimeSpan.FromSeconds(1));
+
+        await watching.Should().ThrowAsync<TimeoutException>().WithMessage("*took no work for 1 seconds*It went on*");
+    }
+
     [Fact]
     public async Task WorkThatEndsGivesItsResultOrItsFailure() {
-        (await GuiThreadGuard.Watch(Task.FromResult(5))).Should().Be(5);
+        (await GuiThreadGuard.Watch(Task.FromResult(5), TimeSpan.FromSeconds(1))).Should().Be(5);
 
-        var failing = () => GuiThreadGuard.Watch(Task.FromException<int>(new InvalidDataException("the body's own")));
+        var failing = () => GuiThreadGuard.Watch(Task.FromException<int>(new InvalidDataException("the body's own")), TimeSpan.FromSeconds(1));
 
         await failing.Should().ThrowAsync<InvalidDataException>().WithMessage("the body's own");
     }

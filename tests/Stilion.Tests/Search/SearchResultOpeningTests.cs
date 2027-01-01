@@ -609,7 +609,8 @@ public sealed class SearchResultOpeningTests {
         search.Tree.SelectItem(search.ItemOf(match));
 
         var opening = Next(search);
-        await Gui.WaitUntil(() => search.Announcer.Messages.Count > 0);
+        search.Typing.Fire().Should().BeTrue();
+        search.Announcer.Messages.Should().ContainSingle();
         opening.IsCompleted.Should().BeFalse();
         search.FileTexts.Should().BeEmpty();
         reading.SetResult();

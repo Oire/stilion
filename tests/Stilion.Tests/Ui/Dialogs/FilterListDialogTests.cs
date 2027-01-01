@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using AwesomeAssertions;
 using Oire.Stilion.Tests.Accessibility;
 using Oire.Stilion.Tests.Documents;
@@ -296,7 +295,7 @@ public sealed class FilterListDialogTests {
         return Task.CompletedTask;
     });
 
-    // The real timer.
+    // The real timer, which can't end before the last key: they all come in one turn of the GUI thread.
     [Fact]
     public Task SaysTheNumberOnceAfterABurstOfTyping() => Gui.Run(static async () => {
         Frame frame = new(null, nameof(FilterListDialogTests));
@@ -307,7 +306,6 @@ public sealed class FilterListDialogTests {
             dialog.ShowWithoutActivating();
             foreach (var character in "main") {
                 KeyPresser.PressKey(dialog.Filter.NativeHandle, Char.ToUpperInvariant(character), character);
-                await Task.Delay(20);
             }
 
             await Gui.WaitUntil(() => announcer.Messages.Count > 0);
@@ -512,12 +510,13 @@ public sealed class FilterListDialogTests {
     // Windows' list box takes its rows one by one, on the GUI thread, at every key: every item would take seconds.
     [Fact]
     public Task FillingTheListTakesLittleTime() => WithDialog(ManyFiles(50_000), static (dialog, _, _) => {
-        var watch = Stopwatch.StartNew();
-        dialog.SetItems(ManyFiles(50_000, "other"));
-        watch.Stop();
+        var items = ManyFiles(50_000, "other");
+        var before = Gui.ReadProcessorTime();
+        dialog.SetItems(items);
+        var taken = Gui.ReadProcessorTime() - before;
 
         dialog.List.Items.Should().HaveCount(FilterListDialog.MaxRows).And.HaveElementAt(0, "file00000.cs, other");
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(1));
+        taken.Should().BeLessThan(TimeSpan.FromSeconds(1));
         return Task.CompletedTask;
     });
 

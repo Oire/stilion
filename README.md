@@ -381,8 +381,10 @@ that search fail without it.
 Many of the app's tests open windows and some use the clipboard, so `Test-App.ps1` runs them on hidden
 desktops with a clipboard of their own, where they don't disturb you. Don't run them with `dotnet test` unless
 you can spare your screen: the windows then open in front of you, and the clipboard is yours. The Engine's
-tests need no window and run on Linux too. CI runs the same checks on every push to
-`master` and every pull request to it, and the Engine's tests on Linux as well.
+tests need no window and run on Linux too. When a test fails, the script shows its name, its message and its stack.
+
+CI runs the same checks, in the same way, on every push to `master` and every pull request to it, and the Engine's
+tests on Linux as well. A change to documents alone skips them. The check named `passed` says whether all of them were green.
 
 ### Translations
 

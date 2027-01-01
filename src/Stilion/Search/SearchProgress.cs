@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using Oire.Stilion.Documents;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Panes;
 using WxKit;
@@ -31,7 +32,7 @@ internal sealed class SearchProgress: IDisposable {
 
     private readonly MainWindow window;
     private readonly SearchPane pane;
-    private readonly Timer timer = new();
+    private IDelayTimer timer = new DelayTimer();
     private long started;
 
     /// <summary>When the number is said next, counted from the start.</summary>
@@ -47,11 +48,27 @@ internal sealed class SearchProgress: IDisposable {
 
         this.window = window;
         this.pane = pane;
-        timer.Tick += (_, _) => Show(Stopwatch.GetElapsedTime(started));
+        timer.Elapsed += OnElapsed;
     }
 
     /// <summary>Whether the number may be said now.</summary>
     public required Func<bool> CanSay { get; init; }
+
+    /// <summary>
+    /// What waits until the number is shown next: WxKit's timer, or one tests fire themselves, so that nothing shows by
+    /// itself however long a test takes. Setting it disposes the one before.
+    /// </summary>
+    internal IDelayTimer Timer {
+        get => timer;
+        set {
+            ArgumentNullException.ThrowIfNull(value);
+
+            timer.Elapsed -= OnElapsed;
+            timer.Dispose();
+            timer = value;
+            timer.Elapsed += OnElapsed;
+        }
+    }
 
     /// <summary>A search starts, in place of the one before, if that hasn't ended.</summary>
     public void Start() {
@@ -61,7 +78,7 @@ internal sealed class SearchProgress: IDisposable {
         said = null;
         // TRANSLATORS: Shown on the search page until the search has ended.
         pane.ShowStatus(_("Searching..."));
-        timer.Start(ShownInterval, oneShot: false);
+        timer.Start(ShownInterval);
     }
 
     /// <summary>The search has ended, or was stopped: whoever knows how shows it.</summary>
@@ -103,6 +120,12 @@ internal sealed class SearchProgress: IDisposable {
 
     /// <inheritdoc/>
     public void Dispose() => timer.Dispose();
+
+    private void OnElapsed(object? sender, EventArgs e) {
+        // First, so that an end of the search as it's shown stops it.
+        timer.Start(ShownInterval);
+        Show(Stopwatch.GetElapsedTime(started));
+    }
 
     /// <summary>"12,400 results in 3 files so far."</summary>
     private string DescribeSoFar() {

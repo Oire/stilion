@@ -180,7 +180,7 @@ The rules most easily broken from outside their area; each is explained, with th
 
 ## Code style
 
-`.editorconfig` is authoritative and `dotnet format Stilion.slnx --verify-no-changes` runs in CI;
+`.editorconfig` is authoritative and `dotnet format Stilion.slnx --verify-no-changes` runs in CI, on Linux;
 run `dotnet format Stilion.slnx` before pushing.
 
 - File-scoped namespaces; namespaces follow folder names under `Oire.Stilion`.
@@ -284,7 +284,7 @@ Two xunit.v3 projects with AwesomeAssertions, run on Microsoft.Testing.Platform 
 - `tests/Stilion.Tests`, the app's, on Windows only: WxKit's GUI-thread harness, and WPF for the UI
   Automation client.
 - `tests/Stilion.Engine.Tests`, the Engine's, with no WxKit and no WPF, so it runs on Windows and,
-  in CI's `engine-linux` job, on Linux: the user's decision, because the Engine and the Agent must
+  in CI's `engine` job, on Linux: the user's decision, because the Engine and the Agent must
   be proved on Linux, where the app's tests can't run. Engine code is tested here.
 
 For both:
@@ -294,7 +294,9 @@ For both:
 - A test that can't pass until a later task is written anyway with `Skip = "Until Task N"`.
 - **Run the app's tests through `./scripts/Test-App.ps1`**, not `dotnet test`: it puts their windows on hidden
   desktops, where they don't flash on the screen or disturb the maintainer's screen reader, away from the
-  user's clipboard. CI, which has nobody at the screen, uses `dotnet test`.
+  user's clipboard. CI runs them through it too.
+- **Never count on time**: a test passes on a computer as slow as it likes. Wait for the state the next line needs
+  (`Gui.WaitUntil`), hold what must not be over yet, and fire the timers yourself (`ManualDelayTimer`).
 - **Never take the foreground**: show windows with `ShowWithoutActivating`, send keys as messages to the
   test's own windows, never through `SendInput`.
 - **The clipboard is the user's**: a test uses it only through `TestClipboard.With`, which puts it back.

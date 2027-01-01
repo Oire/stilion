@@ -1,5 +1,6 @@
 using Oire.Stilion.Search;
 using Oire.Stilion.Services;
+using Oire.Stilion.Tests.Documents;
 using Oire.Stilion.Tests.Ui;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Commands;
@@ -12,6 +13,10 @@ namespace Oire.Stilion.Tests.Search;
 /// A main window, shown in the background, whose search page searches a <see cref="SearchedWorkspace"/>, for a test
 /// that gives the results.
 /// </summary>
+/// <remarks>
+/// Nothing happens as time passes, however slow the computer is: the test says when the user has stopped typing
+/// (<see cref="Typing"/>), and the number of results so far is shown only when it asks (<see cref="SearchProgress.Show"/>).
+/// </remarks>
 internal sealed class SearchWindow {
     /// <summary>The size the window is shown at, in device-independent pixels.</summary>
     private static readonly Size WindowSize = new(900, 650);
@@ -21,11 +26,16 @@ internal sealed class SearchWindow {
         Window = MainWindowBuilder.Build(Announcer, settings: settings);
         Window.Notifications.IsAppActive = static () => true;
         Window.Search.FindWorkspace = () => Workspace;
+        Window.Search.TypingTimer = Typing;
+        Window.Search.Progress.Timer = new ManualDelayTimer();
     }
 
     public CapturingAnnouncer Announcer { get; } = new();
 
     public MainWindow Window { get; }
+
+    /// <summary>The pause after which a search starts by itself: over once the test fires it.</summary>
+    public ManualDelayTimer Typing { get; } = new();
 
     public SearchedWorkspace Workspace { get; }
 

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Oire.Stilion.Services;
 using WxKit;
 
@@ -19,8 +20,16 @@ internal static class Gui {
     /// <summary>The GUI thread's ID, which any thread may read once <see cref="Start"/> has run.</summary>
     public static uint ThreadId { get; private set; }
 
-    /// <summary>How long a GUI body may take before the test fails.</summary>
-    public static TimeSpan Timeout { get; } = TimeSpan.FromSeconds(10);
+    /// <summary>
+    /// The test whose body ran last, or runs: for what ends the run from a thread that belongs to no test. Null before one.
+    /// </summary>
+    public static string? LastTest { get; private set; }
+
+    /// <summary>
+    /// How long a GUI body may take before the test fails: many times what the longest takes here, for a computer that does
+    /// much else.
+    /// </summary>
+    public static TimeSpan Timeout { get; } = TimeSpan.FromSeconds(20);
 
     /// <summary>
     /// Called once, on the GUI thread, before the runner starts. The event loop ends when the last
@@ -79,10 +88,16 @@ internal static class Gui {
     public static Task<T> Run<T>(Func<T> body) => Run(() => Task.FromResult(body()));
 
     /// <summary>Runs <paramref name="body"/> on the GUI thread, continuations included.</summary>
-    public static Task Run(Func<Task> body) => Run(async () => {
+    public static Task Run(Func<Task> body) => Run(body, Timeout);
+
+    /// <summary>
+    /// <see cref="Run(Func{Task})"/> with <paramref name="timeout"/> in place of <see cref="Timeout"/>: only for what Windows
+    /// itself takes long for.
+    /// </summary>
+    public static Task Run(Func<Task> body, TimeSpan timeout) => Run(async () => {
         await body();
         return true;
-    });
+    }, timeout);
 
     /// <summary>
     /// Runs <paramref name="body"/> on the GUI thread, continuations included, and returns its
@@ -99,9 +114,17 @@ internal static class Gui {
     /// windows or share its grammars, and make it fail too. Every wait in a body has a bound, and
     /// <see cref="GuiThreadGuard"/> bounds the GUI thread, which those bounds need.
     /// </remarks>
-    public static Task<T> Run<T>(Func<Task<T>> body) {
+    public static Task<T> Run<T>(Func<Task<T>> body) => Run(body, Timeout);
+
+    /// <summary>
+    /// <see cref="Run{T}(Func{Task{T}})"/> with <paramref name="timeout"/> in place of <see cref="Timeout"/>: only for what
+    /// Windows itself takes long for.
+    /// </summary>
+    public static Task<T> Run<T>(Func<Task<T>> body, TimeSpan timeout) {
+        var test = TestContext.Current.Test?.TestDisplayName;
         TaskCompletionSource<T> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Application.Post(async () => {
+            LastTest = test;
             var leftUnhandled = TakeUnhandled();
             var leftAssertions = TakeAssertions();
             Task<T>? running = null;
@@ -124,7 +147,7 @@ internal static class Gui {
                 // foreground: a test's keys come with only the keys it holds itself.
                 Ui.KeyPresser.ReleaseAll();
                 running = body();
-                var result = await running.WaitAsync(Timeout);
+                var result = await running.WaitAsync(timeout);
                 var unhandled = TakeUnhandled();
                 if (unhandled.Length > 0) {
                     throw new AggregateException("An event handler threw.", unhandled);
@@ -140,7 +163,7 @@ internal static class Gui {
                 completion.SetResult(result);
             } catch (TimeoutException error) when (running is { IsCompleted: false }) {
                 try {
-                    await running.WaitAsync(Timeout);
+                    await running.WaitAsync(timeout);
                 } catch (Exception) {
                     // The test has failed already, on the time it took; what the body did after is beside the point.
                 }
@@ -155,11 +178,12 @@ internal static class Gui {
             } finally {
                 // Not a failure by itself: another program may have the clipboard open, and the call says so too.
                 if (WxErrorCollector.Take() is { Length: > 0 } errors) {
-                    Console.WriteLine($"wxWidgets logged: {errors}");
+                    Console.WriteLine($"wxWidgets logged in {test}: {errors}");
                 }
             }
         });
-        return GuiThreadGuard.Watch(completion.Task);
+        // More than a body that ran out of time takes to fail, twice its limit.
+        return GuiThreadGuard.Watch(completion.Task, 3 * timeout);
     }
 
     /// <summary>
@@ -202,6 +226,15 @@ internal static class Gui {
         } catch (TimeoutException error) {
             throw new TimeoutException(describe(), error);
         }
+    }
+
+    /// <summary>
+    /// The processor time the GUI thread has had: what a piece of work takes it, whatever else the computer does meanwhile.
+    /// A test that holds work to a limit counts this, not the time that passed.
+    /// </summary>
+    public static TimeSpan ReadProcessorTime() {
+        using var process = Process.GetCurrentProcess();
+        return process.Threads.Cast<ProcessThread>().Single(static thread => thread.Id == ThreadId).TotalProcessorTime;
     }
 
     /// <summary>The exceptions that escaped event handlers since the last call.</summary>

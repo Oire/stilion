@@ -57,7 +57,11 @@ public sealed class SettingsDialogTests: IDisposable {
     /// The frame is shown, so destroying the dialog hides it at once: wxWidgets doesn't hide the last
     /// window shown, which would stay on screen until the next idle time.
     /// </remarks>
-    private Task WithDialog(Func<SettingsDialog, SettingsDialogRecord, Task> body, Func<AppSettings, AppSettings>? start = null) =>
+    private Task WithDialog(
+        Func<SettingsDialog, SettingsDialogRecord, Task> body,
+        Func<AppSettings, AppSettings>? start = null,
+        TimeSpan? timeout = null
+    ) =>
         Gui.Run(async () => {
             Frame frame = new(null, nameof(SettingsDialogTests));
             try {
@@ -79,7 +83,7 @@ public sealed class SettingsDialogTests: IDisposable {
             } finally {
                 frame.Destroy();
             }
-        });
+        }, timeout ?? Gui.Timeout);
 
     private Task WithDialog(Action<SettingsDialog, SettingsDialogRecord> body, Func<AppSettings, AppSettings>? start = null) =>
         WithDialog((dialog, recorded) => {
@@ -564,16 +568,17 @@ public sealed class SettingsDialogTests: IDisposable {
         recorded.Settings.Current.Editor.FontSize.Should().Be(14);
     });
 
-    // Windows' own dialog, whose title is in Windows' language, found by its class alone.
+    // Windows' own dialog, whose title is in Windows' language, found by its class alone. It looks at every font before it
+    // shows, which takes a second on a quick computer and has taken more than 5 on CI.
     [Fact]
     public Task ChangeFontShowsWindowsFontDialogWhichEscapeCancels() => WithDialog(async (dialog, _) => {
-        var escape = DialogCloser.PressWhenShown(KeyPresser.Escape, DialogTimeout, null!, "#32770");
+        var escape = DialogCloser.PressWhenShown(KeyPresser.Escape, 5 * DialogTimeout, null!, DialogCloser.DialogClass);
 
         var chosen = dialog.Editor.AskForFont(new EditorFont("Consolas", 11));
 
         (await escape).Should().BeTrue("the font dialog was shown, and Escape closed it");
         chosen.Should().BeNull();
-    });
+    }, timeout: 6 * DialogTimeout);
 
     [Fact]
     public Task CancelingTheFontDialogChangesNothing() => WithDialog((dialog, recorded) => {

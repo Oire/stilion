@@ -39,7 +39,12 @@ internal sealed class ProgressReader: IDisposable {
                 Dispatcher.Run();
                 NativeMethods.UnhookWinEvent(hook);
             }
-        }) { IsBackground = true, Name = nameof(ProgressReader) };
+        }) {
+            IsBackground = true,
+            Name = nameof(ProgressReader),
+            // What it misses must be the GUI thread's doing, not that of whatever else the computer is busy with.
+            Priority = ThreadPriority.Highest,
+        };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         isReady.Wait();
@@ -69,8 +74,8 @@ internal sealed class ProgressReader: IDisposable {
             if (read.Role == MsaaReader.RoleProgressBar) {
                 readings.Enqueue((read.Name, read.Value, Stopwatch.GetElapsedTime(started)));
             }
-        } catch (Exception error) when (error is InvalidOperationException or COMException) {
-            // The bar went with its dialog.
+        } catch (Exception error) when (error is InvalidOperationException or COMException or ArgumentException) {
+            // The bar went with its dialog, before it was asked or between two questions, which are then invalid arguments.
         }
     }
 }
