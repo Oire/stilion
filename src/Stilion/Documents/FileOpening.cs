@@ -62,6 +62,12 @@ internal sealed class FileOpening: IDisposable {
     /// <summary>Whether the user canceled in the dialog. The focus is back where it was by then.</summary>
     public bool IsCanceled { get; private set; }
 
+    /// <summary>
+    /// What had the focus before the dialog last shown, null when none was: the window may have none as the dialog closes,
+    /// as when the user went to another application meanwhile.
+    /// </summary>
+    public Window? FocusedBefore { get; private set; }
+
     /// <summary>How far the opening has come, in percent; null while nobody can know.</summary>
     public int? Percent { get; private set; }
 
@@ -145,7 +151,7 @@ internal sealed class FileOpening: IDisposable {
             return;
         }
 
-        var focused = MainWindow.FindFocusToGiveBack();
+        FocusedBefore = MainWindow.FindFocusToGiveBack();
         TaskCompletionSource closed = new();
         closing = closed;
         openings.Shown = this;
@@ -156,7 +162,7 @@ internal sealed class FileOpening: IDisposable {
             }
 
             IsCanceled = true;
-            openings.GiveFocusBack(focused);
+            openings.GiveFocusBack(FocusedBefore);
             stopping.Cancel();
         } finally {
             // What waits for it goes on now, in this turn.

@@ -1535,7 +1535,7 @@ internal sealed class DocumentService {
             return false;
         }
 
-        var focused = MainWindow.FindFocusToGiveBack();
+        var focused = opening.FocusedBefore ?? MainWindow.FindFocusToGiveBack();
         if (!Ask(question)) {
             Openings.GiveFocusBack(focused);
             return false;

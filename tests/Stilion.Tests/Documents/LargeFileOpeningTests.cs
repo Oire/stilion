@@ -440,6 +440,22 @@ public sealed class LargeFileOpeningTests: IDisposable {
         window.Page.Editor.IsEditable.Should().BeFalse();
     });
 
+    // The window has no focus to ask for then, as when the user is in another application.
+    [Fact]
+    public Task AQuestionThatFollowsTheDialogAnsweredNoGivesTheFocusBackWhereItWas() => WithWindow(async (window, workspace) => {
+        window.Splitter.ShowPane();
+        window.Explorer.Tree.SetFocus();
+        Answer(window, false);
+
+        var opening = window.Documents.OpenAsync(workspace, WriteFile("a.bin", "this is text \0 and there is more of it\n"));
+        await WaitForDialog(window);
+        workspace.Release();
+
+        (await opening).Should().BeNull();
+        asked.Should().ContainSingle();
+        window.Explorer.Tree.HasFocus.Should().BeTrue();
+    });
+
     [Fact]
     public void AStatusOfTheComputersMemoryIsReal() {
         Oire.Stilion.Interop.MemoryStatus.ReadFree().Should().BePositive().And.BeLessThan(1L << 45);
