@@ -39,7 +39,7 @@ strings and catalogs, letters, right to left, the tests' parts) is listed in Pha
 - `FilterListDialog` is made to be derived from: its items are `FilterListItem`s, its texts `FilterListLabels`, and
   `isLeftToRight` is for names and code. Go to Symbol's items keep the document's order until something is typed; then the
   best match comes first, unless `FindMatches` is overridden, as in `LanguageDialog`.
-- F4 and Shift+F4 are `SearchController.GoAsync`, over `SearchPane.FindMatch` and `SearchPane.Select`. Windows' tree tells
+- F4 and Shift+F4 are `SearchController.GoAsync`, over `SearchResultTree.FindMatch` and its `Select`. Windows' tree tells
   screen readers of an item selected from code wherever the focus is, so `Select` highlights it and selects it only once
   the tree has the focus. The Problems and References pages need the same.
 - `ToolDownloader` and the installer take what `tools.json` pins. `ToolDownloader` extracts `.zip` and `.tar.gz` archives.
