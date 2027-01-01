@@ -38,7 +38,8 @@ internal static class GuiThreadGuard {
             return await work;
         }
 
-        var found = $"The GUI thread took no work for {limit.TotalSeconds} seconds. {Describe()}";
+        // Named here: when the run ends, nothing else says which test was under way.
+        var found = $"The GUI thread took no work for {limit.TotalSeconds} seconds in {TestContext.Current.Test?.TestDisplayName}. {Describe()}";
         Wake();
         if (await EndsWithin(work, RecoveryTime)) {
             _ = work.Exception;

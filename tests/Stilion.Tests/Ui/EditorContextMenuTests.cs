@@ -123,7 +123,8 @@ public sealed class EditorContextMenuTests {
     // menu, so the GUI thread comes back from its loop instead of keeping every test after waiting.
     [Fact]
     public Task AMenuTheKeyLeavesOpenIsEndedAndTheReadFails() => WithWindow(async window => {
-        var read = PopupMenuCloser.ReadAndPressWhenShown(Down, MenuTimeout);
+        // The whole of it passes here.
+        var read = PopupMenuCloser.ReadAndPressWhenShown(Down, TimeSpan.FromSeconds(3));
 
         KeyPresser.OpenContextMenuFromTheKeyboard(window.Editor.NativeHandle);
 

@@ -15,6 +15,9 @@ $ErrorActionPreference = "Stop"
 # Drawing the progress bar makes a download many times slower.
 $ProgressPreference = "SilentlyContinue"
 
+# How many seconds a download that failed waits before it's tried again; the tests', which fail on purpose, wait less.
+$retryInterval = 15
+
 $manifestPath = Join-Path (Split-Path $PSScriptRoot -Parent) "src/Stilion/Tools/tools.json"
 
 function Get-ToolManifest {
@@ -60,7 +63,7 @@ function Save-Download {
         [Parameter(Mandatory)][string]$Path
     )
     try {
-        Invoke-WebRequest -Uri $Url -OutFile $Path -MaximumRetryCount 3 -RetryIntervalSec 15
+        Invoke-WebRequest -Uri $Url -OutFile $Path -MaximumRetryCount 3 -RetryIntervalSec $retryInterval
     } catch {
         throw "$Url couldn't be downloaded: $_"
     }
