@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Oire.Stilion.Engine.Ignoring;
 using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Tests.Search;
 using Oire.Stilion.Engine.Workspaces;
@@ -107,10 +108,59 @@ public sealed class LocalWorkspaceSearchTests: IDisposable {
         problems.Should().BeEmpty();
     }
 
+    /// <summary>The files the explorer would show with every folder open, by their paths in the workspace.</summary>
+    private static async Task<string[]> ExploreAsync(LocalWorkspace workspace) {
+        var rules = await IgnoreRules.LoadAsync(workspace, [".git"], Token);
+        List<string> files = [];
+        Queue<string> folders = new([workspace.Root]);
+        while (folders.TryDequeue(out var folder)) {
+            foreach (var entry in await rules.FilterAsync(folder, await workspace.ListAsync(folder, Token), Token)) {
+                if (IgnoreRules.IsFolder(entry.Kind)) {
+                    folders.Enqueue(entry.Path);
+                } else {
+                    files.Add(workspace.GetRelativePath(entry.Path));
+                }
+            }
+        }
+
+        return [.. files.Order(StringComparer.Ordinal)];
+    }
+
+    // The folder opened is in another, whose .gitignore counts only up to the top of a repository. ripgrep by itself would
+    // leave out .gitignore outside one, or take those of every folder above.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("project")]
+    [InlineData("project/app")]
+    public async Task SearchesAndListsWhatTheExplorerShows(string? repository) {
+        if (repository is not null) {
+            Write(Path.Combine(repository, ".git", "config"));
+        }
+
+        Write(".gitignore", "above.txt\n");
+        Write("project/.gitignore", "top.txt\n");
+        Write("project/app/.gitignore", "own.txt\nout/\n# red\n");
+        Write("project/app/src/.gitignore", "deep.txt\n!own.txt\n# red\n");
+        foreach (var name in (string[])["above.txt", "top.txt", "own.txt", "deep.txt", "kept.txt"]) {
+            Write($"project/app/{name}");
+            Write($"project/app/src/{name}");
+            Write($"project/app/out/{name}");
+        }
+
+        var workspace = CreateWorkspace(Path.Combine(root, "project", "app"));
+
+        var shown = await ExploreAsync(workspace);
+
+        shown.Should().Contain("kept.txt").And.NotContain("own.txt").And.Contain(Path.Combine("src", "own.txt"));
+        shown.Contains("top.txt").Should().Be(repository is null or "project/app");
+        shown.Contains("above.txt").Should().Be(repository is not "");
+        (await ListAsync(workspace)).Should().Equal(shown);
+        (await FindAsync(workspace)).Should().Equal(shown);
+    }
+
     [Fact]
     public async Task ListsTheFilesASearchLooksInto() {
-        Directory.CreateDirectory(Path.Combine(root, ".git"));
-        Write(".git/config");
         Write(".gitignore", "*.log\nout/\n# red\n");
         Write(".hidden/é 😀.txt");
         Write("a.log");

@@ -246,9 +246,9 @@ same order as in the explorer.
 - `src/**/*.cs` is the C# files in the `src` folder of the folder you opened, and in the folders inside it.
 
 **What isn't searched:** the files you hide in Settings, Files, which are hidden in the explorer, in searches and in Quick
-Open alike; the `.git` folder; binary files; and files over 120 MB, which don't open either. In a Git repository, the files
-`.gitignore` hides aren't searched either. In a folder that isn't in one, `.gitignore` doesn't count for searching or for
-Quick Open, though the explorer still follows it; a file named `.ignore`, written the same way, counts everywhere.
+Open alike; the `.git` folder; binary files; and files over 120 MB, which don't open either. The files `.gitignore` hides
+aren't searched either, in a Git repository or not: searches and Quick Open follow it in every folder, as the explorer
+does. A file named `.ignore`, written the same way, counts for searches and Quick Open alone.
 
 **Older encodings:** a search reads files as UTF-8, or as UTF-16 when they have a byte order mark. In a file with a legacy
 encoding, such as Windows-1251 or Windows-1252, it finds only text in unaccented Latin letters, digits and punctuation: it

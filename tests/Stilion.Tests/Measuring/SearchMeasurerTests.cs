@@ -88,7 +88,7 @@ public sealed class SearchMeasurerTests: IDisposable {
     public async Task FailsWhenTheHiddenFolderIsSearched() {
         var project = Path.Combine(folder, "project");
         SampleProject.Create(project, FileCount);
-        Directory.Delete(Path.Combine(project, ".git"));
+        File.Delete(Path.Combine(project, ".gitignore"));
 
         var measure = () => SearchMeasurer.MeasureAsync(project, FileCount, RunCount, TestRipgrep.Require());
 

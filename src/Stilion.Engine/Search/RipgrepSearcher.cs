@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
+using Oire.Stilion.Engine.Ignoring;
 
 namespace Oire.Stilion.Engine.Search;
 
@@ -67,13 +68,14 @@ public sealed class RipgrepSearcher(string executable, bool ignoreCase, Action<s
         };
 
         SearchExcludes settings = new(excludes, ignoreCase);
+        var isInRepository = IsInRepository(root);
         var resultCount = 0;
         var fileCount = 0;
         string? lastPath = null;
         var batches = runner.RunAsync<SearchMatch>(
             root,
             settings.Globs,
-            readable => RipgrepArguments.ForSearch(asked, includes, readable, ignoreCase),
+            readable => RipgrepArguments.ForSearch(asked, includes, readable, ignoreCase, isInRepository),
             (output, writer, token) => ReadMatchesAsync(output, includes, settings, writer, token),
             // The user waits for the first match, which may be the only one for a while.
             new SearchBatcher(BatchSize, BatchInterval, firstAtOnce: true),
@@ -116,15 +118,30 @@ public sealed class RipgrepSearcher(string executable, bool ignoreCase, Action<s
         ArgumentNullException.ThrowIfNull(excludes);
 
         SearchExcludes settings = new(excludes, ignoreCase);
+        var isInRepository = IsInRepository(root);
         return runner.RunAsync<string>(
             root,
             settings.Globs,
-            readable => RipgrepArguments.ForFiles(readable, ignoreCase),
+            readable => RipgrepArguments.ForFiles(readable, ignoreCase, isInRepository),
             (output, writer, token) => ReadPathsAsync(output, settings, writer, token),
             // One file alone is nothing to choose from, and Quick Open would show it for as long as it waits between lists.
             new SearchBatcher(FileBatchSize, BatchInterval, firstAtOnce: false),
             cancellationToken
         );
+    }
+
+    /// <summary>
+    /// Whether <paramref name="folder"/>, or one above it, has <c>.git</c>, a folder or a file, as
+    /// <see cref="IgnoreRules"/> finds the repository for the explorer.
+    /// </summary>
+    private static bool IsInRepository(string folder) {
+        for (var current = folder; current is not null; current = Path.GetDirectoryName(current)) {
+            if (Path.Exists(Path.Combine(current, IgnoreRules.GitFolderName))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

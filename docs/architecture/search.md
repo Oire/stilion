@@ -30,9 +30,13 @@ workspace's machine.
 - **ripgrep reads UTF-8, and UTF-16 with a byte order mark.** In a file with a legacy encoding it finds ASCII text alone,
   and in UTF-16 without the mark nothing, though the editor opens both. Only the README says so: `--encoding` is for all the
   files of a search, so finding the rest would take a second one.
-- **`.gitignore` counts only inside a Git repository**, which is ripgrep's own rule; `.ignore` counts everywhere. The
-  explorer reads `.gitignore` itself (`IgnoreRules`), repository or not. Both leave out what the exclude settings say, and
-  take hidden files in; a search never looks into `.git`, whatever the settings say.
+- **`.gitignore` counts in every folder**, in a Git repository or not, so a search, Quick Open and the explorer, which reads
+  it itself (`IgnoreRules`), show the same files: `LocalWorkspaceSearchTests` compare them. Outside a repository, only the
+  files of the open folder and of those in it count: `--no-require-git` alone would have ripgrep take those of every folder
+  above too, such as one in the user's own folder, and git's for the user. So `--no-ignore-parent` and `--no-ignore-global`
+  go with it, and a `.ignore` above the folder doesn't count there either. In a repository none of the three is given: with
+  the first one, ripgrep wouldn't stop at the repository's top. All leave out what the exclude settings say, and take
+  hidden files in; a search never looks into `.git`, whatever the settings say.
 - **The exclude settings are git patterns, a `!` one taking back what those before it exclude** (`SearchExcludes`). ripgrep
   has nothing like it, so it gets only the patterns after the last `!`, and the files it finds are held to all of them. It
   then looks into the folders the first ones exclude too, which takes longer.

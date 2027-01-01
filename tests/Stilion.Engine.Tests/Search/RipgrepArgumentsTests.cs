@@ -7,7 +7,7 @@ namespace Oire.Stilion.Engine.Tests.Search;
 /// <summary>What ripgrep is started with; <see cref="RipgrepSearcherTests"/> show what it makes of it.</summary>
 public sealed class RipgrepArgumentsTests {
     private static IReadOnlyList<string> ForSearch(SearchQuery query, string[]? excludes = null, bool ignoreCase = false) =>
-        RipgrepArguments.ForSearch(query, new(query.Include, ignoreCase), excludes ?? [], ignoreCase);
+        RipgrepArguments.ForSearch(query, new(query.Include, ignoreCase), excludes ?? [], ignoreCase, isInRepository: true);
 
     [Fact]
     public void SearchesForPlainTextWithoutCaseByDefault() => ForSearch(new("red")).Should().Equal(
@@ -49,11 +49,21 @@ public sealed class RipgrepArgumentsTests {
 
     [Fact]
     public void ListsTheFilesOfTheSameScope() {
-        RipgrepArguments.ForFiles(["**/bin", " "], ignoreCase: false).Should().Equal(
+        RipgrepArguments.ForFiles(["**/bin", " "], ignoreCase: false, isInRepository: true).Should().Equal(
             "--files", "--null", "--no-config", "--hidden", "--glob", "!**/bin", "--glob", "!.git", "."
         );
-        RipgrepArguments.ForFiles(["bin"], ignoreCase: true)
+        RipgrepArguments.ForFiles(["bin"], ignoreCase: true, isInRepository: true)
             .Should().ContainInConsecutiveOrder("--iglob", "!bin", "--iglob", "!.git");
+    }
+
+    [Fact]
+    public void FollowsGitignoreOutsideARepositoryToo() {
+        string[] expected = ["--no-require-git", "--no-ignore-parent", "--no-ignore-global"];
+        SearchQuery query = new("red");
+
+        RipgrepArguments.ForSearch(query, new([], false), [], false, isInRepository: false).Should().ContainInConsecutiveOrder(expected);
+        RipgrepArguments.ForFiles([], false, isInRepository: false).Should().ContainInConsecutiveOrder(expected);
+        ForSearch(query).Should().NotIntersectWith(expected);
     }
 
     [Fact]

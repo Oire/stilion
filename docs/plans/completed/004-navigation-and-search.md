@@ -126,7 +126,7 @@ the bottom pane, and ships `rg.exe` in that installer.
 - ➕ **Ctrl+P is Quick Open.** Stilion doesn't print, in v1 or later as far as anyone plans (the master
   plan's "Not in v1"), so nothing else wants Ctrl+P.
 - **What search searches**: the files ripgrep would, respecting `.gitignore` (ripgrep's own rules, not
-  Phase 1's `IgnoreRules`), plus hidden files, minus `.git` and the exclude settings
+  Phase 1's `IgnoreRules`; ➕ 2027-01-01: outside a Git repository too, Task 14), plus hidden files, minus `.git` and the exclude settings
   (`--glob !pattern`). Results come from the files on disk; matches in an open file with unsaved
   changes may be on other lines, and the pane says so when such a file is in the results.
 - **The search pane** is in the bottom pane, a `Notebook` under the editor tabs, which Phase 4 also
@@ -627,7 +627,8 @@ The bottom pane this task used to add came with Phase 2.
 - [x] `SampleProject.Create(folder, fileCount)`: a deterministic project of `fileCount` source files in
   nested folders, built from `SampleSources`' four languages, with a `.gitignore` hiding one folder.
   ➕ `fileCount` is what a search looks into; the hidden folder's files come on top. An empty `.git` folder makes ripgrep
-  follow the `.gitignore`, and the measurer fails when the hidden folder is searched all the same.
+  follow the `.gitignore` (until Task 14, which needs none), and the measurer fails when the hidden folder is searched all
+  the same.
 - [x] `SearchMeasurer`, reached with `--measure-search --out <file>`: in a 10,000-file sample project,
   times from `SearchAsync`'s start to the first batch, and to the end, for a common word, a rare word,
   a regular expression and a case-sensitive whole word, 10 times each, the first cold; and the time to
@@ -757,8 +758,11 @@ one counts.
   on a moving bar, named and out of Tab's order, and Stop in the place of Search, with a line that says so. The number is said
   after three seconds, then at most every ten. Escape in the page still goes back to the editor.
 - [x] ➕ 2027-01-01: a search starts as the user types, half a second after the last change, from two characters on, with a
-  check box in Settings, Files that turns it off. Nothing of an older text is said while they type on, and a pattern that
+  check box in Settings, Files, that turns it off. Nothing of an older text is said while they type on, and a pattern that
   may be unfinished is only shown until Enter or the button asks.
+- [x] ➕ 2027-01-01: search and Quick Open follow `.gitignore` outside a Git repository too, as the explorer does: the files
+  of the open folder and of those in it, none above (`--no-require-git`, `--no-ignore-parent`, `--no-ignore-global`). In a
+  repository ripgrep's own rules stay, which end at its top.
 
 ## Technical details
 

@@ -37,8 +37,7 @@ internal static class SampleProject {
             throw new ArgumentException("The folder isn't empty.", nameof(folder));
         }
 
-        // ripgrep follows .gitignore only inside a Git repository, and takes a folder with .git in it for one.
-        Directory.CreateDirectory(Path.Combine(folder, ".git"));
+        Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, ".gitignore"), $"/{HiddenFolder}/\n");
 
         for (var index = 0; index < fileCount; index++) {

@@ -331,9 +331,14 @@ public sealed class RipgrepSearcherTests: IDisposable {
     }
 
     // An include given to ripgrep as a glob would bring back what .gitignore hides.
-    [Fact]
-    public async Task NeverFindsWhatGitIgnores() {
-        Directory.CreateDirectory(Path.Combine(root, ".git"));
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NeverFindsWhatGitIgnoresInARepositoryOrNot(bool isRepository) {
+        if (isRepository) {
+            Directory.CreateDirectory(Path.Combine(root, ".git"));
+        }
+
         Write(".gitignore", "*.log\n!kept.log\nout/\n");
         Write("a.log");
         Write("a.txt");
