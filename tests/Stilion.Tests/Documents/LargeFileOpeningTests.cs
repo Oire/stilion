@@ -141,21 +141,41 @@ public sealed class LargeFileOpeningTests: IDisposable {
     });
 
     // The text goes in on the GUI thread, which the screen reader's question waits for. Too seldom free, it would leave the bar
-    // standing, then closed.
+    // standing, then closed. Each piece takes 25 ms here at least, so a turn of 100 ms has four at most, however fast the
+    // computer is, and fewer on a slow one.
     [Fact]
     public async Task AScreenReaderCanFollowTheBarWhileALargeTextGoesIn() {
         using ProgressReader reader = new();
+        List<int> shown = [];
+        var (pieces, atOnce, mostAtOnce) = (0, 0, 0);
         await WithWindow(async (window, workspace) => {
-            workspace.Release();
-            // 12 MB, which take over a second.
-            var path = WriteFile("dump.sql", String.Concat(Enumerable.Repeat(LongText, 21)));
+            window.Documents.PiecewiseLength = 1000;
+            window.Tabs.BeforePiece = () => {
+                shown.Add(window.Documents.Openings.Shown!.Dialog!.Progress.Value);
+                pieces++;
+                mostAtOnce = Math.Max(mostAtOnce, ++atOnce);
+                // Runs once the GUI thread is free, as what answers the screen reader does.
+                Application.Post(() => atOnce = 0);
+                Thread.Sleep(25);
+            };
+            var opening = window.Documents.OpenAsync(workspace, WriteFile("dump.sql", String.Concat(Enumerable.Repeat(LongText, 4))));
+            var dialog = await WaitForDialog(window);
+            // A quarter is read, so there's a percentage to fall back from while the text is decoded.
+            workspace.ReadProgress!.Report(LongText.Length);
+            await Gui.WaitUntil(() => dialog.Progress.Value > 0);
+            shown.Add(dialog.Progress.Value);
 
-            (await window.Documents.OpenAsync(workspace, path)).Should().NotBeNull();
+            workspace.Release();
+            (await opening).Should().NotBeNull();
         });
 
+        pieces.Should().BeGreaterThan(60, "or this test shows nothing");
+        mostAtOnce.Should().BeLessThanOrEqualTo(5, "the GUI thread is free every 100 ms");
+        shown.Should().BeInAscendingOrder("it never falls back");
         var read = reader.Readings.Select(static reading => Int32.Parse(reading.Value!.TrimEnd('%'), CultureInfo.InvariantCulture)).ToList();
         read.Should().BeInAscendingOrder();
-        read.Distinct().Should().HaveCountGreaterThanOrEqualTo(8, "it isn't read by halves");
+        var values = shown.Distinct().ToList();
+        read.Intersect(values).Should().HaveCountGreaterThanOrEqualTo((values.Count + 1) / 2, "it isn't read by halves");
         read[^1].Should().BeGreaterThan(80, "it was followed to the end");
         reader.Readings.Should().OnlyContain(static reading => reading.Name == "Progress:");
         announcer.Messages.Should().BeEmpty("the bar is the screen reader's to read");
