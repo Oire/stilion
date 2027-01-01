@@ -33,8 +33,10 @@ namespace Oire.Stilion.Documents;
 /// <para>
 /// The user has left a document only when the focus is gone from it for good, and because of something they did. As a dialog
 /// closes, the focus may come back, go and come back again in one step; and a dialog that came by itself, such as the one of
-/// a file that opens slowly, takes the focus from a user who went nowhere. So each loss is looked at once the focus has
-/// settled, and one while such a dialog is open, once that is gone (<see cref="BeginInterruption"/>).
+/// a file that opens slowly, takes the focus from a user who went nowhere. Nor is a document to be tidied under the
+/// caret of a user who came back to it while a slow save of another was written. So where the focus is counts as the
+/// document's own save begins, once it has settled and the saves before are done, and a loss while such a dialog is open
+/// waits for that to go (<see cref="BeginInterruption"/>). A document the user is in stays modified until they leave it.
 /// </para>
 /// <para>
 /// A save that works says nothing: the <c>*</c> leaves the tab and the title. One that fails opens no
@@ -203,8 +205,9 @@ internal sealed class AutoSaver: IDisposable {
     }
 
     /// <summary>
-    /// The focus left <paramref name="page"/>'s editor: saves it, tidied as Save does, unless it's held. While a dialog
-    /// that came by itself is open, it waits for that to go (<see cref="EndInterruption"/>).
+    /// The focus left <paramref name="page"/>'s editor: saves it after the saves begun before, tidied as Save does, unless
+    /// it's held, or the focus is back in it by then. While a dialog that came by itself is open, it waits for that to go
+    /// (<see cref="EndInterruption"/>).
     /// </summary>
     /// <returns>A task that completes once the save is done.</returns>
     internal Task SaveOnFocusChangeAsync(EditorPage page) {
@@ -247,7 +250,9 @@ internal sealed class AutoSaver: IDisposable {
 
         List<EditorPage> waiting = [.. left];
         left.Clear();
-        waiting.ForEach(SaveIfLeft);
+        foreach (var page in waiting) {
+            _ = SaveOnFocusChangeAsync(page);
+        }
     }
 
     /// <summary>Stops the timer and follows nothing more.</summary>
@@ -287,7 +292,8 @@ internal sealed class AutoSaver: IDisposable {
     /// <summary>
     /// Saves <paramref name="page"/> without a question; a failure is said and shown once, until a save
     /// of the document works. A page held by now, while the saves before it ran, isn't saved: after a
-    /// delay, it keeps its turn and is tried again after another delay.
+    /// delay, it keeps its turn and is tried again after another delay. Nor is one saved as the focus left it that has the
+    /// focus again: the next loss saves it.
     /// </summary>
     private async Task SaveAsync(EditorPage page, bool tidies) {
         if (isDisposed || page.IsDisposed || !tabs.Pages.Contains(page) || !documents.CanSaveAutomatically(page)) {
@@ -296,6 +302,12 @@ internal sealed class AutoSaver: IDisposable {
 
         if (tidies && interruptions > 0) {
             left.Add(page);
+            return;
+        }
+
+        // Nothing is awaited from here until the text is taken.
+        if (tidies && page.Editor.HasFocus) {
+            logger.Debug("Not saving {Path}: the user is back in it", page.Document.Path);
             return;
         }
 
@@ -349,15 +361,8 @@ internal sealed class AutoSaver: IDisposable {
 
             // Once the focus has gone where it's going, a dialog over the window included; not at all
             // when the application is exiting.
-            Application.TryPost(() => SaveIfLeft(page));
+            Application.TryPost(() => _ = SaveOnFocusChangeAsync(page));
         };
-    }
-
-    /// <summary>Saves <paramref name="page"/>, which the focus left (<see cref="SaveOnFocusChangeAsync"/>), unless it's back.</summary>
-    private void SaveIfLeft(EditorPage page) {
-        if (!page.IsDisposed && !page.Editor.HasFocus) {
-            _ = SaveOnFocusChangeAsync(page);
-        }
     }
 
     private void OnPageAdded(object? sender, EditorPage page) => Follow(page);

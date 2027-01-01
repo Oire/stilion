@@ -122,10 +122,12 @@ these files.
   the file is saved or its tab closes. It reads the file first
   and never writes over one changed or gone since the app read or wrote it (the disk check then
   asks), nor saves a tab restored from its backup before that tab's file is checked. **A lost focus isn't a document left**:
-  as a dialog closes, its window gives the focus back, takes it and gives it again in one step, so each loss is looked at
-  once the focus has settled, and nothing is saved when it's back. Whatever shows a dialog that comes by itself, rather than
-  at once after a command, calls `BeginInterruption` before making it and `EndInterruption` once it's gone, as the update's
-  and the one of a file that opens slowly do. The question about a file changed on disk holds that file's document by itself.
+  as a dialog closes, its window gives the focus back, takes it and gives it again in one step, and the user may be back
+  while a slow save of another document is written. So where the focus is counts as the document's own save begins, and one
+  the user is in by then stays modified, to be saved as they leave it. A save after a delay comes while they type, and
+  leaves the text untidied for that. Whatever shows a dialog that comes by itself, rather than at once after a command,
+  calls `BeginInterruption` before making it and `EndInterruption` once it's gone, as the update's and the one of a file
+  that opens slowly do. The question about a file changed on disk holds that file's document by itself.
 - **Changes on disk.** The explorer (`ExplorerPane`) loads a folder on its first expansion
   (`IWorkspace.ListAsync`) and follows its watch item by item: never rebuilding the tree nor moving
   the expansion, the selection or the focus, except a selected item gone, whose neighbor is said.
