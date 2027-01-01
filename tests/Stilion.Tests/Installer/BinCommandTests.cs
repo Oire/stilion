@@ -22,6 +22,28 @@ public sealed class BinCommandTests: IDisposable {
         run.ExitCode.Should().Be(0);
     }
 
+    // The program may still hold its record as the test finds it.
+    [Fact]
+    public async Task TheRecordIsReadOnceTheProgramHasLetItGo() {
+        var record = Path.Combine(installation.AppFolder, StubProgram.RecordName);
+        Task<StubStart> waiting;
+        using (StreamWriter writer = new(new FileStream(record, FileMode.CreateNew, FileAccess.Write, FileShare.Read))) {
+            await writer.WriteLineAsync("42");
+            await writer.FlushAsync(TestContext.Current.CancellationToken);
+            waiting = installation.WaitForStartAsync();
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+            waiting.Exception.Should().BeNull();
+            waiting.IsCompleted.Should().BeFalse();
+            await writer.WriteLineAsync(@"C:\work");
+            await writer.WriteLineAsync("a.cs");
+        }
+
+        var start = await waiting;
+        start.ProcessId.Should().Be(42);
+        start.CurrentFolder.Should().Be(@"C:\work");
+        start.Arguments.Should().Equal("a.cs");
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("file.cs:12", "file.cs:12")]

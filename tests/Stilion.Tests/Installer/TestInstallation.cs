@@ -127,19 +127,23 @@ internal sealed class TestInstallation: IDisposable {
     public Task<string> RunInTerminalAsync(string commandLine) =>
         PseudoConsole.RunAsync(commandLine, WorkFolder, SearchPath, Timeout);
 
-    /// <summary>What the program recorded, once it has started.</summary>
+    /// <summary>What the program recorded, once it has started and its record can be read whole.</summary>
     public async Task<StubStart> WaitForStartAsync() {
+        var token = TestContext.Current.CancellationToken;
         var watch = Stopwatch.StartNew();
-        while (!File.Exists(Record)) {
-            if (watch.Elapsed > Timeout) {
-                throw new TimeoutException("The command didn't start the program.");
+        while (true) {
+            try {
+                var lines = await File.ReadAllLinesAsync(Record, token);
+                return new StubStart(Int32.Parse(lines[0], provider: null), lines[1], lines[2..]);
+            } catch (IOException error) {
+                // It isn't there yet, or the program still holds it: renaming it, as it does, opens it too.
+                if (watch.Elapsed > Timeout) {
+                    throw new TimeoutException("The command didn't start the program, or its record can't be read.", error);
+                }
             }
 
-            await Task.Delay(20, TestContext.Current.CancellationToken);
+            await Task.Delay(20, token);
         }
-
-        var lines = await File.ReadAllLinesAsync(Record, TestContext.Current.CancellationToken);
-        return new StubStart(Int32.Parse(lines[0], provider: null), lines[1], lines[2..]);
     }
 
     /// <summary>Forgets the program's last start, once it has exited, so the next can be recorded.</summary>
