@@ -1,6 +1,7 @@
 using Oire.Stilion.Documents;
 using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
+using Oire.Stilion.Services.Associations;
 using Oire.Stilion.Tools;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Utils;
@@ -8,7 +9,7 @@ using Oire.Stilion.Utils;
 namespace Oire.Stilion;
 
 /// <summary>
-/// The notifications, the updates and the ripgrep every window shares, made as the settings and the way this copy was
+/// The notifications, the updates, the ripgrep and the file associations every window shares, made as the settings and the way this copy was
 /// started ask: the settings are read each time, so a check box in Settings is in force at once.
 /// </summary>
 /// <remarks>Every member must be called on the GUI thread.</remarks>
@@ -29,6 +30,7 @@ internal sealed class SharedServices: IDisposable {
     /// </param>
     /// <param name="createToasts">Makes what shows Windows notifications, null when none can be; not called for a separate instance.</param>
     /// <param name="createUpdates">Makes what finds updates; not called for a separate instance.</param>
+    /// <param name="associations">What says and changes which files open in Stilion.</param>
     /// <param name="timer">What the background check waits with; WxKit's timer when null.</param>
     /// <param name="clock">What time it is for the background check; the computer's when null.</param>
     public SharedServices(
@@ -38,6 +40,7 @@ internal sealed class SharedServices: IDisposable {
         bool keepsSession,
         Func<IToastPresenter?> createToasts,
         Func<IUpdateService> createUpdates,
+        AssociationService associations,
         IDelayTimer? timer = null,
         TimeProvider? clock = null
     ) {
@@ -45,7 +48,9 @@ internal sealed class SharedServices: IDisposable {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(createToasts);
         ArgumentNullException.ThrowIfNull(createUpdates);
+        ArgumentNullException.ThrowIfNull(associations);
 
+        Associations = associations;
         toasts = isSeparateInstance ? null : createToasts();
         Notifications = new NotificationCenter(toasts, () => settings.Current.Notifications.Toasts);
         // A copy run apart too: it asks no server anything until the user presses the button.
@@ -73,6 +78,9 @@ internal sealed class SharedServices: IDisposable {
 
     /// <summary>What finds ripgrep for every window, and downloads it when the user asks.</summary>
     public RipgrepController Ripgrep { get; }
+
+    /// <summary>Which files open in Stilion, for Settings.</summary>
+    public AssociationService Associations { get; }
 
     /// <summary>The app's updates; null for a copy that never looks for any.</summary>
     public UpdateController? Updates { get; }

@@ -15,6 +15,11 @@ internal static partial class NativeMethods {
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     internal static partial short GetKeyState(int virtualKey);
 
+    /// <summary><c>SendMessageW</c> (<c>WinUser.h</c>), for a tree's <c>TVM_HITTEST</c>, which fills in <paramref name="place"/>.</summary>
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint SendMessage(nint window, int message, nint parameter, ref TreeHitTest place);
+
     /// <summary>
     /// <c>IsWindowEnabled</c> (<c>WinUser.h</c>): whether the window takes input; false while a modal dialog,
     /// one of wxWidgets' or of Windows', waits over it.

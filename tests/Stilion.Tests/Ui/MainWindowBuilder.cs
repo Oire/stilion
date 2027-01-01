@@ -2,6 +2,7 @@ using Oire.Stilion.Coloring;
 using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
+using Oire.Stilion.Tests.Services.Associations;
 using Oire.Stilion.Tools;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Utils;
@@ -42,7 +43,16 @@ internal static class MainWindowBuilder {
             center,
             ripgrep ?? TestRipgrep.Locator
         );
-        MainWindow window = new(shown, settings ?? new SettingsService(shown), _ => captured, grammars, center, ripgrep: controller) {
+        MainWindow window = new(
+            shown,
+            settings ?? new SettingsService(shown),
+            _ => captured,
+            // Settings show and change these, never the user's.
+            FakeAssociationRegistry.CreateService(),
+            grammars,
+            center,
+            ripgrep: controller
+        ) {
             // Never the foreground.
             BringForward = static () => { },
         };

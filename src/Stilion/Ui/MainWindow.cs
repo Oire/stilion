@@ -10,6 +10,7 @@ using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Notifications;
 using Oire.Stilion.Search;
 using Oire.Stilion.Services;
+using Oire.Stilion.Services.Associations;
 using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Services.Session;
 using Oire.Stilion.Tools;
@@ -76,6 +77,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     private readonly AppFolders folders;
     private readonly SettingsService settings;
     private readonly Func<LiveRegion, IAnnouncer> createAnnouncer;
+    private readonly AssociationService associations;
     private readonly GrammarCatalog catalog;
     private readonly ThemeCatalog themes;
     private readonly UpdateController? updates;
@@ -114,6 +116,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <param name="folders">The app's folders, which Help opens.</param>
     /// <param name="settings">The settings, read as they're needed, such as Ctrl+Tab's order.</param>
     /// <param name="prism">The app's one announcer through prism.</param>
+    /// <param name="associations">Which files open in Stilion, which Settings shows and changes.</param>
     /// <param name="grammars">
     /// The app's one catalog of languages (<see cref="CreateGrammars"/>), which every window shares; a
     /// catalog of the window's own when null.
@@ -130,12 +133,13 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         AppFolders folders,
         SettingsService settings,
         PrismAnnouncer prism,
+        AssociationService associations,
         GrammarCatalog? grammars = null,
         NotificationCenter? notifications = null,
         UpdateController? updates = null,
         RipgrepController? ripgrep = null
     )
-        : this(folders, settings, AnnouncerFor(prism), grammars, notifications, updates, ripgrep) { }
+        : this(folders, settings, AnnouncerFor(prism), associations, grammars, notifications, updates, ripgrep) { }
 
     /// <summary>
     /// The app's announcer for a window, made of its live region: <paramref name="prism"/> first, and
@@ -176,13 +180,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <paramref name="createAnnouncer"/> makes of the window's live region, so tests capture the
     /// announcements, and coloring through <paramref name="grammars"/>, which the windows it opens
     /// share, or a catalog of its own when null (<see cref="CreateGrammars"/>), as with
-    /// <paramref name="notifications"/> and <paramref name="ripgrep"/>. It never looks for updates when
+    /// <paramref name="notifications"/> and <paramref name="ripgrep"/>. Settings shows and changes
+    /// <paramref name="associations"/>, which a test makes of its own. It never looks for updates when
     /// <paramref name="updates"/> is null.
     /// </summary>
     internal MainWindow(
         AppFolders folders,
         SettingsService settings,
         Func<LiveRegion, IAnnouncer> createAnnouncer,
+        AssociationService associations,
         GrammarCatalog? grammars = null,
         NotificationCenter? notifications = null,
         UpdateController? updates = null,
@@ -192,10 +198,12 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         ArgumentNullException.ThrowIfNull(folders);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(createAnnouncer);
+        ArgumentNullException.ThrowIfNull(associations);
 
         this.folders = folders;
         this.settings = settings;
         this.createAnnouncer = createAnnouncer;
+        this.associations = associations;
         this.updates = updates;
         BringForward = BringToFront;
         ShowAboutBox = info => AboutBox.Show(info, this);
@@ -2212,7 +2220,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// on View, Theme. The focus goes back where it was as the dialog closes.
     /// </summary>
     private void ShowSettings() {
-        using SettingsDialog dialog = new(this, settings, themes, Announcer);
+        using SettingsDialog dialog = new(this, settings, themes, associations, Announcer);
         dialog.Appearance.ChooseThemeFile = ChooseThemeFile;
         dialog.Appearance.ShowError = ShowError;
         ShowSettingsDialog(dialog);
@@ -2628,7 +2636,9 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// shown with the focus in its editor.
     /// </summary>
     private void OpenNewWindow() {
-        MainWindow window = new(folders, settings, createAnnouncer, catalog, Notifications, updates, RipgrepController) { ShowNewWindow = ShowNewWindow };
+        MainWindow window = new(folders, settings, createAnnouncer, associations, catalog, Notifications, updates, RipgrepController) {
+            ShowNewWindow = ShowNewWindow,
+        };
         Session?.Attach(window);
         WindowOpened?.Invoke(this, window);
         ShowNewWindow(window);

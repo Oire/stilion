@@ -358,7 +358,7 @@
         "preferences",
         "options"
       ],
-      "context": "What the user chooses in Settings; its parts are pages: General, Editor, Appearance, Files"
+      "context": "What the user chooses in Settings; its parts are pages: General, Editor, Appearance, Files, File Associations"
     },
     {
       "term": "interface language",
@@ -696,6 +696,26 @@
     {
       "term": "script, scripting language",
       "context": "A program its language runs as it is, such as .sh or .rb"
+    },
+    {
+      "term": "file type",
+      "avoid": [
+        "extension"
+      ],
+      "context": "What Windows tells files apart by, the end of their names, such as .cs",
+      "notes": "Never an extension, which is a VS Code extension. A kind of file holds several types"
+    },
+    {
+      "term": "file associations",
+      "context": "Which program opens each type of file; a page of Settings"
+    },
+    {
+      "term": "default apps",
+      "avoid": [
+        "default programs"
+      ],
+      "context": "Windows' own page in its settings, where a program is chosen for each type of file",
+      "notes": "In each language, the name Windows gives it"
     }
   ]
 }

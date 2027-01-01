@@ -2,6 +2,7 @@ using System.Text.Json;
 using AwesomeAssertions;
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Services;
+using Oire.Stilion.Services.Associations;
 using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Tests.Accessibility;
 using Oire.Stilion.Ui;
@@ -74,7 +75,13 @@ public sealed class SettingsDialogTests: IDisposable {
 
                 SettingsDialogRecord recorded = new(settings, new CapturingAnnouncer());
                 settings.Changed += (_, e) => recorded.Changed.Add(e.Section);
-                using SettingsDialog dialog = new(frame, settings, new ThemeCatalog(Grammars, folders.Themes), recorded.Announcer);
+                using SettingsDialog dialog = new(
+                    frame,
+                    settings,
+                    new ThemeCatalog(Grammars, folders.Themes),
+                    new AssociationService(recorded.Associations, InstallationScope.User),
+                    recorded.Announcer
+                );
                 dialog.ShowProblem = recorded.Problems.Add;
                 dialog.ShowError = message => throw new InvalidOperationException($"Unexpected error: {message}");
                 dialog.Editor.ChooseFont = _ => throw new InvalidOperationException("The font dialog isn't expected.");
@@ -135,7 +142,7 @@ public sealed class SettingsDialogTests: IDisposable {
         AccessibilityInfo.Of(dialog).Name.Should().Be("Settings");
         dialog.PagesLabel.Label.Should().Be("&Pages:");
         Enumerable.Range(0, dialog.Pages.Pages.Count).Select(dialog.Pages.GetPageText)
-            .Should().Equal("General", "Editor", "Appearance", "Files");
+            .Should().Equal("General", "Editor", "Appearance", "Files", "File Associations");
         dialog.Pages.SelectedIndex.Should().Be(0);
 
         MsaaChecker.ShouldBe(dialog.PageList, MsaaReader.RoleList, "Pages");
@@ -170,23 +177,24 @@ public sealed class SettingsDialogTests: IDisposable {
         await KeyPresser.PostWithControl(dialog.PageList.NativeHandle, PageDown, () => dialog.Pages.SelectedIndex == 2);
         dialog.Pages.SelectedIndex = 3;
         dialog.Files.Excludes.SetFocus();
-        await KeyPresser.PostWithControl(dialog.Files.Excludes.NativeHandle, KeyPresser.Tab, () => dialog.Pages.SelectedIndex == 0);
+        await KeyPresser.PostWithControl(dialog.Files.Excludes.NativeHandle, KeyPresser.Tab, () => dialog.Pages.SelectedIndex == 4);
         dialog.Files.Excludes.Value.Should().NotContain("\t", "Ctrl+Tab chose a page rather than typing a tab");
+        await KeyPresser.PostWithControl(dialog.PageList.NativeHandle, KeyPresser.Tab, () => dialog.Pages.SelectedIndex == 0);
     });
 
     [Fact]
     public Task CtrlShiftTabAndCtrlPageUpChooseThePageBefore() => WithDialog(async (dialog, _) => {
         dialog.PageList.SetFocus();
 
-        await KeyPresser.PostWithControlAndShift(dialog.PageList.NativeHandle, KeyPresser.Tab, () => dialog.Pages.SelectedIndex == 3);
-        await KeyPresser.PostWithControl(dialog.PageList.NativeHandle, PageUp, () => dialog.Pages.SelectedIndex == 2);
+        await KeyPresser.PostWithControlAndShift(dialog.PageList.NativeHandle, KeyPresser.Tab, () => dialog.Pages.SelectedIndex == 4);
+        await KeyPresser.PostWithControl(dialog.PageList.NativeHandle, PageUp, () => dialog.Pages.SelectedIndex == 3);
         HasFocus(dialog.PageList).Should().BeTrue();
     });
 
     [Fact]
     public Task GivesEveryLabelOnAPageAndEveryButtonALetterOfItsOwn() => WithDialog((dialog, _) => {
         List<string> shared = [dialog.PagesLabel.Label, dialog.ApplyButton.Label];
-        foreach (var page in new Window[] { dialog.General, dialog.Editor, dialog.Appearance, dialog.Files }) {
+        foreach (var page in new Window[] { dialog.General, dialog.Editor, dialog.Appearance, dialog.Files, dialog.Associations }) {
             var labels = page.Children
                 .Where(child => child is StaticText or CheckBox or RadioButton or Button)
                 .Select(child => child.Label)

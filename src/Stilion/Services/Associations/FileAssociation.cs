@@ -9,8 +9,15 @@ namespace Oire.Stilion.Services.Associations;
 /// <see cref="AssociationState.ChosenOther"/>; null in the other states, and when Windows has no name for it.
 /// </param>
 internal sealed record FileAssociation(string Extension, AssociationState State, bool IsRegistered, string? Program) {
-    /// <summary>Whether its box is checked: Stilion opens it or is registered for it, so also while Windows has still to ask.</summary>
-    public bool IsChecked => IsRegistered || State is AssociationState.StilionAlone or AssociationState.ChosenStilion;
+    /// <summary>
+    /// Whether its box is checked: Stilion opens it or is registered for it, so also while Windows has still to ask. A type
+    /// the user chose another program for isn't, registered or not, since Stilion doesn't open it.
+    /// </summary>
+    public bool IsChecked => State switch {
+        AssociationState.StilionAlone or AssociationState.ChosenStilion => true,
+        AssociationState.ChosenOther => false,
+        _ => IsRegistered,
+    };
 
     /// <summary>Whether the user chose a program for it in Windows, Stilion or another: only Windows' settings change that.</summary>
     public bool IsChosen => State is AssociationState.ChosenStilion or AssociationState.ChosenOther;

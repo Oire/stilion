@@ -104,7 +104,8 @@ This plan's:
   `TVM_SETEXTENDEDSTYLE` before the tree has any item, and never with `TVS_CHECKBOXES`. The states are 1 for unchecked, 2 for
   checked and 3 for partly checked; wxWidgets' `SetItemState` counts from 0. Pictures of Stilion's own (`SetStateImages`) and
   the state in the item's words are out: see Task 1's results.
-- **A field, "Other extensions"**, takes any the user types, for what no kind has.
+- **A field, "Other file types"**, takes any the user types, for what no kind has. No string of the interface calls the end
+  of a file's name an extension (decided on 2027-01-01), since the glossary keeps the word for VS Code's extensions.
 - **The kinds**, fifteen branches in this order (the user agreed to about so many on 2026-12-31), and only these:
   - Plain text and logs: `.txt`, `.log`
   - Markdown and other markup: `.md`, `.markdown`, `.adoc`, `.textile`, `.om`
@@ -132,7 +133,7 @@ This plan's:
   `.twig`, `.latte`, `.config` and `.resx`. `.config` and `.resx` are XML: Task 2 has them colored as XML, if that's a small change.
 - **Each kind has a ProgID of its own**, so File Explorer's Type column, which screen readers read, says "C# source
   file" rather than the same words for everything.
-- **Other extensions** are typed with spaces or commas between them, with or without the dot. They share one ProgID, and are read
+- **Other file types** are typed with spaces or commas between them, with or without the dot. They share one ProgID, and are read
   back from Stilion's list of what it registered, so the field shows them again. What Windows itself runs (`.exe`, `.com`,
   `.bat`, `.cmd`, `.msi`, `.scr`, `.lnk` and the like) is refused in a sentence; the other types left out above may be typed,
   since the user then means it. The five states hold for these as for the rest.
@@ -147,14 +148,16 @@ This plan's:
   - another program is registered, but the user didn't choose it: Stilion is registered, and Windows asks at the next such file.
     The page says so beforehand
   - the user chose another program: nothing is registered, and the page says that only Windows' settings can change it
-- **A type is checked** when Stilion is registered for it or opens it, so also while Windows has still to ask.
+- **A type is checked** when Stilion is registered for it or opens it, so also while Windows has still to ask. One the user
+  chose another program for is unchecked, even if Stilion is still registered for it, because Stilion doesn't open it
+  (decided on 2027-01-01). It can't be changed on the page.
 - **The installer registers nothing for an extension**, neither in `OpenWithProgids` nor in `Capabilities`: either makes Windows
   ask about files that opened without a question before. Its ProgIDs, which no extension names yet, disturb nothing.
 - **Stilion never works around the user's choice in Windows**: whether there is one is read, never written.
 - **The state is Windows'**, read as the page is first chosen; Stilion's settings file keeps none of it.
 - **Nothing is replaced, so nothing is kept or given back.** Stilion's own list of what it registered is its
   `Capabilities\FileAssociations` under `HKEY_CURRENT_USER`, with the checked types alone, which Windows' page for Stilion
-  needs anyway. The page reads the "Other extensions" from it, and the uninstaller what to take away.
+  needs anyway. The page reads the "Other file types" from it, and the uninstaller what to take away.
 - **Only extensions the user changed are applied**, each on its own; a kind has no state of its own to apply.
 - **Associations are the user's**, written under `HKEY_CURRENT_USER`, also when Stilion is installed for everyone. The ProgIDs
   are the installer's, the capabilities Stilion's.
@@ -238,7 +241,7 @@ With dialog box can no longer be used to change the default program used to open
 Not tried, and not needed by the Decisions: a registration for everyone (`HKEY_LOCAL_MACHINE`), which the installer doesn't make
 for any extension, and a new registration for a type the user has already chosen a program for, which Stilion leaves alone.
 How Windows' question sounds wasn't tried by ear either: it's Windows' own window.
-Whether Stilion shows twice in Open with, by its `Applications` entry and by a ProgID, wasn't tried: Task 4 looks at it.
+Whether Stilion shows twice in Open with, by its `Applications` entry and by a ProgID, wasn't tried here: it shows once (Task 4).
 
 #### Results: the tree
 
@@ -254,7 +257,7 @@ Whether Stilion shows twice in Open with, by its `Applications` entry and by a P
 - In all of them each change raises `EVENT_OBJECT_STATECHANGE` for each item changed.
 - The tree would cycle through all three states by itself on Space. Handling the key in both `KeyDown` and `CharTyped` stops
   that, and each press then counts once. **Clicks weren't tried**: Task 4 finds out what a click on a box does, and keeps the
-  user from choosing the part state with it. WxKit 0.2.0-preview.7 has no event for it; its master has `StateImageClick`.
+  user from choosing the part state with it.
 - **Not settled**: UI Automation. .NET's UI Automation client found no toggle pattern on the items of any of the trees, which may be that
   client's own doing. Narrator wasn't tried.
 
@@ -330,8 +333,8 @@ Whether Stilion shows twice in Open with, by its `Applications` entry and by a P
   default value and `OpenWithProgids`, for the user and for everyone, and every program's `Capabilities`. ProgIDs that
   don't exist are left out.
 - **Once the user chose another program**, as they may when Windows asks about a type Stilion was registered for, the type is
-  still checked, by the Decisions, since Stilion is registered for it. Taking it away then works; registering it is left to
-  Windows. One the user chose Stilion for isn't taken away.
+  unchecked, by the Decisions, though Stilion stays registered for it (`IsRegistered`). `Apply` could still take that away, but
+  the page never asks for it; registering it is left to Windows. One the user chose Stilion for isn't taken away.
 - A type that can't be read is taken for another program's without a name, and a change of it fails and is reported.
 - Asked about a type it has no key for, Windows makes an empty one in the user's `FileExts`. It's Windows' own, and stays.
 - The uninstaller's code is compiled, but has never run: `Test-Installer.ps1` checks it, for one user with the made-up
@@ -341,32 +344,60 @@ Whether Stilion shows twice in Open with, by its `Applications` entry and by a P
 
 #### Files
 - Create: `src/Stilion/Ui/SettingsPages/AssociationsSettingsPage.cs` and its tests
-- Modify: `src/Stilion/Ui/SettingsPages/SettingsPanel.cs`, `src/Stilion/Ui/Dialogs/SettingsDialog.cs`, `QuestionButtons.cs`,
-  `src/Stilion/Ui/MainWindow.cs`, `src/Stilion/Program.cs` and where services are shared, and in the tests
+- Create too: `AssociationTree.cs`, `AssociationToggle.cs`, `FileKindNode.cs`, `FileTypeNode.cs` and `TreeCheckState.cs` beside
+  it, `src/Stilion/Ui/TreeHitTest.cs`, `src/Stilion/Services/Associations/FileTypeParser.cs` and its tests
+- Modify: `src/Stilion/Ui/SettingsPages/SettingsPanel.cs`, `src/Stilion/Ui/Dialogs/SettingsDialog.cs`,
+  `src/Stilion/Ui/MainWindow.cs`, `src/Stilion/Program.cs` and `SharedServices.cs`, and in the tests
   `MainWindowBuilder.cs`, `WindowCatalog.cs`, `LabelFitTests.cs`, `SettingsDialogTests.cs`
+- Modify too: `FileAssociation.cs`, `AssociationService.cs`, `TreeView.cs` of the constants, `Ui/NativeMethods.cs`, `Smoke.cs`,
+  `ColoringMeasurer.cs`, the catalogs and the glossaries, and the tests that make a main window themselves
 
 #### Steps
-- [ ] a tree labeled "Files Stilion opens", its `AccessibleName` the same words, collapsed at first, the first kind selected. A
+- [x] a tree labeled "Files Stilion opens", its `AccessibleName` the same words, collapsed at first, the first kind selected. A
   kind's text is its name alone, such as "C and C++"; an extension's is the extension with the program that has it now, if
   that isn't Stilion, such as ".cs, Visual Studio", and when it's checked all the same, that Windows will ask. Extensions read left to right in Hebrew
-- [ ] Space changes the selected item, as does a click on its box; arrows, letters and Enter do what they do in any tree.
-- [ ] a kind's state follows its extensions at once, and nothing but the item the user is on is announced
-- [ ] the field "Other extensions", after the tree, left to right in Hebrew, with `ClipboardHandler.AttachToField`; what can't be
+- [x] Space changes the selected item, as does a click on its box; arrows, letters and Enter do what they do in any tree.
+- [x] a kind's state follows its extensions at once, and nothing but the item the user is on is announced
+- [x] the field "Other file types", after the tree, left to right in Hebrew, with `ClipboardHandler.AttachToField`; what can't be
   an extension, or what Windows runs, is told on OK and Apply, with the focus back in the field
-- [ ] the boxes are Windows' own, by the Decisions; a click on a box does what Space does, and never chooses the part state
-- [ ] a type the user chose a program for in Windows can't be changed here: Space on it, and on a kind for such a type in it,
+- [x] the boxes are Windows' own, by the Decisions; a click on a box does what Space does, and never chooses the part state
+- [x] a type the user chose a program for in Windows can't be changed here: Space on it, and on a kind for such a type in it,
   says why in a sentence, once, and the kind's other types change
-- [ ] applying comes after the settings are saved, for the extensions the user changed. When Windows will ask about some of
+- [x] applying comes after the settings are saved, for the extensions the user changed. When Windows will ask about some of
   them, the page says so in a sentence before, not in a dialog for each. "Settings applied." is said only when nothing was
   left out; Cancel doesn't undo what Apply did
-- [ ] a button, "Windows' Default Apps...", that opens Stilion's page there, or the general one where Windows has none
-- [ ] coming back to the dialog, the extensions the user hasn't changed are read again before the focus returns; the changed
+- [x] a button, "Windows' Default Apps...", that opens Stilion's page there, or the general one where Windows has none
+- [x] coming back to the dialog, the extensions the user hasn't changed are read again before the focus returns; the changed
   ones, the selected item, what's expanded and the focus stay
-- [ ] a copy that isn't installed: the tree and the field are disabled, and a line above them says why
-- [ ] tests: MSAA names, roles and states, the third one included, and its keys; an untouched page writes and asks nothing; OK
+- [x] a copy that isn't installed: the tree and the field are disabled, and a line above them says why
+- [x] tests: MSAA names, roles and states, the third one included, and its keys; an untouched page writes and asks nothing; OK
   right after Apply writes nothing; the sentences about Windows' question and the user's choice; a click on a box; coming
   back with an unapplied change
-- [ ] validation commands pass
+- [x] validation commands pass
+
+#### Results
+- **A click on a box**, left to Windows, goes through the three states, the part state among them, at each click and at the
+  second of two quick ones, and doesn't select the item. So the tree takes both itself, finds the box with `TVM_HITTEST`,
+  selects the item, and does what Space does. WxKit 0.2.0-preview.7 has an event for it after all, `StateImageClicked`, but it
+  didn't come for clicks sent as messages, which changed the box all the same, so it isn't used.
+- **Nothing is selected until the tree has the focus**; Windows then selects the first kind. Selected earlier, screen readers
+  would be told that it has the focus as the user comes to the page.
+- **A kind with types only Windows changes** is unchecked by Space once all its other types are checked: otherwise it would stay
+  partly checked for ever, and the kind could never be unchecked as a whole.
+- **That Windows asks** is a sentence under the tree, always there, and announced the first time a type is checked that
+  another program is registered for, once for as long as the dialog is open. So there's no question, and `QuestionButtons`
+  has nothing new. Why a type stays as it is takes that sentence's place until the next change, and is announced each time.
+- **A type of a kind typed in the field** is checked in the tree as it's applied, and leaves the field.
+- **What applying left out**, a typed type the user chose a program for, or one Windows refused, is told in one message box
+  after the settings are saved, for OK as for Apply. The boxes then show what Windows has.
+- **A copy that isn't installed** also announces its line as the page is first chosen, since neither the line nor the disabled
+  tree can have the focus. The button for Windows' settings works there too.
+- **Open with shows one Stilion**: with a made-up program, type and ProgID, Windows' own list of the programs for a type
+  (`SHAssocEnumHandlers`) had the program once, whether its `Applications` entry, its ProgID or both named it. Seen in that
+  list alone, not in the Open with window.
+- **MSAA's default action** of an item opens or closes it, and UI Automation has no toggle pattern for it, so no program that
+  reads the screen changes a box behind Stilion's back.
+- In Hebrew the whole tree reads left to right, as the explorer does, so the kinds' names do too.
 
 ### Task 5: The offer at the end of the installation
 

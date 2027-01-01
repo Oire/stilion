@@ -2,13 +2,16 @@ using System.Reflection;
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Services;
+using Oire.Stilion.Services.Associations;
 using Oire.Stilion.Tests.Services;
+using Oire.Stilion.Tests.Services.Associations;
 using Oire.Stilion.Tests.Ui;
 using Oire.Stilion.Tools;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Dialogs;
 using Oire.Stilion.Ui.Panes;
+using Oire.Stilion.Ui.SettingsPages;
 using WxKit;
 using static WxKit.Gettext;
 
@@ -75,10 +78,13 @@ internal static class WindowCatalog {
             return installing.IsCompleted ? throw new InvalidOperationException("The download has ended.") : dialog;
         }),
         ("Opening", static parent => new OpeningDialog(parent, "dump.sql", 40)),
-        ("Settings, General", static parent => Settings(parent, 0)),
-        ("Settings, Editor", static parent => Settings(parent, 1)),
-        ("Settings, Appearance", static parent => Settings(parent, 2)),
-        ("Settings, Files", static parent => Settings(parent, 3)),
+        ("Settings, General", static parent => Settings(parent, static dialog => dialog.General)),
+        ("Settings, Editor", static parent => Settings(parent, static dialog => dialog.Editor)),
+        ("Settings, Appearance", static parent => Settings(parent, static dialog => dialog.Appearance)),
+        ("Settings, Files", static parent => Settings(parent, static dialog => dialog.Files)),
+        ("Settings, File Associations", static parent => Settings(parent, static dialog => dialog.Associations)),
+        ("Settings, File Associations, not installed", static parent =>
+            Settings(parent, static dialog => dialog.Associations, InstallationScope.None)),
     ];
 
     /// <summary>
@@ -188,11 +194,16 @@ internal static class WindowCatalog {
         .Where(static child => child is not (LiveRegion or TopLevelWindow) && child.IsShown)
         .SelectMany(static child => Visible(child).Prepend(child));
 
-    private static SettingsDialog Settings(Window parent, int page) {
+    private static SettingsDialog Settings(
+        Window parent,
+        Func<SettingsDialog, SettingsPanel> page,
+        InstallationScope installation = InstallationScope.User
+    ) {
         var folders = TestFolders.ForRun();
         ThemeCatalog themes = new(Grammars, folders.Themes);
-        SettingsDialog dialog = new(parent, new SettingsService(folders), themes, new CapturingAnnouncer());
-        dialog.Pages.SelectedIndex = page;
+        AssociationService associations = new(new FakeAssociationRegistry(), installation);
+        SettingsDialog dialog = new(parent, new SettingsService(folders), themes, associations, new CapturingAnnouncer());
+        dialog.ShowPage(page(dialog));
         return dialog;
     }
 

@@ -507,7 +507,7 @@ msgstr ""
 
 #. TRANSLATORS: Name the menu and the command, "Open &Folder...", as you translated them.
 #: Search/SearchController.cs:232
-#: Ui/MainWindow.cs:1766
+#: Ui/MainWindow.cs:1774
 msgid "No folder is open. To open one, use Open Folder on the File menu."
 msgstr ""
 
@@ -614,8 +614,8 @@ msgstr[1] ""
 
 #. TRANSLATORS: Also shown by Windows' settings, on Stilion's page of Default apps.
 #. TRANSLATORS: In the About box.
-#: Services/Associations/AssociationService.cs:86
-#: Ui/MainWindow.cs:1441
+#: Services/Associations/AssociationService.cs:108
+#: Ui/MainWindow.cs:1449
 msgid "A light, fast, accessible code editor."
 msgstr ""
 
@@ -1048,7 +1048,7 @@ msgid "&Find Next"
 msgstr ""
 
 #: Ui/Dialogs/FindDialog.cs:64
-#: Ui/MainWindow.cs:1725
+#: Ui/MainWindow.cs:1733
 msgid "Find Pre&vious"
 msgstr ""
 
@@ -1215,7 +1215,7 @@ msgstr ""
 
 #: Ui/Dialogs/QuestionButtons.cs:34
 #: Ui/Dialogs/QuestionButtons.cs:40
-#: Ui/MainWindow.cs:1502
+#: Ui/MainWindow.cs:1510
 msgid "&Save"
 msgstr ""
 
@@ -1226,7 +1226,7 @@ msgid "Do&n't Save"
 msgstr ""
 
 #: Ui/Dialogs/QuestionButtons.cs:37
-#: Ui/MainWindow.cs:1515
+#: Ui/MainWindow.cs:1523
 msgid "Save &As..."
 msgstr ""
 
@@ -1303,26 +1303,27 @@ msgstr ""
 msgid "Save changes to {0} before closing the window?"
 msgstr ""
 
-#. TRANSLATORS: The list of the settings' pages: General, Editor, Appearance, Files.
-#: Ui/Dialogs/SettingsDialog.cs:53
+#. TRANSLATORS: The list of the settings' pages: General, Editor, Appearance, Files, File Associations.
+#: Ui/Dialogs/SettingsDialog.cs:66
 msgid "&Pages:"
 msgstr ""
 
-#: Ui/Dialogs/SettingsDialog.cs:83
+#: Ui/Dialogs/SettingsDialog.cs:112
 msgid "Settings applied."
 msgstr ""
 
-#: Ui/Dialogs/SettingsDialog.cs:113
+#: Ui/Dialogs/SettingsDialog.cs:142
 #: Ui/SettingsPages/AppearanceSettingsPage.cs:75
+#: Ui/SettingsPages/AssociationsSettingsPage.cs:85
 msgid "Settings"
 msgstr ""
 
-#: Ui/Dialogs/SettingsDialog.cs:116
+#: Ui/Dialogs/SettingsDialog.cs:145
 msgid "Pages"
 msgstr ""
 
 #. TRANSLATORS: "It" is Stilion.
-#: Ui/Dialogs/SettingsDialog.cs:181
+#: Ui/Dialogs/SettingsDialog.cs:226
 msgid "Stilion couldn't save the settings, so they last only until it closes."
 msgstr ""
 
@@ -1436,7 +1437,7 @@ msgstr ""
 
 #. TRANSLATORS: {0} is the folder's path.
 #: Ui/FailureMessages.cs:40
-#: Ui/MainWindow.cs:797
+#: Ui/MainWindow.cs:805
 #, csharp-format
 msgid "The folder {0} isn't there anymore."
 msgstr ""
@@ -1673,13 +1674,13 @@ msgid "Code page {0}"
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name. Said when a file takes a while to open.
-#: Ui/MainWindow.cs:1147
+#: Ui/MainWindow.cs:1155
 #, csharp-format
 msgid "Opening {0}."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name, or several with commas between them; the plural counts them.
-#: Ui/MainWindow.cs:1241
+#: Ui/MainWindow.cs:1249
 #, csharp-format
 msgid "Stilion couldn't reopen {0}: it isn't there anymore."
 msgid_plural "Stilion couldn't reopen {0}: they aren't there anymore."
@@ -1688,13 +1689,13 @@ msgstr[1] ""
 
 #. TRANSLATORS: {0} is a file's or a folder's name, or several with commas between them. They may be there still,
 #. but access is denied, or the network doesn't answer.
-#: Ui/MainWindow.cs:1252
+#: Ui/MainWindow.cs:1260
 #, csharp-format
 msgid "Stilion couldn't reopen {0}. The log has the details."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name, or several with commas between them; the plural counts them.
-#: Ui/MainWindow.cs:1257
+#: Ui/MainWindow.cs:1265
 #, csharp-format
 msgid "Stilion couldn't reopen {0}: it's too large, or too little memory is free."
 msgid_plural "Stilion couldn't reopen {0}: they're too large, or too little memory is free."
@@ -1702,395 +1703,395 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. TRANSLATORS: {0} is a file's name, or several with commas between them. "It" is Stilion.
-#: Ui/MainWindow.cs:1267
+#: Ui/MainWindow.cs:1275
 #, csharp-format
 msgid "Stilion couldn't read the unsaved changes to {0}. It will try again next time it starts."
 msgstr ""
 
 #. TRANSLATORS: The window's title: {0} is a file's name, or the folder's when no file is open, {1}
 #. Stilion.
-#: Ui/MainWindow.cs:1427
-#: Ui/MainWindow.cs:2899
+#: Ui/MainWindow.cs:1435
+#: Ui/MainWindow.cs:2909
 #, csharp-format
 msgid "{0} - {1}"
 msgstr ""
 
 #. TRANSLATORS: The window's title: {0} is a file's name, {1} the open folder's, {2} Stilion.
-#: Ui/MainWindow.cs:1429
+#: Ui/MainWindow.cs:1437
 #, csharp-format
 msgid "{0} - {1} - {2}"
 msgstr ""
 
 #. TRANSLATORS: In the About box. The license's name stays in English.
-#: Ui/MainWindow.cs:1443
+#: Ui/MainWindow.cs:1451
 msgid "Licensed under the Apache License, Version 2.0."
 msgstr ""
 
 #. TRANSLATORS: Makes a new file, in a new tab.
-#: Ui/MainWindow.cs:1457
+#: Ui/MainWindow.cs:1465
 msgid "&New"
 msgstr ""
 
-#: Ui/MainWindow.cs:1465
+#: Ui/MainWindow.cs:1473
 msgid "&Open..."
 msgstr ""
 
-#: Ui/MainWindow.cs:1473
+#: Ui/MainWindow.cs:1481
 msgid "Open &Folder..."
 msgstr ""
 
 #. TRANSLATORS: Opens a menu of the files and folders opened most recently.
-#: Ui/MainWindow.cs:1483
+#: Ui/MainWindow.cs:1491
 msgid "Open Recen&t..."
 msgstr ""
 
-#: Ui/MainWindow.cs:1488
+#: Ui/MainWindow.cs:1496
 msgid "No folder or file was opened recently."
 msgstr ""
 
-#: Ui/MainWindow.cs:1494
+#: Ui/MainWindow.cs:1502
 msgid "New Win&dow"
 msgstr ""
 
-#: Ui/MainWindow.cs:1528
+#: Ui/MainWindow.cs:1536
 msgid "Save A&ll"
 msgstr ""
 
 #. TRANSLATORS: Reads the file again from the disk, in another encoding.
-#: Ui/MainWindow.cs:1539
+#: Ui/MainWindow.cs:1547
 msgid "&Reopen with Encoding..."
 msgstr ""
 
-#: Ui/MainWindow.cs:1551
+#: Ui/MainWindow.cs:1559
 msgid "Save &with Encoding..."
 msgstr ""
 
 #. TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
-#: Ui/MainWindow.cs:1560
+#: Ui/MainWindow.cs:1568
 msgid "&LF (Linux and macOS)"
 msgstr ""
 
 #. TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
-#: Ui/MainWindow.cs:1562
+#: Ui/MainWindow.cs:1570
 msgid "&CRLF (Windows)"
 msgstr ""
 
 #. TRANSLATORS: A kind of line ending. The abbreviation stays as it is.
-#: Ui/MainWindow.cs:1564
+#: Ui/MainWindow.cs:1572
 msgid "C&R (classic Mac OS)"
 msgstr ""
 
-#: Ui/MainWindow.cs:1569
+#: Ui/MainWindow.cs:1577
 msgid "&Close Tab"
 msgstr ""
 
-#: Ui/MainWindow.cs:1584
+#: Ui/MainWindow.cs:1592
 msgid "Close W&indow"
 msgstr ""
 
-#: Ui/MainWindow.cs:1595
+#: Ui/MainWindow.cs:1603
 msgid "Settin&gs..."
 msgstr ""
 
-#: Ui/MainWindow.cs:1604
+#: Ui/MainWindow.cs:1612
 msgid "E&xit"
 msgstr ""
 
-#: Ui/MainWindow.cs:1621
+#: Ui/MainWindow.cs:1629
 msgid "&Undo"
 msgstr ""
 
-#: Ui/MainWindow.cs:1638
+#: Ui/MainWindow.cs:1646
 msgid "&Redo"
 msgstr ""
 
-#: Ui/MainWindow.cs:1650
+#: Ui/MainWindow.cs:1658
 msgid "Cu&t"
 msgstr ""
 
-#: Ui/MainWindow.cs:1659
+#: Ui/MainWindow.cs:1667
 msgid "&Copy"
 msgstr ""
 
-#: Ui/MainWindow.cs:1680
+#: Ui/MainWindow.cs:1688
 msgid "&Paste"
 msgstr ""
 
-#: Ui/MainWindow.cs:1690
-#: Ui/MainWindow.cs:2121
+#: Ui/MainWindow.cs:1698
+#: Ui/MainWindow.cs:2129
 msgid "&Delete"
 msgstr ""
 
-#: Ui/MainWindow.cs:1707
+#: Ui/MainWindow.cs:1715
 msgid "&Find..."
 msgstr ""
 
-#: Ui/MainWindow.cs:1716
+#: Ui/MainWindow.cs:1724
 msgid "Find &Next"
 msgstr ""
 
-#: Ui/MainWindow.cs:1734
+#: Ui/MainWindow.cs:1742
 msgid "R&eplace..."
 msgstr ""
 
-#: Ui/MainWindow.cs:1743
+#: Ui/MainWindow.cs:1751
 msgid "Select &All"
 msgstr ""
 
 #. TRANSLATORS: Shows or hides the explorer, the tree of the open folder's files. Not Windows' File
 #. Explorer.
-#: Ui/MainWindow.cs:1757
+#: Ui/MainWindow.cs:1765
 msgid "&Explorer"
 msgstr ""
 
 #. TRANSLATORS: The side bar is the part of the window on the left that holds the explorer.
-#: Ui/MainWindow.cs:1778
+#: Ui/MainWindow.cs:1786
 msgid "Wi&der Side Bar"
 msgstr ""
 
-#: Ui/MainWindow.cs:1780
+#: Ui/MainWindow.cs:1788
 msgid "The side bar can't get any wider."
 msgstr ""
 
-#: Ui/MainWindow.cs:1788
+#: Ui/MainWindow.cs:1796
 msgid "&Narrower Side Bar"
 msgstr ""
 
-#: Ui/MainWindow.cs:1790
+#: Ui/MainWindow.cs:1798
 msgid "The side bar can't get any narrower."
 msgstr ""
 
 #. TRANSLATORS: Shows or hides the panel, the part of the window under the editor.
-#: Ui/MainWindow.cs:1799
+#: Ui/MainWindow.cs:1807
 msgid "P&anel"
 msgstr ""
 
-#: Ui/MainWindow.cs:1812
+#: Ui/MainWindow.cs:1820
 msgid "Talle&r Panel"
 msgstr ""
 
-#: Ui/MainWindow.cs:1814
+#: Ui/MainWindow.cs:1822
 msgid "The panel can't get any taller."
 msgstr ""
 
-#: Ui/MainWindow.cs:1822
+#: Ui/MainWindow.cs:1830
 msgid "&Shorter Panel"
 msgstr ""
 
-#: Ui/MainWindow.cs:1824
+#: Ui/MainWindow.cs:1832
 msgid "The panel can't get any shorter."
 msgstr ""
 
 #. TRANSLATORS: Shows the page of the panel where all the files of the open folder are searched: a noun.
-#: Ui/MainWindow.cs:1833
+#: Ui/MainWindow.cs:1841
 msgid "Sear&ch"
 msgstr ""
 
 #. TRANSLATORS: Shows the list of notifications, in the panel.
-#: Ui/MainWindow.cs:1843
+#: Ui/MainWindow.cs:1851
 msgid "N&otifications"
 msgstr ""
 
 #. TRANSLATORS: Opens a list of every command of the menus, to find one by its name and run it.
-#: Ui/MainWindow.cs:1854
+#: Ui/MainWindow.cs:1862
 msgid "Co&mmand Palette..."
 msgstr ""
 
 #. TRANSLATORS: Moves the focus to the next part of the window: the explorer, the editor or the panel.
-#: Ui/MainWindow.cs:1865
+#: Ui/MainWindow.cs:1873
 msgid "Ne&xt Pane"
 msgstr ""
 
 #. TRANSLATORS: Moves the focus to the part of the window before this one.
-#: Ui/MainWindow.cs:1874
+#: Ui/MainWindow.cs:1882
 msgid "&Previous Pane"
 msgstr ""
 
-#: Ui/MainWindow.cs:1884
+#: Ui/MainWindow.cs:1892
 msgid "&Word Wrap"
 msgstr ""
 
 #. TRANSLATORS: The programming language the open file is colored as.
-#: Ui/MainWindow.cs:1896
+#: Ui/MainWindow.cs:1904
 msgid "Change &Language..."
 msgstr ""
 
 #. TRANSLATORS: Adds a programming language from a VS Code extension.
-#: Ui/MainWindow.cs:1908
+#: Ui/MainWindow.cs:1916
 msgid "&Import Language..."
 msgstr ""
 
 #. TRANSLATORS: On the Theme menu: a light or a dark theme, whichever Windows uses.
-#: Ui/MainWindow.cs:1918
+#: Ui/MainWindow.cs:1926
 msgid "&Follow Windows"
 msgstr ""
 
 #. TRANSLATORS: Adds a color theme from a file.
-#: Ui/MainWindow.cs:1931
+#: Ui/MainWindow.cs:1939
 #: Ui/SettingsPages/AppearanceSettingsPage.cs:70
 msgid "&Import Theme..."
 msgstr ""
 
 #. TRANSLATORS: Finds a file of the open folder by part of its name, and opens it.
-#: Ui/MainWindow.cs:1943
+#: Ui/MainWindow.cs:1951
 msgid "Go to &File..."
 msgstr ""
 
-#: Ui/MainWindow.cs:1952
+#: Ui/MainWindow.cs:1960
 msgid "&Go to Line..."
 msgstr ""
 
 #. TRANSLATORS: Opens the file of the next result of the search in the open folder's files, at that result.
-#: Ui/MainWindow.cs:1962
+#: Ui/MainWindow.cs:1970
 msgid "&Next Search Result"
 msgstr ""
 
-#: Ui/MainWindow.cs:1973
+#: Ui/MainWindow.cs:1981
 msgid "&Previous Search Result"
 msgstr ""
 
-#: Ui/MainWindow.cs:1983
+#: Ui/MainWindow.cs:1991
 msgid "&Next Tab"
 msgstr ""
 
-#: Ui/MainWindow.cs:1992
+#: Ui/MainWindow.cs:2000
 msgid "&Previous Tab"
 msgstr ""
 
-#: Ui/MainWindow.cs:2002
+#: Ui/MainWindow.cs:2010
 msgid "Open &Settings Folder"
 msgstr ""
 
-#: Ui/MainWindow.cs:2009
+#: Ui/MainWindow.cs:2017
 msgid "Open &Log Folder"
 msgstr ""
 
-#: Ui/MainWindow.cs:2016
+#: Ui/MainWindow.cs:2024
 msgid "Check for &Updates"
 msgstr ""
 
-#: Ui/MainWindow.cs:2023
+#: Ui/MainWindow.cs:2031
 msgid "This copy of Stilion doesn't look for updates."
 msgstr ""
 
-#: Ui/MainWindow.cs:2029
+#: Ui/MainWindow.cs:2037
 msgid "&About Stilion"
 msgstr ""
 
-#: Ui/MainWindow.cs:2043
+#: Ui/MainWindow.cs:2051
 msgid "New &File..."
 msgstr ""
 
-#: Ui/MainWindow.cs:2055
+#: Ui/MainWindow.cs:2063
 msgid "New F&older..."
 msgstr ""
 
 #. TRANSLATORS: Shows the file or folder in Windows' File Explorer: use the name Windows gives it.
-#: Ui/MainWindow.cs:2068
+#: Ui/MainWindow.cs:2076
 msgid "&Reveal in File Explorer"
 msgstr ""
 
-#: Ui/MainWindow.cs:2081
+#: Ui/MainWindow.cs:2089
 msgid "Copy &Path"
 msgstr ""
 
 #. TRANSLATORS: The path from the open folder, rather than the whole path.
-#: Ui/MainWindow.cs:2094
+#: Ui/MainWindow.cs:2102
 msgid "Copy Relati&ve Path"
 msgstr ""
 
-#: Ui/MainWindow.cs:2106
+#: Ui/MainWindow.cs:2114
 msgid "Re&name"
 msgstr ""
 
 #. TRANSLATORS: The submenu of the kinds of line endings: LF, CRLF and CR.
-#: Ui/MainWindow.cs:2143
+#: Ui/MainWindow.cs:2151
 msgid "Line &Endings"
 msgstr ""
 
-#: Ui/MainWindow.cs:2166
+#: Ui/MainWindow.cs:2174
 msgid "Word wrap on."
 msgstr ""
 
-#: Ui/MainWindow.cs:2166
+#: Ui/MainWindow.cs:2174
 msgid "Word wrap off."
 msgstr ""
 
 #. TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between
 #. them.
 #. TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between them.
-#: Ui/MainWindow.cs:2255
-#: Ui/MainWindow.cs:2335
+#: Ui/MainWindow.cs:2263
+#: Ui/MainWindow.cs:2343
 #: Ui/SettingsPages/AppearanceSettingsPage.cs:161
 #, csharp-format
 msgid "Imported {0}."
 msgstr ""
 
 #. TRANSLATORS: {0} is a sentence that says why.
-#: Ui/MainWindow.cs:2262
+#: Ui/MainWindow.cs:2270
 #: Ui/SettingsPages/AppearanceSettingsPage.cs:168
 #, csharp-format
 msgid "Stilion couldn't import the theme. {0}"
 msgstr ""
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a file.
-#: Ui/MainWindow.cs:2313
+#: Ui/MainWindow.cs:2321
 msgid "Import Theme"
 msgstr ""
 
 #. TRANSLATORS: A kind of file, in the dialog that chooses one.
-#: Ui/MainWindow.cs:2315
+#: Ui/MainWindow.cs:2323
 msgid "VS Code themes"
 msgstr ""
 
 #. TRANSLATORS: A programming language; {0} is a sentence that says why.
-#: Ui/MainWindow.cs:2342
+#: Ui/MainWindow.cs:2350
 #, csharp-format
 msgid "Stilion couldn't import the language. {0}"
 msgstr ""
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a file. A programming language.
-#: Ui/MainWindow.cs:2421
+#: Ui/MainWindow.cs:2429
 msgid "Import Language"
 msgstr ""
 
 #. TRANSLATORS: A kind of file, in the dialog that chooses one.
-#: Ui/MainWindow.cs:2423
+#: Ui/MainWindow.cs:2431
 msgid "VS Code extensions"
 msgstr ""
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a folder.
-#: Ui/MainWindow.cs:2545
+#: Ui/MainWindow.cs:2553
 msgid "Open Folder"
 msgstr ""
 
 #. TRANSLATORS: {0} is the file's path.
-#: Ui/MainWindow.cs:2603
+#: Ui/MainWindow.cs:2611
 #, csharp-format
 msgid "The file {0} isn't there anymore."
 msgstr ""
 
-#: Ui/MainWindow.cs:2651
+#: Ui/MainWindow.cs:2661
 msgid "The explorer is hidden."
 msgstr ""
 
 #. TRANSLATORS: {0} is a number, the side bar's share of the window's width.
-#: Ui/MainWindow.cs:2665
+#: Ui/MainWindow.cs:2675
 #, csharp-format
 msgid "The side bar takes {0}% of the window."
 msgstr ""
 
-#: Ui/MainWindow.cs:2671
+#: Ui/MainWindow.cs:2681
 msgid "The side bar is hidden."
 msgstr ""
 
-#: Ui/MainWindow.cs:2687
-#: Ui/MainWindow.cs:2824
+#: Ui/MainWindow.cs:2697
+#: Ui/MainWindow.cs:2834
 msgid "The panel is hidden."
 msgstr ""
 
 #. TRANSLATORS: On the status bar; {0} is how many notifications there are.
-#: Ui/MainWindow.cs:2770
+#: Ui/MainWindow.cs:2780
 #, csharp-format
 msgid "{0} notification"
 msgid_plural "{0} notifications"
@@ -2098,30 +2099,30 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. TRANSLATORS: {0} is a number, the panel's share of the window's height.
-#: Ui/MainWindow.cs:2818
+#: Ui/MainWindow.cs:2828
 #, csharp-format
 msgid "The panel takes {0}% of the window."
 msgstr ""
 
 #. TRANSLATORS: The title of Windows' dialog for opening a file.
-#: Ui/MainWindow.cs:2855
+#: Ui/MainWindow.cs:2865
 msgid "Open"
 msgstr ""
 
 #. TRANSLATORS: {0} is a sentence that says why.
-#: Ui/MainWindow.cs:2881
+#: Ui/MainWindow.cs:2891
 #, csharp-format
 msgid "Stilion couldn't create the folder. {0}"
 msgstr ""
 
 #. TRANSLATORS: {0} is the folder's path.
-#: Ui/MainWindow.cs:2888
+#: Ui/MainWindow.cs:2898
 #, csharp-format
 msgid "Windows couldn't open the folder {0}."
 msgstr ""
 
 #. TRANSLATORS: On the status bar: where the insertion point is.
-#: Ui/MainWindow.cs:2949
+#: Ui/MainWindow.cs:2959
 #, csharp-format
 msgid "Line {0}, column {1}"
 msgstr ""
@@ -2493,6 +2494,91 @@ msgstr ""
 #. TRANSLATORS: A page of Settings.
 #: Ui/SettingsPages/AppearanceSettingsPage.cs:86
 msgid "Appearance"
+msgstr ""
+
+#: Ui/SettingsPages/AssociationTree.cs:70
+msgid "Files Stilion opens"
+msgstr ""
+
+#. TRANSLATORS: In place of a program's name that isn't known, after a type of file: ".cs, another program".
+#: Ui/SettingsPages/AssociationTree.cs:94
+msgid "another program"
+msgstr ""
+
+#. TRANSLATORS: A type of file the user wants Stilion to open. {0} is the type, such as .cs, {1} another program that
+#. opens it too. So Windows will ask the user which of the two to use.
+#: Ui/SettingsPages/AssociationTree.cs:98
+#, csharp-format
+msgid "{0}, {1}, Windows will ask"
+msgstr ""
+
+#: Ui/SettingsPages/AssociationsSettingsPage.cs:64
+msgid "&Files Stilion opens:"
+msgstr ""
+
+#. TRANSLATORS: The label of a field for the types of file that the list above it doesn't have, such as .foo.
+#: Ui/SettingsPages/AssociationsSettingsPage.cs:73
+msgid "&Other file types:"
+msgstr ""
+
+#. TRANSLATORS: A button that opens the Default apps page of Windows' settings. "Default apps" as Windows calls it.
+#: Ui/SettingsPages/AssociationsSettingsPage.cs:79
+msgid "&Windows' Default Apps..."
+msgstr ""
+
+#. TRANSLATORS: A page of Settings, where the user chooses which files open in Stilion by themselves.
+#: Ui/SettingsPages/AssociationsSettingsPage.cs:99
+msgid "File Associations"
+msgstr ""
+
+#: Ui/SettingsPages/AssociationsSettingsPage.cs:103
+msgid "This copy of Stilion isn't installed, so it can't change which files Stilion opens."
+msgstr ""
+
+#. TRANSLATORS: "A type" is a type of file, such as .cs.
+#: Ui/SettingsPages/AssociationsSettingsPage.cs:108
+msgid "When other programs can open a type too, Windows asks once which one to use, the next time you open such a file."
+msgstr ""
+
+#. TRANSLATORS: {0} is a type of file, such as .cs, or several with commas between them.
+#: Ui/SettingsPages/AssociationsSettingsPage.cs:153
+#, csharp-format
+msgid "You chose Stilion for {0} files in Windows. Only Windows' settings can change that."
+msgstr ""
+
+#. TRANSLATORS: {0} is a type of file, such as .txt, {1} the name of a program, such as Notepad.
+#: Ui/SettingsPages/AssociationsSettingsPage.cs:158
+#, csharp-format
+msgid "You chose {1} for {0} files in Windows. Only Windows' settings can change that."
+msgstr ""
+
+#. TRANSLATORS: {0} is a type of file, such as .cs, or several with commas between them.
+#: Ui/SettingsPages/AssociationsSettingsPage.cs:160
+#, csharp-format
+msgid "You chose another program for {0} files in Windows. Only Windows' settings can change that."
+msgstr ""
+
+#. TRANSLATORS: {0} is what was typed as a type of file, such as tar.gz. "tmp" is an example of a type,
+#. typed so in every language.
+#: Ui/SettingsPages/AssociationsSettingsPage.cs:201
+#, csharp-format
+msgid "{0} isn't a type of file. Type only what comes after the last dot of a file's name, such as tmp."
+msgstr ""
+
+#. TRANSLATORS: {0} is a type of file Windows itself runs or opens, such as .exe.
+#: Ui/SettingsPages/AssociationsSettingsPage.cs:209
+#, csharp-format
+msgid "Windows needs {0} files for itself, so Stilion can't have them. Take {0} out of the field."
+msgstr ""
+
+#. TRANSLATORS: {0} is a type of file, such as .cs, or several with commas between them.
+#: Ui/SettingsPages/AssociationsSettingsPage.cs:262
+#, csharp-format
+msgid "Stilion couldn't change what opens {0} files. The log has the details."
+msgstr ""
+
+#: Ui/SettingsPages/AssociationsSettingsPage.cs:275
+msgid "Windows couldn't open its settings."
 msgstr ""
 
 #: Ui/SettingsPages/EditorSettingsPage.cs:35

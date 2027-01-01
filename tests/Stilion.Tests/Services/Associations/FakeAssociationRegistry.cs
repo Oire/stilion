@@ -1,3 +1,4 @@
+using Oire.Stilion.Services;
 using Oire.Stilion.Services.Associations;
 using Oire.Stilion.Utils.Constants;
 
@@ -8,6 +9,9 @@ namespace Oire.Stilion.Tests.Services.Associations;
 /// Windows has in the public collections, and reads there what Stilion changed.
 /// </summary>
 internal sealed class FakeAssociationRegistry: IAssociationRegistry {
+    /// <summary>The service of an installed copy over a registry with nothing in it, for a window whose associations don't matter.</summary>
+    public static AssociationService CreateService() => new(new FakeAssociationRegistry(), InstallationScope.User);
+
     /// <summary>The ProgID the user chose for each extension.</summary>
     public Dictionary<string, string> Choices { get; } = [];
 

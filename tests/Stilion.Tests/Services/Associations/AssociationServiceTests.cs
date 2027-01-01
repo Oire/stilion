@@ -95,6 +95,18 @@ public sealed class AssociationServiceTests {
         association.IsChosen.Should().BeTrue();
     }
 
+    // Windows asked, and the user chose the other program: Stilion is still registered, but doesn't open the type.
+    [Fact]
+    public void AProgramChosenAfterStilionWasRegisteredLeavesTheTypeUnchecked() {
+        service.Apply([".txt"], []);
+        registry.Choices[".txt"] = Notepad;
+
+        var association = Read(".txt");
+
+        association.Should().Be(new FileAssociation(".txt", AssociationState.ChosenOther, true, "Notepad"));
+        association.IsChecked.Should().BeFalse();
+    }
+
     // A program that looks like Stilion by its name alone is another.
     [Theory]
     [InlineData("Oire.StilionTools.File")]
@@ -256,5 +268,20 @@ public sealed class AssociationServiceTests {
         registry.OwnList[".old"] = CSharp;
 
         service.ReadOtherExtensions().Should().Equal(".foo", ".old", ".zzz");
+    }
+
+    // --- Windows' settings ---
+
+    [Theory]
+    [InlineData(26100, true, "ms-settings:defaultapps?registeredAppUser=Stilion")]
+    [InlineData(22000, true, "ms-settings:defaultapps?registeredAppUser=Stilion")]
+    [InlineData(22000, false, "ms-settings:defaultapps")]
+    [InlineData(19045, true, "ms-settings:defaultapps")]
+    public void WindowsSettingsHaveAPageForStilionOnceItIsRegistered(int build, bool isRegistered, string address) {
+        if (isRegistered) {
+            service.Apply([".cs"], []);
+        }
+
+        service.GetSettingsAddress(build).Should().Be(address);
     }
 }

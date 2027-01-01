@@ -1,5 +1,6 @@
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Services;
+using Oire.Stilion.Services.Associations;
 using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.SettingsPages;
@@ -9,13 +10,14 @@ using static Oire.Stilion.Utils.Translation;
 namespace Oire.Stilion.Ui.Dialogs;
 
 /// <summary>
-/// File, Settings: the pages General, Editor, Appearance and Files in a list on the left, the page
+/// File, Settings: the pages General, Editor, Appearance, Files and File Associations in a list on the left, the page
 /// chosen on the right, and OK, Cancel and Apply. The pages show the settings in force when it
 /// opened, and nothing changes until OK or Apply, which check every page first: a field that can't
 /// be saved says why, its page is chosen and the field gets the focus, and the dialog stays open.
 /// Cancel, or Escape, closes it and changes nothing more. OK and Apply save through
 /// <see cref="SettingsService.Update"/>, whose <see cref="SettingsService.Changed"/> every open window
-/// follows at once; a new interface language applies at the next start, as the General page says.
+/// follows at once; a new interface language applies at the next start, as the General page says. What a page changes
+/// beside the settings comes last (<see cref="SettingsPanel.ApplyChanges"/>), and Cancel doesn't undo it once it was applied.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -32,15 +34,26 @@ internal sealed class SettingsDialog: Dialog {
     private readonly IAnnouncer announcer;
     private readonly SettingsPanel[] pages;
 
+    /// <summary>Whether another window was active since this one last was.</summary>
+    private bool wasLeft;
+
     /// <summary>Creates the dialog over <paramref name="parent"/>, showing the settings in force.</summary>
     /// <param name="parent">The window it's shown over.</param>
     /// <param name="settings">The settings shown, and saved by OK and Apply.</param>
     /// <param name="themes">The themes the Appearance page lists and imports into.</param>
-    /// <param name="announcer">Says what Apply and Import Theme did.</param>
-    public SettingsDialog(Window parent, SettingsService settings, ThemeCatalog themes, IAnnouncer announcer)
+    /// <param name="associations">Which files open in Stilion, which the File Associations page shows and changes.</param>
+    /// <param name="announcer">Says what Apply and Import Theme did, and what the File Associations page has to say.</param>
+    public SettingsDialog(
+        Window parent,
+        SettingsService settings,
+        ThemeCatalog themes,
+        AssociationService associations,
+        IAnnouncer announcer
+    )
         : base(parent, DialogTitle, style: DialogStyle.Default | DialogStyle.ResizeBorder) {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(themes);
+        ArgumentNullException.ThrowIfNull(associations);
         ArgumentNullException.ThrowIfNull(announcer);
 
         this.settings = settings;
@@ -49,7 +62,7 @@ internal sealed class SettingsDialog: Dialog {
 
         // The label first, though the list is the book's own child: the book is named after it
         // through the label, and its list through AccessibleName.
-        // TRANSLATORS: The list of the settings' pages: General, Editor, Appearance, Files.
+        // TRANSLATORS: The list of the settings' pages: General, Editor, Appearance, Files, File Associations.
         PagesLabel = new StaticText(this, _("&Pages:"));
         Pages = new Listbook(this);
         PageList = Pages.ListView ?? throw new InvalidOperationException("The list book has no list.");
@@ -58,7 +71,8 @@ internal sealed class SettingsDialog: Dialog {
         Editor = new EditorSettingsPage(Pages, current.Editor);
         Appearance = new AppearanceSettingsPage(Pages, current.Appearance, themes, announcer);
         Files = new FilesSettingsPage(Pages, current.Files);
-        pages = [General, Editor, Appearance, Files];
+        Associations = new AssociationsSettingsPage(Pages, associations, announcer);
+        pages = [General, Editor, Appearance, Files, Associations];
         foreach (var page in pages) {
             Pages.AddPage(page, page.Title);
         }
@@ -66,6 +80,21 @@ internal sealed class SettingsDialog: Dialog {
         // The list book leaves the column at its width for any list, too narrow for most languages' titles.
         PageList.SetColumnWidth(0, ListColumnWidth.AutoSize);
         Pages.SelectedIndex = 0;
+        Pages.PageChanged += (_, e) => {
+            e.Skip();
+            TellChosen();
+        };
+        Activated += (_, e) => {
+            // wxWidgets gives the focus back after this.
+            e.Skip();
+            if (e.IsActive && wasLeft) {
+                foreach (var page in pages) {
+                    page.OnReturned();
+                }
+            }
+
+            wasLeft = !e.IsActive;
+        };
 
         var buttons = CreateStdDialogButtonSizer(DialogButtons.Ok | DialogButtons.Cancel | DialogButtons.Apply);
         OkButton = buttons.AffirmativeButton ?? throw new InvalidOperationException("The dialog has no OK button.");
@@ -79,7 +108,7 @@ internal sealed class SettingsDialog: Dialog {
         };
         ApplyButton.Click += (_, _) => {
             // Nothing on the screen changes, so a screen reader user would hear nothing of it.
-            if (Apply()) {
+            if (Save() == true) {
                 announcer.Announce(_("Settings applied."), AnnouncementPriority.Medium);
             }
         };
@@ -136,6 +165,9 @@ internal sealed class SettingsDialog: Dialog {
     /// <summary>The Files page: what the explorer and searches hide, and whether deleting asks.</summary>
     internal FilesSettingsPage Files { get; }
 
+    /// <summary>The File Associations page: which files open in Stilion.</summary>
+    internal AssociationsSettingsPage Associations { get; }
+
     /// <summary>The OK button, the dialog's default.</summary>
     internal Button OkButton { get; }
 
@@ -143,7 +175,7 @@ internal sealed class SettingsDialog: Dialog {
     internal Button ApplyButton { get; }
 
     /// <summary>
-    /// Says why a field can't be saved, before the field gets the focus; tests replace it, since the
+    /// Says why a field can't be saved, before the field gets the focus, or what a page left out; tests replace it, since the
     /// message box waits for the user.
     /// </summary>
     internal Action<string> ShowProblem { get; set; }
@@ -155,22 +187,35 @@ internal sealed class SettingsDialog: Dialog {
     /// What OK and Apply do: checks every page; when one can't be saved, chooses it, says why
     /// (<see cref="ShowProblem"/>), gives its field the focus and says false. Otherwise puts the pages'
     /// fields in force and saves them (<see cref="SettingsService.Update"/>), saying when they couldn't
-    /// be saved or when a new language waits for the next start, and says true.
+    /// be saved or when a new language waits for the next start, then has the pages change what isn't in the settings
+    /// (<see cref="SettingsPanel.ApplyChanges"/>), saying what they left out, and says true.
     /// </summary>
-    internal bool Apply() {
+    internal bool Apply() => Save() is not null;
+
+    /// <summary>Chooses <paramref name="page"/>, as the user does in the list of pages; the focus stays where it is.</summary>
+    internal void ShowPage(SettingsPanel page) {
+        Pages.SelectedIndex = Pages.FindPage(page);
+        // wxWidgets raises no event for a page chosen from code.
+        TellChosen();
+    }
+
+    /// <summary>
+    /// What <see cref="Apply"/> does; says whether no page left anything out, or null when a page can't be saved.
+    /// </summary>
+    private bool? Save() {
         foreach (var page in pages) {
             if (page.Check() is not { } error) {
                 continue;
             }
 
-            Pages.SelectedIndex = Pages.FindPage(page);
+            ShowPage(page);
             ShowProblem(error.Message);
             error.Field.SetFocus();
             if (error.Field is TextCtrl field) {
                 field.SelectAll();
             }
 
-            return false;
+            return null;
         }
 
         var before = settings.Current;
@@ -186,7 +231,9 @@ internal sealed class SettingsDialog: Dialog {
             announcer.Announce(GeneralSettingsPage.RestartNote, AnnouncementPriority.Medium);
         }
 
-        return true;
+        var left = pages.Select(static page => page.ApplyChanges()).OfType<string>().ToList();
+        left.ForEach(ShowProblem);
+        return left.Count == 0;
     }
 
     /// <summary>
@@ -198,4 +245,6 @@ internal sealed class SettingsDialog: Dialog {
         Pages.AdvanceSelection(isForward);
         PageList.SetFocus();
     }
+
+    private void TellChosen() => pages[Pages.SelectedIndex].OnChosen();
 }

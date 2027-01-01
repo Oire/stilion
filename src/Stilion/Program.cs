@@ -3,6 +3,7 @@ using Oire.Stilion.Interop;
 using Oire.Stilion.Measuring;
 using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
+using Oire.Stilion.Services.Associations;
 using Oire.Stilion.Services.Session;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Utils;
@@ -176,7 +177,8 @@ internal static class Program {
                     keepsSession: instance is not null,
                     // For the installed copy alone, which Windows knows by its shortcut.
                     () => ToastPresenter.Create(ToastShortcut.Find(), folders),
-                    () => new UpdateService(folders, UpdateSource.Stilion, new InstallerStarter(), () => language)
+                    () => new UpdateService(folders, UpdateSource.Stilion, new InstallerStarter(), () => language),
+                    new AssociationService(new WindowsAssociationRegistry(), InstalledCopy.Find())
                 );
                 StartWindows(
                     folders,
@@ -232,7 +234,7 @@ internal static class Program {
     /// </summary>
     /// <param name="folders">The app's folders.</param>
     /// <param name="settings">The settings, which every window shares.</param>
-    /// <param name="shared">The notifications, the updates and the ripgrep every window shares, disposed with the last window.</param>
+    /// <param name="shared">The notifications, the updates, the ripgrep and the file associations every window shares, disposed with the last window.</param>
     /// <param name="session">What keeps the session; null when none is kept.</param>
     /// <param name="commandLine">
     /// This copy's command line as <see cref="CommandLineRouter.CreateMessage"/> makes it; null when it
@@ -254,7 +256,16 @@ internal static class Program {
         PrismAnnouncer prism = new();
         try {
             WindowStarter starter = new(
-                () => new MainWindow(folders, settings, prism, grammars, shared.Notifications, shared.Updates, shared.Ripgrep),
+                () => new MainWindow(
+                    folders,
+                    settings,
+                    prism,
+                    shared.Associations,
+                    grammars,
+                    shared.Notifications,
+                    shared.Updates,
+                    shared.Ripgrep
+                ),
                 window => window.ShowWithEditorFocused(),
                 session,
                 () => {

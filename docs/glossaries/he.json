@@ -335,8 +335,8 @@
     {
       "term": "settings",
       "translation": "הגדרות",
-      "context": "What the user chooses in Settings; its parts are pages: General, Editor, Appearance, Files",
-      "notes": "Its parts are עמודים: כללי, עורך, מראה, קבצים"
+      "context": "What the user chooses in Settings; its parts are pages: General, Editor, Appearance, Files, File Associations",
+      "notes": "Its parts are עמודים: כללי, עורך, מראה, קבצים, שיוכי קבצים"
     },
     {
       "term": "interface language",
@@ -680,6 +680,24 @@
       "term": "script, scripting language",
       "translation": "סקריפט, שפת סקריפט",
       "context": "A program its language runs as it is, such as .sh or .rb"
+    },
+    {
+      "term": "file type",
+      "translation": "סוג קובץ",
+      "context": "What Windows tells files apart by, the end of their names, such as .cs",
+      "notes": "The same as a kind of file; קבצים מסוג {0} in a sentence"
+    },
+    {
+      "term": "file associations",
+      "translation": "שיוכי קבצים",
+      "context": "Which program opens each type of file; a page of Settings",
+      "notes": "As Microsoft's שיוכי אפליקציות"
+    },
+    {
+      "term": "default apps",
+      "translation": "אפליקציות ברירת מחדל",
+      "context": "Windows' own page in its settings, where a program is chosen for each type of file",
+      "notes": "Windows' name; definite form אפליקציות ברירת המחדל"
     }
   ]
 }

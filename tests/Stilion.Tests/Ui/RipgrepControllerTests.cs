@@ -3,6 +3,7 @@ using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
 using Oire.Stilion.Tests.Services;
+using Oire.Stilion.Tests.Services.Associations;
 using Oire.Stilion.Tests.Tools;
 using Oire.Stilion.Tools;
 using Oire.Stilion.Ui;
@@ -40,7 +41,16 @@ public sealed class RipgrepControllerTests: IDisposable {
     /// <summary>Runs <paramref name="body"/> with <paramref name="count"/> windows that share <paramref name="controller"/>.</summary>
     private Task WithWindows(int count, RipgrepController controller, Func<List<MainWindow>, Task> body) => Gui.Run(async () => {
         var windows = Enumerable.Range(0, count).Select(_ => {
-            MainWindow window = new(tool.Folders, settings, _ => announcer, null, notifications, null, controller) {
+            MainWindow window = new(
+                tool.Folders,
+                settings,
+                _ => announcer,
+                FakeAssociationRegistry.CreateService(),
+                null,
+                notifications,
+                null,
+                controller
+            ) {
                 BringForward = static () => { },
             };
             MainWindowBuilder.ShowInBackground(window);
@@ -265,7 +275,7 @@ public sealed class RipgrepControllerTests: IDisposable {
     [Fact]
     public Task AWindowSearchesWithTheDownloadedCopyToo() => Gui.Run(() => {
         // With a controller of its own, as the app makes one.
-        MainWindow window = new(tool.Folders, settings, _ => announcer);
+        MainWindow window = new(tool.Folders, settings, _ => announcer, FakeAssociationRegistry.CreateService());
         try {
             var expected = Path.Combine(tool.Folders.GetToolFolder("ripgrep", ToolManifest.Embedded.GetTool("ripgrep").Version), "rg.exe");
 

@@ -34,6 +34,18 @@ internal abstract class SettingsPanel: Panel {
     /// </summary>
     public abstract AppSettings WriteTo(AppSettings settings);
 
+    /// <summary>
+    /// What the page changes beside the settings, once they're saved; says in short sentences what was left out, or null
+    /// when nothing was.
+    /// </summary>
+    public virtual string? ApplyChanges() => null;
+
+    /// <summary>The page was chosen, each time: what takes long to read waits until then.</summary>
+    public virtual void OnChosen() { }
+
+    /// <summary>The user comes back to the dialog from another window, and the focus isn't there yet.</summary>
+    public virtual void OnReturned() { }
+
     /// <summary>The space between the rows, scaled for the DPI.</summary>
     protected int Gap => FromDip(GapWidth);
 
@@ -62,6 +74,24 @@ internal abstract class SettingsPanel: Panel {
         note.Wrap(FromDip(NoteWidth));
         column.Add(note, new SizerFlags().Border(Direction.Top, Gap / 2));
         return note;
+    }
+
+    /// <summary>Adds a note whose text changes (<see cref="SetNote"/>), with room for <paramref name="lines"/> lines.</summary>
+    protected StaticText AddNote(string text, int lines) {
+        var note = AddNote(text);
+        note.MinSize = new Size(-1, lines * GetTextExtent("X").Height);
+        return note;
+    }
+
+    /// <summary>Gives a note another text, wrapped as <see cref="AddNote(String)"/> does.</summary>
+    protected void SetNote(StaticText note, string text) {
+        ArgumentNullException.ThrowIfNull(note);
+
+        note.Label = text;
+        note.Wrap(FromDip(NoteWidth));
+        // A text with more lines than there's room for takes it from the page's other fields.
+        note.MinSize = new Size(-1, Math.Max(note.MinSize.Height, note.BestSize.Height));
+        Layout();
     }
 
     /// <summary>Puts the column on the page with the page's border around it; call it last.</summary>

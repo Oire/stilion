@@ -23,6 +23,12 @@ internal sealed class AssociationService {
     /// <summary>What Windows itself registers Stilion as, once the user picked <c>stilion.exe</c> in Open with.</summary>
     private const string OpenWithProgId = $@"Applications\{App.CommandName}.exe";
 
+    /// <summary>Default apps in Windows' Settings, as Windows opens an address.</summary>
+    private const string SettingsAddress = "ms-settings:defaultapps";
+
+    /// <summary>The build of the first version of Windows 11, whose Settings have a page for each program there.</summary>
+    private const int FirstWindows11Build = 22000;
+
     private readonly ILogger logger = Log.ForContext<AssociationService>();
     private readonly IAssociationRegistry registry;
 
@@ -34,6 +40,9 @@ internal sealed class AssociationService {
         this.registry = registry;
         CanChange = installation != InstallationScope.None;
     }
+
+    /// <summary>The service of a check run, such as <c>--smoke</c>, which changes nothing.</summary>
+    public static AssociationService ForCheckRun() => new(new WindowsAssociationRegistry(), InstallationScope.None);
 
     /// <summary>
     /// Whether this copy may change anything: only the installed one, since the ProgIDs are the installer's and open
@@ -57,6 +66,19 @@ internal sealed class AssociationService {
         var own = ReadOrNull(registry.ReadOwnList)?.Keys ?? [];
         return [.. own.Where(extension => !ofKinds.Contains(extension)).Order(StringComparer.OrdinalIgnoreCase)];
     }
+
+    /// <summary>
+    /// The address of Stilion's own page under Default apps in Windows' Settings, or of Default apps itself when Windows has
+    /// none for it: before Windows 11, and while Stilion is registered for nothing.
+    /// </summary>
+    public string GetSettingsAddress() => GetSettingsAddress(Environment.OSVersion.Version.Build);
+
+    /// <inheritdoc cref="GetSettingsAddress()"/>
+    /// <param name="build">The build of Windows.</param>
+    internal string GetSettingsAddress(int build) =>
+        build >= FirstWindows11Build && ReadOrNull(registry.ReadOwnList) is { Count: > 0 }
+            ? $"{SettingsAddress}?registeredAppUser={App.Name}"
+            : SettingsAddress;
 
     /// <summary>
     /// Registers Stilion for the types <paramref name="added"/>, and takes that away for <paramref name="removed"/>, each

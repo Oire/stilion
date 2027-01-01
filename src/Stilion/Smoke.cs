@@ -590,7 +590,7 @@ internal static class Smoke {
             registry: null,
             logger: null
         );
-        MainWindow window = new(folders, settings, prism);
+        MainWindow window = new(folders, settings, prism, AssociationService.ForCheckRun());
         try {
             window.ShowWithEditorFocused();
             window.Page.SetLanguage(".cs");
@@ -721,7 +721,7 @@ internal static class Smoke {
             var text = String.Join(ControlText.LineBreak, Lines);
 
             using (SessionService session = new(folders)) {
-                MainWindow window = new(folders, settings, prism);
+                MainWindow window = new(folders, settings, prism, AssociationService.ForCheckRun());
                 try {
                     session.Attach(window);
                     window.Page.Editor.WriteText(text);
@@ -738,7 +738,7 @@ internal static class Smoke {
                 return "Session: the session read back doesn't hold the window's unsaved tab and its language.";
             }
 
-            MainWindow restored = new(folders, settings, prism);
+            MainWindow restored = new(folders, settings, prism, AssociationService.ForCheckRun());
             try {
                 restoring.Attach(restored);
                 var restoringWindow = restored.RestoreAsync(windowState);

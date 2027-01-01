@@ -409,7 +409,7 @@
     {
       "term": "settings",
       "translation": "налаштування",
-      "context": "What the user chooses in Settings; its parts are pages: Загальні, Редактор, Зовнішній вигляд, Файли",
+      "context": "What the user chooses in Settings; its parts are pages: Загальні, Редактор, Зовнішній вигляд, Файли, Зіставлення файлів",
       "notes": "Plural. As in Ondine; not «параметри», which is Windows' own Settings"
     },
     {
@@ -677,6 +677,23 @@
       "term": "script, scripting language",
       "translation": "скрипт, скриптова мова",
       "context": "A program its language runs as it is, such as .sh or .rb"
+    },
+    {
+      "term": "file type",
+      "translation": "тип файлів",
+      "context": "What Windows tells files apart by, the end of their names, such as .cs",
+      "notes": "The same as a kind of file; «файли {0}» in a sentence"
+    },
+    {
+      "term": "file associations",
+      "translation": "зіставлення файлів",
+      "context": "Which program opens each type of file; a page of Settings"
+    },
+    {
+      "term": "default apps",
+      "translation": "програми за замовчуванням",
+      "context": "Windows' own page in its settings, where a program is chosen for each type of file",
+      "notes": "Windows' name"
     }
   ]
 }

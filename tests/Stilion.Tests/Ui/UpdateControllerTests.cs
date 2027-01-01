@@ -4,6 +4,7 @@ using Oire.Stilion.Services;
 using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Tests.Documents;
 using Oire.Stilion.Tests.Services;
+using Oire.Stilion.Tests.Services.Associations;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Dialogs;
@@ -46,7 +47,7 @@ public sealed class UpdateControllerTests: IDisposable {
     public void Dispose() => FolderDeleter.Delete(root);
 
     private MainWindow CreateWindow() {
-        MainWindow window = new(folders, settings, _ => announcer, null, notifications, controller) {
+        MainWindow window = new(folders, settings, _ => announcer, FakeAssociationRegistry.CreateService(), null, notifications, controller) {
             BringForward = static () => { },
             AskToSaveWindow = names => throw new InvalidOperationException($"Asked to save {String.Join(", ", names)}."),
         };

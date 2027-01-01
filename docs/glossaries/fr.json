@@ -472,7 +472,7 @@
         "options",
         "réglages"
       ],
-      "context": "What the user chooses in Settings; its parts are pages: Général, Éditeur, Apparence, Fichiers",
+      "context": "What the user chooses in Settings; its parts are pages: Général, Éditeur, Apparence, Fichiers, Associations de fichiers",
       "notes": "Masculine; from Ondine, Windows and VS Code. Notepad++ says Préférences"
     },
     {
@@ -919,6 +919,24 @@
       "term": "script, scripting language",
       "translation": "script, langage de script",
       "context": "A program its language runs as it is, such as .sh or .rb"
+    },
+    {
+      "term": "file type",
+      "translation": "type de fichier",
+      "context": "What Windows tells files apart by, the end of their names, such as .cs",
+      "notes": "The same as a kind of file; « les fichiers {0} » in a sentence"
+    },
+    {
+      "term": "file associations",
+      "translation": "associations de fichiers",
+      "context": "Which program opens each type of file; a page of Settings",
+      "notes": "Microsoft says « associations d’applications » for programs"
+    },
+    {
+      "term": "default apps",
+      "translation": "applications par défaut",
+      "context": "Windows' own page in its settings, where a program is chosen for each type of file",
+      "notes": "Windows' name"
     }
   ]
 }

@@ -457,8 +457,8 @@
         "Optionen",
         "Voreinstellungen"
       ],
-      "context": "What the user chooses in Settings; its parts are pages: General, Editor, Appearance, Files",
-      "notes": "Plural; the pages („Seiten“) are Allgemein, Editor, Darstellung, Dateien. „Darstellung“ is VS Code's for Appearance"
+      "context": "What the user chooses in Settings; its parts are pages: General, Editor, Appearance, Files, File Associations",
+      "notes": "Plural; the pages („Seiten“) are Allgemein, Editor, Darstellung, Dateien, Dateizuordnungen. „Darstellung“ is VS Code's for Appearance"
     },
     {
       "term": "interface language",
@@ -887,6 +887,24 @@
       "translation": "Skript, Skriptsprache",
       "context": "A program its language runs as it is, such as .sh or .rb",
       "notes": "Plural „Skripte“"
+    },
+    {
+      "term": "file type",
+      "translation": "Dateityp",
+      "context": "What Windows tells files apart by, the end of their names, such as .cs",
+      "notes": "Masculine. „Dateiart“ is a kind of file, with several types; „Dateien vom Typ {0}“ in a sentence"
+    },
+    {
+      "term": "file associations",
+      "translation": "Dateizuordnungen",
+      "context": "Which program opens each type of file; a page of Settings",
+      "notes": "Microsoft says „App-Zuordnungen“ for programs"
+    },
+    {
+      "term": "default apps",
+      "translation": "Standard-Apps",
+      "context": "Windows' own page in its settings, where a program is chosen for each type of file",
+      "notes": "Windows' name"
     }
   ]
 }
