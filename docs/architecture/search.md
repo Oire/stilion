@@ -148,6 +148,8 @@ how it ended, once. It's a page of the panel; `notifications.md` has the rules f
   - When searches start as the user types, that comes after the pause in typing, and "Search cleared." is said once, only if
     the page showed something of a search. Enter in the empty field does it at once, with the setting on or off, and says
     only "Type what to search for."
+  - Hiding the panel, or Stop, before the pause is over clears at once (`SearchController.Leave`), since the pause ends with it.
+    One announcement says all of it: "The panel is hidden. Search cleared."
   - The focus stays where it is. A user who has gone to the tree by then hears the same sentence, and is in the empty tree.
   - A match asked for since the last change of a field still opens once its file is read, though its result has gone; one
     asked for before that doesn't (`openingsAsTyped`).

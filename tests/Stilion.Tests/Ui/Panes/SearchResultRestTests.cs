@@ -136,6 +136,24 @@ public sealed class SearchResultRestTests {
         search.Announcer.Messages.Should().BeEmpty("the screen reader reads the line by itself");
     });
 
+    // Those that F4 went to are shown already, so they don't count among the thousand.
+    [Fact]
+    public Task ResultsGoneToAlreadyDontCountAmongTheThousandMore() => WithOpenFile(2_500, async (search, _, file) => {
+        foreach (var index in (int[])[1_000, 1_500]) {
+            search.Pane.Results.Select(file.Matches[index]);
+            await Settle(search);
+        }
+
+        Texts(search, file).Should().Equal([
+            .. LineTexts(1, 1_001), .. LineTexts(1_501, 1), "Show 1,000 more results, 1,498 left",
+        ]);
+
+        await PressEnterOnRest(search, file);
+
+        search.Pane.Results.Selected.Should().BeSameAs(file.Matches[1_001]);
+        Texts(search, file).Should().Equal([.. LineTexts(1, 2_002), "Show 498 more results"]);
+    });
+
     [Fact]
     public Task TheArrowsGoPastItAndShowNothing() => WithOpenFile(1_500, async (search, _, file) => {
         var tree = search.Tree;
@@ -241,7 +259,9 @@ public sealed class SearchResultRestTests {
         search.Tree.SetFocus();
         search.Pane.Results.Selected.Should().BeSameAs(file.Matches[15_000]);
         listener.Questions.Should().Be(PositionListener.QuestionsPerItem * 1_002);
+        listener.Clear();
         KeyPresser.PressKey(search.Tree.NativeHandle, KeyPresser.UpArrow);
+        search.Pane.Results.Selected.Should().BeSameAs(file.Matches[999]);
         listener.Questions.Should().Be(PositionListener.QuestionsPerItem * 1_002);
     });
 }

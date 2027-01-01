@@ -565,25 +565,26 @@ msgid "The search was stopped."
 msgstr "Поиск остановлен."
 
 #. TRANSLATORS: Said once the user has emptied the field for what to search for: the search page's results, and what it
-#. said of them, are gone, as if nothing had been searched for. Search is a noun.
-#: Search/SearchController.cs:121
+#. said of them, are gone, as if nothing had been searched for. Search is a noun. It's said after "The panel is hidden."
+#. or "The search was stopped." when they did that just after.
+#: Search/SearchController.cs:122
 msgid "Search cleared."
 msgstr "Поиск сброшен."
 
 #. TRANSLATORS: Said, and shown on the search page, when the field for what to search for is empty.
-#: Search/SearchController.cs:146
+#: Search/SearchController.cs:147
 msgid "Type what to search for."
 msgstr "Введите текст, который нужно найти."
 
 #. TRANSLATORS: Name the menu and the command, "Open &Folder...", as you translated them.
-#: Search/SearchController.cs:216 Ui/MainWindow.cs:1765
+#: Search/SearchController.cs:214 Ui/MainWindow.cs:1765
 msgid "No folder is open. To open one, use Open Folder on the File menu."
 msgstr ""
 "Нет открытой папки. Чтобы открыть папку, используйте команду «Открыть папку» "
 "в меню «Файл»."
 
 #. TRANSLATORS: {0} is what the search program says is wrong, in English, such as "unclosed group".
-#: Search/SearchController.cs:266
+#: Search/SearchController.cs:264
 #, csharp-format
 msgid ""
 "There's a mistake in the regular expression or in a file pattern. Ripgrep "
@@ -593,58 +594,58 @@ msgstr ""
 "сообщает: {0}"
 
 #. TRANSLATORS: Next Search Result passed the last result and went on from the first.
-#: Search/SearchController.cs:372
+#: Search/SearchController.cs:394
 msgid "Wrapped to the first result."
 msgstr "Продолжено с первого результата."
 
 #. TRANSLATORS: Previous Search Result passed the first result and went on from the last.
-#: Search/SearchController.cs:374
+#: Search/SearchController.cs:396
 msgid "Wrapped to the last result."
 msgstr "Продолжено с последнего результата."
 
 #. TRANSLATORS: Said for Next Search Result or Previous Search Result.
-#: Search/SearchController.cs:380
+#: Search/SearchController.cs:402
 msgid "No search results."
 msgstr "Нет результатов поиска."
 
 #. TRANSLATORS: {0} is the number of a line, {1} a file's name. Said when a line found by a search was to
 #. be copied, and the file has another one there now.
-#: Search/SearchController.cs:538
+#: Search/SearchController.cs:560
 #, csharp-format
 msgid "Line {0} of {1} has changed since the search."
 msgstr "Строка {0} в файле {1} изменилась после поиска."
 
 #. TRANSLATORS: Said once a line that a search found is on the clipboard: {0} is its number.
-#: Search/SearchController.cs:544
+#: Search/SearchController.cs:566
 #, csharp-format
 msgid "Copied line {0}."
 msgstr "Скопирована строка {0}."
 
 #. TRANSLATORS: Said for Copy in the results of a search: result is a match found, or a file it's in.
-#: Search/SearchController.cs:553
+#: Search/SearchController.cs:575
 msgid "No result is selected."
 msgstr "Результат не выбран."
 
 #. TRANSLATORS: Shown and said after "{0} results in {1}.", of a search in the open folder's files: the
 #. search read the files as they are on disk.
-#: Search/SearchController.cs:611
+#: Search/SearchController.cs:633
 msgid "Unsaved changes may have moved results."
 msgstr "Несохранённые изменения могли сместить результаты."
 
-#: Search/SearchController.cs:633
+#: Search/SearchController.cs:655
 msgid "No results."
 msgstr "Нет результатов."
 
 #. TRANSLATORS: Said once a search found the most results it gives, so there may be more: {0} is that number,
 #. 20,000, and {1} is "{0} files", translated with its own plurals.
-#: Search/SearchController.cs:641
+#: Search/SearchController.cs:663
 #, csharp-format
 msgid "Stopped at {0} results in {1}."
 msgstr "Поиск остановлен на {0} результатах в {1}."
 
 #. TRANSLATORS: Said once a search has ended: {0} is how many matches it found, and {1} is "{0} files",
 #. translated with its own plurals.
-#: Search/SearchController.cs:644
+#: Search/SearchController.cs:666
 #, csharp-format
 msgid "{0} result in {1}."
 msgid_plural "{0} results in {1}."
@@ -654,7 +655,7 @@ msgstr[2] "{0} результатов в {1}."
 
 #. TRANSLATORS: Takes the place of {1} in "{0} results in {1}.", "{0} results in {1} so far." and "Stopped at {0} results
 #. in {1}.": write it in the form it has there, with a preposition that is joined to the number. {0} is how many files.
-#: Search/SearchController.cs:651
+#: Search/SearchController.cs:673
 #, csharp-format
 msgctxt "search results"
 msgid "{0} file"

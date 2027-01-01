@@ -2674,12 +2674,12 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 Navigator.FocusEditor();
             }
 
-            var isSearchStopped = Search.Stop();
+            var ofSearch = Search.Leave();
             PanelSplitter.HidePane();
             var hidden = _("The panel is hidden.");
-            // The page that says so is hidden with it, and the user may still be waiting for the search's end.
+            // The page that shows it is hidden with it, and the user may still be waiting for the search's end.
             Announcer.Announce(
-                isSearchStopped ? Sentences.Join(hidden, SearchController.StoppedText) : hidden,
+                ofSearch.Length > 0 ? Sentences.Join(hidden, ofSearch) : hidden,
                 AnnouncementPriority.Medium
             );
             return;

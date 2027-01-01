@@ -61,6 +61,9 @@ internal sealed class PositionListener: IDisposable {
     /// <summary>How many questions it asked about the items beside the last one the user came to.</summary>
     public int Questions { get; private set; }
 
+    /// <summary>Forgets what it asked until now.</summary>
+    public void Clear() => Questions = 0;
+
     /// <summary>Stops listening.</summary>
     public void Dispose() {
         if (hook != 0) {

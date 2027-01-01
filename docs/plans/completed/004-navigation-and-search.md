@@ -769,7 +769,8 @@ one counts.
   files the tree shows, where up to a batch of them still came.
   ➕ 2027-01-01, the user's decision after trying it with JAWS: an empty field clears the search, as if there had been
   none, and "Search cleared." is said once if there was anything to clear. With the setting off, Enter in the empty field does
-  it, and says "Type what to search for." A single character left still only stops the search, silently.
+  it, and says "Type what to search for." A single character left still only stops the search, silently. Hiding the panel, or
+  Stop, just after the field was emptied clears it too, and says so in the same announcement.
 - [x] ➕ 2027-01-01: search and Quick Open follow `.gitignore` outside a Git repository too, as the explorer does: the files
   of the open folder and of those in it, none above (`--no-require-git`, `--no-ignore-parent`, `--no-ignore-global`). In a
   repository ripgrep's own rules stay, which end at its top.

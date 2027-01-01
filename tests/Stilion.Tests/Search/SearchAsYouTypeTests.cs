@@ -338,6 +338,81 @@ public sealed class SearchAsYouTypeTests {
         ShouldBeClear(search);
     });
 
+    // The typing pause, which would have cleared it, ends with the panel.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task HidingThePanelAsTheFieldIsEmptiedClearsTheSearch(bool hasEnded) => SearchWindow.Run(async search => {
+        search.Open(String.Empty);
+        Type(search, "red");
+        var run = await Pause(search);
+        run.Find("a.cs", 1);
+        await search.WaitForFiles(1);
+        if (hasEnded) {
+            run.End(1, 1);
+            await search.WaitForEnd();
+            search.Announcer.Clear();
+        }
+
+        Type(search, String.Empty);
+        search.Window.Commands.Run(CommandId.Panel);
+
+        run.IsCanceled.Should().Be(!hasEnded);
+        string[] said = [hasEnded ? "The panel is hidden. Search cleared." : "The panel is hidden. The search was stopped. Search cleared."];
+        search.Announcer.Messages.Should().Equal(said);
+        search.Window.Editor.HasFocus.Should().BeTrue();
+        await Task.Delay(Longer);
+        search.Announcer.Messages.Should().Equal(said, "it's said once");
+        ShouldBeClear(search);
+
+        // Nothing is left to clear.
+        search.Window.Commands.Run(CommandId.Search);
+        Type(search, "r");
+        Type(search, String.Empty);
+        search.Window.Commands.Run(CommandId.Panel);
+        search.Announcer.Messages.Should().Equal("The panel is hidden.");
+    });
+
+    [Fact]
+    public Task StopAsTheFieldIsEmptiedClearsTheSearch() => SearchWindow.Run(async search => {
+        search.Open(String.Empty);
+        Type(search, "red");
+        var run = await Pause(search);
+        run.Find("a.cs", 1);
+        await search.WaitForFiles(1);
+        search.Controller.Progress.Show(SearchProgress.LongAfter);
+
+        Type(search, String.Empty);
+        search.Pane.SearchButton!.SetFocus();
+        search.Pane.HandleKey(KeyCode.Return, KeyModifiers.None).Should().BeTrue();
+
+        run.IsCanceled.Should().BeTrue();
+        search.Announcer.Messages.Should().Equal("The search was stopped. Search cleared.");
+        search.Pane.SearchButton.HasFocus.Should().BeTrue();
+        await Task.Delay(Longer);
+        search.Announcer.Messages.Should().ContainSingle();
+        ShouldBeClear(search);
+    });
+
+    // Only an empty field clears: another text is one to come back to, and with the setting off only Enter does it.
+    [Theory]
+    [InlineData("blue", true)]
+    [InlineData("", false)]
+    public Task HidingThePanelOtherwiseKeepsTheResults(string text, bool isOn) => SearchWindow.Run(async search => {
+        search.Open();
+        var run = await search.PressEnter();
+        run.Find("a.cs", 1);
+        run.End(1, 1);
+        await search.WaitForEnd();
+        search.Announcer.Clear();
+
+        Type(search, text);
+        search.Window.Commands.Run(CommandId.Panel);
+
+        search.Announcer.Messages.Should().Equal("The panel is hidden.");
+        search.FileTexts.Should().ContainSingle();
+    }, isOn ? null : Off());
+
     // Enter comes before the typing pause, and what it says is enough.
     [Theory]
     [InlineData(false)]

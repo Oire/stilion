@@ -99,8 +99,8 @@ internal sealed class SearchController: IDisposable {
         };
         pane.SearchRequested += async (_, _) => await SearchAsync();
         pane.StopRequested += (_, _) => {
-            if (Stop()) {
-                window.Announcer.Announce(StoppedText, AnnouncementPriority.Medium);
+            if (Leave() is { Length: > 0 } message) {
+                window.Announcer.Announce(message, AnnouncementPriority.Medium);
             }
         };
         pane.Results.OpenRequested += async (_, match) => await OpenAsync(match);
@@ -110,14 +110,15 @@ internal sealed class SearchController: IDisposable {
     internal Func<IWorkspace?> FindWorkspace { get; set; }
 
     /// <summary>What the user is told of a search stopped before its end.</summary>
-    internal static string StoppedText =>
+    private static string StoppedText =>
         // TRANSLATORS: Shown on the search page, and said, when the user stopped the search or hid the page before the search
         // had ended. It's said after "The panel is hidden." then.
         _("The search was stopped.");
 
     private static string ClearedText =>
         // TRANSLATORS: Said once the user has emptied the field for what to search for: the search page's results, and what it
-        // said of them, are gone, as if nothing had been searched for. Search is a noun.
+        // said of them, are gone, as if nothing had been searched for. Search is a noun. It's said after "The panel is hidden."
+        // or "The search was stopped." when they did that just after.
         _("Search cleared.");
 
     /// <summary>How the search under way goes, on the page and for the ear.</summary>
@@ -183,10 +184,7 @@ internal sealed class SearchController: IDisposable {
         }
 
         if (state.Text.Length == 0) {
-            // Every search has its line above the results, but for one that found a mistake.
-            var isAnythingShown = pane.StatusText.Length > 0 || isMistakeShown;
-            Clear(isOpeningWanted: openings != openingsAsTyped);
-            if (isAnythingShown) {
+            if (ClearEmptied()) {
                 window.Announcer.Announce(ClearedText, AnnouncementPriority.Medium);
             }
 
@@ -316,6 +314,21 @@ internal sealed class SearchController: IDisposable {
         return true;
     }
 
+    /// <summary>
+    /// The user stops the search, or hides the page: stops the one under way, and clears the page if they have just emptied the
+    /// field, since the typing pause that would have done it doesn't come anymore.
+    /// </summary>
+    /// <returns>What to tell them of it; empty for nothing.</returns>
+    internal string Leave() {
+        var isEmptied = typing.IsRunning && SearchesAsTyped && pane.State.Text.Length == 0;
+        var message = Stop() ? StoppedText : String.Empty;
+        if (!isEmptied || !ClearEmptied()) {
+            return message;
+        }
+
+        return message.Length == 0 ? ClearedText : Sentences.Join(message, ClearedText);
+    }
+
     /// <summary>The window goes: stops the search under way, and its timers.</summary>
     public void Dispose() {
         Stop();
@@ -325,6 +338,15 @@ internal sealed class SearchController: IDisposable {
 
     /// <summary>The window shows another folder: stops the search under way, and takes the results of the last one away.</summary>
     internal void Forget() => Clear();
+
+    /// <summary>Clears the page, as the user emptied the field and typed nothing more.</summary>
+    /// <returns>Whether it showed anything of a search.</returns>
+    private bool ClearEmptied() {
+        // Every search has its line above the results, but for one that found a mistake.
+        var isAnythingShown = pane.StatusText.Length > 0 || isMistakeShown;
+        Clear(isOpeningWanted: openings != openingsAsTyped);
+        return isAnythingShown;
+    }
 
     /// <summary>
     /// Stops the search under way, and leaves the page as before the first one: no results, and nothing said of any. The focus
