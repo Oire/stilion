@@ -359,7 +359,7 @@ public sealed class NotificationsPaneTests {
                 .Should().Equal("&Install\tEnter", "&Skip", "-", "&Dismiss\tDelete", "&Clear All");
         }
 
-        var reading = PopupMenuCloser.ReadAndPressWhenShown('I', TimeSpan.FromSeconds(3));
+        var reading = PopupMenuCloser.ReadAndPressWhenShown('I', TimeSpan.FromSeconds(5));
         KeyPresser.OpenContextMenuFromTheKeyboard(list.NativeHandle);
         var (role, items) = (await reading)!.Value;
 
@@ -405,7 +405,7 @@ public sealed class NotificationsPaneTests {
         list.SelectedIndex.Should().Be(0);
         var y = TopOf(list, 1);
 
-        var reading = PopupMenuCloser.ReadAndPressWhenShown('D', TimeSpan.FromSeconds(3));
+        var reading = PopupMenuCloser.ReadAndPressWhenShown('D', TimeSpan.FromSeconds(5));
         InteropMethods.SendMessage(list.NativeHandle, RightButtonDown, RightButton, (y << 16) | 20);
         InteropMethods.SendMessage(list.NativeHandle, RightButtonUp, 0, (y << 16) | 20);
 

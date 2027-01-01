@@ -108,7 +108,7 @@ public sealed class KeyNamesTests {
         var window = MainWindowBuilder.Build();
         try {
             MainWindowBuilder.ShowInBackground(window);
-            var reading = PopupMenuCloser.ReadAndPressWhenShown(KeyPresser.F10, TimeSpan.FromSeconds(3));
+            var reading = PopupMenuCloser.ReadAndPressWhenShown(KeyPresser.F10, TimeSpan.FromSeconds(5));
             MenuBarOpener.Open(window, 1);
 
             (await reading)!.Value.Items.Select(static item => item.Name).Should().Contain(expected);

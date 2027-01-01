@@ -79,10 +79,16 @@ internal static class Gui {
     public static Task<T> Run<T>(Func<T> body) => Run(() => Task.FromResult(body()));
 
     /// <summary>Runs <paramref name="body"/> on the GUI thread, continuations included.</summary>
-    public static Task Run(Func<Task> body) => Run(async () => {
+    public static Task Run(Func<Task> body) => Run(body, Timeout);
+
+    /// <summary>
+    /// <see cref="Run(Func{Task})"/> with <paramref name="timeout"/> in place of <see cref="Timeout"/>: only for what Windows
+    /// itself takes long for.
+    /// </summary>
+    public static Task Run(Func<Task> body, TimeSpan timeout) => Run(async () => {
         await body();
         return true;
-    });
+    }, timeout);
 
     /// <summary>
     /// Runs <paramref name="body"/> on the GUI thread, continuations included, and returns its
@@ -99,7 +105,10 @@ internal static class Gui {
     /// windows or share its grammars, and make it fail too. Every wait in a body has a bound, and
     /// <see cref="GuiThreadGuard"/> bounds the GUI thread, which those bounds need.
     /// </remarks>
-    public static Task<T> Run<T>(Func<Task<T>> body) {
+    public static Task<T> Run<T>(Func<Task<T>> body) => Run(body, Timeout);
+
+    private static Task<T> Run<T>(Func<Task<T>> body, TimeSpan timeout) {
+        var test = TestContext.Current.Test?.TestDisplayName;
         TaskCompletionSource<T> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Application.Post(async () => {
             var leftUnhandled = TakeUnhandled();
@@ -124,7 +133,7 @@ internal static class Gui {
                 // foreground: a test's keys come with only the keys it holds itself.
                 Ui.KeyPresser.ReleaseAll();
                 running = body();
-                var result = await running.WaitAsync(Timeout);
+                var result = await running.WaitAsync(timeout);
                 var unhandled = TakeUnhandled();
                 if (unhandled.Length > 0) {
                     throw new AggregateException("An event handler threw.", unhandled);
@@ -140,7 +149,7 @@ internal static class Gui {
                 completion.SetResult(result);
             } catch (TimeoutException error) when (running is { IsCompleted: false }) {
                 try {
-                    await running.WaitAsync(Timeout);
+                    await running.WaitAsync(timeout);
                 } catch (Exception) {
                     // The test has failed already, on the time it took; what the body did after is beside the point.
                 }
@@ -155,11 +164,12 @@ internal static class Gui {
             } finally {
                 // Not a failure by itself: another program may have the clipboard open, and the call says so too.
                 if (WxErrorCollector.Take() is { Length: > 0 } errors) {
-                    Console.WriteLine($"wxWidgets logged: {errors}");
+                    Console.WriteLine($"wxWidgets logged in {test}: {errors}");
                 }
             }
         });
-        return GuiThreadGuard.Watch(completion.Task);
+        // More than a body that ran out of time takes to fail, twice its limit.
+        return GuiThreadGuard.Watch(completion.Task, 3 * timeout);
     }
 
     /// <summary>

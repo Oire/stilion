@@ -16,11 +16,6 @@ namespace Oire.Stilion.Tests;
 /// says how the thread was found.
 /// </remarks>
 internal static class GuiThreadGuard {
-    /// <summary>
-    /// How long the thread may take: more than a body that ran out of time takes to fail, twice <see cref="Gui.Timeout"/>.
-    /// </summary>
-    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
-
     /// <summary>How long the thread has to go on once it was sent a message.</summary>
     private static readonly TimeSpan RecoveryTime = TimeSpan.FromSeconds(10);
 
@@ -31,14 +26,11 @@ internal static class GuiThreadGuard {
     private const int CancelMode = 0x001F;
 
     /// <summary>
-    /// Waits, off the GUI thread, for <paramref name="work"/>, which that thread does. When it doesn't end in time, wakes
-    /// the thread and fails, whether or not that helped; when it didn't, the whole run ends, since no other test could
-    /// go on.
+    /// Waits, off the GUI thread, for <paramref name="work"/>, which that thread does. When it doesn't end within
+    /// <paramref name="limit"/>, wakes the thread, closes the menu or the dialog it waits in, and fails, whether or not that
+    /// helped; when it didn't, the whole run ends, since no other test could go on.
     /// </summary>
     /// <exception cref="TimeoutException">The GUI thread had stopped taking work, and went on once it was sent a message.</exception>
-    public static Task<T> Watch<T>(Task<T> work) => Watch(work, Limit);
-
-    /// <summary><see cref="Watch{T}(Task{T})"/> with another limit, for its own test.</summary>
     internal static async Task<T> Watch<T>(Task<T> work, TimeSpan limit) {
         ArgumentNullException.ThrowIfNull(work);
 
@@ -64,12 +56,14 @@ internal static class GuiThreadGuard {
         return work.IsCompleted;
     }
 
-    /// <summary>Has the GUI thread look at its messages again, and leave the menu it waits in, if any.</summary>
+    /// <summary>Has the GUI thread look at its messages again, and leave the menu or the dialog it waits in, if any.</summary>
     private static void Wake() {
         if (Read() is { MenuOwner: not 0 } info) {
             Ui.NativeMethods.PostMessage(info.MenuOwner, CancelMode, 0, 0);
         }
 
+        // Windows' own font dialog, whose closer had given up before it came, ended a run on CI on 2027-01-01.
+        Ui.DialogCloser.CloseDialogs(Gui.ThreadId);
         Ui.NativeMethods.PostThreadMessage(Gui.ThreadId, NullMessage, 0, 0);
     }
 

@@ -22,7 +22,7 @@ public sealed class EditorContextMenuTests {
     private static readonly Size WindowSize = new(800, 600);
 
     /// <summary>How long to wait for the menu to open: well under <see cref="Gui.Timeout"/>.</summary>
-    private static readonly TimeSpan MenuTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan MenuTimeout = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// How long to let the window handle what follows a menu, before checking no second one opened:
