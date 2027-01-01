@@ -752,6 +752,10 @@ one counts.
   items as the file is opened, work on the tree goes in turns of 15 ms, and an empty tree takes the place of one with many
   results, which goes out of sight. `SearchResultTree` has the tree, out of `SearchPane`. In a test with a listener as slow
   as JAWS, 20,000 results in one file take under 0.1 seconds, and those in 2,000 files under one.
+- [x] ➕ 2027-01-01, after the user's check with JAWS: the arrows were slow in a file of 20,000 results, 1.6 seconds a key,
+  since JAWS asks about every item beside the one it comes to. A file now shows 1,000 of its results at a time, and after
+  them an item that shows 1,000 more and says how many are left. With 1,000, a key takes 0.15 seconds, as with 50. F4 still
+  goes through all of them, and one not shown gets its item alone. Files have no such limit: 5,000 cost 0.3 seconds a key.
 - [x] ➕ 2027-01-01: files are in the order of their paths, as the explorer sorts, each put in its place as it comes, silently;
   F4 follows that order. Not through ripgrep's `--sort`, which searches on one thread.
 - [x] ➕ 2027-01-01: a search that takes long shows it, without a dialog: the number of results so far, and from the first second

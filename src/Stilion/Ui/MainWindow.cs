@@ -1664,7 +1664,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                     EditedText?.Copy();
                 }
             },
-            IsEnabled = () => IsInResults ? SearchPane.Results.Selected is not null : EditedText?.CanCopy == true,
+            IsEnabled = () => IsInResults ? SearchPane.Results.Selected is { IsRest: false } : EditedText?.CanCopy == true,
             Refused = () => {
                 // In a text, Copy with nothing selected does nothing, as everywhere in Windows.
                 if (IsInResults) {

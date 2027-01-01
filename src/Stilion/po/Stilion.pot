@@ -517,58 +517,58 @@ msgid "There's a mistake in the regular expression or in a file pattern. Ripgrep
 msgstr ""
 
 #. TRANSLATORS: Next Search Result passed the last result and went on from the first.
-#: Search/SearchController.cs:371
+#: Search/SearchController.cs:372
 msgid "Wrapped to the first result."
 msgstr ""
 
 #. TRANSLATORS: Previous Search Result passed the first result and went on from the last.
-#: Search/SearchController.cs:373
+#: Search/SearchController.cs:374
 msgid "Wrapped to the last result."
 msgstr ""
 
 #. TRANSLATORS: Said for Next Search Result or Previous Search Result.
-#: Search/SearchController.cs:379
+#: Search/SearchController.cs:380
 msgid "No search results."
 msgstr ""
 
 #. TRANSLATORS: {0} is the number of a line, {1} a file's name. Said when a line found by a search was to
 #. be copied, and the file has another one there now.
-#: Search/SearchController.cs:537
+#: Search/SearchController.cs:538
 #, csharp-format
 msgid "Line {0} of {1} has changed since the search."
 msgstr ""
 
 #. TRANSLATORS: Said once a line that a search found is on the clipboard: {0} is its number.
-#: Search/SearchController.cs:543
+#: Search/SearchController.cs:544
 #, csharp-format
 msgid "Copied line {0}."
 msgstr ""
 
 #. TRANSLATORS: Said for Copy in the results of a search: result is a match found, or a file it's in.
-#: Search/SearchController.cs:552
+#: Search/SearchController.cs:553
 msgid "No result is selected."
 msgstr ""
 
 #. TRANSLATORS: Shown and said after "{0} results in {1}.", of a search in the open folder's files: the
 #. search read the files as they are on disk.
-#: Search/SearchController.cs:610
+#: Search/SearchController.cs:611
 msgid "Unsaved changes may have moved results."
 msgstr ""
 
-#: Search/SearchController.cs:632
+#: Search/SearchController.cs:633
 msgid "No results."
 msgstr ""
 
 #. TRANSLATORS: Said once a search found the most results it gives, so there may be more: {0} is that number,
 #. 20,000, and {1} is "{0} files", translated with its own plurals.
-#: Search/SearchController.cs:640
+#: Search/SearchController.cs:641
 #, csharp-format
 msgid "Stopped at {0} results in {1}."
 msgstr ""
 
 #. TRANSLATORS: Said once a search has ended: {0} is how many matches it found, and {1} is "{0} files",
 #. translated with its own plurals.
-#: Search/SearchController.cs:643
+#: Search/SearchController.cs:644
 #, csharp-format
 msgid "{0} result in {1}."
 msgid_plural "{0} results in {1}."
@@ -577,7 +577,7 @@ msgstr[1] ""
 
 #. TRANSLATORS: Takes the place of {1} in "{0} results in {1}.", "{0} results in {1} so far." and "Stopped at {0} results
 #. in {1}.": write it in the form it has there, with a preposition that is joined to the number. {0} is how many files.
-#: Search/SearchController.cs:650
+#: Search/SearchController.cs:651
 #, csharp-format
 msgctxt "search results"
 msgid "{0} file"
@@ -2291,13 +2291,13 @@ msgid "S&top"
 msgstr ""
 
 #. TRANSLATORS: The tree of what a search in the open folder's files found.
-#: Ui/Panes/SearchResultTree.cs:90
+#: Ui/Panes/SearchResultTree.cs:104
 msgctxt "search page"
 msgid "Results"
 msgstr ""
 
 #. TRANSLATORS: A file in the results of a search: {0} is its name, {1} how many matches it has.
-#: Ui/Panes/SearchResultTree.cs:314
+#: Ui/Panes/SearchResultTree.cs:339
 #, csharp-format
 msgid "{0}, {1} result"
 msgid_plural "{0}, {1} results"
@@ -2306,10 +2306,28 @@ msgstr[1] ""
 
 #. TRANSLATORS: A file in the results of a search: {0} is its name, {1} the folder it's in, {2} how many
 #. matches it has.
-#: Ui/Panes/SearchResultTree.cs:317
+#: Ui/Panes/SearchResultTree.cs:342
 #, csharp-format
 msgid "{0}, {1}, {2} result"
 msgid_plural "{0}, {1}, {2} results"
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: The last item under a file in the results of a search, which shows the rest of them when Enter is
+#. pressed on it: a verb. {0} is how many there are.
+#: Ui/Panes/SearchResultTree.cs:352
+#, csharp-format
+msgid "Show {0} more result"
+msgid_plural "Show {0} more results"
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: The last item under a file in the results of a search, which shows more of them when Enter is
+#. pressed on it: a verb. {0} is how many it shows, {1} how many aren't shown yet, those included: always more.
+#: Ui/Panes/SearchResultTree.cs:355
+#, csharp-format
+msgid "Show {0} more result, {1} left"
+msgid_plural "Show {0} more results, {1} left"
 msgstr[0] ""
 msgstr[1] ""
 

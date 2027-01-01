@@ -92,7 +92,8 @@ how it ended, once. It's a page of the panel; `notifications.md` has the rules f
 - **Take the selection off before emptying a tree** (`TreeCtrl.Unselect`). As the selected item goes, wxWidgets selects its
   neighbors one after the other, which a screen reader reads, and `DeleteAllItems` gives the tree the focus, wherever that
   was (wxWidgets/wxWidgets#15556).
-- A new name of the item the user is on is read at once, so a file's new count waits until they leave it.
+- A new name of the item the user is on is read at once, so a file's new count waits until they leave it, and so does the
+  number on the item for the rest of its matches (below).
 - **The first match comes at once**, often alone, and the others in batches (`SearchBatcher`), so a file's count may grow.
 - **Every item costs the user of a screen reader time**: JAWS hears of each one made or removed, about 0.34 ms and 0.19 ms
   of the GUI thread's, however that's done, `DeleteAllItems` and destroying the tree included. 20,000 items made the window
@@ -104,8 +105,24 @@ how it ended, once. It's a page of the panel; `notifications.md` has the rules f
   - With more than a few items, clearing puts an empty tree in the place of the old one, which is emptied out of sight. So
     `SearchPane.Tree` may be another one after a search: never keep it, and give it its handlers in
     `SearchResultTree.MakeTree`.
+  - JAWS also asks about every item beside the one the user comes to, at each key, to say which of how many it is: about four
+    `TVM_GETNEXTITEM` for each. A key kept the window for 0.1 to 0.16 s with 50 to 2,000 items side by side, 0.32 s with 5,000
+    and 1.6 s with 20,000. So a file shows 1,000 of its matches at a time (`SearchResultTree.ShownAtOnce`).
+    `PositionListener` asks the same in a test, which counts the questions. Files aren't limited: a search that finds 5,000 of
+    them costs about 0.3 s a key among them, and more with more. That is known, and left so.
   - `SearchResultTreeTests` run with a `SlowListener`, which takes as long as JAWS over each item. Without one, what is slow
     for the user is quick in a test.
+- **The item for the rest** of a file's matches ("Show 1,000 more results, 19,000 left", `SearchResultNode.Rest`) is the last
+  under the file, and there only while some aren't shown. The file's own count, how the search ended, F4 and the checks for
+  unsaved changes are always about all of them.
+  - Enter or a double click on it puts as many more in, and takes the user to the first new line, which the screen reader reads
+    by itself, before the item's number changes or the item goes. Right Arrow does nothing there, as on a line: nothing is
+    under it. Copy has nothing to copy, and says that no result is selected.
+  - A match past those shown that F4 went to gets its item alone, in its place by line, after the thousand and before the item
+    for the rest, which counts it no more. Those between come with the thousands. So the tree has one item more for
+    each such F4, rather than all the matches up to there. F4 from the item for the rest goes to the first match that isn't
+    shown, and Shift+F4 to the one before that.
+  - It never goes while it's selected, since wxWidgets would select a neighbor: it waits until the user leaves it.
 - **A search starts by itself as the user types** (`files.searchAsYouType`, on unless they turn it off), half a second after
   the last change of a field or a check box, from two characters on. What they hear while typing comes first:
   - Nothing of a search is said once what it was for is no longer what the page asks for: neither its end, nor its number so

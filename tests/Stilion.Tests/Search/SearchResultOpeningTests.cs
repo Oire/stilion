@@ -151,6 +151,120 @@ public sealed class SearchResultOpeningTests {
         search.Window.Page.Document.Path.Should().BeNull();
     });
 
+    /// <summary>
+    /// Runs <paramref name="body"/> once a search has found 2,500 results in a.cs, a line each, and one in b.cs, the focus in
+    /// the editor.
+    /// </summary>
+    private static Task WithLongFile(Func<SearchWindow, SearchResultNode, Task> body) => WithFolder(
+        new Dictionary<string, string> { ["a.cs"] = String.Concat(Enumerable.Repeat("red\n", 2_500)), ["b.cs"] = "red\n" },
+        async search => {
+            await Search(search, [
+                new("a.cs", [.. Enumerable.Range(1, 2_500).Select(static line => new SearchMatch("a.cs", line, 1, 3, "red"))]),
+                new("b.cs", [new SearchMatch("b.cs", 1, 1, 3, "red")]),
+            ]);
+            await body(search, search.Pane.Results.Files[0]);
+        }
+    );
+
+    private static Task Settle(SearchWindow search) => Gui.WaitUntil(() => search.Pane.Results.IsSettled);
+
+    private static List<string> TextsIn(SearchWindow search, SearchResultNode file) =>
+        [.. search.Tree.GetChildren(file.Item!.Value).Select(search.Tree.GetItemText)];
+
+    private static IEnumerable<string> Reds(params IEnumerable<int> lines) => lines.Select(static line => $"Line {line}: red");
+
+    // A file shows a thousand of them. One gone to past those has its item alone, in its place, and the item for the rest
+    // stays last.
+    [Fact]
+    public Task F4GoesPastWhatTheFileShowsAndTheTreeHasThatResult() => WithLongFile(async (search, file) => {
+        // From before the first result, wrapping to the second file, then back into the first at its end.
+        await Previous(search);
+        await Previous(search);
+        Shown(search).Should().Be(("a.cs", "red", 2_499 * 4));
+        await Previous(search);
+        await Settle(search);
+        Shown(search).Start.Should().Be(2_498 * 4);
+
+        search.Tree.SetFocus();
+
+        search.Pane.Results.Selected.Should().BeSameAs(file.Matches[2_498]);
+        search.Tree.Selection.Should().Be(file.Matches[2_498].Item);
+        search.Tree.IsVisible(file.Matches[2_498].Item!.Value).Should().BeTrue();
+        TextsIn(search, file).Should().Equal([
+            .. Reds(Enumerable.Range(1, 1_000)), .. Reds(2_499, 2_500), "Show 1,000 more results, 1,498 left",
+        ]);
+        KeyPresser.PressKey(search.Tree.NativeHandle, KeyPresser.UpArrow);
+        search.Pane.Results.Selected.Should().BeSameAs(file.Matches[999]);
+
+        // The next thousand go between them, and then only what is left.
+        search.Tree.SelectItem(file.Rest!.Item!.Value);
+        KeyPresser.PressKey(search.Tree.NativeHandle, KeyPresser.Return);
+        search.Pane.Results.Selected.Should().BeSameAs(file.Matches[1_000]);
+        await Settle(search);
+        TextsIn(search, file).Should().Equal([
+            .. Reds(Enumerable.Range(1, 2_000)), .. Reds(2_499, 2_500), "Show 498 more results",
+        ]);
+        search.Tree.SelectItem(file.Rest.Item!.Value);
+        KeyPresser.PressKey(search.Tree.NativeHandle, KeyPresser.Return);
+        await Settle(search);
+        TextsIn(search, file).Should().Equal(Reds(Enumerable.Range(1, 2_500)));
+    });
+
+    // The item for the rest comes just before the first result it hides, as a file does before its own.
+    [Theory]
+    [InlineData(true, 1_000)]
+    [InlineData(false, 999)]
+    public Task FromTheItemForTheRestF4GoesToTheResultBesideIt(bool forward, int match) => WithLongFile(async (search, file) => {
+        search.Tree.SetFocus();
+        search.Tree.Expand(file.Item!.Value);
+        await Settle(search);
+        search.Tree.SelectItem(file.Rest!.Item!.Value);
+
+        await search.Controller.GoAsync(forward);
+
+        Shown(search).Start.Should().Be(match * 4);
+        search.Pane.Results.Selected.Should().BeSameAs(file.Matches[match]);
+        await Settle(search);
+        TextsIn(search, file)[^1].Should().Be(forward ? "Show 1,000 more results, 1,499 left" : "Show 1,000 more results, 1,500 left");
+    });
+
+    // With nothing left to show, it goes once the user isn't on it, and they are never on a neighbor of it.
+    [Fact]
+    public Task TheItemForTheRestGoesOnceTheUserLeavesItWithNothingLeft() => WithFolder(Files, async search => {
+        await Search(search, [new("b.cs", [.. Enumerable.Range(1, 1_001).Select(static line => new SearchMatch("b.cs", line, 1, 3, "red"))])]);
+        var file = search.Pane.Results.Files[0];
+        search.Tree.SetFocus();
+        search.Tree.Expand(file.Item!.Value);
+        await Settle(search);
+        search.Tree.SelectItem(file.Rest!.Item!.Value);
+
+        await Next(search);
+        await Settle(search);
+
+        search.Tree.Selection.Should().Be(file.Rest.Item).And.NotBeNull();
+        search.Tree.SetFocus();
+        search.Tree.Selection.Should().Be(file.Matches[1_000].Item);
+        await Gui.WaitUntil(() => file.Rest.Item is null);
+        search.Tree.Selection.Should().Be(file.Matches[1_000].Item);
+        TextsIn(search, file).Should().Equal(Reds(Enumerable.Range(1, 1_001)));
+    });
+
+    [Fact]
+    public Task ADoubleClickOnTheItemForTheRestShowsMore() => WithLongFile(async (search, file) => {
+        search.Tree.SetFocus();
+        search.Tree.Expand(file.Item!.Value);
+        await Settle(search);
+        search.Tree.SelectItem(file.Rest!.Item!.Value);
+
+        DoubleClick(search, file.Rest.Item.Value);
+
+        search.Pane.Results.Selected.Should().BeSameAs(file.Matches[1_000]);
+        search.Tree.HasFocus.Should().BeTrue();
+        await Settle(search);
+        TextsIn(search, file).Should().Equal([.. Reds(Enumerable.Range(1, 2_000)), "Show 500 more results"]);
+        search.Window.Page.Document.Path.Should().BeNull("nothing opened");
+    });
+
     [Fact]
     public Task F4WalksTheResultsAndWraps() => WithResults(async search => {
         var editor = () => search.Window.Editor;

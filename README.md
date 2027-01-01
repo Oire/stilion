@@ -239,8 +239,11 @@ same order as in the explorer.
 
 - On a file, Enter or Right Arrow opens its list of lines.
 - On a line, Enter goes to that place in the editor, with the text found selected.
+- A file shows up to 1,000 results at first. If it has more, the last item under it says so, such as "Show 1,000 more
+  results, 19,000 left". Press Enter on it to add them; you are then on the first new one.
 - Ctrl+C copies the whole line you are on or, on a file, its full path.
-- F4 goes to the next result and Shift+F4 to the one before, from anywhere in the window.
+- F4 goes to the next result and Shift+F4 to the one before, from anywhere in the window, those not shown in the list
+  included.
 - Escape goes back to the editor.
 
 **File patterns** are separated by commas. A few examples:

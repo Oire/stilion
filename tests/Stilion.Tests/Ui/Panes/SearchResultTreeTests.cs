@@ -135,7 +135,7 @@ public sealed class SearchResultTreeTests {
             tree.GetChildrenCount(file.Item.Value).Should().BeInRange(1, 1_000, "the first ones are there already");
             KeyPresser.PressKey(tree.NativeHandle, KeyPresser.DownArrow);
             tree.Selection.Should().Be(file.Matches[0].Item);
-            await Gui.WaitUntil(() => file.ShownMatches > 1_000);
+            await Gui.WaitUntil(() => file.ShownMatches == SearchResultTree.ShownAtOnce);
         });
 
         Report("The first 1,000 lines", opening, watch);
@@ -143,8 +143,23 @@ public sealed class SearchResultTreeTests {
         tree.Selection.Should().Be(file.Matches[0].Item, "the user goes on reading");
         tree.GetItemText(file.Matches[999].Item!.Value).Should().Be("Line 1000: row 1000");
 
-        // Another search, while the rest still come.
+        // As many more, from the item after them.
+        watch.Restart();
+        await Gui.WaitUntil(() => search.Pane.Results.IsSettled);
+        tree.SelectItem(file.Rest!.Item!.Value);
+        var growing = await LongestHold(listener, async () => {
+            KeyPresser.PressKey(tree.NativeHandle, KeyPresser.Return);
+            await Gui.WaitUntil(() => file.ShownMatches == 2 * SearchResultTree.ShownAtOnce);
+        });
+        Report("The next 1,000 lines", growing, watch);
+        growing.Should().BeLessThan(LongestTurn);
+        await Gui.WaitUntil(() => search.Pane.Results.IsSettled);
+
+        // Another search, while more still come.
+        tree.SelectItem(file.Rest.Item.Value);
+        KeyPresser.PressKey(tree.NativeHandle, KeyPresser.Return);
         var emptying = await LongestHold(listener, async () => {
+            search.Pane.Results.IsSettled.Should().BeFalse();
             search.Pane.Results.Clear();
             search.Tree.IsEmpty.Should().BeTrue();
             await Gui.WaitUntil(() => tree.IsDisposed);

@@ -153,6 +153,81 @@ public sealed class SearchResultsSilenceTests {
         uia.Should().Contain("name: new");
     }
 
+    /// <summary>A search that found 1,500 results in a file, and goes on: the file open, the user on the item for the rest.</summary>
+    private static async Task<SearchRun> GoToRest(SearchWindow search) {
+        var run = await search.PressEnter();
+        run.Find("a.cs", 1_500);
+        await search.WaitForFiles(1);
+        var file = search.Pane.Results.Files[0];
+        SelectFirst(search);
+        search.Tree.Expand(file.Item!.Value);
+        await Gui.WaitUntil(() => search.Pane.Results.IsSettled);
+        search.Tree.SelectItem(file.Rest!.Item!.Value);
+        return run;
+    }
+
+    // Results come under the file the user is in, and under the item they are on; it gets its number only as they leave.
+    [Fact]
+    public async Task ResultsLeaveTheUserOnTheItemForTheRest() {
+        SearchRun? run = null;
+        var (msaa, uia) = await Record(
+            async search => run = await GoToRest(search),
+            async search => {
+                var file = search.Pane.Results.Files[0];
+                run!.Find("a.cs", 1_000, line: 1_501);
+                run.Find("0.cs", 1);
+                run.End(2_501, 2);
+                await search.WaitForEnd();
+                await Gui.WaitUntil(() => search.Pane.Results.IsSettled);
+                file.Matches.Should().HaveCount(2_500);
+                search.Pane.Results.Selected.Should().BeSameAs(file.Rest);
+                search.Tree.GetItemText(file.Rest!.Item!.Value).Should().Be("Show 500 more results");
+                search.FileTexts.Should().Equal("0.cs, 1 result", "a.cs, 2,500 results");
+            }
+        );
+
+        using AssertionScope scope = new();
+        // The file's new count, which the user isn't on.
+        msaa.Should().OnlyContain(static recorded => recorded.EventType == WinEvent.ObjectNameChange).And.HaveCountLessThan(2);
+        uia.Should().OnlyContain(static recorded => recorded == "name: a.cs, 2,500 results");
+    }
+
+    // The first new line is all there is to hear: not the item's new number, nor the item as it goes, nor a neighbor.
+    [Theory]
+    [InlineData(1_500)]
+    [InlineData(2_600)]
+    public async Task ShowingMoreResultsNamesTheFirstOfThemAlone(int results) {
+        var (msaa, uia) = await Record(
+            async search => {
+                var run = await GoToRest(search);
+                if (results > 1_500) {
+                    run.Find("a.cs", results - 1_500, line: 1_501);
+                }
+
+                await Gui.WaitUntil(() => search.Pane.Results.MatchCount == results && search.Pane.Results.IsSettled);
+                search.Announcer.Clear();
+            },
+            async search => {
+                KeyPresser.PressKey(search.Tree.NativeHandle, KeyPresser.Return);
+                await Gui.WaitUntil(() => search.Pane.Results.IsSettled);
+                search.Announcer.Messages.Should().BeEmpty();
+                search.Tree.GetChildrenCount(search.Pane.Results.Files[0].Item!.Value).Should().Be(Math.Min(results, 2_001));
+            }
+        );
+
+        using AssertionScope scope = new();
+        var line = msaa.Where(static recorded => recorded.EventType == WinEvent.ObjectFocus).Select(static recorded => recorded.ChildId)
+            .Distinct().Should().ContainSingle().Subject;
+        msaa.Where(static recorded => recorded.EventType != WinEvent.ObjectNameChange).Should().OnlyContain(recorded => recorded.ChildId == line);
+        // The number of an item the user has left.
+        msaa.Where(static recorded => recorded.EventType == WinEvent.ObjectNameChange).Should().OnlyContain(recorded => recorded.ChildId != line)
+            .And.HaveCount(results > 2_000 ? 1 : 0);
+        uia.Where(static recorded => !recorded.StartsWith("name: ", StringComparison.Ordinal)).Should().NotBeEmpty()
+            .And.OnlyContain(static recorded => recorded.EndsWith(": Line 1001: var x1001 = red;"));
+        uia.Where(static recorded => recorded.StartsWith("name: ", StringComparison.Ordinal)).Should()
+            .OnlyContain(static recorded => recorded == "name: Show 600 more results");
+    }
+
     // What going to a result with F4 would raise, if the match were selected at once.
     [Fact]
     public async Task BothRecordersHearAnItemSelectedFromCodeWithTheFocusInTheEditor() {
@@ -524,6 +599,45 @@ public sealed class SearchResultsSilenceTests {
         } finally {
             Directory.Delete(folder, recursive: true);
         }
+    }
+
+    // As F4 does. The item for the rest gets its new number, and goes when none is left, without a word.
+    [Theory]
+    [InlineData(1_500, 1_200)]
+    [InlineData(1_001, 1_000)]
+    public async Task GoingToAResultThatIsNotShownIsSilentAndTheTreeThenNamesIt(int results, int match) {
+        List<RecordedWinEvent> going = [];
+        var (msaa, uia) = await Record(
+            async search => {
+                var run = await search.PressEnter();
+                run.Find("a.cs", results);
+                await search.WaitForFiles(1);
+                SelectFirst(search);
+                search.Tree.Expand(search.Pane.Results.Files[0].Item!.Value);
+                await Gui.WaitUntil(() => search.Pane.Results.IsSettled);
+                search.Window.Tabs.FocusCurrent();
+            },
+            async search => {
+                using WinEventRecorder recorder = new(search.Tree.NativeHandle);
+                search.Pane.Results.Select(search.Pane.Results.Files[0].Matches[match]);
+                await Gui.WaitUntil(() => search.Pane.Results.IsSettled);
+                await Task.Delay(QuietPeriod);
+                going.AddRange(recorder.Events.Where(static recorded => recorded.ObjectId == ObjectId.Client
+                    && recorded.EventType is WinEvent.ObjectFocus or WinEvent.ObjectSelection));
+                search.Window.Editor.HasFocus.Should().BeTrue();
+
+                search.Tree.SetFocus();
+                search.Pane.Results.Selected.Should().BeSameAs(search.Pane.Results.Files[0].Matches[match]);
+            }
+        );
+
+        using AssertionScope scope = new();
+        going.Should().BeEmpty();
+        // The tree itself, then the match.
+        msaa.Where(static recorded => recorded.EventType == WinEvent.ObjectFocus).Select(static recorded => recorded.ChildId)
+            .Distinct().Should().HaveCount(2).And.StartWith(0);
+        uia.Should().Contain($"selected: Line {match + 1}: var x{match + 1} = red;")
+            .And.NotContain(static recorded => recorded.StartsWith("selected: Show") || recorded.EndsWith("results") && !recorded.StartsWith("name: "));
     }
 
     [Fact]

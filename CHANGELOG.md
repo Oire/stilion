@@ -38,8 +38,9 @@ JAWS or NVDA, and just as well by sight.
 
 - Search in all the files of a folder with Ctrl+Shift+F, with regular expressions if you like, and only in the files you
   want. The search starts as you type, or only when you press Enter, if you prefer. Results come as they are found, in
-  the same order as in the explorer. F4 goes from one to the next, and Ctrl+C copies the line of one. While a search takes
-  long, you see and hear how many there are so far, and can stop it.
+  the same order as in the explorer, and a file with very many shows them a thousand at a time. F4 goes from one to the
+  next, and Ctrl+C copies the line of one. While a search takes long, you see and hear how many there are so far, and can
+  stop it.
 - Searches and Ctrl+P leave out the files that `.gitignore` hides, in any folder, as the tree does.
 - Open a file by typing a few letters of its name after Ctrl+P. Add a line number, as in `main.cs:12`, to go to that line.
 - Find any command by its name with Ctrl+Shift+P.

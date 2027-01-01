@@ -348,8 +348,9 @@ internal sealed class SearchController: IDisposable {
     /// <summary>
     /// Go, Next Search Result, or Previous: opens the match after the one opened last, or before it, among those found so
     /// far, going on from the other end, which it says, and selects it in the tree. Another match the user selected in the
-    /// tree since is opened itself; from a file selected there, it's the first of its matches, or the one before them. With
-    /// none of these, it starts from the first result, or the last.
+    /// tree since is opened itself; from a file selected there, it's the first of its matches, or the one before them; from the
+    /// item for the rest of a file's, the first of those not shown, or the one before it. With none of these, it starts from the
+    /// first result, or the last.
     /// </summary>
     internal async Task GoAsync(bool forward) {
         var selected = pane.Results.Selected;
@@ -495,7 +496,7 @@ internal sealed class SearchController: IDisposable {
     /// clipboard meanwhile, from here, the editor or another program, is newer, and stays.
     /// </remarks>
     internal async Task CopyAsync() {
-        if (searched is not { } workspace || pane.Results.Selected is not { } node) {
+        if (searched is not { } workspace || pane.Results.Selected is not { IsRest: false } node) {
             return;
         }
 

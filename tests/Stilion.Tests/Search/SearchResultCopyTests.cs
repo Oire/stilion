@@ -250,6 +250,25 @@ public sealed class SearchResultCopyTests: IDisposable {
         await WaitForClipboard(search, Held);
     });
 
+    // What shows more of a file's results is none of them.
+    [Fact]
+    public Task OnWhatShowsMoreResultsItSaysThatNoneIsSelected() => WithMatch(new(Name, 1, 1, 3, "red"), async (search, _) => {
+        await search.Pane.Results.AppendAsync(search.Workspace, [
+            new(Name, [.. Enumerable.Range(2, 1_500).Select(static line => new SearchMatch(Name, line, 1, 3, "red"))]),
+        ]);
+        var file = search.Pane.Results.Files[0];
+        search.Tree.Expand(file.Item!.Value);
+        await Gui.WaitUntil(() => search.Pane.Results.IsSettled);
+        search.Tree.SelectItem(file.Rest!.Item!.Value);
+        search.Window.Commands.Find(CommandId.Copy)!.CanRun.Should().BeFalse();
+
+        await KeyPresser.PostWithControl(search.Tree.NativeHandle, 'C', () => search.Announcer.Messages.Count > 0);
+
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        search.Announcer.Messages.Should().Equal("No result is selected.");
+        await WaitForClipboard(search, Held);
+    });
+
     // F4 only highlights the match, until the tree has the focus.
     [Fact]
     public async Task AfterF4ItIsTheMatchTheUserFindsSelectedInTheTree() {
