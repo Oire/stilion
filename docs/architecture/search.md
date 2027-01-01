@@ -140,7 +140,7 @@ how it ended, once. It's a page of the panel; `notifications.md` has the rules f
   (`FindReplaceController.AnnounceMatch`), after "Wrapped to the first result." in the same announcement.
   `IsMatchAnnouncedFromEditor` turns both off.
 - **Never select an item of a tree that hasn't the focus** when that must be silent: Windows' tree raises
-  `EVENT_OBJECT_FOCUS` for the item it selects, wherever the focus is, even in an invisible or frozen tree. `SearchPane.Select`
+  `EVENT_OBJECT_FOCUS` for the item it selects, wherever the focus is, even in an invisible or frozen tree. `SearchResultTree.Select`
   highlights the match (`SetItemDropHighlight`, which raises nothing) and selects it once the tree has the focus.
 - A file still being read when the user goes on to another match, file, line, search or tab doesn't open over it (`isWanted`
   of `DocumentService.OpenAsync`). The tab may be the same one all along, so whatever takes the user to a place they chose, a
