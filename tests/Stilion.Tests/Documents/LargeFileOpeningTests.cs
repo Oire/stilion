@@ -277,8 +277,7 @@ public sealed class LargeFileOpeningTests: IDisposable {
         window.GetStatusText(StatusBarField.Message).Should().BeEmpty();
         workspace.ReleaseReads();
 
-        // It can be opened again. Shorter, or a busy computer would take longer than the test has.
-        WriteFile("dump.sql", LongText);
+        // It can be opened again.
         workspace.Release();
         window.Documents.Openings.Delay = Timeout.InfiniteTimeSpan;
         (await window.Documents.OpenAsync(workspace, path)).Should().NotBeNull();

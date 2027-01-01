@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Oire.Stilion.Services;
 using WxKit;
 
@@ -19,8 +20,11 @@ internal static class Gui {
     /// <summary>The GUI thread's ID, which any thread may read once <see cref="Start"/> has run.</summary>
     public static uint ThreadId { get; private set; }
 
-    /// <summary>How long a GUI body may take before the test fails.</summary>
-    public static TimeSpan Timeout { get; } = TimeSpan.FromSeconds(10);
+    /// <summary>
+    /// How long a GUI body may take before the test fails: many times what the longest takes here, for a computer that does
+    /// much else.
+    /// </summary>
+    public static TimeSpan Timeout { get; } = TimeSpan.FromSeconds(20);
 
     /// <summary>
     /// Called once, on the GUI thread, before the runner starts. The event loop ends when the last
@@ -107,7 +111,11 @@ internal static class Gui {
     /// </remarks>
     public static Task<T> Run<T>(Func<Task<T>> body) => Run(body, Timeout);
 
-    private static Task<T> Run<T>(Func<Task<T>> body, TimeSpan timeout) {
+    /// <summary>
+    /// <see cref="Run{T}(Func{Task{T}})"/> with <paramref name="timeout"/> in place of <see cref="Timeout"/>: only for what
+    /// Windows itself takes long for.
+    /// </summary>
+    public static Task<T> Run<T>(Func<Task<T>> body, TimeSpan timeout) {
         var test = TestContext.Current.Test?.TestDisplayName;
         TaskCompletionSource<T> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Application.Post(async () => {
@@ -212,6 +220,15 @@ internal static class Gui {
         } catch (TimeoutException error) {
             throw new TimeoutException(describe(), error);
         }
+    }
+
+    /// <summary>
+    /// The processor time the GUI thread has had: what a piece of work takes it, whatever else the computer does meanwhile.
+    /// A test that holds work to a limit counts this, not the time that passed.
+    /// </summary>
+    public static TimeSpan ReadProcessorTime() {
+        using var process = Process.GetCurrentProcess();
+        return process.Threads.Cast<ProcessThread>().Single(static thread => thread.Id == ThreadId).TotalProcessorTime;
     }
 
     /// <summary>The exceptions that escaped event handlers since the last call.</summary>

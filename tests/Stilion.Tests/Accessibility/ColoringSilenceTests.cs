@@ -226,7 +226,8 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
     /// Listens on both channels while <paramref name="color"/> runs on the GUI thread, lets the
     /// event loop go idle, and waits <see cref="QuietPeriod"/>. A UI Automation client listens
     /// throughout, as a screen reader does, so the WinEvents UI Automation passes a provider's
-    /// events on as are heard too.
+    /// events on as are heard too. With RichEdit's own provider, which tells the client of every color, this takes many times
+    /// as long, and a busy computer longer than a test usually has.
     /// </summary>
     /// <returns>Every WinEvent for the editor, those a screen reader announces, and the UI Automation events.</returns>
     private async Task<(
@@ -252,7 +253,7 @@ public sealed class ColoringSilenceTests: IAsyncLifetime {
             await WaitUntilIdle();
             await Task.Delay(QuietPeriod);
             return (winEventRecorder.Events, winEventRecorder.Announced);
-        });
+        }, 3 * Gui.Timeout);
         return (winEvents, announced, uiaRecorder.Events);
     }
 

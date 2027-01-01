@@ -19,6 +19,7 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   - What must not be over yet is held: a `GatedWorkspace`'s reads and writes, a `SearchRun`'s results.
   - A fixed wait (`Task.Delay`) only gives something that must not come the time to come. Never wait that way for
     something that must.
+  - A limit on how long the GUI thread may take counts its processor time (`Gui.ReadProcessorTime`), not the clock's.
   - Before a change to such a test is done, run its class a few times held to one processor, which a process's children
     inherit: `(Get-Process -Id $PID).ProcessorAffinity = 1` in a PowerShell of its own, then `Test-App.ps1`.
 - **On hidden desktops.** `./scripts/Test-App.ps1` builds the app's tests and runs them in parallel parts,
@@ -57,11 +58,11 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
 - **GUI tests.** Show frames at a fixed size,
   use a few hundred lines rather than 5,000, scroll with `ShowPosition` or `EM_LINESCROLL`, and
   wait with `Gui.WaitUntil`: scrolling this way raises no `SizeChanged`, so the coloring comes
-  on `Idle`, as it does after a key or a wheel turn. Every wait fits inside `Gui.Timeout` (10
+  on `Idle`, as it does after a key or a wheel turn. Every wait fits inside `Gui.Timeout` (20
   seconds) in a Debug build, and a wait that may time out without failing the test (one that
   skips) takes a shorter timeout of its own, so it ends before the test does. All of these limits need the GUI
   thread to take work: when it stops, waiting in a loop that isn't wxWidgets', `GuiThreadGuard` closes the menu or the
-  dialog it waits in and fails the test after 30 seconds, saying how the thread was found and which windows it shows, or
+  dialog it waits in and fails the test after a minute, saying how the thread was found and which windows it shows, or
   ends the run.
 - **wxWidgets' own error dialogs.** What it logs as an error, such as a clipboard another program has open, it shows
   in a dialog at the next idle time, which nobody closes in a test. `WxErrorCollector`, the app's own, takes these
