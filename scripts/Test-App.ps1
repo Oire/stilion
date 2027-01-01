@@ -40,7 +40,7 @@ $parts = [ordered]@{
         "Ui.ThemeMenuTests", "Ui.WordWrapTests", "Ui.FindReplaceControllerTests", "Ui.UpdateControllerTests",
         "Ui.RipgrepControllerTests", "Ui.LanguageImportTests", "Ui.Panes.BottomPaneTests",
         "Ui.Panes.NotificationsPaneTests", "Ui.Panes.SearchPaneTests", "Ui.Panes.SearchResultTreeTests", "Ui.Dialogs.SettingsDialogTests",
-        "Ui.Dialogs.CommandPaletteDialogTests", "Search.SearchControllerTests", "Search.SearchProgressTests", "Search.SearchAsYouTypeTests", "Search.SearchResultOpeningTests",
+        "Ui.Dialogs.CommandPaletteDialogTests", "Search.SearchControllerTests", "Search.SearchProgressTests", "Search.SearchResultOpeningTests",
         "Documents.DocumentServiceTests", "Documents.LargeFileOpeningTests", "Services.CommandLineRouterTests", "Localization.KeyNamesTests",
         "Localization.LabelFitTests", "Localization.MnemonicTests", "Localization.TextDirectionTests",
         "Localization.RightToLeftNamesTests", "Localization.StockLabelTests", "Localization.SpokenTextTests",
@@ -53,8 +53,8 @@ $parts = [ordered]@{
     coloring = "Coloring.ColoringControllerTests", "Coloring.ColoringLeavesEditingAloneTests",
         "Coloring.UiaProviderBlockerTests", "Coloring.ViewportTests", "Coloring.GrammarCatalogTests",
         "Coloring.TokenizerCompatibilityTests", "Measuring.ColoringMeasurerTests", "Measuring.SearchMeasurerTests"
-    # Each of these tests waits a second in all for events that shouldn't come.
-    silence = "Accessibility.ColoringSilenceTests", "Accessibility.SearchResultsSilenceTests"
+    # Each of these tests waits a second in all for events, or a search, that shouldn't come.
+    silence = "Accessibility.ColoringSilenceTests", "Accessibility.SearchResultsSilenceTests", "Search.SearchAsYouTypeTests"
     clipboard = "Ui.FieldClipboardTests", "Ui.EditorPageTests", "Ui.EditorContextMenuTests", "Ui.ClipboardSnapshotTests",
         "Ui.ClipboardInUseTests", "Editing.PlainTextDropTests", "Search.SearchResultCopyTests"
     # These wait for the disk.
