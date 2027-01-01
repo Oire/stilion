@@ -62,6 +62,7 @@ public sealed class SettingsServiceTests: IDisposable {
         },
         Files = new FilesSettings {
             Excludes = ["**/bin", "**/obj"],
+            SearchAsYouType = false,
             ConfirmDelete = false,
             AutoSave = AutoSaveMode.AfterDelay,
             AutoSaveDelayMilliseconds = 2500,
@@ -87,6 +88,7 @@ public sealed class SettingsServiceTests: IDisposable {
         settings.Appearance.FixedTheme.Should().Be("Dark+");
         settings.Files.Excludes.Should().Equal(
             "**/.git", "**/.svn", "**/.hg", "**/CVS", "**/.DS_Store", "**/Thumbs.db");
+        settings.Files.SearchAsYouType.Should().BeTrue();
         settings.Files.ConfirmDelete.Should().BeTrue();
         settings.Files.AutoSave.Should().Be(AutoSaveMode.Off);
         settings.Files.AutoSaveDelayMilliseconds.Should().Be(1000);

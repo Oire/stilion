@@ -756,6 +756,9 @@ one counts.
 - [x] ➕ 2027-01-01: a search that takes long shows it, without a dialog: the number of results so far, and from the first second
   on a moving bar, named and out of Tab's order, and Stop in the place of Search, with a line that says so. The number is said
   after three seconds, then at most every ten. Escape in the page still goes back to the editor.
+- [x] ➕ 2027-01-01: a search starts as the user types, half a second after the last change, from two characters on, with a
+  check box in Settings, Files that turns it off. Nothing of an older text is said while they type on, and a pattern that
+  may be unfinished is only shown until Enter or the button asks.
 
 ## Technical details
 

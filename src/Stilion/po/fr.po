@@ -549,24 +549,24 @@ msgstr "caractères d’espacement"
 
 #. TRANSLATORS: Shown on the search page, and said, when the user stopped the search or hid the page before the search
 #. had ended. It's said after "The panel is hidden." then.
-#: Search/SearchController.cs:82
+#: Search/SearchController.cs:104
 msgid "The search was stopped."
 msgstr "La recherche a été arrêtée."
 
+#. TRANSLATORS: Said, and shown on the search page, when the field for what to search for is empty.
+#: Search/SearchController.cs:127
+msgid "Type what to search for."
+msgstr "Tapez le texte à rechercher."
+
 #. TRANSLATORS: Name the menu and the command, "Open &Folder...", as you translated them.
-#: Search/SearchController.cs:94 Ui/MainWindow.cs:1765
+#: Search/SearchController.cs:181 Ui/MainWindow.cs:1765
 msgid "No folder is open. To open one, use Open Folder on the File menu."
 msgstr ""
 "Aucun dossier n’est ouvert. Pour en ouvrir un, utilisez « Ouvrir un "
 "dossier » dans le menu Fichier."
 
-#. TRANSLATORS: Said, and shown on the search page, when the field for what to search for is empty.
-#: Search/SearchController.cs:101
-msgid "Type what to search for."
-msgstr "Tapez le texte à rechercher."
-
 #. TRANSLATORS: {0} is what the search program says is wrong, in English, such as "unclosed group".
-#: Search/SearchController.cs:138
+#: Search/SearchController.cs:230
 #, csharp-format
 msgid ""
 "There's a mistake in the regular expression or in a file pattern. Ripgrep "
@@ -576,58 +576,58 @@ msgstr ""
 "indique : {0}"
 
 #. TRANSLATORS: Next Search Result passed the last result and went on from the first.
-#: Search/SearchController.cs:211
+#: Search/SearchController.cs:325
 msgid "Wrapped to the first result."
 msgstr "Reprise depuis le premier résultat."
 
 #. TRANSLATORS: Previous Search Result passed the first result and went on from the last.
-#: Search/SearchController.cs:213
+#: Search/SearchController.cs:327
 msgid "Wrapped to the last result."
 msgstr "Reprise depuis le dernier résultat."
 
 #. TRANSLATORS: Said for Next Search Result or Previous Search Result.
-#: Search/SearchController.cs:219
+#: Search/SearchController.cs:333
 msgid "No search results."
 msgstr "Aucun résultat de recherche."
 
 #. TRANSLATORS: {0} is the number of a line, {1} a file's name. Said when a line found by a search was to
 #. be copied, and the file has another one there now.
-#: Search/SearchController.cs:372
+#: Search/SearchController.cs:486
 #, csharp-format
 msgid "Line {0} of {1} has changed since the search."
 msgstr "La ligne {0} de {1} a changé depuis la recherche."
 
 #. TRANSLATORS: Said once a line that a search found is on the clipboard: {0} is its number.
-#: Search/SearchController.cs:378
+#: Search/SearchController.cs:492
 #, csharp-format
 msgid "Copied line {0}."
 msgstr "Ligne {0} copiée."
 
 #. TRANSLATORS: Said for Copy in the results of a search: result is a match found, or a file it's in.
-#: Search/SearchController.cs:387
+#: Search/SearchController.cs:501
 msgid "No result is selected."
 msgstr "Aucun résultat n’est sélectionné."
 
 #. TRANSLATORS: Shown and said after "{0} results in {1}.", of a search in the open folder's files: the
 #. search read the files as they are on disk.
-#: Search/SearchController.cs:445
+#: Search/SearchController.cs:559
 msgid "Unsaved changes may have moved results."
 msgstr "Des modifications non enregistrées ont pu déplacer des résultats."
 
-#: Search/SearchController.cs:461
+#: Search/SearchController.cs:575
 msgid "No results."
 msgstr "Aucun résultat."
 
 #. TRANSLATORS: Said once a search found the most results it gives, so there may be more: {0} is that number,
 #. 20,000, and {1} is "{0} files", translated with its own plurals.
-#: Search/SearchController.cs:469
+#: Search/SearchController.cs:583
 #, csharp-format
 msgid "Stopped at {0} results in {1}."
 msgstr "La recherche s’est arrêtée à {0} résultats dans {1}."
 
 #. TRANSLATORS: Said once a search has ended: {0} is how many matches it found, and {1} is "{0} files",
 #. translated with its own plurals.
-#: Search/SearchController.cs:472
+#: Search/SearchController.cs:586
 #, csharp-format
 msgid "{0} result in {1}."
 msgid_plural "{0} results in {1}."
@@ -636,7 +636,7 @@ msgstr[1] "{0} résultats dans {1}."
 
 #. TRANSLATORS: Takes the place of {1} in "{0} results in {1}.", "{0} results in {1} so far." and "Stopped at {0} results
 #. in {1}.": write it in the form it has there, with a preposition that is joined to the number. {0} is how many files.
-#: Search/SearchController.cs:479
+#: Search/SearchController.cs:593
 #, csharp-format
 msgctxt "search results"
 msgid "{0} file"
@@ -645,24 +645,24 @@ msgstr[0] "{0} fichier"
 msgstr[1] "{0} fichiers"
 
 #. TRANSLATORS: Shown on the search page until the search has ended.
-#: Search/SearchProgress.cs:60 Search/SearchProgress.cs:76
+#: Search/SearchProgress.cs:63 Search/SearchProgress.cs:79
 msgid "Searching..."
 msgstr "Recherche en cours..."
 
 #. TRANSLATORS: Shown on the search page while a search takes long, after "Searching..." and the number of results
 #. so far. Stop is the button there: name it as you translated it.
-#: Search/SearchProgress.cs:85
+#: Search/SearchProgress.cs:88
 msgid "Press Stop to end the search."
 msgstr "Appuyez sur « Interrompre » pour arrêter la recherche."
 
 #. TRANSLATORS: Said while a search goes on that has found nothing yet.
-#: Search/SearchProgress.cs:109
+#: Search/SearchProgress.cs:112
 msgid "No results so far."
 msgstr "Aucun résultat pour l’instant."
 
 #. TRANSLATORS: Shown, and said now and then, while a search goes on: {0} is how many matches it has found, and {1} is
 #. "{0} files", translated with its own plurals, as in "{0} results in {1}."
-#: Search/SearchProgress.cs:114
+#: Search/SearchProgress.cs:117
 #, csharp-format
 msgid "{0} result in {1} so far."
 msgid_plural "{0} results in {1} so far."
@@ -1241,7 +1241,7 @@ msgstr "&Fichiers :"
 
 #. TRANSLATORS: What the list of files to go to is called by a screen reader.
 #. TRANSLATORS: A page of Settings.
-#: Ui/Dialogs/QuickOpenDialog.cs:55 Ui/SettingsPages/FilesSettingsPage.cs:70
+#: Ui/Dialogs/QuickOpenDialog.cs:55 Ui/SettingsPages/FilesSettingsPage.cs:73
 msgid "Files"
 msgstr "Fichiers"
 
@@ -2331,57 +2331,57 @@ msgid "There are no notifications."
 msgstr "Il n’y a aucune notification."
 
 #. TRANSLATORS: A page of the panel, where all the files of the open folder are searched: a noun.
-#: Ui/Panes/SearchPane.cs:59
+#: Ui/Panes/SearchPane.cs:62
 msgid "Search"
 msgstr "Recherche"
 
 #. TRANSLATORS: The field for the text to search all the files of the open folder for.
-#: Ui/Panes/SearchPane.cs:165
+#: Ui/Panes/SearchPane.cs:168
 msgctxt "search page"
 msgid "&Search for:"
 msgstr "Texte à &rechercher :"
 
-#: Ui/Panes/SearchPane.cs:169
+#: Ui/Panes/SearchPane.cs:172
 msgctxt "search page"
 msgid "Match &case"
 msgstr "Respecter la &casse"
 
 #. TRANSLATORS: Check box: finds the text only where it isn't a part of a longer word.
-#: Ui/Panes/SearchPane.cs:171
+#: Ui/Panes/SearchPane.cs:174
 msgctxt "search page"
 msgid "Wh&ole word"
 msgstr "&Mot entier"
 
-#: Ui/Panes/SearchPane.cs:172
+#: Ui/Panes/SearchPane.cs:175
 msgctxt "search page"
 msgid "Regular e&xpression"
 msgstr "Ex&pression régulière"
 
 #. TRANSLATORS: The field for the patterns of the only files to search, such as *.cs, with commas between them.
-#: Ui/Panes/SearchPane.cs:174
+#: Ui/Panes/SearchPane.cs:177
 msgctxt "search page"
 msgid "Files to &include:"
 msgstr "Fichiers à incl&ure :"
 
 #. TRANSLATORS: The field for the patterns of the files not to search, with commas between them.
-#: Ui/Panes/SearchPane.cs:177
+#: Ui/Panes/SearchPane.cs:180
 msgctxt "search page"
 msgid "Files to exclu&de:"
 msgstr "Fichiers à e&xclure :"
 
 #. TRANSLATORS: What a screen reader calls the bar that moves while a search goes on.
-#: Ui/Panes/SearchPane.cs:185
+#: Ui/Panes/SearchPane.cs:196
 msgid "Search progress"
 msgstr "Progression de la recherche"
 
 #. TRANSLATORS: The button that starts the search: a verb.
-#: Ui/Panes/SearchPane.cs:309
+#: Ui/Panes/SearchPane.cs:323
 msgctxt "search page"
 msgid "Sea&rch"
 msgstr "Rec&hercher"
 
 #. TRANSLATORS: The button that stops the search under way, in the place of the one that starts it: a verb.
-#: Ui/Panes/SearchPane.cs:312
+#: Ui/Panes/SearchPane.cs:326
 msgctxt "search page"
 msgid "S&top"
 msgstr "&Interrompre"
@@ -2543,46 +2543,51 @@ msgstr ""
 "&Masquer dans l’explorateur et les recherches, un modèle par ligne, comme **/"
 "bin :"
 
-#: Ui/SettingsPages/FilesSettingsPage.cs:35
+#. TRANSLATORS: A check box: a search in all the files of a folder starts while the user types what to search for.
+#: Ui/SettingsPages/FilesSettingsPage.cs:36
+msgid "Search as &you type"
+msgstr "&Rechercher pendant la saisie"
+
+#: Ui/SettingsPages/FilesSettingsPage.cs:38
 msgid "As&k before moving files and folders to the Recycle Bin"
 msgstr ""
 "&Demander avant de déplacer des fichiers et des dossiers vers la Corbeille"
 
-#: Ui/SettingsPages/FilesSettingsPage.cs:40
+#: Ui/SettingsPages/FilesSettingsPage.cs:43
 msgid "&Save files automatically:"
 msgstr "&Enregistrer automatiquement les fichiers :"
 
 #. TRANSLATORS: Files are never saved automatically.
-#: Ui/SettingsPages/FilesSettingsPage.cs:43
+#: Ui/SettingsPages/FilesSettingsPage.cs:46
 msgid "Off"
 msgstr "Jamais"
 
 #. TRANSLATORS: Files are saved automatically some time after the last change.
-#: Ui/SettingsPages/FilesSettingsPage.cs:45
+#: Ui/SettingsPages/FilesSettingsPage.cs:48
 msgid "After a delay"
 msgstr "Après un délai"
 
 #. TRANSLATORS: Files are saved automatically when the user moves to another part of the window or
 #. to another window.
-#: Ui/SettingsPages/FilesSettingsPage.cs:48
+#: Ui/SettingsPages/FilesSettingsPage.cs:51
 msgid "When the focus leaves the editor"
 msgstr "Quand le focus quitte l’éditeur"
 
 #. TRANSLATORS: {0} and {1} are the shortest and the longest delay, in milliseconds.
-#: Ui/SettingsPages/FilesSettingsPage.cs:55
+#: Ui/SettingsPages/FilesSettingsPage.cs:58
 #, csharp-format
 msgid "&Delay after the last change, in milliseconds, {0} to {1}:"
 msgstr ""
 "Dé&lai après la dernière modification, en millisecondes, de {0} à {1} :"
 
 #. TRANSLATORS: {0} and {1} are the shortest and the longest delay, in milliseconds.
-#: Ui/SettingsPages/FilesSettingsPage.cs:119
+#: Ui/SettingsPages/FilesSettingsPage.cs:125
 #, csharp-format
 msgid "Type the delay as a whole number of milliseconds, from {0} to {1}."
 msgstr "Tapez le délai : un nombre entier de millisecondes, de {0} à {1}."
 
 #. TRANSLATORS: {0} is the delay typed, {1} and {2} the shortest and the longest, in milliseconds.
-#: Ui/SettingsPages/FilesSettingsPage.cs:127
+#: Ui/SettingsPages/FilesSettingsPage.cs:133
 #, csharp-format
 msgid ""
 "A delay of {0} milliseconds can't be used. Type a delay from {1} to {2}."

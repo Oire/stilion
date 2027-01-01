@@ -102,6 +102,17 @@ how it ended, once. It's a page of the panel; `notifications.md` has the rules f
     `SearchResultTree.MakeTree`.
   - `SearchResultTreeTests` run with a `SlowListener`, which takes as long as JAWS over each item. Without one, what is slow
     for the user is quick in a test.
+- **A search starts by itself as the user types** (`files.searchAsYouType`, on unless they turn it off), half a second after
+  the last change of a field or a check box, from two characters on. What they hear while typing comes first:
+  - Nothing of a search is said once what it was for is no longer what the page asks for: neither its end, nor its number so
+    far, nor a failure (`SearchController.CanSay`). Its end is said if they come back to the same. With the setting off, what
+    they asked for is always said.
+  - What may only be unfinished, a regular expression or a pattern, is shown, and said when Enter or the button asks. A
+    failure, as with ripgrep missing, is told once.
+  - No search comes twice for the same: Enter takes over the one under way, and typing something and taking it back starts
+    none. Enter after the end searches again, since the files may have changed.
+  - Only what the user changes counts (`SearchPane.FieldsChanged`), and the selection Ctrl+Shift+F puts in the field, never
+    what the session brings back. So give a field its text with `ChangeValue`, which tells of no change.
 - **How a search goes on** is `SearchProgress`'s. The line above the results counts them from the start. From the first
   second on, a bar moves beside it and the Search button is Stop, which has a letter of its own: a quick search changes
   neither, so the button never says two new names to a user who pressed it. The bar has no numbers, for nobody knows how

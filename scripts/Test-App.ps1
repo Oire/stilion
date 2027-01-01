@@ -40,7 +40,7 @@ $parts = [ordered]@{
         "Ui.ThemeMenuTests", "Ui.WordWrapTests", "Ui.FindReplaceControllerTests", "Ui.UpdateControllerTests",
         "Ui.RipgrepControllerTests", "Ui.LanguageImportTests", "Ui.Panes.BottomPaneTests",
         "Ui.Panes.NotificationsPaneTests", "Ui.Panes.SearchPaneTests", "Ui.Panes.SearchResultTreeTests", "Ui.Dialogs.SettingsDialogTests",
-        "Ui.Dialogs.CommandPaletteDialogTests", "Search.SearchControllerTests", "Search.SearchProgressTests", "Search.SearchResultOpeningTests",
+        "Ui.Dialogs.CommandPaletteDialogTests", "Search.SearchControllerTests", "Search.SearchProgressTests", "Search.SearchAsYouTypeTests", "Search.SearchResultOpeningTests",
         "Documents.DocumentServiceTests", "Documents.LargeFileOpeningTests", "Services.CommandLineRouterTests", "Localization.KeyNamesTests",
         "Localization.LabelFitTests", "Localization.MnemonicTests", "Localization.TextDirectionTests",
         "Localization.RightToLeftNamesTests", "Localization.StockLabelTests", "Localization.SpokenTextTests",

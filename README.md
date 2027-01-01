@@ -218,9 +218,13 @@ Open a folder, then press Ctrl+Shift+F. The Search page of the panel opens, with
 - Files to include: leave it empty to search every file.
 - Files to exclude: the files to leave out, besides those your settings leave out.
 
-Press Enter in any field to start. Results come into the Results list as they are found, and nothing moves while you
-read them. Your screen reader says how many there are at the end, such as "12 results in 3 files." A search stops at
-20,000 results.
+The search starts by itself half a second after you stop typing, once there are two characters to search for. Press
+Enter in any field to start it at once. Results come into the Results list as they are found, and nothing moves while
+you read them. Your screen reader says how many there are at the end, such as "12 results in 3 files." A search stops
+at 20,000 results.
+
+If you'd rather start each search yourself, uncheck "Search as you type" in Settings, Files. A mistake in a regular
+expression or a file pattern is shown as you type, and your screen reader says it when you press Enter.
 
 While a search takes long, a bar moves and the page shows how many results there are so far. Your screen reader says that
 number after three seconds, then now and then. To stop the search, press Stop, which takes the place of the Search button

@@ -50,6 +50,9 @@ internal sealed class SearchPane: Panel {
     /// <summary>The user asked for a search: the Search button, or Enter in a field.</summary>
     internal event EventHandler? SearchRequested;
 
+    /// <summary>The user changed what to search for, or where: a field's text or a check box.</summary>
+    internal event EventHandler? FieldsChanged;
+
     /// <summary>The user asked for the search under way to stop: the Search button, which is Stop then.</summary>
     internal event EventHandler? StopRequested;
 
@@ -176,6 +179,14 @@ internal sealed class SearchPane: Panel {
         // TRANSLATORS: The field for the patterns of the files not to search, with commas between them.
         StaticText excludeLabel = new(this, _p("search page", "Files to exclu&de:"));
         ExcludeField = MakeField(PatternsWidth);
+        foreach (var field in (TextCtrl[])[QueryField, IncludeField, ExcludeField]) {
+            field.TextChanged += (_, _) => FieldsChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        foreach (var box in (CheckBox[])[MatchCaseBox, WholeWordBox, RegularExpressionBox]) {
+            box.CheckedChanged += (_, _) => FieldsChanged?.Invoke(this, EventArgs.Empty);
+        }
+
         SearchButton = new Button(this, SearchLabel);
         SearchButton.Click += (_, _) => PressButton();
         Status = new StaticText(this, String.Empty, style: StaticTextStyle.Wrap);
@@ -226,6 +237,8 @@ internal sealed class SearchPane: Panel {
         QueryField.SetFocus();
         if (text is not null) {
             QueryField.ChangeValue(text);
+            // As if they had typed it.
+            FieldsChanged?.Invoke(this, EventArgs.Empty);
         }
 
         QueryField.SelectAll();

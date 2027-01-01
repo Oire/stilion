@@ -200,7 +200,7 @@ public sealed class SettingsDialogTests: IDisposable {
 
         foreach (var control in new Window[] {
             dialog.Editor.WordWrap, dialog.Editor.FontButton, dialog.Appearance.FollowWindows, dialog.Appearance.OneTheme,
-            dialog.Appearance.ImportButton, dialog.Files.ConfirmDelete, dialog.General.Toasts,
+            dialog.Appearance.ImportButton, dialog.Files.SearchAsYouType, dialog.Files.ConfirmDelete, dialog.General.Toasts,
             dialog.General.Updates,
         }) {
             control.Label.Should().Contain("&", "a check box, a radio button or a button carries its own letter");
@@ -317,6 +317,8 @@ public sealed class SettingsDialogTests: IDisposable {
         MsaaChecker.ShouldBe(page.Excludes, MsaaReader.RoleText, "Hide from the explorer and searches, one pattern per line, such as **/bin:");
         page.Excludes.IsMultiLine.Should().BeTrue();
         FilesSettingsPage.SplitPatterns(page.Excludes.Value).Should().Equal(FilesSettings.DefaultExcludes);
+        MsaaChecker.ShouldBe(page.SearchAsYouType, MsaaReader.RoleCheckButton, "Search as you type");
+        page.SearchAsYouType.IsChecked.Should().BeTrue();
         MsaaChecker.ShouldBe(page.ConfirmDelete, MsaaReader.RoleCheckButton, "Ask before moving files and folders to the Recycle Bin");
         page.ConfirmDelete.IsChecked.Should().BeTrue();
         page.AutoSaveLabel.Label.Should().Be("&Save files automatically:");
@@ -413,6 +415,7 @@ public sealed class SettingsDialogTests: IDisposable {
         dialog.Appearance.OneTheme.IsChecked = true;
         dialog.Appearance.FixedTheme.SelectedItem = "Monokai";
         dialog.Files.Excludes.ChangeValue("**/bin\n\n**/obj\n");
+        dialog.Files.SearchAsYouType.IsChecked = false;
         dialog.Files.ConfirmDelete.IsChecked = false;
 
         ButtonClicker.Click(dialog, dialog.OkButton);
@@ -429,6 +432,7 @@ public sealed class SettingsDialogTests: IDisposable {
         current.Appearance.FixedTheme.Should().Be("Monokai");
         current.Appearance.LightTheme.Should().Be("Light+");
         current.Files.Excludes.Should().Equal("**/bin", "**/obj");
+        current.Files.SearchAsYouType.Should().BeFalse();
         current.Files.ConfirmDelete.Should().BeFalse();
         recorded.Changed.Should().Equal(
             SettingsSection.General,

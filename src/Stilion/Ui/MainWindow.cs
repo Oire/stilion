@@ -370,7 +370,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             catalog.LanguagesChanged -= OnLanguagesChanged;
             Notifications.Changed -= OnNotificationsChanged;
             Notifications.Remove(this);
-            Search.Stop();
+            Search.Dispose();
             QuickOpen.Dispose();
             Recent.Dispose();
             AutoSaver.Dispose();

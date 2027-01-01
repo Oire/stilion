@@ -3,6 +3,7 @@ using Oire.Stilion.Documents;
 using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Engine.Workspaces;
+using Oire.Stilion.Services.Session;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Panes;
 using Serilog;
@@ -14,7 +15,8 @@ namespace Oire.Stilion.Search;
 /// <summary>
 /// Searches the files of a main window's open folder for what its <see cref="SearchPane"/> asks, through the
 /// folder's <see cref="IWorkspace"/>, and has the page show the results as they come. How it ended, or why it didn't
-/// run, is said once and shown on the page; nothing is said before that. It also opens the matches: the one asked for in
+/// run, is said once and shown on the page. With the setting on, a search also starts by itself once the user stops typing
+/// for a moment (<see cref="SearchTypedAsync"/>). It also opens the matches: the one asked for in
 /// the tree, and the next or previous one from anywhere in the window (<see cref="GoAsync"/>); and copies the one selected
 /// in the tree (<see cref="CopyAsync"/>).
 /// </summary>
@@ -24,13 +26,31 @@ namespace Oire.Stilion.Search;
 /// and closing the window stop the one under way (<see cref="Stop"/>), and what it still had to show is dropped. Every
 /// member must be called on the GUI thread.
 /// </remarks>
-internal sealed class SearchController {
+internal sealed class SearchController: IDisposable {
+    /// <summary>The fewest characters to search for that a search starts by itself with.</summary>
+    internal const int MinimumTyped = 2;
+
+    /// <summary>How long after the last change of the page's fields a search starts by itself.</summary>
+    internal static readonly TimeSpan TypingPause = TimeSpan.FromMilliseconds(500);
+
     private readonly MainWindow window;
     private readonly SearchPane pane;
     private readonly ILogger logger = Log.ForContext<SearchController>();
 
-    /// <summary>What stops the search under way; null while there is none.</summary>
-    private CancellationTokenSource? running;
+    /// <summary>Waits for the user to stop typing.</summary>
+    private readonly DelayTimer typing = new();
+
+    /// <summary>The search under way; null while there is none.</summary>
+    private SearchAttempt? running;
+
+    /// <summary>The search started last, whose results the page has; null before the first one, and in another folder.</summary>
+    private SearchAttempt? last;
+
+    /// <summary>
+    /// Why the last search couldn't look into the files, which the user knows, so searches that start by themselves don't
+    /// tell it at each pause; null once one could.
+    /// </summary>
+    private string? failure;
 
     /// <summary>The folder the results are of; null before the first search.</summary>
     private IWorkspace? searched;
@@ -57,9 +77,14 @@ internal sealed class SearchController {
 
         this.window = window;
         this.pane = pane;
-        Progress = new SearchProgress(window, pane);
-        window.Disposed += (_, _) => Progress.Dispose();
+        Progress = new SearchProgress(window, pane) { CanSay = () => running is { } attempt && CanSay(attempt) };
         FindWorkspace = () => window.Workspace;
+        typing.Elapsed += async (_, _) => await SearchTypedAsync();
+        pane.FieldsChanged += (_, _) => {
+            if (SearchesAsTyped) {
+                typing.Start(TypingPause);
+            }
+        };
         pane.SearchRequested += async (_, _) => await SearchAsync();
         pane.StopRequested += (_, _) => {
             if (Stop()) {
@@ -85,27 +110,91 @@ internal sealed class SearchController {
     internal bool IsRunning => running is not null;
 
     /// <summary>
-    /// Searches for what the page's fields say, in place of the search under way, and completes once this one has ended
-    /// or was stopped. With nothing to search for, or no folder open, it says so, and the results there stay.
+    /// The user asks for a search: searches for what the page's fields say, in place of the search under way, and completes
+    /// once this one has ended or was stopped. One under way for the same is the one they get. With nothing to search for, or
+    /// no folder open, it says so, and the results there stay.
     /// </summary>
     internal async Task SearchAsync() {
+        typing.Stop();
         if (FindWorkspace() is not { } workspace) {
-            // TRANSLATORS: Name the menu and the command, "Open &Folder...", as you translated them.
-            Refuse(_("No folder is open. To open one, use Open Folder on the File menu."));
+            Refuse(NoFolderText, canSay: true);
             return;
         }
 
-        var query = ReadQuery(workspace);
-        if (query.Text.Length == 0) {
+        var state = pane.State;
+        if (state.Text.Length == 0) {
             // TRANSLATORS: Said, and shown on the search page, when the field for what to search for is empty.
-            Refuse(_("Type what to search for."));
+            Refuse(_("Type what to search for."), canSay: true);
             return;
         }
 
-        running?.Cancel();
+        if (running is { } attempt && attempt.IsFor(workspace, state)) {
+            attempt.IsAsked = true;
+            await attempt.Ended.Task;
+            return;
+        }
+
+        await RunAsync(workspace, state, isAsked: true);
+    }
+
+    /// <summary>
+    /// The user stopped typing for a moment: searches as <see cref="SearchAsync"/> does, unless there's too little to search
+    /// for, or the page has the results of the same search already. What is missing or wrong is shown and not said, since
+    /// they may not have finished.
+    /// </summary>
+    internal async Task SearchTypedAsync() {
+        typing.Stop();
+        var state = pane.State;
+        if (!SearchesAsTyped || !window.IsOpen) {
+            return;
+        }
+
+        if (state.Text.Length < MinimumTyped) {
+            // It was about what was there before.
+            pane.ShowProblem(String.Empty);
+            return;
+        }
+
+        if (FindWorkspace() is not { } workspace) {
+            Refuse(NoFolderText, canSay: false);
+            return;
+        }
+
+        if (last is { } attempt && attempt.IsFor(workspace, state)) {
+            // They typed something and took it back, and the end came meanwhile.
+            if (attempt.Unsaid is { } message) {
+                attempt.Unsaid = null;
+                window.Announcer.Announce(message, AnnouncementPriority.Medium);
+            }
+
+            return;
+        }
+
+        await RunAsync(workspace, state, isAsked: false);
+    }
+
+    /// <summary>Whether a search starts by itself as the user types.</summary>
+    private bool SearchesAsTyped => window.Settings.Current.Files.SearchAsYouType;
+
+    private static string NoFolderText =>
+        // TRANSLATORS: Name the menu and the command, "Open &Folder...", as you translated them.
+        _("No folder is open. To open one, use Open Folder on the File menu.");
+
+    /// <summary>
+    /// Whether what <paramref name="attempt"/> has to tell may be said: not once the user typed on, with another search to
+    /// come for that, which would talk over what they hear of their keys.
+    /// </summary>
+    private bool CanSay(SearchAttempt attempt) => !SearchesAsTyped || pane.State == attempt.State;
+
+    /// <summary>Searches for what <paramref name="state"/> says, in place of the search under way, to its end.</summary>
+    private async Task RunAsync(IWorkspace workspace, SearchState state, bool isAsked) {
+        running?.Source.Cancel();
         using CancellationTokenSource source = new();
-        running = source;
+        SearchAttempt attempt = new(workspace, state, isAsked, source);
+        running = attempt;
+        last = attempt;
         searched = workspace;
+        var query = ReadQuery(workspace, state);
         ForgetPlace();
         pane.ShowProblem(String.Empty);
         try {
@@ -116,59 +205,83 @@ internal sealed class SearchController {
             string[] excludes = [.. window.Settings.Current.Files.Excludes];
             SearchSummary summary;
             try {
-                summary = await Task.Run(() => RunAsync(workspace, query, excludes, source.Token), source.Token);
+                summary = await Task.Run(() => SearchAsync(workspace, query, excludes, source.Token), source.Token);
             } finally {
                 // Before the end is said: a user on the button hears its name first. Another search goes on with its own.
-                if (ReferenceEquals(running, source)) {
+                if (ReferenceEquals(running, attempt)) {
                     Progress.End();
                 }
             }
 
             source.Token.ThrowIfCancellationRequested();
+            failure = null;
             window.RipgrepController.NoteFound();
-            End(Describe(summary));
+            End(attempt, Describe(summary));
         } catch (Exception) when (source.IsCancellationRequested) {
             // Whoever stopped it says what there is to say, even when it failed at the same time.
         } catch (SearchException error) {
             logger.Information(error, "ripgrep refused the search");
+            failure = null;
             // It found the program, though not the files.
             window.RipgrepController.NoteFound();
             pane.ShowStatus(String.Empty);
-            // TRANSLATORS: {0} is what the search program says is wrong, in English, such as "unclosed group".
-            Refuse(_("There's a mistake in the regular expression or in a file pattern. Ripgrep says: {0}", error.Message));
+            Refuse(
+                // TRANSLATORS: {0} is what the search program says is wrong, in English, such as "unclosed group".
+                _("There's a mistake in the regular expression or in a file pattern. Ripgrep says: {0}", error.Message),
+                // As the user types, the group may only not be closed yet.
+                canSay: attempt.IsAsked && CanSay(attempt)
+            );
         } catch (WorkspaceException error) when (error.Error == WorkspaceError.ToolMissing) {
             logger.Warning(error, "Unable to search {Folder}", workspace.Root);
             pane.ShowStatus(FailureMessages.RipgrepMissing);
-            // It tells the user by itself.
-            window.RipgrepController.TellMissing(window);
+            if (IsNews(attempt, FailureMessages.RipgrepMissing)) {
+                // It tells the user by itself.
+                window.RipgrepController.TellMissing(window);
+            }
         } catch (WorkspaceException error) {
             logger.Warning(error, "Unable to search {Folder}", workspace.Root);
-            End(FailureMessages.Search(workspace.Root, error.Error));
+            var message = FailureMessages.Search(workspace.Root, error.Error);
+            if (IsNews(attempt, message)) {
+                End(attempt, message);
+            } else {
+                pane.ShowStatus(message);
+            }
         } finally {
-            if (ReferenceEquals(running, source)) {
+            if (ReferenceEquals(running, attempt)) {
                 running = null;
             }
+
+            attempt.Ended.SetResult();
         }
     }
 
     /// <summary>
     /// Stops the search under way, if there is one, as the user asks for it, the page is hidden or the window closes. What it
-    /// found stays, and the page says that it was stopped. Nothing is announced.
+    /// found stays, and the page says that it was stopped. None starts by itself either until the user types again. Nothing
+    /// is announced.
     /// </summary>
     /// <returns>Whether there was one.</returns>
     internal bool Stop() {
-        if (running is not { } source) {
+        typing.Stop();
+        if (running is not { } attempt) {
             return false;
         }
 
         running = null;
-        source.Cancel();
+        attempt.Source.Cancel();
         if (window.IsOpen) {
             Progress.End();
             pane.ShowStatus(StoppedText);
         }
 
         return true;
+    }
+
+    /// <summary>The window goes: stops the search under way, and its timers.</summary>
+    public void Dispose() {
+        Stop();
+        typing.Dispose();
+        Progress.Dispose();
     }
 
     /// <summary>The window shows another folder: stops the search under way, and takes the results of the last one away.</summary>
@@ -178,6 +291,7 @@ internal sealed class SearchController {
             return;
         }
 
+        last = null;
         ForgetPlace();
         pane.ShowProblem(String.Empty);
         pane.ShowStatus(String.Empty);
@@ -480,9 +594,8 @@ internal sealed class SearchController {
 
     private static string Shown(int count) => count.ToString("N0", CultureInfo.CurrentCulture);
 
-    /// <summary>What the page's fields ask for, in <paramref name="workspace"/>'s files.</summary>
-    private SearchQuery ReadQuery(IWorkspace workspace) {
-        var state = pane.State;
+    /// <summary>What <paramref name="state"/>, the page's fields, asks for in <paramref name="workspace"/>'s files.</summary>
+    private static SearchQuery ReadQuery(IWorkspace workspace, SearchState state) {
         // This machine's folders are Windows'; a remote one's are Linux', where a name may have a backslash in it.
         var hasWindowsPaths = workspace.Kind == WorkspaceKind.Local;
         return new SearchQuery(state.Text) {
@@ -497,7 +610,7 @@ internal sealed class SearchController {
     /// <summary>
     /// Searches, off the GUI thread, and has each batch shown before it asks for the next.
     /// </summary>
-    private async Task<SearchSummary> RunAsync(
+    private async Task<SearchSummary> SearchAsync(
         IWorkspace workspace,
         SearchQuery query,
         IReadOnlyList<string> excludes,
@@ -539,23 +652,47 @@ internal sealed class SearchController {
         }
     }
 
-    /// <summary>The search has ended: shows and says how, and the note after it, if there is one.</summary>
-    private void End(string message) {
+    /// <summary>
+    /// Whether to tell the user of <paramref name="message"/>, why <paramref name="attempt"/> failed: they asked, or don't know
+    /// yet. While they type on, the search to come tells them, even one for the same.
+    /// </summary>
+    private bool IsNews(SearchAttempt attempt, string message) {
+        if (!CanSay(attempt)) {
+            last = null;
+            return false;
+        }
+
+        var isNews = attempt.IsAsked || !String.Equals(failure, message, StringComparison.Ordinal);
+        failure = message;
+        return isNews;
+    }
+
+    /// <summary>
+    /// <paramref name="attempt"/> has ended: shows and says how, and the note after it, if there is one. While the user types
+    /// on, it's only shown, and said if they come back to the same.
+    /// </summary>
+    private void End(SearchAttempt attempt, string message) {
         if (!window.IsOpen) {
             return;
         }
 
         pane.ShowStatus(message);
-        window.Announcer.Announce(pane.StatusText, AnnouncementPriority.Medium);
+        if (CanSay(attempt)) {
+            window.Announcer.Announce(pane.StatusText, AnnouncementPriority.Medium);
+        } else {
+            attempt.Unsaid = pane.StatusText;
+        }
     }
 
-    /// <summary>The search didn't run: says why, and shows it beside the field.</summary>
-    private void Refuse(string message) {
+    /// <summary>The search didn't run: shows why beside the field, and says it if <paramref name="canSay"/>.</summary>
+    private void Refuse(string message, bool canSay) {
         if (!window.IsOpen) {
             return;
         }
 
         pane.ShowProblem(message);
-        window.Announcer.Announce(message, AnnouncementPriority.Medium);
+        if (canSay) {
+            window.Announcer.Announce(message, AnnouncementPriority.Medium);
+        }
     }
 }

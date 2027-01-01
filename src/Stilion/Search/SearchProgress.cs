@@ -50,6 +50,9 @@ internal sealed class SearchProgress: IDisposable {
         timer.Tick += (_, _) => Show(Stopwatch.GetElapsedTime(started));
     }
 
+    /// <summary>Whether the number may be said now.</summary>
+    public required Func<bool> CanSay { get; init; }
+
     /// <summary>A search starts, in place of the one before, if that hasn't ended.</summary>
     public void Start() {
         End();
@@ -92,7 +95,7 @@ internal sealed class SearchProgress: IDisposable {
 
         nextSaid = elapsed + SaidInterval;
         // The end is said wherever the user is by then; what comes before isn't worth it while they use another program.
-        if (window.Notifications.IsAppActive() && DescribeSoFar() is var soFar && soFar != said) {
+        if (CanSay() && window.Notifications.IsAppActive() && DescribeSoFar() is var soFar && soFar != said) {
             said = soFar;
             window.Announcer.Announce(soFar, AnnouncementPriority.Medium);
         }

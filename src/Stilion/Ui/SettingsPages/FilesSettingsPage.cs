@@ -7,9 +7,9 @@ namespace Oire.Stilion.Ui.SettingsPages;
 
 /// <summary>
 /// The Files page of Settings: what the explorer, searches and Quick Open hide besides <c>.gitignore</c>, as git
-/// patterns, one per line in a multi-line field; whether moving a file or folder to the Recycle Bin asks
-/// first; and whether files save themselves, as VS Code's <c>files.autoSave</c>, with the delay in
-/// milliseconds, a field enabled only while they save after a delay.
+/// patterns, one per line in a multi-line field; whether searches start as the user types; whether moving a file
+/// or folder to the Recycle Bin asks first; and whether files save themselves, as VS Code's <c>files.autoSave</c>,
+/// with the delay in milliseconds, a field enabled only while they save after a delay.
 /// </summary>
 internal sealed class FilesSettingsPage: SettingsPanel {
     /// <summary>How many lines the exclude field shows without scrolling.</summary>
@@ -32,6 +32,9 @@ internal sealed class FilesSettingsPage: SettingsPanel {
         Excludes.MinSize = new Size(-1, GetTextExtent("X").Height * ExcludeLines + FromDip(8));
         ClipboardHandler.AttachToField(Excludes);
         AddField(Excludes, 1);
+        // TRANSLATORS: A check box: a search in all the files of a folder starts while the user types what to search for.
+        SearchAsYouType = new CheckBox(this, _("Search as &you type")) { IsChecked = settings.SearchAsYouType };
+        AddLabeled(SearchAsYouType);
         ConfirmDelete = new CheckBox(this, _("As&k before moving files and folders to the Recycle Bin")) {
             IsChecked = settings.ConfirmDelete,
         };
@@ -74,6 +77,9 @@ internal sealed class FilesSettingsPage: SettingsPanel {
 
     /// <summary>The exclude patterns, one per line.</summary>
     internal TextCtrl Excludes { get; }
+
+    /// <summary>Whether a search in the folder's files starts as the user types.</summary>
+    internal CheckBox SearchAsYouType { get; }
 
     /// <summary>Whether moving to the Recycle Bin asks first.</summary>
     internal CheckBox ConfirmDelete { get; }
@@ -143,6 +149,7 @@ internal sealed class FilesSettingsPage: SettingsPanel {
         return settings with {
             Files = settings.Files with {
                 Excludes = SplitPatterns(Excludes.Value),
+                SearchAsYouType = SearchAsYouType.IsChecked,
                 ConfirmDelete = ConfirmDelete.IsChecked,
                 AutoSave = mode,
                 AutoSaveDelayMilliseconds = delay,
