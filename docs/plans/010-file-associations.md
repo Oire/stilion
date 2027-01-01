@@ -214,7 +214,22 @@ that Windows shows its question which program to use, and `QueryCurrentDefault` 
 On the user's computer, of the 80 extensions of the kinds: 29 have a choice of the user's, 37 have other programs registered, and 14
 have none, so a default of Stilion's would work for those 14 alone.
 
-Not tried yet: a registration for everyone (`HKEY_LOCAL_MACHINE`), `Capabilities` alone, and the `ms-settings` addresses.
+**`Capabilities` with `RegisteredApplications`, and nothing else**, makes Windows ask too, for a free type and for types that B
+had opened silently just before, though `QueryCurrentDefault` still answers B there. So an installer that registers them
+disturbs how files open.
+
+**`Applications\<program>.exe` with `SupportedTypes`**, as the installer has it since Phase 3, is harmless: B still opens its
+types without a question, and a free type asks as it did before.
+
+**`ms-settings:defaultapps?registeredAppUser=<name>`** opens the program's own page, with a button for each extension of its
+`Capabilities`. The user found it usable with JAWS, but awkward (2027-01-01).
+
+**No API sets a default**, by Microsoft's documentation, read on 2027-01-01: "As of Windows 8, the only functionality of this
+interface that is supported is QueryCurrentDefault" (`IApplicationAssociationRegistration`), and since Windows 10 "the Open
+With dialog box can no longer be used to change the default program used to open a file extension" (`SHOpenWithDialog`).
+
+Not tried yet: a registration for everyone (`HKEY_LOCAL_MACHINE`), and a new registration for a type the user has already
+chosen a program for.
 
 #### Results: the tree
 
