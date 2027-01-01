@@ -7,6 +7,12 @@ namespace Oire.Stilion.Engine.Utils.Constants;
 /// </summary>
 internal static class HResult {
     /// <summary>
+    /// <c>ERROR_ACCESS_DENIED</c>. .NET gives it as an <see cref="UnauthorizedAccessException"/>, but for a folder that
+    /// can't be renamed, whose <see cref="IOException"/> has it: the user may not, or a file in it is open.
+    /// </summary>
+    public const int AccessDenied = unchecked((int)0x80070005);
+
+    /// <summary>
     /// <c>ERROR_SHARING_VIOLATION</c>: another process has the file open in a way that refuses
     /// what was asked.
     /// </summary>

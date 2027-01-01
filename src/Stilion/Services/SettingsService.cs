@@ -247,7 +247,7 @@ internal sealed class SettingsService {
         var brokenPath = FilePath + BrokenFileSuffix;
 
         try {
-            File.Move(FilePath, brokenPath, overwrite: true);
+            SafeFileWriter.Replace(FilePath, brokenPath);
             logger.Warning("The broken settings file is kept as {BrokenPath}; using the defaults", brokenPath);
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
             logger.Error(

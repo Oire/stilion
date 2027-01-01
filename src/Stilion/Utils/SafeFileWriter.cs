@@ -1,3 +1,4 @@
+using Oire.Stilion.Utils.Constants;
 using Serilog;
 
 namespace Oire.Stilion.Utils;
@@ -16,6 +17,16 @@ internal static class SafeFileWriter {
 
     /// <summary>What a file that doesn't parse is renamed with, such as <c>settings.json.bad</c>.</summary>
     public const string BrokenSuffix = ".bad";
+
+    /// <summary>
+    /// How long <see cref="Replace"/> waits between its tries, in order: 150 ms in all, as it may run on the GUI thread.
+    /// </summary>
+    private static readonly IReadOnlyList<TimeSpan> Waits = [
+        TimeSpan.FromMilliseconds(10),
+        TimeSpan.FromMilliseconds(20),
+        TimeSpan.FromMilliseconds(40),
+        TimeSpan.FromMilliseconds(80),
+    ];
 
     /// <summary>
     /// Writes <paramref name="bytes"/> to a temporary file beside <paramref name="path"/>, flushed to
@@ -37,7 +48,7 @@ internal static class SafeFileWriter {
                 stream.Flush(flushToDisk: true);
             }
 
-            File.Move(temporaryPath, path, overwrite: true);
+            Replace(temporaryPath, path);
         } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
             try {
                 File.Delete(temporaryPath);
@@ -48,4 +59,31 @@ internal static class SafeFileWriter {
             throw;
         }
     }
+
+    /// <summary>
+    /// Renames <paramref name="source"/> to <paramref name="target"/>, over the file that may be there. While another
+    /// program has one of the two open, as an antivirus scanner or a backup does for a moment, it's tried again.
+    /// </summary>
+    /// <exception cref="IOException">It couldn't be renamed.</exception>
+    /// <exception cref="UnauthorizedAccessException">It may not be renamed, or the target is held still.</exception>
+    public static void Replace(string source, string target) {
+        ArgumentException.ThrowIfNullOrEmpty(source);
+        ArgumentException.ThrowIfNullOrEmpty(target);
+
+        for (var tries = 0; ; tries++) {
+            try {
+                File.Move(source, target, overwrite: true);
+                return;
+            } catch (Exception error) when (tries < Waits.Count && MayBeHeld(error)) {
+                Thread.Sleep(Waits[tries]);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="error"/> may say that another program has the file open: a sharing or lock violation for the
+    /// one renamed, and access denied for the one it replaces.
+    /// </summary>
+    private static bool MayBeHeld(Exception error) =>
+        error is UnauthorizedAccessException or IOException { HResult: HResult.SharingViolation or HResult.LockViolation };
 }

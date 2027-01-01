@@ -785,7 +785,7 @@ internal sealed class SessionService: IDisposable {
     private void SetBrokenSessionAside() {
         var brokenPath = FilePath + BrokenSuffix;
         try {
-            File.Move(FilePath, brokenPath, overwrite: true);
+            SafeFileWriter.Replace(FilePath, brokenPath);
         } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
             logger.Error(error, "Couldn't rename the broken session {Path}; it won't be overwritten", FilePath);
             writesBlocked = true;
