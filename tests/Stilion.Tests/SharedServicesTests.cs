@@ -28,11 +28,7 @@ public sealed class SharedServicesTests: IDisposable {
         settings = new SettingsService(folders);
     }
 
-    public void Dispose() {
-        if (Directory.Exists(root)) {
-            Directory.Delete(root, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(root);
 
     private SharedServices Create(bool isSeparateInstance = false, bool keepsSession = true) {
         SharedServices shared = new(

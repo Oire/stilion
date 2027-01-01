@@ -597,7 +597,7 @@ public sealed class SearchResultsSilenceTests {
             msaa.Should().BeEmpty();
             uia.Should().BeEmpty();
         } finally {
-            Directory.Delete(folder, recursive: true);
+            FolderDeleter.Delete(folder);
         }
     }
 

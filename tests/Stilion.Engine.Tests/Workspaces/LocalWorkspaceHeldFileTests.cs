@@ -35,11 +35,7 @@ public sealed class LocalWorkspaceHeldFileTests: IDisposable {
             holder.Dispose();
         }
 
-        foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) {
-            File.SetAttributes(file, FileAttributes.Normal);
-        }
-
-        Directory.Delete(root, recursive: true);
+        FolderDeleter.Delete(root);
     }
 
     [Fact]

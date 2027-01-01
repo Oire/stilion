@@ -25,16 +25,7 @@ public sealed class LocalWorkspaceTests: IAsyncDisposable {
 
     public async ValueTask DisposeAsync() {
         await workspace.DisposeAsync();
-        if (!Directory.Exists(root)) {
-            return;
-        }
-
-        // A read-only file would stop the delete on Windows.
-        foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) {
-            File.SetAttributes(file, FileAttributes.Normal);
-        }
-
-        Directory.Delete(root, recursive: true);
+        FolderDeleter.Delete(root);
     }
 
     [Fact]

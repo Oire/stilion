@@ -27,7 +27,7 @@ public sealed class GrammarImporterTests: IDisposable {
 
     private string GrammarsFolder => Path.Combine(folder, "grammars");
 
-    public void Dispose() => Directory.Delete(folder, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     private string PackagePath(string name) => Path.Combine(folder, name);
 

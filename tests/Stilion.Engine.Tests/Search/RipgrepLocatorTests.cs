@@ -15,7 +15,7 @@ public sealed class RipgrepLocatorTests: IDisposable {
     private readonly string root = Directory.CreateTempSubdirectory("stilion-ripgrep-").FullName;
     private readonly Dictionary<string, string> variables = [];
 
-    public void Dispose() => Directory.Delete(root, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(root);
 
     private string Program => Path.Combine(root, "repository", "src", "bin");
 

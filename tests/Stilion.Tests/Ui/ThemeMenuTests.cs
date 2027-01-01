@@ -35,7 +35,7 @@ public sealed class ThemeMenuTests: IDisposable {
 
     public ThemeMenuTests() => Directory.CreateDirectory(root);
 
-    public void Dispose() => Directory.Delete(root, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(root);
 
     /// <summary>
     /// Shows a main window over the test's folders, reading <paramref name="system"/> for what Windows

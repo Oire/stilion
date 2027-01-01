@@ -46,11 +46,7 @@ public sealed class WindowStarterTests: IDisposable {
 
     private string Files => Path.Combine(folder, "files");
 
-    public void Dispose() {
-        if (Directory.Exists(folder)) {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     /// <summary>Writes <paramref name="text"/> to <paramref name="name"/> in the test's files folder; returns its path.</summary>
     private string WriteFile(string name, string text) {

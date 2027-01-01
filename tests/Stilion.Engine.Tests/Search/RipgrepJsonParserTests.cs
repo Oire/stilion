@@ -152,7 +152,7 @@ public sealed class RipgrepJsonParserTests {
 
             ShouldHoldTheMatches(await ParseAsync(output), sample);
         } finally {
-            Directory.Delete(folder, recursive: true);
+            FolderDeleter.Delete(folder);
         }
     }
 

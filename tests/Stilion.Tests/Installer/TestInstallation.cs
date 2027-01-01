@@ -154,15 +154,8 @@ internal sealed class TestInstallation: IDisposable {
 
     public void Dispose() {
         Release();
-        for (var attempt = 0; ; attempt++) {
-            try {
-                Directory.Delete(root, recursive: true);
-                return;
-            } catch (Exception error) when (error is IOException or UnauthorizedAccessException && attempt < 50) {
-                // The program is still on its way out.
-                Thread.Sleep(100);
-            }
-        }
+        // The program may still be on its way out.
+        FolderDeleter.Delete(root);
     }
 
     private async Task<CommandRun> RunAsync(ProcessStartInfo start) {

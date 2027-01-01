@@ -57,7 +57,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- What both test projects use. -->
+    <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Oire.Stilion.Tests.Shared" />
     <!-- UseWPF drops System.IO from the implicit usings, as its Path clashes with WPF's
          System.Windows.Shapes.Path; no test imports that, so it comes back. -->
     <Using Include="System.IO" />

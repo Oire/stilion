@@ -76,15 +76,7 @@ public sealed class SessionServiceTests: IDisposable {
 
     private string BackupsFolder => Path.Combine(folders.Session, SessionService.BackupsFolderName);
 
-    public void Dispose() {
-        if (Directory.Exists(folder)) {
-            foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)) {
-                File.SetAttributes(file, FileAttributes.Normal);
-            }
-
-            Directory.Delete(folder, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     /// <summary>A session in the test's folder, logging to the test, on a timer the test fires.</summary>
     private SessionService CreateSession() => new(folders, logger) { Timer = new ManualDelayTimer() };

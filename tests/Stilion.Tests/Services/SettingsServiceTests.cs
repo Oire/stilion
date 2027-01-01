@@ -28,11 +28,7 @@ public sealed class SettingsServiceTests: IDisposable {
 
     private string SettingsFile => Path.Combine(folders.Settings, "settings.json");
 
-    public void Dispose() {
-        if (Directory.Exists(folder)) {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     private SettingsService CreateService() => new(folders, logger);
 

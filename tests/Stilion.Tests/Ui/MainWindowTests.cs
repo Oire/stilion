@@ -48,7 +48,7 @@ public sealed class MainWindowTests: IDisposable {
 
     public MainWindowTests() => Directory.CreateDirectory(folder);
 
-    public void Dispose() => Directory.Delete(folder, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     /// <summary>Shows a main window at a fixed size, runs <paramref name="body"/>, and destroys the window.</summary>
     private static Task WithWindow(Func<MainWindow, Task> body, AppFolders? folders = null) => Gui.Run(async () => {

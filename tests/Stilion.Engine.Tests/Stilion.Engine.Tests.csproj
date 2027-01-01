@@ -21,6 +21,8 @@
     <MSBuildWarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904</MSBuildWarningsNotAsErrors>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- LibraryImport, for asking Windows who holds a file (Shared/FileHolders.cs), needs unsafe code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -40,7 +42,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- What both test projects use. -->
+    <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Oire.Stilion.Tests.Shared" />
   </ItemGroup>
 
 </Project>

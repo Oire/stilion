@@ -24,7 +24,7 @@ public sealed class CommandPaletteDialogTests: IDisposable {
         File.WriteAllText(Path.Combine(top, "b.txt"), "b\n");
     }
 
-    public void Dispose() => Directory.Delete(top, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(top);
 
     /// <summary>Runs <paramref name="body"/> with a window shown in the background, the focus in its editor.</summary>
     private static Task WithWindow(Func<MainWindow, CapturingAnnouncer, Task> body, string? language = null) => Gui.Run(async () => {

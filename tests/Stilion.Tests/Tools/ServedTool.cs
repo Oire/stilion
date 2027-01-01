@@ -130,8 +130,6 @@ internal sealed class ServedTool: IDisposable {
     public void Dispose() {
         downloaders.ForEach(static downloader => downloader.Dispose());
         Server.Dispose();
-        if (Directory.Exists(root)) {
-            Directory.Delete(root, recursive: true);
-        }
+        FolderDeleter.Delete(root);
     }
 }

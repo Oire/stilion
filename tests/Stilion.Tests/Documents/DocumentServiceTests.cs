@@ -47,13 +47,7 @@ public sealed class DocumentServiceTests: IDisposable {
         File.WriteAllText(Path.Combine(folder, ".editorconfig"), "root = true\n");
     }
 
-    public void Dispose() {
-        foreach (var file in Directory.EnumerateFiles(folder)) {
-            File.SetAttributes(file, FileAttributes.Normal);
-        }
-
-        Directory.Delete(folder, recursive: true);
-    }
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     /// <summary>
     /// Shows a main window at a fixed size, announcing into <paramref name="announcer"/>, whose
@@ -1448,10 +1442,30 @@ public sealed class DocumentServiceTests: IDisposable {
         (await window.Documents.SaveAsync(page)).Should().BeFalse();
         asked.Should().Equal($"{Path.GetFileName(path)} changed on disk since Stilion read it. Save over it?");
         page.Editor.IsModified = true;
+        var checks = window.DiskWatcher.ChecksDone;
         (await window.Documents.SaveAutomaticallyAsync(page, tidies: false)).IsSaved.Should().BeFalse();
+        // It has the file checked, which reads it: left to itself, the read may outlive the window.
+        await Gui.WaitUntil(() => window.DiskWatcher.ChecksDone > checks);
 
         File.ReadAllBytes(path).Should().Equal(held);
     }
+
+    /// <summary>
+    /// Checks that nothing has the file <paramref name="path"/> open, once another program, such as an antivirus one, that may
+    /// look at a new file for a moment is done.
+    /// </summary>
+    private static Task ShouldBeClosed(string path) => Gui.WaitUntil(
+        () => {
+            try {
+                using FileStream alone = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                return true;
+            } catch (IOException) {
+                return false;
+            }
+        },
+        TimeSpan.FromSeconds(5),
+        () => $"{path} is still open."
+    );
 
     // The text on the disk now went in not at all, or in part, as RichEdit might leave it.
     [Theory]
@@ -1538,6 +1552,7 @@ public sealed class DocumentServiceTests: IDisposable {
             _ => () => window.Documents.RestoreAsync(null, workspace, tab, how == "restore" ? null : "unsaved"),
         };
         await showing.Should().ThrowAsync<InvalidOperationException>();
+        await ShouldBeClosed(path);
 
         var page = window.Tabs.Find(WorkspaceKind.Local, path)!;
         page.Text.Should().Be(shown);

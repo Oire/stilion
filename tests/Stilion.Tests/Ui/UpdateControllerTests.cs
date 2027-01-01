@@ -43,11 +43,7 @@ public sealed class UpdateControllerTests: IDisposable {
 
     private string SessionFile => Path.Combine(folders.Session, SessionService.FileName);
 
-    public void Dispose() {
-        if (Directory.Exists(root)) {
-            Directory.Delete(root, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(root);
 
     private MainWindow CreateWindow() {
         MainWindow window = new(folders, settings, _ => announcer, null, notifications, controller) {

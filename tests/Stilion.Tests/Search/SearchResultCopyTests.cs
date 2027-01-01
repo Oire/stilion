@@ -28,7 +28,7 @@ public sealed class SearchResultCopyTests: IDisposable {
 
     private readonly string folder = Directory.CreateTempSubdirectory("stilion-copy-").FullName;
 
-    public void Dispose() => Directory.Delete(folder, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     /// <summary>
     /// Runs <paramref name="body"/> once a search has found <paramref name="match"/> in a.cs, with the focus in the tree, the

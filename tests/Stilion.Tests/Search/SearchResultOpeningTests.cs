@@ -53,7 +53,7 @@ public sealed class SearchResultOpeningTests {
 
             await SearchWindow.Run(body, folder: folder);
         } finally {
-            Directory.Delete(folder, recursive: true);
+            FolderDeleter.Delete(folder);
         }
     }
 

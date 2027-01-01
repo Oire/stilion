@@ -33,7 +33,7 @@ public sealed class ToolScriptTests: IDisposable {
 
     public void Dispose() {
         server.Dispose();
-        Directory.Delete(folder, recursive: true);
+        FolderDeleter.Delete(folder);
     }
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;

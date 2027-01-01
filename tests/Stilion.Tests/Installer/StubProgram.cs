@@ -83,7 +83,7 @@ internal static class StubProgram {
                 ? File.ReadAllBytes(program)
                 : throw new InvalidOperationException($"The stub program doesn't compile: {messages}");
         } finally {
-            Directory.Delete(folder, recursive: true);
+            FolderDeleter.Delete(folder);
         }
     }
 }

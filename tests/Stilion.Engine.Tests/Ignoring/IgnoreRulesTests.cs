@@ -23,11 +23,7 @@ public sealed class IgnoreRulesTests: IDisposable {
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    public void Dispose() {
-        if (Directory.Exists(top)) {
-            Directory.Delete(top, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(top);
 
     /// <summary>Writes <paramref name="text"/> to the file <paramref name="relative"/>, below the test's folder, making its folders.</summary>
     private void Write(string relative, string text = "") {

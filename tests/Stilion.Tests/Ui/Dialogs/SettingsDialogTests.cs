@@ -46,11 +46,7 @@ public sealed class SettingsDialogTests: IDisposable {
         folders = new AppFolders(Path.Combine(root, "Roaming"), Path.Combine(root, "Local"));
     }
 
-    public void Dispose() {
-        if (Directory.Exists(root)) {
-            Directory.Delete(root, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(root);
 
     /// <summary>
     /// Shows the dialog over a frame, without waiting, over settings of the test's own: the defaults

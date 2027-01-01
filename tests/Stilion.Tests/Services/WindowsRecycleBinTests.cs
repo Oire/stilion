@@ -42,11 +42,7 @@ public sealed class WindowsRecycleBinTests: IDisposable {
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    public void Dispose() {
-        if (Directory.Exists(folder)) {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     [Fact]
     public async Task MovesAFileToTheRecycleBin() {

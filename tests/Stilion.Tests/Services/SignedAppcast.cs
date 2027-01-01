@@ -144,8 +144,6 @@ internal sealed class SignedAppcast: IDisposable {
         }
 
         Server.Dispose();
-        if (Directory.Exists(root)) {
-            Directory.Delete(root, recursive: true);
-        }
+        FolderDeleter.Delete(root);
     }
 }

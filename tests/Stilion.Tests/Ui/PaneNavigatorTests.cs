@@ -39,11 +39,7 @@ public sealed class PaneNavigatorTests: IDisposable {
         File.WriteAllText(Path.Combine(folder, "a.txt"), "a\n");
     }
 
-    public void Dispose() {
-        if (Directory.Exists(folder)) {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     /// <summary>
     /// Shows a main window at a fixed size in the background, with the folder open in its explorer

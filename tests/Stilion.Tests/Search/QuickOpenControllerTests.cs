@@ -39,7 +39,7 @@ public sealed class QuickOpenControllerTests: IDisposable {
         Write("other/second.cs", Lines("second"));
     }
 
-    public void Dispose() => Directory.Delete(top, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(top);
 
     /// <summary>Twenty lines, "a 1" and on.</summary>
     private static string Lines(string name) => String.Concat(Enumerable.Range(1, 20).Select(line => $"{name} {line}\n"));

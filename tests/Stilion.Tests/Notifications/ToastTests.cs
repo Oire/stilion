@@ -136,7 +136,7 @@ public sealed class ToastTests {
         try {
             body(folder);
         } finally {
-            Directory.Delete(folder, recursive: true);
+            FolderDeleter.Delete(folder);
         }
     }
 }

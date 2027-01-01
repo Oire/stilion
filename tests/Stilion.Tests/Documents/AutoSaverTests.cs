@@ -43,15 +43,7 @@ public sealed class AutoSaverTests: IDisposable {
         File.WriteAllText(Path.Combine(folder, ".editorconfig"), "root = true\n");
     }
 
-    public void Dispose() {
-        if (Directory.Exists(folder)) {
-            foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)) {
-                File.SetAttributes(file, FileAttributes.Normal);
-            }
-
-            Directory.Delete(folder, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     /// <summary>
     /// Shows a main window at a fixed size in the background, saving files by themselves in

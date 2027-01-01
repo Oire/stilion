@@ -35,7 +35,7 @@ public sealed class LargeFileOpeningTests: IDisposable {
 
     public LargeFileOpeningTests() => File.WriteAllText(Path.Combine(folder, ".editorconfig"), "root = true\n");
 
-    public void Dispose() => Directory.Delete(folder, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     /// <summary>
     /// Runs <paramref name="body"/> with a window shown in the background, whose dialog shows at once, and whose workspace's

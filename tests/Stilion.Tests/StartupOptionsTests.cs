@@ -18,7 +18,7 @@ public sealed class StartupOptionsTests: IDisposable {
 
     public StartupOptionsTests() => Directory.CreateDirectory(folder);
 
-    public void Dispose() => Directory.Delete(folder, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     /// <summary>Writes an empty file <paramref name="name"/> in the test's folder; returns its full path.</summary>
     private string WriteFile(string name) {

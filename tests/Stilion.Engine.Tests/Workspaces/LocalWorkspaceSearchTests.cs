@@ -16,11 +16,7 @@ public sealed class LocalWorkspaceSearchTests: IDisposable {
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    public void Dispose() {
-        if (Directory.Exists(root)) {
-            Directory.Delete(root, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(root);
 
     private void Write(string path, string content = "red\n") {
         var fullPath = Path.Combine(root, path);

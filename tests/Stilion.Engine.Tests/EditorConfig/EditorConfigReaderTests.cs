@@ -237,7 +237,7 @@ public sealed class EditorConfigReaderTests {
 
             properties.GetIndentation(Indentation.Default).Should().Be(new Indentation(IndentStyle.Tab, 8, 8));
         } finally {
-            Directory.Delete(root, recursive: true);
+            FolderDeleter.Delete(root);
         }
     }
 

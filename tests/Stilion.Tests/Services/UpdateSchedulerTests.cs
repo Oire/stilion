@@ -23,11 +23,7 @@ public sealed class UpdateSchedulerTests: IDisposable {
 
     private string LastCheckFile => Path.Combine(folders.Updates, UpdateScheduler.LastCheckFileName);
 
-    public void Dispose() {
-        if (Directory.Exists(root)) {
-            Directory.Delete(root, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(root);
 
     /// <summary>Runs <paramref name="body"/> with a scheduler started just now, and what makes its time pass.</summary>
     private Task WithScheduler(Func<ManualDelayTimer, Func<Task>, Task> body) => Gui.Run(async () => {

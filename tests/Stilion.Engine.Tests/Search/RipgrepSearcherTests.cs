@@ -28,18 +28,8 @@ public sealed class RipgrepSearcherTests: IDisposable {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public void Dispose() {
-        Directory.Delete(root, recursive: true);
-        // Windows may hold a program's file for a moment after its process ended.
-        for (var attempt = 1; ; attempt++) {
-            try {
-                Directory.Delete(tools, recursive: true);
-                return;
-            } catch (Exception exception) when (
-                attempt < 100 && exception is IOException or UnauthorizedAccessException
-            ) {
-                Thread.Sleep(20);
-            }
-        }
+        FolderDeleter.Delete(root);
+        FolderDeleter.Delete(tools);
     }
 
     private void Write(string path, string content = "red\n") {

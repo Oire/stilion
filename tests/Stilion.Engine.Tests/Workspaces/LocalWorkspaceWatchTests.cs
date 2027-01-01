@@ -41,9 +41,7 @@ public sealed class LocalWorkspaceWatchTests: IAsyncDisposable {
         }
 
         await workspace.DisposeAsync();
-        if (Directory.Exists(root)) {
-            Directory.Delete(root, recursive: true);
-        }
+        FolderDeleter.Delete(root);
     }
 
     [Theory]

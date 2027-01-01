@@ -15,11 +15,7 @@ public sealed class AppFoldersTests: IDisposable {
 
     private string LocalRoot => Path.Combine(folder, "Local");
 
-    public void Dispose() {
-        if (Directory.Exists(folder)) {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     [Fact]
     public void PutsTheSettingsFolderUnderTheRoamingRoot() =>

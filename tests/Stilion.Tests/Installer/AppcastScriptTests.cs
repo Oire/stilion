@@ -24,7 +24,7 @@ public sealed class AppcastScriptTests: IDisposable {
 
     public void Dispose() {
         appcast.Dispose();
-        Directory.Delete(folder, recursive: true);
+        FolderDeleter.Delete(folder);
     }
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;

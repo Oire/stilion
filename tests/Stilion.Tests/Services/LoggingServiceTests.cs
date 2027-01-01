@@ -18,11 +18,7 @@ public sealed class LoggingServiceTests: IDisposable {
 
     private string LogsFolder => Path.Combine(folder, "logs");
 
-    public void Dispose() {
-        if (Directory.Exists(folder)) {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     /// <summary>Logs through a logger of the test's own, then closes it so the file can be read.</summary>
     private void LogWith(Action<ILogger> log) {

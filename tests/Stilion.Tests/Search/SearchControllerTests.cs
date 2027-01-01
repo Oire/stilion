@@ -305,7 +305,7 @@ public sealed class SearchControllerTests {
         } finally {
             window.Destroy();
             await Gui.WaitUntil(() => window.IsDisposed);
-            Directory.Delete(folder, recursive: true);
+            FolderDeleter.Delete(folder);
         }
     });
 

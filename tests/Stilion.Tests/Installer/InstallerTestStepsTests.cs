@@ -88,17 +88,8 @@ public sealed class InstallerTestStepsTests: IDisposable {
 
     private readonly string folder = Directory.CreateTempSubdirectory("stilion-steps-").FullName;
 
-    public void Dispose() {
-        // Windows lets go of the registry file a moment after the PowerShell that had it has ended.
-        for (var attempt = 1; ; attempt++) {
-            try {
-                Directory.Delete(folder, recursive: true);
-                return;
-            } catch (Exception error) when (error is IOException or UnauthorizedAccessException && attempt < 50) {
-                Thread.Sleep(100);
-            }
-        }
-    }
+    // Windows lets go of the registry file a moment after the PowerShell that had it has ended.
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

@@ -39,7 +39,7 @@ public sealed class ThemeCatalogTests: IDisposable {
 
     public ThemeCatalogTests() => Directory.CreateDirectory(folder);
 
-    public void Dispose() => Directory.Delete(folder, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     private ThemeCatalog NewCatalog() => new(Grammars, folder);
 

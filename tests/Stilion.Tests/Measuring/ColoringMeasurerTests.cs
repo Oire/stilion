@@ -43,7 +43,7 @@ public sealed class ColoringMeasurerTests: IDisposable {
 
     private string FailureFile => Path.Combine(folder, CommandLine.MeasureColoringFailureFileName);
 
-    public void Dispose() => Directory.Delete(folder, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     [Fact]
     public async Task AShortRunWritesEveryMeasurementAndRoundTrips() {

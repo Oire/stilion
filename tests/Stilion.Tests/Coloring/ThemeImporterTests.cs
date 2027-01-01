@@ -76,7 +76,7 @@ public sealed class ThemeImporterTests: IDisposable {
 
     private string ThemesFolder => Path.Combine(folder, "imported");
 
-    public void Dispose() => Directory.Delete(folder, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     /// <summary>Writes <paramref name="text"/> to <paramref name="name"/>, under the test's folder; returns its path.</summary>
     private string Write(string name, string text) {

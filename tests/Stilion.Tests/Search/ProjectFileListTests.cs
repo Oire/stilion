@@ -14,7 +14,7 @@ public sealed class ProjectFileListTests: IDisposable {
     private readonly string root = Directory.CreateTempSubdirectory("stilion-files-").FullName;
     private IReadOnlyList<string> excludes = ["**/skipped"];
 
-    public void Dispose() => Directory.Delete(root, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(root);
 
     private void Write(string path, string text = "x\n") {
         var full = Path.Combine(root, path);

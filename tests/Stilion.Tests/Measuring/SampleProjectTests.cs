@@ -18,11 +18,7 @@ public sealed class SampleProjectTests: IDisposable {
         "SampleProjectTests-" + Guid.NewGuid().ToString("N")
     );
 
-    public void Dispose() {
-        if (Directory.Exists(folder)) {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     [Fact]
     public async Task HasTheFilesAskedForAndHidesOneFolderFromSearch() {

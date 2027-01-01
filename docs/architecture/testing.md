@@ -5,6 +5,11 @@ these files.
 
 The two test projects, and what every change's tests cover, are in `CLAUDE.md`, "Tests".
 
+- **Temporary folders** go through `FolderDeleter.Delete` (`tests/Shared`, compiled into both test projects), never
+  `Directory.Delete`: it takes read-only files too, tries again for 5 seconds while something holds a file, and then fails
+  the test with the files held and the programs that hold them. "This test run itself" there is a file the test or Stilion
+  never closed: find it, rather than wait longer. What a test starts and doesn't await may still read a file as its window
+  goes, such as the check of a file changed on disk, so a test that causes one waits for it (`DiskChangeWatcher.ChecksDone`).
 - **On hidden desktops.** `./scripts/Test-App.ps1` builds the app's tests and runs them in parallel parts,
   each a process on a Windows desktop of its own (`CreateDesktop`), so none of their windows shows
   on the user's. `-Class Ui.MainWindowTests` runs only the classes named, `-NoBuild` skips the build, and

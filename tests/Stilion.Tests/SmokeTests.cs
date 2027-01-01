@@ -23,7 +23,7 @@ public sealed class SmokeTests: IDisposable {
 
     private string FailureFile => Path.Combine(folder, CommandLine.SmokeFailureFileName);
 
-    public void Dispose() => Directory.Delete(folder, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     private Task<int> Run(IReadOnlyList<SmokeExpectation> expectations) =>
         Gui.Run(() => Smoke.RunAsync(expectations, FailureFile));

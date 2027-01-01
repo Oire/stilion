@@ -43,7 +43,7 @@ public sealed class RightToLeftNamesTests: IDisposable {
         File.WriteAllText(Path.Combine(project, "z.txt"), "z\n");
     }
 
-    public void Dispose() => Directory.Delete(top, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(top);
 
     /// <summary>Runs <paramref name="body"/> with a main window in Hebrew that has the folder open.</summary>
     private Task WithWindow(Func<MainWindow, CapturingAnnouncer, Task> body) => Gui.Run(async () => {
