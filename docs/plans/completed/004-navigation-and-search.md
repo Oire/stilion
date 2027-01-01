@@ -429,7 +429,7 @@ The bottom pane this task used to add came with Phase 2.
   window Ctrl+Z when the field has nothing to undo, and always Ctrl+Y, which would change the editor's text unseen.
 - [x] `SearchController` runs the search through the window's workspace on a background task and posts
   each batch to the GUI thread. A new search cancels the running one. The tree fills as batches come:
-  files as roots ("Program.cs, src\App, 3 results"), matches as children ("Line 12: the line's text",
+  files as roots ("Program.cs, src\App, 3 results"), matches as children ("Line 12: the line's text", ➕ until 2027-01-01, Task 14,
   the preview trimmed of its leading whitespace), file roots collapsed. Filling the tree never moves
   the focus or the tree's selection (insert with `AppendItem`, never select, `Freeze` and `Thaw` per
   batch).
@@ -756,6 +756,8 @@ one counts.
   since JAWS asks about every item beside the one it comes to. A file now shows 1,000 of its results at a time, and after
   them an item that shows 1,000 more and says how many are left. With 1,000, a key takes 0.15 seconds, as with 50. F4 still
   goes through all of them, and one not shown gets its item alone. Files have no such limit: 5,000 cost 0.3 seconds a key.
+- [x] ➕ 2027-01-01, the user's decision after trying it with JAWS: a result has its text before its place, "var red = 1;, line 12,
+  column 5", since "Line 12: " first slowed them down at every arrow. What F4 and Find Next announce stays "Line 12: ...".
 - [x] ➕ 2027-01-01: files are in the order of their paths, as the explorer sorts, each put in its place as it comes, silently;
   F4 follows that order. Not through ripgrep's `--sort`, which searches on one thread.
 - [x] ➕ 2027-01-01: a search that takes long shows it, without a dialog: the number of results so far, and from the first second

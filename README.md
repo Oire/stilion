@@ -234,8 +234,9 @@ To clear the search, empty the "Search for" field. Half a second later the resul
 "Search cleared." If searches don't start as you type, press Enter in the empty field: the results go, and your screen
 reader asks you to type what to search for.
 
-The results are a tree: a file, with its folder and its number of results, then the lines found in it. Files are in the
-same order as in the explorer.
+The results are a tree: a file, with its folder and its number of results, then the lines found in it, such as
+"var total = 0;, line 12, column 5". Files are in the same order as in the explorer. To jump to a file or a line, type its
+first letters.
 
 - On a file, Enter or Right Arrow opens its list of lines.
 - On a line, Enter goes to that place in the editor, with the text found selected.

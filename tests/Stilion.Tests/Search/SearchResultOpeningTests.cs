@@ -171,7 +171,7 @@ public sealed class SearchResultOpeningTests {
     private static List<string> TextsIn(SearchWindow search, SearchResultNode file) =>
         [.. search.Tree.GetChildren(file.Item!.Value).Select(search.Tree.GetItemText)];
 
-    private static IEnumerable<string> Reds(params IEnumerable<int> lines) => lines.Select(static line => $"Line {line}: red");
+    private static IEnumerable<string> Reds(params IEnumerable<int> lines) => lines.Select(static line => $"red, line {line}, column 1");
 
     // A file shows a thousand of them. One gone to past those has its item alone, in its place, and the item for the rest
     // stays last.

@@ -287,14 +287,17 @@ public sealed class SearchPaneTests {
         var program = search.Pane.Results.Files[0];
         search.Tree.IsExpanded(program.Item!.Value).Should().BeFalse();
         search.Tree.Expand(program.Item.Value);
-        search.Tree.GetChildren(program.Item.Value).Select(search.Tree.GetItemText).Should().Equal("Line 12: var red = 1;", "Line 30, blank.");
+        search.Tree.GetChildren(program.Item.Value).Select(search.Tree.GetItemText).Should().Equal(
+            "var red = 1;, line 12, column 9",
+            "Blank, line 30, column 1"
+        );
         search.Tree.GetItemData(search.ItemOf(program.Matches[0])).Should().BeSameAs(program.Matches[0]);
 
         // The rest of a file comes later.
         run.Find(@"src\App\Program.cs", 1, line: 40);
         await Gui.WaitUntil(() => program.ShownMatches == 3);
         search.FileTexts.Should().Equal(@"Program.cs, src\App, 3 results", ".gitignore, 1 result");
-        search.Tree.GetItemText(search.Tree.GetLastChild(program.Item.Value)!.Value).Should().Be("Line 40: var x40 = red;");
+        search.Tree.GetItemText(search.Tree.GetLastChild(program.Item.Value)!.Value).Should().Be("var x40 = red;, line 40, column 5");
         run.End(4, 2);
         await search.WaitForEnd();
     });
@@ -307,7 +310,7 @@ public sealed class SearchPaneTests {
         var match = file.Add(new SearchMatch(file.Path, 3, 1, 3, "red;"));
 
         SearchResultTree.TextOf(file).Should().StartWith(".gitignore, .github, ").And.NotContain("\u200E");
-        SearchResultTree.TextOf(match).Should().EndWith(": red;").And.NotContain("\u200E");
+        SearchResultTree.TextOf(match).Should().StartWith("red;, ").And.NotContain("\u200E");
     });
 
     [Fact]

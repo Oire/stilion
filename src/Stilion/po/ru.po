@@ -2391,13 +2391,13 @@ msgid "S&top"
 msgstr "Ос&тановить"
 
 #. TRANSLATORS: The tree of what a search in the open folder's files found.
-#: Ui/Panes/SearchResultTree.cs:104
+#: Ui/Panes/SearchResultTree.cs:107
 msgctxt "search page"
 msgid "Results"
 msgstr "Результаты"
 
 #. TRANSLATORS: A file in the results of a search: {0} is its name, {1} how many matches it has.
-#: Ui/Panes/SearchResultTree.cs:339
+#: Ui/Panes/SearchResultTree.cs:345
 #, csharp-format
 msgid "{0}, {1} result"
 msgid_plural "{0}, {1} results"
@@ -2407,7 +2407,7 @@ msgstr[2] "{0}, {1} результатов"
 
 #. TRANSLATORS: A file in the results of a search: {0} is its name, {1} the folder it's in, {2} how many
 #. matches it has.
-#: Ui/Panes/SearchResultTree.cs:342
+#: Ui/Panes/SearchResultTree.cs:348
 #, csharp-format
 msgid "{0}, {1}, {2} result"
 msgid_plural "{0}, {1}, {2} results"
@@ -2415,9 +2415,23 @@ msgstr[0] "{0}, {1}, {2} результат"
 msgstr[1] "{0}, {1}, {2} результата"
 msgstr[2] "{0}, {1}, {2} результатов"
 
+#. TRANSLATORS: A match in the results of a search, on a line with nothing on it but spaces or tabs: {0} is the
+#. line's number, {1} the column the match starts at.
+#: Ui/Panes/SearchResultTree.cs:372
+#, csharp-format
+msgid "Blank, line {0}, column {1}"
+msgstr "Пусто, строка {0}, столбец {1}"
+
+#. TRANSLATORS: A match in the results of a search: {0} is the text of the line it's on, most often code, {1} the
+#. line's number, {2} the column the match starts at. The text stays first.
+#: Ui/Panes/SearchResultTree.cs:375
+#, csharp-format
+msgid "{0}, line {1}, column {2}"
+msgstr "{0}, строка {1}, столбец {2}"
+
 #. TRANSLATORS: The last item under a file in the results of a search, which shows the rest of them when Enter is
 #. pressed on it: a verb. {0} is how many there are.
-#: Ui/Panes/SearchResultTree.cs:352
+#: Ui/Panes/SearchResultTree.cs:384
 #, csharp-format
 msgid "Show {0} more result"
 msgid_plural "Show {0} more results"
@@ -2427,7 +2441,7 @@ msgstr[2] "Показать ещё {0} результатов"
 
 #. TRANSLATORS: The last item under a file in the results of a search, which shows more of them when Enter is
 #. pressed on it: a verb. {0} is how many it shows, {1} how many aren't shown yet, those included: always more.
-#: Ui/Panes/SearchResultTree.cs:355
+#: Ui/Panes/SearchResultTree.cs:387
 #, csharp-format
 msgid "Show {0} more result, {1} left"
 msgid_plural "Show {0} more results, {1} left"

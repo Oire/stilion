@@ -634,7 +634,7 @@ strings and catalogs, letters, right to left, the tests' parts) is listed in Pha
   A location outside the folder still opens through the workspace (a framework's source, for example),
   read-only if it can't be written.
 - [ ] Go, Find All References (Shift+F12): fills `ReferencesPane`, a bottom pane page shaped like the
-  search results (files as roots with counts, references as "Line 12: preview"), and announces "N
+  search results (files as roots with counts, references as "preview, line 12, column 5", ➕ 2027-01-01), and announces "N
   references in M files." once. Enter opens a reference with it selected.
 - [ ] `IResultList`: the search and references pages both implement it; F4 and Shift+F4 walk the one
   filled last, as the Decisions say.

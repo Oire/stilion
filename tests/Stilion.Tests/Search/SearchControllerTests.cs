@@ -285,9 +285,9 @@ public sealed class SearchControllerTests {
             var file = window.SearchPane.Results.Files.Should().ContainSingle().Subject;
             window.SearchPane.Tree!.GetItemText(file.Item!.Value).Should().Be("a.cs, src, 3 results");
             file.Matches.Select(match => window.SearchPane.Tree.GetItemText(window.SearchPane.Results.GetItem(match))).Should().Equal(
-                "Line 2: var red = 1; // red",
-                "Line 2: var red = 1; // red",
-                "Line 3: red"
+                "var red = 1; // red, line 2, column 7",
+                "var red = 1; // red, line 2, column 19",
+                "red, line 3, column 1"
             );
 
             window.SearchPane.IncludeField.ChangeValue("*.{cs");

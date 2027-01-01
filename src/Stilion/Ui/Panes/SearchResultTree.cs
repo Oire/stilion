@@ -54,6 +54,9 @@ internal sealed class SearchResultTree {
     /// </summary>
     internal const int ShownAtOnce = 1_000;
 
+    /// <summary>The most characters of an item's text that MSAA gives a screen reader, which hears no more of it.</summary>
+    internal const int LongestText = 255;
+
     /// <summary>Compares two files by their places.</summary>
     private static readonly Comparer<SearchResultNode> PathOrder = Comparer<SearchResultNode>.Create(SearchResultNode.Compare);
 
@@ -317,15 +320,18 @@ internal sealed class SearchResultTree {
     }
 
     /// <summary>
-    /// A file's item: "Program.cs, src\App, 3 results"; a match's: "Line 12: " and the line, without its indentation; that of
-    /// the rest of a file's matches: "Show 1,000 more results, 19,000 left".
+    /// A file's item: "Program.cs, src\App, 3 results"; a match's: the line, without its indentation, then its
+    /// place, "var red = 1;, line 12, column 5"; that of the rest of a file's matches: "Show 1,000 more results, 19,000 left".
     /// </summary>
-    /// <remarks>The tree reads left to right, so no name needs a mark in Hebrew, which would stop type-ahead.</remarks>
+    /// <remarks>
+    /// What tells an item from the others comes first: it's what the user hears first at each arrow, and what type-ahead looks
+    /// for. The tree reads left to right, so no name needs a mark in Hebrew, which would stop type-ahead.
+    /// </remarks>
     internal static string TextOf(SearchResultNode node) {
         ArgumentNullException.ThrowIfNull(node);
 
         if (node.Match is { } match) {
-            return RightToLeftText.Remove(Sentences.DescribeLine(match.Line, match.Preview));
+            return TextOfMatch(match);
         }
 
         if (node.IsRest) {
@@ -341,6 +347,32 @@ internal sealed class SearchResultTree {
             // matches it has.
             : _n("{0}, {1}, {2} result", "{0}, {1}, {2} results", count, node.Name, node.Folder, text));
     }
+
+    /// <summary>
+    /// The line <paramref name="match"/> is on, or that there's nothing on it, and where the match is. A long line loses its
+    /// end rather than the place (<see cref="LongestText"/>).
+    /// </summary>
+    private static string TextOfMatch(SearchMatch match) {
+        var line = match.Preview.Trim();
+        var text = TextOfMatch(match, line);
+        if (text.Length <= LongestText) {
+            return text;
+        }
+
+        var length = line.Length - (text.Length - LongestText) - SearchMatch.Ellipsis.Length;
+        // Never half a surrogate pair.
+        length -= Char.IsHighSurrogate(line[length - 1]) ? 1 : 0;
+        return TextOfMatch(match, line[..length] + SearchMatch.Ellipsis);
+    }
+
+    private static string TextOfMatch(SearchMatch match, string line) =>
+        RightToLeftText.Remove(line.Length == 0
+            // TRANSLATORS: A match in the results of a search, on a line with nothing on it but spaces or tabs: {0} is the
+            // line's number, {1} the column the match starts at.
+            ? _("Blank, line {0}, column {1}", match.Line, match.Column)
+            // TRANSLATORS: A match in the results of a search: {0} is the text of the line it's on, most often code, {1} the
+            // line's number, {2} the column the match starts at. The text stays first.
+            : _("{0}, line {1}, column {2}", line, match.Line, match.Column));
 
     /// <summary>What an item that stands for <paramref name="left"/> matches says it does.</summary>
     private static string TextOfRest(int left) {

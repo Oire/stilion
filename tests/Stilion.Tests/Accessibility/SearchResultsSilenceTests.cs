@@ -223,7 +223,7 @@ public sealed class SearchResultsSilenceTests {
         msaa.Where(static recorded => recorded.EventType == WinEvent.ObjectNameChange).Should().OnlyContain(recorded => recorded.ChildId != line)
             .And.HaveCount(results > 2_000 ? 1 : 0);
         uia.Where(static recorded => !recorded.StartsWith("name: ", StringComparison.Ordinal)).Should().NotBeEmpty()
-            .And.OnlyContain(static recorded => recorded.EndsWith(": Line 1001: var x1001 = red;"));
+            .And.OnlyContain(static recorded => recorded.EndsWith(": var x1001 = red;, line 1001, column 5"));
         uia.Where(static recorded => recorded.StartsWith("name: ", StringComparison.Ordinal)).Should()
             .OnlyContain(static recorded => recorded == "name: Show 600 more results");
     }
@@ -245,7 +245,7 @@ public sealed class SearchResultsSilenceTests {
         );
 
         msaa.Select(static recorded => recorded.EventType).Should().Contain(WinEvent.ObjectFocus);
-        uia.Should().Contain("selected: Line 2: var x2 = red;");
+        uia.Should().Contain("selected: var x2 = red;, line 2, column 5");
     }
 
     [Fact]
@@ -636,7 +636,7 @@ public sealed class SearchResultsSilenceTests {
         // The tree itself, then the match.
         msaa.Where(static recorded => recorded.EventType == WinEvent.ObjectFocus).Select(static recorded => recorded.ChildId)
             .Distinct().Should().HaveCount(2).And.StartWith(0);
-        uia.Should().Contain($"selected: Line {match + 1}: var x{match + 1} = red;")
+        uia.Should().Contain($"selected: var x{match + 1} = red;, line {match + 1}, column 5")
             .And.NotContain(static recorded => recorded.StartsWith("selected: Show") || recorded.EndsWith("results") && !recorded.StartsWith("name: "));
     }
 
@@ -663,6 +663,6 @@ public sealed class SearchResultsSilenceTests {
         // The tree itself, 0, then the match, the second item made: its file opened for it alone.
         msaa.Where(static recorded => recorded.EventType == WinEvent.ObjectFocus).Select(static recorded => recorded.ChildId)
             .Distinct().Should().Equal(0, 2);
-        uia.Should().Contain("selected: Line 2: var x2 = red;").And.NotContain(static recorded => recorded.EndsWith("results"));
+        uia.Should().Contain("selected: var x2 = red;, line 2, column 5").And.NotContain(static recorded => recorded.EndsWith("results"));
     }
 }

@@ -48,7 +48,7 @@ public sealed class SearchResultRestTests {
         [.. search.Tree.GetChildren(file.Item!.Value).Select(search.Tree.GetItemText)];
 
     private static IEnumerable<string> LineTexts(int first, int count) =>
-        Enumerable.Range(first, count).Select(static line => $"Line {line}: row {line}");
+        Enumerable.Range(first, count).Select(static line => $"row {line}, line {line}, column 1");
 
     /// <summary>Goes to the item for the rest with the user's own key, from the line before it, or from the next file.</summary>
     private static void GoToRest(SearchWindow search, SearchResultNode file) {
@@ -89,7 +89,7 @@ public sealed class SearchResultRestTests {
     public Task ItSaysWhatItShowsAndWhatIsLeft(int count, string? text) => WithOpenFile(count, (search, _, file) => {
         var texts = Texts(search, file);
         texts.Should().HaveCount(Math.Min(count, 1_000) + (text is null ? 0 : 1));
-        texts[^1].Should().Be(text ?? $"Line {count}: row {count}");
+        texts[^1].Should().Be(text ?? $"row {count}, line {count}, column 1");
         return Task.CompletedTask;
     });
 

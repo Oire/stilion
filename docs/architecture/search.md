@@ -89,6 +89,10 @@ how it ended, once. It's a page of the panel; `notifications.md` has the rules f
 - **Files are in the order of their paths, as the explorer sorts** (`SearchResultNode.Compare`), which F4 follows. ripgrep
   finds them in any order, several at a time, so each goes into its place as it comes. Not with ripgrep's `--sort`, which
   makes it search on one thread.
+- **A match's item has the line's text first, then its place**: "var red = 1;, line 12, column 5" (`SearchResultTree.TextOf`,
+  the user's decision). A user who goes down the results hears what differs at once, and typing letters finds a line by its
+  text. What is announced of a match stays "Line 12: var red = 1;" (`Sentences.DescribeLine`).
+  MSAA gives a screen reader the first 255 characters of an item, so a long line loses its end rather than the place.
 - **Take the selection off before emptying a tree** (`TreeCtrl.Unselect`). As the selected item goes, wxWidgets selects its
   neighbors one after the other, which a screen reader reads, and `DeleteAllItems` gives the tree the focus, wherever that
   was (wxWidgets/wxWidgets#15556).

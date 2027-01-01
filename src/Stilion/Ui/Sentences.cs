@@ -20,7 +20,7 @@ internal static class Sentences {
     /// <param name="number">The line's number, counted from 1.</param>
     /// <param name="text">The line's text, without its line break.</param>
     /// <param name="maximumLength">The most characters of the text; the rest is left out.</param>
-    public static string DescribeLine(int number, string text, int maximumLength = Int32.MaxValue) {
+    public static string DescribeLine(int number, string text, int maximumLength) {
         ArgumentNullException.ThrowIfNull(text);
 
         var shown = text.Trim();

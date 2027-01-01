@@ -3,9 +3,12 @@ using System.Globalization;
 using AwesomeAssertions;
 using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Tests.Accessibility;
+using Oire.Stilion.Tests.Localization;
 using Oire.Stilion.Tests.Search;
 using Oire.Stilion.Ui.Panes;
+using Oire.Stilion.Utils.Constants;
 using WxKit;
+using UiMethods = Oire.Stilion.Tests.Ui.NativeMethods;
 
 namespace Oire.Stilion.Tests.Ui.Panes;
 
@@ -141,7 +144,7 @@ public sealed class SearchResultTreeTests {
         Report("The first 1,000 lines", opening, watch);
         opening.Should().BeLessThan(LongestTurn);
         tree.Selection.Should().Be(file.Matches[0].Item, "the user goes on reading");
-        tree.GetItemText(file.Matches[999].Item!.Value).Should().Be("Line 1000: row 1000");
+        tree.GetItemText(file.Matches[999].Item!.Value).Should().Be("row 1000, line 1000, column 1");
 
         // As many more, from the item after them.
         watch.Restart();
@@ -169,6 +172,91 @@ public sealed class SearchResultTreeTests {
         search.Tree.HasFocus.Should().BeTrue();
     });
 
+    /// <summary>A file with a match on each of <paramref name="lines"/>, open, the user on the file.</summary>
+    private static async Task<SearchResultNode> OpenLines(SearchWindow search, params string[] lines) {
+        search.Open();
+        await search.Pane.Results.AppendAsync(search.Workspace, [
+            new("a.sql", [.. lines.Select(static (text, index) => new SearchMatch("a.sql", index + 1, 3, 3, text))]),
+        ]);
+        var file = search.Pane.Results.Files[0];
+        search.Tree.SetFocus();
+        search.Tree.SelectItem(file.Item!.Value);
+        search.Tree.Expand(file.Item.Value);
+        await Gui.WaitUntil(() => search.Pane.Results.IsSettled);
+        return file;
+    }
+
+    // Down Arrow reads what the lines say, not "line" each time.
+    [Fact]
+    public Task ALineSaysItsTextBeforeItsPlace() => SearchWindow.Run(async search => {
+        // As long as ripgrep's parser leaves a line, which is more than MSAA gives with its place after it.
+        var longLine = "…" + new string('x', RipgrepJsonParser.PreviewLimit) + "…";
+        var file = await OpenLines(search, "\t  INSERT INTO blah;  ", " \t ", longLine);
+        string[] texts = [
+            "INSERT INTO blah;, line 1, column 3",
+            "Blank, line 2, column 3",
+            "…" + new string('x', 235) + "…, line 3, column 3",
+        ];
+
+        search.Tree.GetChildren(file.Item!.Value).Select(search.Tree.GetItemText).Should().Equal(texts);
+        foreach (var text in texts) {
+            KeyPresser.PressKey(search.Tree.NativeHandle, KeyPresser.DownArrow);
+            MsaaReader.ReadSelectedChild(search.Tree.NativeHandle, ObjectId.Client)!.Name.Should().Be(text);
+        }
+    });
+
+    [Fact]
+    public Task ALongLineIsNeverCutInTheMiddleOfACharacter() => Gui.Run(() => {
+        SearchResultNode file = new("a.sql", "a.sql", String.Empty);
+        foreach (var start in (string[])["", "x"]) {
+            // An emoji is two UTF-16 code units.
+            var match = file.Add(new SearchMatch("a.sql", 1, 1, 1, start + String.Concat(Enumerable.Repeat("\U0001F600", 130))));
+
+            var text = SearchResultTree.TextOf(match);
+
+            text.Length.Should().BeInRange(SearchResultTree.LongestText - 1, SearchResultTree.LongestText);
+            text.Should().EndWith("\U0001F600…, line 1, column 1");
+        }
+    });
+
+    // Without a mark: the tree reads left to right, and the keys find the line by its own first character.
+    [Theory]
+    [InlineData("de", "#red#;, Zeile 2, Spalte 3", "Leer, Zeile 3, Spalte 3")]
+    [InlineData("fr", "#red#;, ligne 2, colonne 3", "Vide, ligne 3, colonne 3")]
+    [InlineData("he", "#red#;, שורה 2, עמודה 3", "ריקה, שורה 3, עמודה 3")]
+    [InlineData("ru", "#red#;, строка 2, столбец 3", "Пусто, строка 3, столбец 3")]
+    [InlineData("uk", "#red#;, рядок 2, стовпець 3", "Порожньо, рядок 3, стовпець 3")]
+    public async Task ALineSaysItsPlaceInTheInterfacesLanguage(string language, string line, string blank) {
+        var scope = await Gui.Run(() => new InterfaceLanguageScope(language));
+        try {
+            await SearchWindow.Run(async search => {
+                var file = await OpenLines(search, "one", "#red#;", "");
+                var style = UiMethods.GetWindowLongPtr(search.Tree.NativeHandle, UiMethods.GwlStyle);
+                (style & TreeView.RtlReading).Should().Be(language == "he" ? TreeView.RtlReading : 0, "Hebrew's window reads the other way");
+
+                KeyPresser.Type(search.Tree.NativeHandle, '#');
+
+                await Gui.WaitUntil(() => search.Tree.Selection == file.Matches[1].Item);
+                MsaaReader.ReadSelectedChild(search.Tree.NativeHandle, ObjectId.Client)!.Name.Should().Be(line);
+                search.Tree.GetItemText(file.Matches[2].Item!.Value).Should().Be(blank);
+            });
+        } finally {
+            await Gui.Run(scope.Dispose);
+        }
+    }
+
+    [Fact]
+    public Task TypingLettersFindsALineByItsText() => SearchWindow.Run(async search => {
+        var file = await OpenLines(search, "insert one", "  update two", "insert three", "\tunion");
+
+        foreach (var letter in "uni") {
+            KeyPresser.Type(search.Tree.NativeHandle, letter);
+        }
+
+        await Gui.WaitUntil(() => search.Tree.Selection == file.Matches[3].Item);
+        search.Window.Page.Document.Path.Should().BeNull("nothing opened");
+    });
+
     // A match far down a file that was never opened, as Shift+F4 goes to from the next file.
     [Fact]
     public Task GoingToAMatchMakesItsItemFirstAndTheOthersAroundIt() => SearchWindow.Run(async search => {
@@ -182,7 +270,7 @@ public sealed class SearchResultTreeTests {
         search.Tree.IsExpanded(root).Should().BeTrue();
         search.Tree.IsVisible(file.Matches[250].Item!.Value).Should().BeTrue();
         await Gui.WaitUntil(() => search.Pane.Results.IsSettled);
-        search.Tree.GetChildren(root).Select(search.Tree.GetItemText).Should().Equal(Enumerable.Range(1, 300).Select(static line => $"Line {line}: row {line}"));
+        search.Tree.GetChildren(root).Select(search.Tree.GetItemText).Should().Equal(Enumerable.Range(1, 300).Select(static line => $"row {line}, line {line}, column 1"));
         search.Tree.IsVisible(file.Matches[250].Item!.Value).Should().BeTrue("the others came above it");
         search.Pane.Results.Selected.Should().BeSameAs(file.Matches[250]);
         search.Tree.GetChildrenCount(search.Pane.Results.Files[2].Item!.Value).Should().Be(0);
@@ -318,7 +406,11 @@ public sealed class SearchResultTreeTests {
 
         await results.AppendAsync(search.Workspace, [new("a.cs", [new("a.cs", 2, 1, 3, "two"), new("a.cs", 3, 1, 3, "three")])]);
         await Gui.WaitUntil(() => results.IsSettled);
-        search.Tree.GetChildren(root).Select(search.Tree.GetItemText).Should().Equal("Line 1: one", "Line 2: two", "Line 3: three");
+        search.Tree.GetChildren(root).Select(search.Tree.GetItemText).Should().Equal(
+            "one, line 1, column 1",
+            "two, line 2, column 1",
+            "three, line 3, column 1"
+        );
 
         // Closed, it keeps them, and opens with them again.
         search.Tree.Collapse(root);
