@@ -175,7 +175,7 @@ internal sealed class SearchResultTree {
     /// </summary>
     /// <param name="workspace">The workspace searched, which splits the paths.</param>
     /// <param name="found">The files and their new matches.</param>
-    /// <returns>A task that ends once the tree shows them, or they were cleared.</returns>
+    /// <returns>A task that ends once the tree shows them, or they were cleared or dropped.</returns>
     internal Task AppendAsync(IWorkspace workspace, IReadOnlyList<SearchFileResult> found) {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(found);
@@ -205,6 +205,33 @@ internal sealed class SearchResultTree {
         var showing = shown.Task;
         turns.Start(isNow: true);
         return showing;
+    }
+
+    /// <summary>
+    /// The search was stopped: no file that still waits for its item gets one. It goes out of the results too, so that they are
+    /// what the tree shows. One that is there keeps its matches, and has their count at once; if the user opened it, the
+    /// items of its matches still come.
+    /// </summary>
+    /// <remarks>
+    /// Only the last batch can wait, 200 matches at most: if each is in a file of its own, their items take about 70 ms with a
+    /// screen reader running.
+    /// </remarks>
+    internal void DropComing() {
+        if (coming.Count == 0) {
+            return;
+        }
+
+        foreach (var file in coming) {
+            if (file.Item is not null) {
+                ShowGrown(file);
+            } else if (filesByPath.Remove(file.Path)) {
+                files.RemoveAt(files.BinarySearch(file, PathOrder));
+                MatchCount -= file.Matches.Count;
+            }
+        }
+
+        coming.Clear();
+        EndShowing();
     }
 
     /// <summary>
@@ -432,10 +459,7 @@ internal sealed class SearchResultTree {
         if (file.Item is null) {
             ShowFile(file);
         } else {
-            ShowCount(file);
-            if (file.IsOpened && !filling.Contains(file)) {
-                filling.Add(file);
-            }
+            ShowGrown(file);
         }
 
         if (coming.Count == 0) {
@@ -443,6 +467,14 @@ internal sealed class SearchResultTree {
         }
 
         return true;
+    }
+
+    /// <summary>More matches of <paramref name="file"/>, which has its item, were found.</summary>
+    private void ShowGrown(SearchResultNode file) {
+        ShowCount(file);
+        if (file.IsOpened && !filling.Contains(file)) {
+            filling.Add(file);
+        }
     }
 
     /// <summary>Gives <paramref name="file"/> its item, after the nearest file before it that has one.</summary>

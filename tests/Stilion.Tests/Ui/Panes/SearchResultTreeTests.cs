@@ -176,6 +176,62 @@ public sealed class SearchResultTreeTests {
     /// <summary>A file with a match on its first line.</summary>
     private static SearchFileResult FileOf(string path) => new(path, [new SearchMatch(path, 1, 1, 3, "red")]);
 
+    // A batch's files get their items in turns, and the search may be stopped between two of them.
+    [Fact]
+    public Task AStoppedSearchLeavesOnlyWhatTheTreeShows() => SearchWindow.Run(async search => {
+        search.Open();
+        using SlowListener listener = new();
+        var results = search.Pane.Results;
+        var run = await search.PressEnter();
+        // More than a batch of ripgrep's, which a busy computer could show whole before the test looks.
+        run.Find([.. Enumerable.Range(0, 1_000).Select(static file => FileOf($"m{file}.cs"))]);
+        await Gui.WaitUntil(() => results.Files.Count == 1_000);
+
+        search.Controller.Stop().Should().BeTrue();
+
+        var made = listener.Created;
+        var texts = search.FileTexts;
+        texts.Count.Should().BeInRange(1, 999);
+        await Gui.WaitUntil(() => results.IsSettled);
+        listener.Created.Should().Be(made, "no item comes after Stop");
+        search.FileTexts.Should().Equal(texts);
+        results.Files.Select(SearchResultTree.TextOf).Should().Equal(texts, "F4 goes through the same files");
+        results.MatchCount.Should().Be(texts.Count);
+        results.HasFile("m999.cs", StringComparison.Ordinal).Should().BeFalse();
+        search.Status.Should().Be("The search was stopped.");
+    });
+
+    [Fact]
+    public Task AFileThatGrewKeepsItsMatchesWhenTheOthersAreDropped() => SearchWindow.Run(async search => {
+        search.Open();
+        using SlowListener listener = new();
+        var results = search.Pane.Results;
+        await results.AppendAsync(search.Workspace, [FileOf("a.cs"), FileOf("b.cs")]);
+        var opened = results.Files[1].Item!.Value;
+        search.Tree.Expand(opened);
+
+        var showing = results.AppendAsync(search.Workspace, [
+            .. Enumerable.Range(0, 200).Select(static file => FileOf($"m{file}.cs")),
+            new("a.cs", [new("a.cs", 2, 1, 3, "two")]),
+            new("b.cs", [new("b.cs", 2, 1, 3, "two")]),
+            // A file twice in what waits goes once.
+            new("m199.cs", [new("m199.cs", 2, 1, 3, "two")]),
+        ]);
+        showing.IsCompleted.Should().BeFalse();
+        results.DropComing();
+
+        await showing;
+        await Gui.WaitUntil(() => results.IsSettled);
+        search.FileTexts.Should().StartWith(["a.cs, 2 results", "b.cs, 2 results"]).And.HaveCountLessThan(202);
+        search.FileTexts.Should().Equal(results.Files.Select(SearchResultTree.TextOf));
+        search.Tree.GetChildrenCount(opened).Should().Be(2, "the user opened it");
+        results.MatchCount.Should().Be(results.Files.Sum(static file => file.Matches.Count));
+
+        // A dropped file can be found again.
+        await results.AppendAsync(search.Workspace, [FileOf("m199.cs")]);
+        search.FileTexts.Should().ContainSingle(static text => text == "m199.cs, 1 result");
+    });
+
     // As the explorer would show them with every folder open: a folder before the files beside it, names without letter case,
     // their numbers as numbers.
     [Theory]

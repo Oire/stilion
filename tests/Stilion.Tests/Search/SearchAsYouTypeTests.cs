@@ -106,6 +106,84 @@ public sealed class SearchAsYouTypeTests {
         }
     });
 
+    // Its results would go on coming for a text that's no longer there. Whoever asked for it doesn't want it anymore.
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("r", false)]
+    [InlineData("", true)]
+    public Task TakingTheTextAwayStopsTheSearchAndSaysNothing(string text, bool isAsked) => SearchWindow.Run(async search => {
+        search.Open(String.Empty);
+        Type(search, "red");
+        var run = isAsked ? await search.PressEnter() : await Pause(search);
+        run.Find("a.cs", 1);
+        await search.WaitForFiles(1);
+
+        Type(search, text);
+        run.IsCanceled.Should().BeFalse("they may go on typing");
+        await search.WaitForEnd();
+
+        run.IsCanceled.Should().BeTrue();
+        run.Find("b.cs", 1);
+        run.End(2, 2);
+        await Task.Delay(Longer);
+        search.FileTexts.Should().Equal("a.cs, 1 result");
+        search.Status.Should().Be("The search was stopped.");
+        search.Workspace.Runs.Should().ContainSingle();
+        search.Announcer.Messages.Should().BeEmpty();
+
+        // The page doesn't have all of its results.
+        Type(search, "red");
+        (await Pause(search)).Query.Text.Should().Be("red");
+    });
+
+    // Enter comes before the typing pause would have stopped it.
+    [Fact]
+    public Task EnterWithTheTextGoneStopsTheSearchToo() => SearchWindow.Run(async search => {
+        search.Open(String.Empty);
+        Type(search, "red");
+        var run = await Pause(search);
+        Type(search, String.Empty);
+
+        await search.Controller.SearchAsync();
+
+        run.IsCanceled.Should().BeTrue();
+        search.Controller.IsRunning.Should().BeFalse();
+        search.Announcer.Messages.Should().Equal("Type what to search for.");
+        search.Status.Should().Be("The search was stopped.");
+    });
+
+    // Only Enter searches for a single character.
+    [Fact]
+    public Task ASingleCharacterTypedOnAndTakenBackKeepsItsSearch() => SearchWindow.Run(async search => {
+        search.Open("r");
+        var run = await search.PressEnter();
+
+        Type(search, "re");
+        Type(search, "r");
+        await Task.Delay(Longer);
+
+        run.IsCanceled.Should().BeFalse();
+        run.End(0, 0);
+        await search.WaitForEnd();
+        search.Announcer.Messages.Should().Equal("No results.");
+    });
+
+    [Fact]
+    public Task WhatToTypeGoesAsTheTextOfTheResultsComesBack() => SearchWindow.Run(async search => {
+        search.Open();
+        (await search.PressEnter()).End(0, 0);
+        await search.WaitForEnd();
+        Type(search, String.Empty);
+        await search.Controller.SearchAsync();
+        search.Problem.Should().Be("Type what to search for.");
+
+        Type(search, "red");
+        await Gui.WaitUntil(() => search.Problem.Length == 0);
+
+        search.Workspace.Runs.Should().ContainSingle("the page has its results");
+        search.Status.Should().Be("No results.");
+    });
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

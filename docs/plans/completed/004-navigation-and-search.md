@@ -761,6 +761,8 @@ one counts.
   check box in Settings, Files, that turns it off. Nothing of an older text is said while they type on, and a pattern that
   may be unfinished is only shown until Enter or the button asks. ➕ 2027-01-01, after the review: the same text again
   starts another search after one that was stopped or failed, since the page doesn't have its results.
+  ➕ 2027-01-01, after the review: taking the text away stops its search, silently, and a stopped search leaves only the
+  files the tree shows, where up to a batch of them still came.
 - [x] ➕ 2027-01-01: search and Quick Open follow `.gitignore` outside a Git repository too, as the explorer does: the files
   of the open folder and of those in it, none above (`--no-require-git`, `--no-ignore-parent`, `--no-ignore-global`). In a
   repository ripgrep's own rules stay, which end at its top.

@@ -115,7 +115,7 @@ internal sealed class SearchController: IDisposable {
     /// <summary>
     /// The user asks for a search: searches for what the page's fields say, in place of the search under way, and completes
     /// once this one has ended or was stopped. One under way for the same is the one they get. With nothing to search for, or
-    /// no folder open, it says so, and the results there stay.
+    /// no folder open, it says so, and the results there stay; with nothing to search for, the search under way stops.
     /// </summary>
     internal async Task SearchAsync() {
         typing.Stop();
@@ -126,6 +126,8 @@ internal sealed class SearchController: IDisposable {
 
         var state = pane.State;
         if (state.Text.Length == 0) {
+            // With its text gone, nobody wants the one under way, and no typing pause comes now that would stop it.
+            Stop();
             // TRANSLATORS: Said, and shown on the search page, when the field for what to search for is empty.
             Refuse(_("Type what to search for."), canSay: true);
             return;
@@ -143,8 +145,8 @@ internal sealed class SearchController: IDisposable {
     /// <summary>
     /// The user stopped typing for a moment: searches as <see cref="SearchAsync"/> does, unless there's too little to search
     /// for, or the same search is under way or has given the page its results. One that was stopped or failed gave it
-    /// none, or not all, so the same starts again. What is missing or wrong is shown and not said, since they may not
-    /// have finished.
+    /// none, or not all, so the same starts again. With too little, the search under way, for a text that is gone, stops,
+    /// whoever asked for it. That, and what is missing or wrong, is shown and not said, since they may not have finished.
     /// </summary>
     internal async Task SearchTypedAsync() {
         typing.Stop();
@@ -153,24 +155,29 @@ internal sealed class SearchController: IDisposable {
             return;
         }
 
-        if (state.Text.Length < MinimumTyped) {
-            // It was about what was there before.
+        var workspace = FindWorkspace();
+        // First, since Enter searches for a single character too.
+        if (workspace is not null && (running ?? last) is { } attempt && attempt.IsFor(workspace, state)) {
+            // It was about what was there meanwhile.
             pane.ShowProblem(String.Empty);
-            return;
-        }
-
-        if (FindWorkspace() is not { } workspace) {
-            Refuse(NoFolderText, canSay: false);
-            return;
-        }
-
-        if ((running ?? last) is { } attempt && attempt.IsFor(workspace, state)) {
             // They typed something and took it back, and the end came meanwhile.
             if (attempt.Unsaid is { } message) {
                 attempt.Unsaid = null;
                 window.Announcer.Announce(message, AnnouncementPriority.Medium);
             }
 
+            return;
+        }
+
+        if (state.Text.Length < MinimumTyped) {
+            Stop();
+            // It was about what was there before.
+            pane.ShowProblem(String.Empty);
+            return;
+        }
+
+        if (workspace is null) {
+            Refuse(NoFolderText, canSay: false);
             return;
         }
 
@@ -261,9 +268,9 @@ internal sealed class SearchController: IDisposable {
     }
 
     /// <summary>
-    /// Stops the search under way, if there is one, as the user asks for it, the page is hidden or the window closes. What it
-    /// found stays, and the page says that it was stopped. None starts by itself either until the user types again,
-    /// be it the same text. Nothing is announced.
+    /// Stops the search under way, if there is one, as the user asks for it or takes its text away, the page is hidden or the
+    /// window closes. What the tree shows of it stays, nothing more comes, and the page says that it was stopped. None starts
+    /// by itself either until the user types again, be it the same text. Nothing is announced.
     /// </summary>
     /// <returns>Whether there was one.</returns>
     internal bool Stop() {
@@ -275,6 +282,8 @@ internal sealed class SearchController: IDisposable {
         running = null;
         attempt.Source.Cancel();
         if (window.IsOpen) {
+            pane.Results.DropComing();
+            ShowNote();
             Progress.End();
             pane.ShowStatus(StoppedText);
         }
@@ -360,6 +369,8 @@ internal sealed class SearchController: IDisposable {
         var before = (current, settled);
         current = node;
         settled = pane.Results.Selected;
+        // A search stopped while the file is read keeps only the files that have their items.
+        pane.Results.GetItem(node.File!);
         // It was about the match before.
         window.ShowMessage(String.Empty);
         var tab = window.Tabs.Current;

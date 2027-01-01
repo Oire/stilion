@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Search;
+using Oire.Stilion.Tests.Accessibility;
 using Oire.Stilion.Tests.Ui;
 using Oire.Stilion.Tests.Ui.Dialogs;
 using Oire.Stilion.Ui;
@@ -456,6 +457,31 @@ public sealed class SearchResultOpeningTests {
         search.Workspace.BeforeRead = null;
         await Next(search);
         Shown(search).Name.Should().Be("b.cs");
+    });
+
+    // F4 goes to any file found, one the tree hasn't shown yet too.
+    [Fact]
+    public Task AMatchBeingOpenedStaysInTheResultsOfAStoppedSearch() => WithFolder(Files, async search => {
+        using SlowListener listener = new();
+        var results = search.Pane.Results;
+        search.Open();
+        var run = await search.PressEnter();
+        run.Find([.. Enumerable.Range(0, 1_000).Select(static file => $"a{file}.cs").Select(static path =>
+            new SearchFileResult(path, [new SearchMatch(path, 1, 1, 3, "red")])), Found[2]]);
+        await Gui.WaitUntil(() => results.Files.Count == 1_001);
+        var file = results.Files[^1];
+        file.Item.Should().BeNull();
+        var reading = Hold(search, "c.cs");
+
+        var opening = Previous(search);
+        search.Controller.Stop();
+        reading.SetResult();
+        await opening;
+
+        Shown(search).Text.Should().Be("red");
+        results.Files[^1].Should().BeSameAs(file);
+        results.Selected.Should().BeSameAs(file.Matches[0]);
+        search.FileTexts.Should().HaveCount(results.Files.Count).And.HaveCountLessThan(1_001).And.EndWith("c.cs, 1 result");
     });
 
     // In the tab that is current all along.

@@ -126,6 +126,12 @@ how it ended, once. It's a page of the panel; `notifications.md` has the rules f
   then at most every ten, only when it changed and only while Stilion is in use.
 - Another search, another folder, Stop, hiding the panel and closing the window stop the search under way. Hiding the panel says
   so, since the page that shows it is hidden too.
+- So does taking its text away, whoever asked for it: Enter with nothing to search for at once, and, when searches start as
+  the user types, a pause in typing with fewer than two characters left. The page shows that it was stopped, and nothing says
+  so. The results of a search that had ended stay.
+- **A stopped search leaves what the tree shows**, and no item comes after (`SearchResultTree.DropComing`). Files of the last
+  batch without an item yet, 200 at most, go out of `Files` too, so F4 and the counts agree with the tree. A match being
+  opened gets its file's item first (`SearchController.OpenAsync`), so its file stays.
 - Edit's commands work on the field with the focus, and on nothing from the tree, a check box or the button
   (`MainWindow.EditedText`): a match opened from the tree is the editor's selection, which Ctrl+X there would cut unseen.
   Copy alone works in the tree (`SearchController.CopyAsync`), and says what it copied: a match's whole line, a file's full
