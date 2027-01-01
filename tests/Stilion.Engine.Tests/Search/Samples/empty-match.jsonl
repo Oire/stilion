@@ -1,0 +1,6 @@
+{"type":"begin","data":{"path":{"text":"empty-match.txt"}}}
+{"type":"match","data":{"path":{"text":"empty-match.txt"},"lines":{"text":"a\r\n"},"line_number":1,"absolute_offset":0,"submatches":[{"match":{"text":""},"start":2,"end":2}]}}
+{"type":"match","data":{"path":{"text":"empty-match.txt"},"lines":{"text":"\r\n"},"line_number":2,"absolute_offset":3,"submatches":[{"match":{"text":""},"start":1,"end":1}]}}
+{"type":"match","data":{"path":{"text":"empty-match.txt"},"lines":{"text":"bc"},"line_number":3,"absolute_offset":5,"submatches":[]}}
+{"type":"end","data":{"path":{"text":"empty-match.txt"},"binary_offset":null,"stats":{"elapsed":{"secs":0,"nanos":32500,"human":"0.000032s"},"searches":1,"searches_with_match":1,"bytes_searched":7,"bytes_printed":545,"matched_lines":3,"matches":2}}}
+{"data":{"elapsed_total":{"human":"0.002193s","nanos":2192900,"secs":0},"stats":{"bytes_printed":545,"bytes_searched":7,"elapsed":{"human":"0.000032s","nanos":32500,"secs":0},"matched_lines":3,"matches":2,"searches":1,"searches_with_match":1}},"type":"summary"}

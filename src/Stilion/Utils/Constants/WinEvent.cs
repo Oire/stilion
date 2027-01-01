@@ -12,11 +12,35 @@ internal static class WinEvent {
     /// </summary>
     public const uint OutOfContext = 0x0000;
 
+    /// <summary>
+    /// <c>WINEVENT_INCONTEXT</c> (<c>WinUser.h</c>): <c>SetWinEventHook</c> calls back at once, in the process and on the
+    /// thread that raised the event, which waits for it, as it does for JAWS.
+    /// </summary>
+    public const uint InContext = 0x0004;
+
+    /// <summary><c>EVENT_OBJECT_CREATE</c> (<c>WinUser.h</c>): an object was made, such as a window or a tree's item.</summary>
+    public const uint ObjectCreate = 0x8000;
+
+    /// <summary><c>EVENT_OBJECT_DESTROY</c> (<c>WinUser.h</c>): an object is gone.</summary>
+    public const uint ObjectDestroy = 0x8001;
+
+    /// <summary><c>EVENT_OBJECT_SHOW</c> (<c>WinUser.h</c>): a hidden object shows.</summary>
+    public const uint ObjectShow = 0x8002;
+
+    /// <summary><c>EVENT_OBJECT_HIDE</c> (<c>WinUser.h</c>): an object is hidden.</summary>
+    public const uint ObjectHide = 0x8003;
+
     /// <summary><c>EVENT_OBJECT_FOCUS</c> (<c>WinUser.h</c>): an object, such as a list's item, took the focus.</summary>
     public const uint ObjectFocus = 0x8005;
 
     /// <summary><c>EVENT_OBJECT_SELECTION</c> (<c>WinUser.h</c>): the selected item changed.</summary>
     public const uint ObjectSelection = 0x8006;
+
+    /// <summary>
+    /// <c>EVENT_OBJECT_SELECTIONWITHIN</c> (<c>WinUser.h</c>): many of a list's items were selected, or no longer are, at
+    /// once.
+    /// </summary>
+    public const uint ObjectSelectionWithin = 0x8009;
 
     /// <summary>
     /// <c>EVENT_OBJECT_LOCATIONCHANGE</c> (<c>WinUser.h</c>): an object moved; with

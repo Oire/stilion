@@ -611,7 +611,7 @@ internal sealed class ExplorerPane: Panel {
 
         announcer.Announce(
             // TRANSLATORS: {0} is the name of a file or a folder.
-            isRelative ? _("Copied the relative path of {0}.", node.Name) : _("Copied the path of {0}.", node.Name),
+            isRelative ? _("Copied the relative path of {0}.", node.Name) : Sentences.CopiedPath(node.Name),
             AnnouncementPriority.Medium
         );
         return true;

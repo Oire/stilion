@@ -22,6 +22,11 @@ internal static partial class NativeMethods {
         uint flags
     );
 
+    /// <summary><c>NotifyWinEvent</c> (<c>WinUser.h</c>): raises a WinEvent for an object of <paramref name="window"/>.</summary>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial void NotifyWinEvent(uint eventType, nint window, int objectId, int childId);
+
     /// <summary><c>UnhookWinEvent</c> (<c>WinUser.h</c>).</summary>
     [LibraryImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

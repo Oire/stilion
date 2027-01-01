@@ -338,6 +338,29 @@ public sealed class AutoIndenterTests {
         ShouldBeAsWideAs(page, 4);
     });
 
+    // The page has the lines of the text before an edit it had too little memory to find: they'd put the change elsewhere.
+    [Fact]
+    public Task WhileAnEditIsMissedEnterOnlyBreaksTheLineAndTabChangesNothing() => WithPage("  one\n  two\n", page => {
+        page.BeforeReadingWhole = static () => throw new OutOfMemoryException();
+        page.ReplaceRange(0, 0, "a longer first line\n");
+        const string Missed = "a longer first line\n  one\n  two\n";
+        page.IsBehind.Should().BeTrue();
+
+        page.Editor.Select(20..32);
+        PressTab(page);
+        PressShiftTab(page);
+        page.Editor.Value.Should().Be(Missed);
+        page.Editor.Select(25..25);
+        PressEnter(page);
+        page.Editor.Value.Should().Be(Missed.Insert(25, "\n"));
+
+        page.BeforeReadingWhole = null;
+        page.Editor.Select(21..32);
+        PressTab(page);
+        page.Editor.Value.Should().Be("a longer first line\n      one\n\n      two\n");
+        page.Text.Should().Be(page.Editor.Value);
+    });
+
     // Ctrl+Tab goes through the window's accelerators, before the editor has the key: it chooses the
     // next tab, most recently used first, which it switches to once Ctrl is released, and types nothing.
     [Fact]

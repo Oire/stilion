@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Oire.Stilion.Engine.Utils;
 using CommandLine = Oire.Stilion.Utils.Constants.CommandLine;
 using ExitCode = Oire.Stilion.Utils.Constants.ExitCode;
 
@@ -8,11 +9,17 @@ namespace Oire.Stilion;
 /// <summary>What the command line asks the app to do.</summary>
 /// <param name="IsSmoke"><see cref="CommandLine.Smoke"/>: run the smoke check and exit.</param>
 /// <param name="IsMeasuringColoring"><see cref="CommandLine.MeasureColoring"/>: measure coloring and exit.</param>
+/// <param name="IsMeasuringSearch"><see cref="CommandLine.MeasureSearch"/>: measure search and exit.</param>
 /// <param name="OutputPath">
 /// The file after <see cref="CommandLine.Out"/>; null when there's no <see cref="CommandLine.Out"/>,
 /// or nothing after it.
 /// </param>
-internal sealed partial record StartupOptions(bool IsSmoke, bool IsMeasuringColoring, string? OutputPath) {
+internal sealed partial record StartupOptions(
+    bool IsSmoke,
+    bool IsMeasuringColoring,
+    bool IsMeasuringSearch,
+    string? OutputPath
+) {
     /// <summary>
     /// The folders and files to open, as typed: every argument that isn't an option, nor the value of
     /// one, in order. <see cref="Resolve"/> finds what each is.
@@ -29,7 +36,7 @@ internal sealed partial record StartupOptions(bool IsSmoke, bool IsMeasuringColo
     public bool IsVersion { get; init; }
 
     /// <summary>Whether the app runs a check and exits with its result, rather than opening the window.</summary>
-    public bool IsCheckRun => IsSmoke || IsMeasuringColoring;
+    public bool IsCheckRun => IsSmoke || IsMeasuringColoring || IsMeasuringSearch;
 
     /// <summary>
     /// Whether the copy runs apart from the Stilion in use (<see cref="CommandLine.Instance"/>), its
@@ -71,6 +78,7 @@ internal sealed partial record StartupOptions(bool IsSmoke, bool IsMeasuringColo
         return new StartupOptions(
             args.Contains(CommandLine.Smoke, StringComparer.Ordinal),
             args.Contains(CommandLine.MeasureColoring, StringComparer.Ordinal),
+            args.Contains(CommandLine.MeasureSearch, StringComparer.Ordinal),
             outputPath
         ) {
             Paths = paths,
@@ -118,8 +126,8 @@ internal sealed partial record StartupOptions(bool IsSmoke, bool IsMeasuringColo
     /// <para>
     /// A file that isn't there is a new file when its folder is (<see cref="OpenRequestKind.NewFile"/>),
     /// as the master plan's command line has it; a path whose folder isn't there, or that ends in a
-    /// separator and isn't a folder, can't be opened (<see cref="OpenRequestKind.Missing"/>). A folder
-    /// given with a line opens the folder.
+    /// separator and isn't a folder, can't be opened (<see cref="OpenRequestKind.Missing"/>). One that can't be looked at,
+    /// as in a folder that denies access, is a file, never a new one. A folder given with a line opens the folder.
     /// </para>
     /// </remarks>
     public static OpenRequest ResolvePath(string argument, string currentFolder) {
@@ -165,6 +173,11 @@ internal sealed partial record StartupOptions(bool IsSmoke, bool IsMeasuringColo
             return new OpenRequest(OpenRequestKind.Missing, Path.TrimEndingDirectorySeparator(path));
         }
 
+        // It can't be looked at, so it's no new file: opening it says why.
+        if (PathPresence.MayBeThere(path)) {
+            return new OpenRequest(OpenRequestKind.File, path, line, column);
+        }
+
         return Path.GetDirectoryName(path) is { } folder && Directory.Exists(folder)
             ? new OpenRequest(OpenRequestKind.NewFile, path, line, column)
             : new OpenRequest(OpenRequestKind.Missing, path);
@@ -192,7 +205,7 @@ internal sealed partial record StartupOptions(bool IsSmoke, bool IsMeasuringColo
     }
 
     /// <summary>A line or a column as typed, digits alone: at least 1, at most <see cref="Int32.MaxValue"/>.</summary>
-    private static int NumberOf(string digits) =>
+    internal static int NumberOf(string digits) =>
         Int32.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
             ? Math.Max(1, number)
             : Int32.MaxValue;

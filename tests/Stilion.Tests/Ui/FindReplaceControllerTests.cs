@@ -209,11 +209,11 @@ public sealed class FindReplaceControllerTests {
 
     [Fact]
     public Task SaysALineCutAndWithoutItsIndentation() => Gui.Run(() => {
-        FindReplaceController.DescribeLine(0, "\t  int x = 1;  ").Should().Be("Line 1: int x = 1;");
-        FindReplaceController.DescribeLine(4, "   ").Should().Be("Line 5, blank.");
-        FindReplaceController.DescribeLine(9, new string('x', 100)).Should().Be("Line 10: " + new string('x', 80));
+        Sentences.DescribeLine(1, "\t  int x = 1;  ", FindReplaceController.MaxShownLength).Should().Be("Line 1: int x = 1;");
+        Sentences.DescribeLine(5, "   ", FindReplaceController.MaxShownLength).Should().Be("Line 5, blank.");
+        Sentences.DescribeLine(10, new string('x', 100), FindReplaceController.MaxShownLength).Should().Be("Line 10: " + new string('x', 80));
         var emoji = new string('x', 79) + "😀" + "tail";
-        FindReplaceController.DescribeLine(0, emoji).Should().Be("Line 1: " + new string('x', 79), "never half a surrogate pair");
+        Sentences.DescribeLine(1, emoji, FindReplaceController.MaxShownLength).Should().Be("Line 1: " + new string('x', 79), "never half a surrogate pair");
     });
 
     [Fact]
@@ -440,17 +440,16 @@ public sealed class FindReplaceControllerTests {
     });
 
     [Fact]
-    public Task PutsTheCommandsOnTheEditMenuBeforeGoToLine() => WithWindow("cat", (window, _) => {
+    public Task PutsTheCommandsOnTheEditMenuBeforeSelectAll() => WithWindow("cat", (window, _) => {
         var edit = window.MenuBar!.Menus[1];
         var ids = edit.Items.Where(item => !item.IsSeparator).Select(item => item.Id).ToList();
         var find = ids.IndexOf((int)CommandId.Find);
 
-        ids.Skip(find).Take(6).Should().Equal(
+        ids.Skip(find).Take(5).Should().Equal(
             (int)CommandId.Find,
             (int)CommandId.FindNext,
             (int)CommandId.FindPrevious,
             (int)CommandId.Replace,
-            (int)CommandId.GoToLine,
             (int)CommandId.SelectAll
         );
         window.Commands.Find(CommandId.Find)!.MenuLabel.Should().Be("&Find...\tCtrl+F");

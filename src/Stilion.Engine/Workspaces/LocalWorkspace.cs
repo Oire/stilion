@@ -1,5 +1,7 @@
 using System.Globalization;
-using System.Security.Cryptography;
+using System.Runtime.CompilerServices;
+using Oire.Stilion.Engine.Search;
+using Oire.Stilion.Engine.Utils;
 using Oire.Stilion.Engine.Utils.Constants;
 
 namespace Oire.Stilion.Engine.Workspaces;
@@ -12,9 +14,10 @@ public sealed class LocalWorkspace: IWorkspace {
     /// <summary>
     /// The waits a write makes on Windows, in order, while another process holds the file or its
     /// temporary file for a moment (an antivirus scanner, the search indexer, a backup or sync
-    /// tool): growing, a second in all, shared by all of a write's steps.
+    /// tool): growing, a second in all, shared by all of a write's steps. A save by hand waits as
+    /// long for a file it can't read before it asks whether to write over it.
     /// </summary>
-    internal static readonly IReadOnlyList<TimeSpan> HeldFileRetryDelays = [
+    public static readonly IReadOnlyList<TimeSpan> HeldFileRetryDelays = [
         TimeSpan.FromMilliseconds(20),
         TimeSpan.FromMilliseconds(40),
         TimeSpan.FromMilliseconds(80),
@@ -23,14 +26,8 @@ public sealed class LocalWorkspace: IWorkspace {
         TimeSpan.FromMilliseconds(400),
     ];
 
-    /// <summary>How the temporary file a write goes through begins, so it can be told apart.</summary>
-    private const string TemporaryFilePrefix = ".stilion-";
-
-    /// <summary>How the temporary file a write goes through ends.</summary>
-    private const string TemporaryFileExtension = ".tmp";
-
-    /// <summary>How many random bytes name a temporary file, in hexadecimal.</summary>
-    private const int TemporaryFileRandomBytes = 8;
+    /// <summary>How many bytes are read at a time for whoever is told of the progress: 1 MB, a moment even over a network.</summary>
+    private const int ReadBlockLength = 1024 * 1024;
 
     private static readonly StringComparison LocalPathComparison =
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
@@ -40,6 +37,8 @@ public sealed class LocalWorkspace: IWorkspace {
     private readonly IRecycleBin? recycleBin;
     private readonly Func<string, Stream> openTemporaryFile;
     private readonly Func<TimeSpan, CancellationToken, Task> delay;
+    private readonly RipgrepLocator ripgrep;
+    private readonly Action<string> onProblem;
 
     /// <summary>Opens <paramref name="root"/> as a workspace.</summary>
     /// <param name="root">The folder; made a full path. It isn't checked to be there.</param>
@@ -47,8 +46,20 @@ public sealed class LocalWorkspace: IWorkspace {
     /// The Recycle Bin <see cref="DeleteMode.RecycleBin"/> goes through; null for none, and then
     /// <see cref="DeleteMode.RecycleBin"/> is refused.
     /// </param>
-    public LocalWorkspace(string root, IRecycleBin? recycleBin = null)
-        : this(root, recycleBin, OpenTemporaryFile) { }
+    /// <param name="ripgrep">
+    /// Finds the ripgrep that searches and lists the files; null for one that knows no downloaded copy.
+    /// </param>
+    /// <param name="onProblem">
+    /// Told, for the log, of what a search or a list went on without, such as a file that couldn't be
+    /// read; null to tell nobody. It may be called on any thread.
+    /// </param>
+    public LocalWorkspace(
+        string root,
+        IRecycleBin? recycleBin = null,
+        RipgrepLocator? ripgrep = null,
+        Action<string>? onProblem = null
+    )
+        : this(root, recycleBin, OpenTemporaryFile, delay: null, ripgrep, onProblem) { }
 
     /// <summary>
     /// Opens <paramref name="root"/> as a workspace whose writes go through the stream
@@ -60,7 +71,9 @@ public sealed class LocalWorkspace: IWorkspace {
         string root,
         IRecycleBin? recycleBin,
         Func<string, Stream> openTemporaryFile,
-        Func<TimeSpan, CancellationToken, Task>? delay = null
+        Func<TimeSpan, CancellationToken, Task>? delay = null,
+        RipgrepLocator? ripgrep = null,
+        Action<string>? onProblem = null
     ) {
         ArgumentException.ThrowIfNullOrEmpty(root);
         ArgumentNullException.ThrowIfNull(openTemporaryFile);
@@ -71,6 +84,8 @@ public sealed class LocalWorkspace: IWorkspace {
         this.recycleBin = recycleBin;
         this.openTemporaryFile = openTemporaryFile;
         this.delay = delay ?? Task.Delay;
+        this.ripgrep = ripgrep ?? new RipgrepLocator();
+        this.onProblem = onProblem ?? (static _ => { });
     }
 
     /// <inheritdoc/>
@@ -127,15 +142,73 @@ public sealed class LocalWorkspace: IWorkspace {
     }
 
     /// <inheritdoc/>
-    public async Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken) {
+    public async Task<byte[]> ReadFileAsync(
+        string path,
+        CancellationToken cancellationToken,
+        IProgress<long>? progress = null
+    ) {
         ArgumentException.ThrowIfNullOrEmpty(path);
 
         try {
             // Windows says "access denied" for a folder read as a file.
             ThrowIfFolder(path);
-            return await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+            return progress is null
+                ? await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false)
+                : await ReadInBlocksAsync(path, progress, cancellationToken).ConfigureAwait(false);
         } catch (Exception exception) when (IsFileSystemFailure(exception)) {
             throw Translate(path, exception);
+        }
+    }
+
+    /// <summary>
+    /// Reads the file a block at a time (<see cref="ReadBlockLength"/>), telling <paramref name="progress"/> after each. A
+    /// file that grows or shrinks meanwhile gives what it held as its end was reached.
+    /// </summary>
+    private static async Task<byte[]> ReadInBlocksAsync(
+        string path,
+        IProgress<long> progress,
+        CancellationToken cancellationToken
+    ) {
+        FileStream stream = new(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            // Read straight into the result.
+            bufferSize: 0,
+            FileOptions.Asynchronous | FileOptions.SequentialScan
+        );
+        await using (stream.ConfigureAwait(false)) {
+            if (stream.Length > Array.MaxLength) {
+                throw new IOException($"{path} is too large to be read whole.");
+            }
+
+            var content = GC.AllocateUninitializedArray<byte>((int)stream.Length);
+            var length = 0;
+            // Whether the file goes on past what it held when it was opened.
+            var beyond = new byte[1];
+            while (true) {
+                var isFull = length == content.Length;
+                var block = isFull ? beyond : content.AsMemory(length, Math.Min(ReadBlockLength, content.Length - length));
+                var read = await stream.ReadAsync(block, cancellationToken).ConfigureAwait(false);
+                if (read == 0) {
+                    break;
+                }
+
+                if (isFull) {
+                    Array.Resize(ref content, (int)Math.Min(Math.Max(content.Length * 2L, ReadBlockLength), Array.MaxLength));
+                    content[length] = beyond[0];
+                }
+
+                length += read;
+                progress.Report(length);
+            }
+
+            if (length < content.Length) {
+                Array.Resize(ref content, length);
+            }
+
+            return content;
         }
     }
 
@@ -167,7 +240,7 @@ public sealed class LocalWorkspace: IWorkspace {
 
             step = "finding the folder it goes in";
             var folder = Path.GetDirectoryName(target);
-            if (folder is null || !Directory.Exists(folder)) {
+            if (folder is null || (!Directory.Exists(folder) && PathPresence.IsMissing(folder))) {
                 throw new WorkspaceException(
                     WorkspaceError.NotFound,
                     path,
@@ -175,12 +248,7 @@ public sealed class LocalWorkspace: IWorkspace {
                 );
             }
 
-            temporary = Path.Join(
-                folder,
-                TemporaryFilePrefix
-                    + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(TemporaryFileRandomBytes))
-                    + TemporaryFileExtension
-            );
+            temporary = Path.Join(folder, TemporaryFileName.Create());
         } catch (Exception exception) when (IsFileSystemFailure(exception)) {
             throw DescribeWriteFailure(path, step, exception, retries);
         }
@@ -234,9 +302,17 @@ public sealed class LocalWorkspace: IWorkspace {
         return RunAsync(
             path,
             () => {
-                FileSystemInfo entry = Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
+                FileSystemInfo Find() => Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
+
+                var entry = Find();
                 if (!entry.Exists && entry.LinkTarget is null) {
-                    return null;
+                    // What can't be looked at throws: it isn't nothing.
+                    if (PathPresence.IsMissing(path)) {
+                        return null;
+                    }
+
+                    // It came meanwhile.
+                    entry = Find();
                 }
 
                 var (kind, size, lastWriteTime) = Describe(entry);
@@ -253,12 +329,7 @@ public sealed class LocalWorkspace: IWorkspace {
         return RunAsync<IReadOnlyList<WorkspaceEntry>>(
             folder,
             () => {
-                DirectoryInfo directory = new(folder);
-                if (!directory.Exists) {
-                    throw File.Exists(folder)
-                        ? new WorkspaceException(WorkspaceError.Other, folder, $"Listing {folder}: it is a file.")
-                        : new WorkspaceException(WorkspaceError.NotFound, folder, $"Listing {folder}: it isn't there.");
-                }
+                ThrowIfNotFolder(folder, "Listing");
 
                 // Hidden and system files too: the explorer hides what the user's exclude settings
                 // and .gitignore say, not what Windows' attributes do. A folder the user may not
@@ -271,8 +342,13 @@ public sealed class LocalWorkspace: IWorkspace {
                 };
 
                 List<WorkspaceEntry> entries = [];
-                foreach (var entry in directory.EnumerateFileSystemInfos("*", options)) {
+                foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options)) {
                     cancellationToken.ThrowIfCancellationRequested();
+                    // A save's own: the watch, which never tells of it, wouldn't say that it's gone.
+                    if (entry is FileInfo && TemporaryFileName.IsAt(entry.Name)) {
+                        continue;
+                    }
+
                     var (kind, size, lastWriteTime) = Describe(entry);
                     entries.Add(new WorkspaceEntry(entry.Name, entry.FullName, kind, size, lastWriteTime));
                 }
@@ -387,16 +463,45 @@ public sealed class LocalWorkspace: IWorkspace {
 
         try {
             var fullFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-            if (!Directory.Exists(fullFolder)) {
-                throw File.Exists(fullFolder)
-                    ? new WorkspaceException(WorkspaceError.Other, folder, $"Watching {folder}: it is a file.")
-                    : new WorkspaceException(WorkspaceError.NotFound, folder, $"Watching {folder}: it isn't there.");
-            }
-
+            ThrowIfNotFolder(folder, "Watching");
             return new LocalWorkspaceWatch(fullFolder, includeSubfolders);
         } catch (Exception exception) when (IsFileSystemFailure(exception)) {
             throw Translate(folder, exception);
         }
+    }
+
+    /// <inheritdoc/>
+    public IAsyncEnumerable<SearchBatch> SearchAsync(
+        SearchQuery query,
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentException.ThrowIfNullOrEmpty(query.Text);
+        ArgumentNullException.ThrowIfNull(excludes);
+
+        return RunRipgrepAsync(
+            "Searching",
+            (searcher, token) => searcher.SearchAsync(Root, query, excludes, token),
+            IsFileSystemFailure,
+            cancellationToken
+        );
+    }
+
+    /// <inheritdoc/>
+    public IAsyncEnumerable<IReadOnlyList<string>> ListFilesAsync(
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(excludes);
+
+        return RunRipgrepAsync(
+            "Listing the files of",
+            (searcher, token) => searcher.ListFilesAsync(Root, excludes, token),
+            // The user asked for no pattern here, so there's nothing of theirs to correct.
+            static exception => exception is SearchException || IsFileSystemFailure(exception),
+            cancellationToken
+        );
     }
 
     /// <summary>
@@ -524,6 +629,55 @@ public sealed class LocalWorkspace: IWorkspace {
             cancellationToken
         );
 
+    /// <summary>
+    /// Finds ripgrep and gives what <paramref name="run"/> does with it in the workspace's folder. An
+    /// exception <paramref name="isFailure"/> takes becomes a <see cref="WorkspaceException"/>.
+    /// </summary>
+    private async IAsyncEnumerable<T> RunRipgrepAsync<T>(
+        string doing,
+        Func<RipgrepSearcher, CancellationToken, IAsyncEnumerable<T>> run,
+        Func<Exception, bool> isFailure,
+        [EnumeratorCancellation] CancellationToken cancellationToken
+    ) {
+        var path = await RunAsync(Root, () => FindRipgrep(doing), cancellationToken).ConfigureAwait(false);
+        RipgrepSearcher searcher = new(path, PathComparison == StringComparison.OrdinalIgnoreCase, onProblem);
+        var results = run(searcher, cancellationToken).GetAsyncEnumerator(cancellationToken);
+        await using (results.ConfigureAwait(false)) {
+            while (true) {
+                try {
+                    if (!await results.MoveNextAsync().ConfigureAwait(false)) {
+                        yield break;
+                    }
+                } catch (Exception exception) when (isFailure(exception)) {
+                    // Gone since it was looked at: that is why, whatever ripgrep says.
+                    ThrowIfNotFolder(Root, doing);
+                    throw Translate(Root, exception);
+                }
+
+                yield return results.Current;
+            }
+        }
+    }
+
+    /// <summary>
+    /// ripgrep's full path, looked for at each search, as it may have been downloaded since the last.
+    /// The workspace's folder is looked at first: ripgrep finds nothing in one it can't read, without
+    /// saying more than for a file.
+    /// </summary>
+    private string FindRipgrep(string doing) {
+        ThrowIfNotFolder(Root, doing);
+        using (var entries = Directory.EnumerateFileSystemEntries(Root).GetEnumerator()) {
+            entries.MoveNext();
+        }
+
+        var location = ripgrep.Locate();
+        return location.Path ?? throw new WorkspaceException(
+            WorkspaceError.ToolMissing,
+            Root,
+            $"{doing} {Root}: ripgrep wasn't found. Looked at: {String.Join(", ", location.LookedAt)}"
+        );
+    }
+
     private async Task RecycleAsync(string path, CancellationToken cancellationToken) {
         if (recycleBin is null) {
             throw new WorkspaceException(
@@ -602,7 +756,9 @@ public sealed class LocalWorkspace: IWorkspace {
         return file.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? path;
     }
 
-    private static bool Exists(string path) => File.Exists(path) || Directory.Exists(path) || IsLink(path);
+    /// <summary>Whether something is at <paramref name="path"/>; throws when that can't be told.</summary>
+    private static bool Exists(string path) =>
+        File.Exists(path) || Directory.Exists(path) || IsLink(path) || !PathPresence.IsMissing(path);
 
     private static bool IsLink(string path) => new FileInfo(path).LinkTarget is not null;
 
@@ -613,6 +769,14 @@ public sealed class LocalWorkspace: IWorkspace {
     private static void ThrowIfFolder(string path) {
         if (Directory.Exists(path)) {
             throw new WorkspaceException(WorkspaceError.Other, path, $"{path} is a folder, not a file.");
+        }
+    }
+
+    private static void ThrowIfNotFolder(string folder, string doing) {
+        if (!Directory.Exists(folder)) {
+            throw File.Exists(folder) || !PathPresence.IsMissing(folder)
+                ? new WorkspaceException(WorkspaceError.Other, folder, $"{doing} {folder}: it is a file.")
+                : new WorkspaceException(WorkspaceError.NotFound, folder, $"{doing} {folder}: it isn't there.");
         }
     }
 
@@ -637,7 +801,7 @@ public sealed class LocalWorkspace: IWorkspace {
 
     private static void ThrowIfParentMissing(string path, string doing) {
         var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)));
-        if (parent is not null && !Directory.Exists(parent)) {
+        if (parent is not null && !Directory.Exists(parent) && PathPresence.IsMissing(parent)) {
             throw new WorkspaceException(
                 WorkspaceError.NotFound,
                 path,

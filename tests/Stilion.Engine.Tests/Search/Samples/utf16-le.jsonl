@@ -1,0 +1,5 @@
+{"type":"begin","data":{"path":{"text":"utf16-le.txt"}}}
+{"type":"match","data":{"path":{"text":"utf16-le.txt"},"lines":{"text":"red 😀 é red\r\n"},"line_number":1,"absolute_offset":0,"submatches":[{"match":{"text":"red"},"start":0,"end":3},{"match":{"text":"red"},"start":12,"end":15}]}}
+{"type":"match","data":{"path":{"text":"utf16-le.txt"},"lines":{"text":"red\r\n"},"line_number":2,"absolute_offset":17,"submatches":[{"match":{"text":"red"},"start":0,"end":3}]}}
+{"type":"end","data":{"path":{"text":"utf16-le.txt"},"binary_offset":null,"stats":{"elapsed":{"secs":0,"nanos":46100,"human":"0.000046s"},"searches":1,"searches_with_match":1,"bytes_searched":22,"bytes_printed":471,"matched_lines":2,"matches":3}}}
+{"data":{"elapsed_total":{"human":"0.001968s","nanos":1967800,"secs":0},"stats":{"bytes_printed":471,"bytes_searched":22,"elapsed":{"human":"0.000046s","nanos":46100,"secs":0},"matched_lines":2,"matches":3,"searches":1,"searches_with_match":1}},"type":"summary"}

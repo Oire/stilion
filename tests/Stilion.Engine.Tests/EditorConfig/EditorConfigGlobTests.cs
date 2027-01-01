@@ -209,6 +209,13 @@ public sealed class EditorConfigGlobTests {
     [InlineData(@"[\d].txt", "1.txt", false)]
     [InlineData("[*?].txt", "*.txt", true)]
     [InlineData("[*?].txt", "a.txt", false)]
+    [InlineData("[_a].txt", "_.txt", true)]
+    [InlineData("[_a].txt", "b.txt", false)]
+    [InlineData(@"[!_\\].txt", "_.txt", false)]
+    [InlineData("[a^#].txt", "^.txt", true)]
+    [InlineData("[a[].txt", "[.txt", true)]
+    [InlineData(@"[a\-c].txt", "b.txt", false)]
+    [InlineData(@"[a\-c].txt", "-.txt", true)]
     [InlineData("a.b(c)+$^|", "a.b(c)+$^|", true)]
     [InlineData("a.b", "axb", false)]
     public void ABackslashAndBracketsMakeCharactersLiteral(string glob, string path, bool expected) =>
@@ -224,6 +231,13 @@ public sealed class EditorConfigGlobTests {
         match.Should().NotThrow();
     }
 
+    [Theory]
+    [InlineData("[z-a].txt", false)]
+    [InlineData("[a-z_].txt", true)]
+    [InlineData("[", true)]
+    public void SaysWhetherItMakesAPattern(string glob, bool expected) =>
+        new EditorConfigGlob(glob).IsValid.Should().Be(expected);
+
     [Fact]
     public void AnUnclosedOrEmptyBracketIsLiteral() {
         new EditorConfigGlob("[ab").IsMatch("[ab").Should().BeTrue();
@@ -234,6 +248,12 @@ public sealed class EditorConfigGlobTests {
     public void TakesLetterCaseIntoAccount() {
         new EditorConfigGlob("*.cs").IsMatch("Program.CS").Should().BeFalse();
         new EditorConfigGlob("Makefile").IsMatch("makefile").Should().BeFalse();
+    }
+
+    [Fact]
+    public void IgnoresLetterCaseWhenAsked() {
+        new EditorConfigGlob("Src/*.cs", ignoreCase: true).IsMatch("src/Program.CS").Should().BeTrue();
+        new EditorConfigGlob("*.cs", ignoreCase: true).IsMatch("Program.CSS").Should().BeFalse();
     }
 
     [Fact]

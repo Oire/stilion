@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
+using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Tests.Documents;
 using Oire.Stilion.Tests.Services;
 using Oire.Stilion.Ui;
@@ -8,6 +9,7 @@ using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Dialogs;
 using Oire.Stilion.Utils;
 using WxKit;
+using App = Oire.Stilion.Utils.Constants.App;
 using InteropMethods = Oire.Stilion.Interop.NativeMethods;
 
 namespace Oire.Stilion.Tests.Ui;
@@ -41,11 +43,7 @@ public sealed class UpdateControllerTests: IDisposable {
 
     private string SessionFile => Path.Combine(folders.Session, SessionService.FileName);
 
-    public void Dispose() {
-        if (Directory.Exists(root)) {
-            Directory.Delete(root, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(root);
 
     private MainWindow CreateWindow() {
         MainWindow window = new(folders, settings, _ => announcer, null, notifications, controller) {
@@ -254,6 +252,48 @@ public sealed class UpdateControllerTests: IDisposable {
         windows[0].GetStatusText(StatusBarField.Message).Should().BeEmpty();
     });
 
+    // The user went on typing until the server's answer came: they haven't left the document for the dialog.
+    [Fact]
+    public Task TheDialogDoesntSaveTheDocumentTheFocusLeavesForIt() => WithWindow(async window => {
+        Find();
+        settings.Update(settings.Current with { Files = settings.Current.Files with { AutoSave = AutoSaveMode.OnFocusChange } });
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "mine.txt");
+        await File.WriteAllTextAsync(path, "on disk\n");
+        await window.OpenAsync(path);
+        var page = window.Page;
+        Task<bool>? closing = null;
+        controller.ShowDialog = _ => {
+            // A real one, which runs what was posted while it's open.
+            closing = DialogCloser.PressWhenShown(KeyPresser.Return, TimeSpan.FromSeconds(5));
+            MessageBox.Show("An update", App.Name, MessageDialogStyle.Ok, window);
+        };
+        TaskCompletionSource answer = new();
+        updates.CheckBlocker = answer.Task;
+        var checking = controller.CheckAsync(window);
+        page.Editor.WriteText("changed ");
+        var losses = 0;
+        page.Editor.LostFocus += (_, e) => {
+            e.Skip();
+            losses++;
+        };
+
+        answer.SetResult();
+        await checking;
+
+        (await closing!).Should().BeTrue();
+        losses.Should().BePositive("or this test shows nothing");
+        page.Editor.HasFocus.Should().BeTrue();
+        window.AutoSaver.SavesTried.Should().Be(0);
+
+        // Leaving it does.
+        window.Splitter.ShowPane();
+        window.Explorer.Tree.SetFocus();
+        await Gui.WaitUntil(() => window.AutoSaver.SavesTried == 1);
+        await window.AutoSaver.Saving;
+        (await File.ReadAllTextAsync(path)).Should().Be("changed on disk\n");
+    });
+
     [Fact]
     public Task AWindowInTheBackgroundIsntInUse() => WithWindow(window => {
         new UpdateController(updates, settings, notifications).IsInUse(window).Should().BeFalse();
@@ -318,12 +358,13 @@ public sealed class UpdateControllerTests: IDisposable {
 
     // Escape there cancels the name, and nothing else.
     [Fact]
-    public Task EscapeInAFieldBeingEditedLeavesTheCheckAlone() => WithWindow(async window => {
+    public Task EscapeInATreesRenameFieldLeavesTheCheckAlone() => WithWindow(async window => {
         TaskCompletionSource answer = new();
         updates.CheckBlocker = answer.Task;
-        TextCtrl field = new(window);
-        field.SetFocus();
-        Window.FindFocus().Should().BeSameAs(field);
+        TreeCtrl tree = new(window, style: TreeCtrlStyle.EditLabels);
+        tree.SetFocus();
+        tree.EditLabel(tree.AddRoot("a.txt"));
+        Window.FindFocus().Should().BeOfType<TextCtrl>();
         var checking = controller.CheckAsync(window);
 
         window.HandleKey(KeyCode.Escape, KeyModifiers.None).Should().BeFalse();

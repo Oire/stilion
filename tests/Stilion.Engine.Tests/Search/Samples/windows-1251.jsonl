@@ -1,0 +1,4 @@
+{"type":"begin","data":{"path":{"text":"windows-1251.txt"}}}
+{"type":"match","data":{"path":{"text":"windows-1251.txt"},"lines":{"bytes":"w7jy5SByZWQK"},"line_number":1,"absolute_offset":0,"submatches":[{"match":{"text":"red"},"start":5,"end":8}]}}
+{"type":"end","data":{"path":{"text":"windows-1251.txt"},"binary_offset":null,"stats":{"elapsed":{"secs":0,"nanos":29300,"human":"0.000029s"},"searches":1,"searches_with_match":1,"bytes_searched":13,"bytes_printed":249,"matched_lines":1,"matches":1}}}
+{"data":{"elapsed_total":{"human":"0.001963s","nanos":1962800,"secs":0},"stats":{"bytes_printed":249,"bytes_searched":13,"elapsed":{"human":"0.000029s","nanos":29300,"secs":0},"matched_lines":1,"matches":1,"searches":1,"searches_with_match":1}},"type":"summary"}

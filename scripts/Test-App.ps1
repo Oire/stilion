@@ -11,6 +11,7 @@
 #   ./scripts/Test-App.ps1 -Class Accessibility.ColoringSilenceTests -OnDesktop
 #                                                              on the current desktop, with the screen reader and
 #                                                              the user's clipboard
+#   ./scripts/Test-App.ps1 -AtOnce 3                           fewer parts at the same time, on a busy or a small computer
 #   ./scripts/Test-App.ps1 -Language fr -NoBuild               one catalog's mnemonics, read from its .po file;
 #                                                              several languages can run at the same time
 param(
@@ -18,6 +19,7 @@ param(
     [string]$Language,
     [switch]$OnDesktop,
     [switch]$NoBuild,
+    [int]$AtOnce = 4,
     [int]$TimeoutSeconds = 540
 )
 $ErrorActionPreference = "Stop"
@@ -27,18 +29,42 @@ $executable = Join-Path $root "tests\Stilion.Tests\bin\Debug\Stilion.Tests.exe"
 $logs = Join-Path $root "TestResults\app"
 $namespace = "Oire.Stilion.Tests"
 
-# The long classes, in parts of about the same length. Every test that uses the clipboard is in one part, because
-# all the parts apart from the user share one. Whatever isn't named here runs in a part of its own, "rest".
+# The long classes, in parts that start in this order, $AtOnce of them at the same time. Every test that uses the
+# clipboard is in one part, because all the parts apart from the user share one. Whatever isn't named here runs in the
+# part "rest". Each takes 12 to 26 seconds when it runs alone, but for "windows", which takes 40: several processes that
+# open main windows at the same time slow each other down in Windows, on any desktop, and two such parts take longer
+# together than one after the other. So the tests that do little else are in that one part, while the others run beside
+# it. docs/architecture/testing.md says how to keep the parts even.
 $parts = [ordered]@{
-    clipboard = "Ui.EditorPageTests", "Ui.EditorContextMenuTests", "Ui.ClipboardSnapshotTests",
-        "Ui.ClipboardInUseTests", "Editing.PlainTextDropTests"
-    window = "Ui.MainWindowTests", "Ui.PaneNavigatorTests", "Ui.EditorTabsTests", "Ui.ThemeMenuTests",
-        "Ui.WordWrapTests"
+    windows = "Ui.MainWindowTests", "Ui.PaneNavigatorTests", "Ui.EditorTabsTests", "Ui.TabSwitcherTests",
+        "Ui.ThemeMenuTests", "Ui.WordWrapTests", "Ui.FindReplaceControllerTests", "Ui.UpdateControllerTests",
+        "Ui.RipgrepControllerTests", "Ui.LanguageImportTests", "Ui.Panes.BottomPaneTests",
+        "Ui.Panes.NotificationsPaneTests", "Ui.Panes.SearchPaneTests", "Ui.Panes.SearchResultRestTests", "Ui.Panes.SearchResultTreeTests",
+        "Ui.Dialogs.SettingsDialogTests",
+        "Ui.Dialogs.CommandPaletteDialogTests", "Search.SearchControllerTests", "Search.SearchProgressTests", "Search.SearchResultOpeningTests",
+        "Documents.DocumentServiceTests", "Documents.LargeFileOpeningTests", "Services.CommandLineRouterTests", "Localization.KeyNamesTests",
+        "Localization.LabelFitTests", "Localization.MnemonicTests", "Localization.TextDirectionTests",
+        "Localization.RightToLeftNamesTests", "Localization.StockLabelTests", "Localization.SpokenTextTests",
+        "SmokeTests"
+    # This part and "installer" start other programs: the shells, PowerShell, and stilion.exe itself.
+    commands = "Installer.BinCommandTests", "Installer.InstallerTestStepsTests", "Tools.ToolScriptTests"
+    installer = "Installer.AppcastScriptTests", "Installer.AppCommandTests"
+    # Whatever no other part names.
+    rest = @()
     coloring = "Coloring.ColoringControllerTests", "Coloring.ColoringLeavesEditingAloneTests",
-        "Coloring.UiaProviderBlockerTests", "Coloring.ViewportTests", "Accessibility.ColoringSilenceTests"
+        "Coloring.UiaProviderBlockerTests", "Coloring.ViewportTests", "Coloring.GrammarCatalogTests",
+        "Coloring.TokenizerCompatibilityTests", "Measuring.ColoringMeasurerTests", "Measuring.SearchMeasurerTests"
+    # Each of these tests waits a second in all for events, or a search, that shouldn't come.
+    silence = "Accessibility.ColoringSilenceTests", "Accessibility.SearchResultsSilenceTests", "Search.SearchAsYouTypeTests"
+    clipboard = "Ui.FieldClipboardTests", "Ui.EditorPageTests", "Ui.EditorContextMenuTests", "Ui.ClipboardSnapshotTests",
+        "Ui.ClipboardInUseTests", "Editing.PlainTextDropTests", "Search.SearchResultCopyTests"
+    # These wait for the disk.
+    files = "Documents.DiskChangeWatcherTests", "Documents.AutoSaverTests", "Search.QuickOpenControllerTests",
+        "Services.SessionServiceTests"
     # Only what fails where no window is visible, and never a class that uses the clipboard: it would be the
-    # user's. A tree takes no new name from a field that isn't visible, and a scroll bar tells no change.
-    visible = "Ui.Panes.ExplorerPaneTests", "Editing.SidewaysScrollerTests"
+    # user's. A tree takes no new name from a field that isn't visible, a scroll bar tells no change, and a list box
+    # doesn't tell of an item selected from code.
+    visible = "Ui.Panes.ExplorerPaneTests", "Editing.SidewaysScrollerTests", "Accessibility.FilterListSilenceTests"
 }
 
 if (-not $NoBuild) {
@@ -69,9 +95,9 @@ if ($Language) {
     $runs["all"] = ""
 } else {
     foreach ($part in $parts.Keys) {
-        $runs[$part] = ($parts[$part] | ForEach-Object { "-class $namespace.$_" }) -join " "
+        $runs[$part] = $part -eq "rest" ? (($named | ForEach-Object { "-class- $namespace.$_" }) -join " ") :
+            (($parts[$part] | ForEach-Object { "-class $namespace.$_" }) -join " ")
     }
-    $runs["rest"] = ($named | ForEach-Object { "-class- $namespace.$_" }) -join " "
 }
 
 Add-Type -Path (Join-Path $PSScriptRoot "DesktopRunner.cs")
@@ -79,11 +105,13 @@ Add-Type -Path (Join-Path $PSScriptRoot "DesktopRunner.cs")
 New-Item -ItemType Directory -Force $logs | Out-Null
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $results = $runs.GetEnumerator() | ForEach-Object { @{ Name = $_.Key; Filter = $_.Value } } |
-    ForEach-Object -ThrottleLimit 4 -Parallel {
+    ForEach-Object -ThrottleLimit $AtOnce -Parallel {
         $partWatch = [Diagnostics.Stopwatch]::StartNew()
         $log = Join-Path $using:logs "$($_.Name).log"
+        # How long each test took, for keeping the parts even.
+        $times = [IO.Path]::ChangeExtension($log, "xml")
         $desktop = "StilionTests-$PID-$($_.Name)"
-        $command = "cmd.exe /d /s /c `"`"$using:executable`" -noColor $($_.Filter) > `"$log`" 2>&1`""
+        $command = "cmd.exe /d /s /c `"`"$using:executable`" -noColor $($_.Filter) -result-xml `"$times`" > `"$log`" 2>&1`""
         $timeout = $using:TimeoutSeconds * 1000
         $exitCode = if ($using:OnDesktop) {
             [DesktopRunner]::Run("", $command, $using:root, $timeout)

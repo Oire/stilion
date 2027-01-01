@@ -14,9 +14,10 @@ internal static class TestFolders {
         Directory.CreateDirectory(root);
         AppDomain.CurrentDomain.ProcessExit += (_, _) => {
             try {
-                Directory.Delete(root, recursive: true);
-            } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
-                // A file still open: the temporary folder's own cleanup takes it.
+                FolderDeleter.Delete(root);
+            } catch (IOException error) {
+                // No test can fail by now.
+                Console.Error.WriteLine(error.Message);
             }
         };
         return root;

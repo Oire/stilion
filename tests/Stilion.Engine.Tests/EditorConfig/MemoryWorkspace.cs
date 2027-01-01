@@ -1,4 +1,5 @@
 using System.Text;
+using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Workspaces;
 
 namespace Oire.Stilion.Engine.Tests.EditorConfig;
@@ -59,7 +60,7 @@ internal sealed class MemoryWorkspace: IWorkspace {
 
     public bool IsUnder(string path, string folder) => throw new NotSupportedException();
 
-    public Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken) {
+    public Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken, IProgress<long>? progress = null) {
         cancellationToken.ThrowIfCancellationRequested();
         Reads.Add(path);
         if (unreadable.Contains(path)) {
@@ -106,6 +107,17 @@ internal sealed class MemoryWorkspace: IWorkspace {
         throw new NotSupportedException();
 
     public IWorkspaceWatch Watch(string folder, bool includeSubfolders) => throw new NotSupportedException();
+
+    public IAsyncEnumerable<SearchBatch> SearchAsync(
+        SearchQuery query,
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    ) => throw new NotSupportedException();
+
+    public IAsyncEnumerable<IReadOnlyList<string>> ListFilesAsync(
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    ) => throw new NotSupportedException();
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

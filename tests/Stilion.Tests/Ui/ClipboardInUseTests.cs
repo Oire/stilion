@@ -30,7 +30,7 @@ public sealed class ClipboardInUseTests: IDisposable {
         File.WriteAllText(Path.Combine(folder, "a.txt"), "");
     }
 
-    public void Dispose() => Directory.Delete(folder, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     /// <summary>
     /// Runs <paramref name="body"/> with a main window whose editor holds <see cref="Text"/>, "two" selected, and

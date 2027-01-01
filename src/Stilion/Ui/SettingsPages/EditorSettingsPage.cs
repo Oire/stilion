@@ -1,5 +1,5 @@
 using System.Globalization;
-using Oire.Stilion.Documents;
+using Oire.Stilion.Engine.Utils.Constants;
 using Oire.Stilion.Services.Configuration;
 using WxKit;
 using static Oire.Stilion.Utils.Translation;
@@ -18,8 +18,8 @@ internal sealed class EditorSettingsPage: SettingsPanel {
     /// <summary>The largest font size the font dialog offers, in points.</summary>
     internal const int MaximumFontSize = 72;
 
-    /// <summary>The largest file that can be colored, in megabytes: the largest that opens at all.</summary>
-    internal const int MaximumLargeFileLimit = DocumentService.MaximumFileMegabytes;
+    /// <summary>The largest file that can be colored, in megabytes: the largest that opens without asking first.</summary>
+    internal const int MaximumLargeFileLimit = FileLimit.UnaskedMegabytes;
 
     /// <summary>The font field's smallest width, in device-independent pixels.</summary>
     private const int FontFieldWidth = 240;

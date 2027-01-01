@@ -1,3 +1,6 @@
+using Oire.Stilion.Engine.Search;
+using Oire.Stilion.Engine.Utils.Constants;
+
 namespace Oire.Stilion.Engine.Workspaces;
 
 /// <summary>
@@ -52,7 +55,13 @@ public interface IWorkspace: IAsyncDisposable {
     bool IsUnder(string path, string folder);
 
     /// <summary>Reads a whole file.</summary>
-    Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken);
+    /// <param name="path">The file.</param>
+    /// <param name="cancellationToken">Stops the reading.</param>
+    /// <param name="progress">
+    /// Told, on whatever thread reads, how many bytes have come so far, several times for a large file; null to tell
+    /// nobody. A workspace that can't know says nothing, and whoever shows it then has no percentage to show.
+    /// </param>
+    Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken, IProgress<long>? progress = null);
 
     /// <summary>
     /// Writes a whole file, creating it when it isn't there, so that it holds either its old content
@@ -63,7 +72,10 @@ public interface IWorkspace: IAsyncDisposable {
     /// </summary>
     Task WriteFileAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken);
 
-    /// <summary>What <paramref name="path"/> names; null when nothing is there.</summary>
+    /// <summary>
+    /// What <paramref name="path"/> names; null only when nothing is there. What can't be looked at, as in a folder that
+    /// denies access or on a share that doesn't answer, throws, so no file is ever taken for deleted because of it.
+    /// </summary>
     Task<WorkspaceFileInfo?> GetInfoAsync(string path, CancellationToken cancellationToken);
 
     /// <summary>
@@ -101,4 +113,43 @@ public interface IWorkspace: IAsyncDisposable {
     /// (<see cref="WorkspaceError.NotFound"/>) and be a folder.
     /// </summary>
     IWorkspaceWatch Watch(string folder, bool includeSubfolders);
+
+    /// <summary>
+    /// Searches the workspace's files, as they are on its disk, but for those <c>.gitignore</c> and
+    /// <paramref name="excludes"/> hide, those too large to open (<see cref="FileLimit.MaximumMegabytes"/>), and
+    /// <c>.git</c>. Canceling, or leaving the batches before their end, stops the search. Without ripgrep on the workspace's machine it fails
+    /// (<see cref="WorkspaceError.ToolMissing"/>).
+    /// </summary>
+    /// <param name="query">What to search for; its text isn't empty.</param>
+    /// <param name="excludes">
+    /// The exclude settings, git patterns relative to <see cref="Root"/>. One that isn't a pattern is
+    /// ignored, as <see cref="Ignoring.IgnoreRules"/> does.
+    /// </param>
+    /// <param name="cancellationToken">Stops the search.</param>
+    /// <returns>
+    /// The matches as they're found, the files' paths relative to <see cref="Root"/>, then the
+    /// summary, in the last batch.
+    /// </returns>
+    /// <exception cref="SearchException">
+    /// The query's regular expression, or one of its file patterns, is wrong.
+    /// </exception>
+    IAsyncEnumerable<SearchBatch> SearchAsync(
+        SearchQuery query,
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>
+    /// Lists the files <see cref="SearchAsync"/> looks into, with the same <paramref name="excludes"/>,
+    /// and those too large for it, at any depth and in no particular order. Canceling, or leaving the batches before their end,
+    /// stops it. Without ripgrep on the workspace's machine it fails
+    /// (<see cref="WorkspaceError.ToolMissing"/>).
+    /// </summary>
+    /// <param name="excludes">The exclude settings, as for <see cref="SearchAsync"/>.</param>
+    /// <param name="cancellationToken">Stops the listing.</param>
+    /// <returns>The files' paths as they're found, relative to <see cref="Root"/>.</returns>
+    IAsyncEnumerable<IReadOnlyList<string>> ListFilesAsync(
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    );
 }

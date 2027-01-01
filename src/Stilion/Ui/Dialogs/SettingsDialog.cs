@@ -133,7 +133,7 @@ internal sealed class SettingsDialog: Dialog {
     /// <summary>The Appearance page: the themes, and Import Theme.</summary>
     internal AppearanceSettingsPage Appearance { get; }
 
-    /// <summary>The Files page: what the explorer hides, and whether deleting asks.</summary>
+    /// <summary>The Files page: what the explorer and searches hide, and whether deleting asks.</summary>
     internal FilesSettingsPage Files { get; }
 
     /// <summary>The OK button, the dialog's default.</summary>

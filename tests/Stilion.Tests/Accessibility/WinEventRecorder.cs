@@ -5,7 +5,7 @@ using WxKit;
 namespace Oire.Stilion.Tests.Accessibility;
 
 /// <summary>
-/// Records the MSAA WinEvents this process raises for one window, through an out-of-context
+/// Records the MSAA WinEvents this process raises for one window, or for all of them, through an out-of-context
 /// <c>SetWinEventHook</c>, the way a screen reader hears an edit control. Create it and dispose of
 /// it on the GUI thread: the hook calls back through that thread's message loop, so events arrive
 /// only while the loop runs, such as while awaiting <see cref="Gui.WaitUntil"/>.
@@ -29,7 +29,9 @@ internal sealed class WinEventRecorder: IDisposable {
     private nint hook;
 
     /// <summary>Starts recording the events for <paramref name="window"/>.</summary>
-    /// <param name="window">The window handle, such as a text control's <see cref="Window.NativeHandle"/>.</param>
+    /// <param name="window">
+    /// The window handle, such as a text control's <see cref="Window.NativeHandle"/>; 0 for every window of the process.
+    /// </param>
     /// <exception cref="InvalidOperationException">Not on the GUI thread, or the hook couldn't be set.</exception>
     public WinEventRecorder(nint window) {
         if (!Application.IsGuiThread) {
@@ -83,7 +85,7 @@ internal sealed class WinEventRecorder: IDisposable {
         uint time
     ) {
         // Out of context, the callback runs on the GUI thread's message loop, so no lock is needed.
-        if (eventHook == hook && eventWindow == window) {
+        if (eventHook == hook && (window == 0 || eventWindow == window)) {
             events.Add(new RecordedWinEvent(eventType, objectId, childId));
         }
     }

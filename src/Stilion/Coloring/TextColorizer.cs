@@ -24,6 +24,13 @@ namespace Oire.Stilion.Coloring;
 /// </remarks>
 /// <param name="control">A <c>MultiLine</c> <c>Rich2</c> text control.</param>
 internal sealed class TextColorizer(TextCtrl control) {
+    /// <summary>
+    /// How many characters are given a font at once. RichEdit goes through the runs of a stretch, one for each word of another
+    /// script, in a time that grows with their square: at once, a megabyte of Russian takes over a minute, and in
+    /// stretches of this length 0.2 seconds.
+    /// </summary>
+    private const int FontStretchLength = 512;
+
     private readonly TextCtrl control = control ?? throw new ArgumentNullException(nameof(control));
 
     /// <summary>One style for each color: WxKit sends each distinct style to the control once per call.</summary>
@@ -94,7 +101,17 @@ internal sealed class TextColorizer(TextCtrl control) {
             fontStyle = style;
         }
 
-        Style([new TextStyleRange(start..end, style)]);
+        ranges.Clear();
+        try {
+            for (var at = start; at < end; at += FontStretchLength) {
+                ranges.Add(new TextStyleRange(at..Math.Min(at + FontStretchLength, end), style));
+            }
+
+            // An empty stretch says too whether the control can be styled.
+            Style(ranges.Count > 0 ? ranges : [new TextStyleRange(start..end, style)]);
+        } finally {
+            ranges.Clear();
+        }
     }
 
     /// <summary>Reads back the color of the character at <paramref name="position"/>.</summary>

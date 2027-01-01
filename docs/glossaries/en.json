@@ -236,6 +236,10 @@
       "context": "Something Stilion does, on a menu or by its shortcut"
     },
     {
+      "term": "command palette",
+      "context": "The dialog that lists every command of the menus, to find one by its name and run it"
+    },
+    {
       "term": "action",
       "context": "What a notification offers to do about it, on a button"
     },
@@ -466,6 +470,35 @@
       "notes": "Search is the noun, and what is done in all the files of a folder"
     },
     {
+      "term": "search",
+      "avoid": [
+        "find in files"
+      ],
+      "context": "What is done in all the files of the open folder, and the panel's page for it",
+      "notes": "Noun and verb. Find is for the open file alone"
+    },
+    {
+      "term": "result",
+      "avoid": [
+        "hit",
+        "occurrence"
+      ],
+      "context": "A match a search found in the files of the open folder",
+      "notes": "In the open file, it's a match"
+    },
+    {
+      "term": "Stop",
+      "context": "The button that ends a search while it runs, in the place of the one that starts it",
+      "notes": "The results found stay, so it isn't Cancel"
+    },
+    {
+      "term": "files to include, files to exclude",
+      "avoid": [
+        "filter"
+      ],
+      "context": "The search page's fields for the patterns of the only files to search, and of those not to"
+    },
+    {
       "term": "replace",
       "avoid": [
         "substitute"
@@ -482,8 +515,20 @@
       "context": "A place where the text was found"
     },
     {
+      "term": "match, of a filter",
+      "context": "An item of a list that fits what is typed in the filter box over it, such as a file or a command"
+    },
+    {
       "term": "wrapped to the top, wrapped to the bottom",
       "context": "A search went past the end or the start of the file and went on from the other side"
+    },
+    {
+      "term": "wrapped to the first result, wrapped to the last result",
+      "context": "Next Search Result went past the last result, or Previous Search Result past the first, and went on from the other end"
+    },
+    {
+      "term": "Go",
+      "context": "The menu of the commands that go to a file, a line or a result of a search"
     },
     {
       "term": "regular expression",
@@ -545,6 +590,14 @@
         "upgrade"
       ],
       "context": "A newer version, and installing it"
+    },
+    {
+      "term": "download",
+      "avoid": [
+        "get",
+        "fetch"
+      ],
+      "context": "To copy an update or a tool, such as ripgrep, from a server; also the noun"
     },
     {
       "term": "installer",
@@ -612,6 +665,13 @@
         "Edit with Stilion"
       ],
       "context": "The command the installer can add to File Explorer's menu for files and folders"
+    },
+    {
+      "term": "memory",
+      "avoid": [
+        "RAM"
+      ],
+      "context": "The computer's memory, RAM, a program needs or that is free; never a disk's"
     }
   ]
 }

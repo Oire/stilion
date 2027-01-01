@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Oire.Stilion.Documents;
+using Oire.Stilion.Engine.Utils;
 using Oire.Stilion.Services.Session;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Utils;
@@ -21,7 +22,13 @@ namespace Oire.Stilion.Services;
 /// Every <see cref="BackupInterval"/> the session is written in the background: each tab changed
 /// since its last backup gets a new one, then <c>session.json</c>, then the backups the session no
 /// longer names (a tab saved or closed since) are deleted. The text is read on the GUI thread and
-/// written on a thread of its own, one write after the other, so typing never waits.
+/// written on a thread of its own, one write after the other, so typing never waits. A tab there's too
+/// little memory to back up, as a large one may be, keeps the backup before, and the others get theirs.
+/// </para>
+/// <para>
+/// A backup and what its text was made against, the file, what it held and its format, are kept as one
+/// (<see cref="PageBackup"/>): a tab that keeps the backup before keeps those of that moment too, so when its
+/// file was saved since, the next start asks, rather than have the older text saved over it.
 /// </para>
 /// <para>
 /// Exiting writes it all at once, on the GUI thread, and writes nothing after: File, Exit
@@ -71,32 +78,30 @@ internal sealed class SessionService: IDisposable {
     /// <summary>The windows being restored, each with how far it has come. GUI thread only.</summary>
     private readonly Dictionary<MainWindow, RestoreProgress> restoring = [];
 
-    /// <summary>Each modified page's backup name, kept while it stays modified. GUI thread only.</summary>
-    private readonly Dictionary<EditorPage, string> backupNames = [];
+    /// <summary>Each modified page's backup, kept while it stays modified. GUI thread only.</summary>
+    private readonly Dictionary<EditorPage, PageBackup> pageBackups = [];
 
     /// <summary>
-    /// Guards <see cref="writtenEditCounts"/> and <see cref="lastReferenced"/>, which the writes,
-    /// off the GUI thread, change.
+    /// Guards <see cref="deletableBackups"/> and <see cref="keptBackups"/>, which the writes, off the GUI thread, use.
     /// </summary>
     private readonly Lock gate = new();
 
-    /// <summary>The page's edit count each backup on disk was written at.</summary>
-    private readonly Dictionary<string, int> writtenEditCounts = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>The backups the session file on disk names: the ones a later write may delete.</summary>
-    private readonly HashSet<string> lastReferenced = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// The backups the session file on disk names, and those written since: the ones a later write may delete.
+    /// </summary>
+    private readonly HashSet<string> deletableBackups = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The backups the restore couldn't read (<see cref="KeepUnread"/>): no write of this run deletes
-    /// them, so the unsaved text they hold is still there for a later start.
+    /// The backups that didn't come back (<see cref="KeepForLater"/>): no write of this run deletes them, so the unsaved
+    /// text they hold is still there for a later start.
     /// </summary>
-    private readonly HashSet<string> unreadKept = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> keptBackups = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Each page restored without the backup it had, which couldn't be read, while it stays unmodified:
-    /// the session written names that backup for its tab, so the next start tries it again. GUI thread only.
+    /// The tabs whose unsaved text didn't come back (<see cref="KeepForLater"/>), with the window each was in. GUI thread
+    /// only.
     /// </summary>
-    private readonly Dictionary<EditorPage, string> unreadBackups = [];
+    private readonly List<(MainWindow Window, TabState Tab)> keptTabs = [];
 
     private IDelayTimer timer;
     private Task writing = Task.CompletedTask;
@@ -148,21 +153,21 @@ internal sealed class SessionService: IDisposable {
     /// Whether the windows are being restored from the session: nothing is backed up in the background
     /// meanwhile, and a write, as when the user exits or Windows ends the session, deletes no backup,
     /// and keeps the tabs and windows not back yet as the session kept them (<see cref="ExpectRestore"/>),
-    /// since they still need their backups. The app sets it around the restore; set false, every
-    /// window's restore is over.
+    /// since they still need their backups. The app sets it around the restore. A window whose restore
+    /// failed keeps those tabs from then on too.
     /// </summary>
-    internal bool IsRestoring {
-        get;
-        set {
-            field = value;
-            if (!value) {
-                restoring.Clear();
-            }
-        }
-    }
+    internal bool IsRestoring { get; set; }
 
     /// <summary>How many backups were written, for tests to tell a backup written from one left alone.</summary>
     internal int BackupsWritten => Volatile.Read(ref backupsWritten);
+
+    /// <summary>Called before a page's text is taken for its backup, for tests to have it fail.</summary>
+    internal Action<EditorPage>? BeforeCapture { get; set; }
+
+    /// <summary>
+    /// Called before a file of the session is written, with its path, for tests to have it fail; on any thread.
+    /// </summary>
+    internal Action<string>? BeforeWrite { get; set; }
 
     /// <summary>
     /// What starts each backup after <see cref="BackupInterval"/>: WxKit's timer, or one tests fire
@@ -219,7 +224,7 @@ internal sealed class SessionService: IDisposable {
         lock (gate) {
             foreach (var tab in state.Windows.SelectMany(window => window.Tabs)) {
                 if (tab.Backup is { } backup) {
-                    lastReferenced.Add(backup);
+                    deletableBackups.Add(backup);
                 }
             }
         }
@@ -232,6 +237,7 @@ internal sealed class SessionService: IDisposable {
     /// The text of the backup <paramref name="name"/>, as the session names it; null when it isn't
     /// there or can't be read, which is logged.
     /// </summary>
+    /// <exception cref="OutOfMemoryException">It's a large one, and there's too little memory.</exception>
     public string? ReadBackup(string name) {
         ArgumentException.ThrowIfNullOrEmpty(name);
 
@@ -250,11 +256,12 @@ internal sealed class SessionService: IDisposable {
     }
 
     /// <summary>
-    /// Whether the backup <paramref name="name"/>, as the session names it, is on disk, read or not:
-    /// one that is there but couldn't be read (<see cref="ReadBackup"/>) is kept (<see cref="KeepUnread"/>).
+    /// Whether the backup <paramref name="name"/>, as the session names it, is on disk, read or not, or may be: false only
+    /// when Windows says that it, or its folder, isn't there. One that didn't come back is kept
+    /// (<see cref="KeepForLater"/>), or the next write would name it no more, and delete it once it can be reached again.
     /// </summary>
     public bool HasBackup(string name) =>
-        IsBackupName(name) && File.Exists(Path.Combine(BackupsFolder, name));
+        IsBackupName(name) && PathPresence.MayBeThere(Path.Combine(BackupsFolder, name));
 
     /// <summary>
     /// Keeps the session of <paramref name="window"/>, until it's destroyed: its tabs are backed up
@@ -298,43 +305,42 @@ internal sealed class SessionService: IDisposable {
     internal void FinishRestore(MainWindow window) => restoring.Remove(window);
 
     /// <summary>
-    /// <paramref name="page"/> holds the text of the backup <paramref name="name"/>, restored and still
+    /// <paramref name="page"/> holds the text of the backup of <paramref name="tab"/>, restored and still
     /// unsaved: it keeps that backup until its text changes.
     /// </summary>
-    internal void Adopt(EditorPage page, string name) {
+    internal void Adopt(EditorPage page, TabState tab) {
         ArgumentNullException.ThrowIfNull(page);
-        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(tab);
+        var name = tab.Backup ?? throw new ArgumentException("The tab has no backup.", nameof(tab));
 
-        backupNames[page] = name;
-        lock (gate) {
-            writtenEditCounts[name] = page.EditCount;
-        }
+        PageBackup backup = new() { Written = new WrittenBackup(tab, page.EditCount) };
+        backup.Name(name, FileBehind.Of(page.Document));
+        pageBackups[page] = backup;
     }
 
     /// <summary>
-    /// The backup <paramref name="name"/> of <paramref name="page"/>'s tab couldn't be read, and the tab
-    /// came back without its unsaved text: the backup is never deleted in this run, and while the page
-    /// stays unmodified, the session written names it for its tab, so the next start tries it again.
+    /// The unsaved text of <paramref name="tab"/>, of <paramref name="window"/>, didn't come back: its backup couldn't be
+    /// read, there was too little memory, or a tab has its file already. The backup is never deleted in this run, and every
+    /// session written has the tab as it was, so the next start tries it again (<see cref="AddKeptTabs"/>).
     /// </summary>
-    /// <param name="page">The tab's page; null when the tab couldn't come back at all.</param>
-    /// <param name="name">The backup's name, as the session names it.</param>
-    internal void KeepUnread(EditorPage? page, string name) {
-        ArgumentException.ThrowIfNullOrEmpty(name);
+    /// <param name="window">The window the tab was in.</param>
+    /// <param name="tab">The tab as the session kept it, with its backup.</param>
+    internal void KeepForLater(MainWindow window, TabState tab) {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(tab);
+        var name = tab.Backup ?? throw new ArgumentException("The tab has no backup.", nameof(tab));
 
         lock (gate) {
-            unreadKept.Add(name);
+            keptBackups.Add(name);
         }
 
-        if (page is not null) {
-            unreadBackups[page] = name;
-        }
-
-        logger.Warning("Keeping the backup {Name}, which couldn't be read, for a later start", name);
+        keptTabs.Add((window, tab));
+        logger.Warning("Keeping the backup {Name}, which didn't come back, for a later start", name);
     }
 
     /// <summary>Whether <paramref name="window"/> is the only window left open.</summary>
     internal bool IsLastWindow(MainWindow window) =>
-        windows.TrueForAll(other => ReferenceEquals(other, window) || other.IsDisposed || other.IsBeingDeleted);
+        windows.TrueForAll(other => ReferenceEquals(other, window) || !other.IsOpen);
 
     /// <summary>
     /// Writes the session in the background now, after any write under way: the tabs changed since
@@ -346,7 +352,7 @@ internal sealed class SessionService: IDisposable {
             return Task.CompletedTask;
         }
 
-        var (state, backups) = Capture();
+        var (state, backups, _) = Capture();
         var previous = writing;
         writing = Task.Run(async () => {
             await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
@@ -362,7 +368,7 @@ internal sealed class SessionService: IDisposable {
     /// <returns>
     /// Whether every backup and the session file were written, or were already as exiting wrote them;
     /// false when the session may not be written in this run (one that couldn't be read, or set
-    /// aside), or a file couldn't be written.
+    /// aside), a file couldn't be written, or there was too little memory for a tab's text.
     /// </returns>
     internal bool WriteNow() {
         if (isEnded) {
@@ -374,8 +380,8 @@ internal sealed class SessionService: IDisposable {
         }
 
         WaitForWriting();
-        var (state, backups) = Capture();
-        return Write(state, backups, deletesStale: !IsRestoring);
+        var (state, backups, isComplete) = Capture();
+        return Write(state, backups, deletesStale: !IsRestoring) && isComplete;
     }
 
     /// <summary>
@@ -396,7 +402,7 @@ internal sealed class SessionService: IDisposable {
 
         isEnded = true;
         timer.Stop();
-        logger.Information("Exiting: the session and {Backups} backups are kept", backupNames.Count);
+        logger.Information("Exiting: the session and {Backups} backups are kept", pageBackups.Count);
         return true;
     }
 
@@ -419,7 +425,7 @@ internal sealed class SessionService: IDisposable {
         }
 
         foreach (var window in windows.ToList()) {
-            if (!window.IsDisposed && !window.IsBeingDeleted && !await window.ConfirmCloseAsync()) {
+            if (window.IsOpen && !await window.ConfirmCloseAsync()) {
                 return;
             }
         }
@@ -516,6 +522,13 @@ internal sealed class SessionService: IDisposable {
                 // A page no longer there is the window's to put right, which knows its pages.
                 BottomPaneHeight = window.BottomPaneHeight is > 0 and <= MaximumPaneHeight ? window.BottomPaneHeight : null,
                 BottomPanePage = String.IsNullOrWhiteSpace(window.BottomPanePage) ? null : window.BottomPanePage,
+                Search = window.Search is { } search
+                    ? search with {
+                        Text = search.Text ?? String.Empty,
+                        Include = search.Include ?? String.Empty,
+                        Exclude = search.Exclude ?? String.Empty,
+                    }
+                    : null,
                 Tabs = tabs,
                 ActiveTab = window.ActiveTab >= 0 && window.ActiveTab < tabs.Count ? window.ActiveTab : tabs.Count - 1,
                 RecentlyUsed = [
@@ -543,17 +556,19 @@ internal sealed class SessionService: IDisposable {
 
     /// <summary>
     /// Takes the session as the windows show it now, on the GUI thread: each window's state, and the
-    /// text of each modified tab whose backup isn't up to date.
+    /// text of each modified tab whose backup isn't up to date. A tab there's too little memory for keeps
+    /// the backup before.
     /// </summary>
-    private (SessionState State, List<BackupText> Backups) Capture() {
+    /// <returns>
+    /// The session, what to keep for each modified tab, by the backup's name the session gives it, and whether every text
+    /// that needs a backup is there.
+    /// </returns>
+    private (SessionState State, Dictionary<string, BackupText> Backups, bool IsComplete) Capture() {
+        var isComplete = true;
         List<WindowState> states = [];
-        List<BackupText> backups = [];
+        List<MainWindow> captured = [];
+        Dictionary<string, BackupText> backups = new(StringComparer.OrdinalIgnoreCase);
         HashSet<EditorPage> modified = [];
-        HashSet<EditorPage> seen = [];
-        Dictionary<string, int> written;
-        lock (gate) {
-            written = new Dictionary<string, int>(writtenEditCounts, StringComparer.OrdinalIgnoreCase);
-        }
 
         foreach (var window in windows) {
             if (window.IsDisposed) {
@@ -561,51 +576,91 @@ internal sealed class SessionService: IDisposable {
             }
 
             var windowId = windowIds[window];
+            captured.Add(window);
             states.Add(window.CaptureState(restoring.GetValueOrDefault(window), page => {
-                seen.Add(page);
                 if (!page.Document.IsModified || !page.Document.CanSave) {
-                    // A backup the restore couldn't read stays named, for the next start to try again.
-                    return unreadBackups.GetValueOrDefault(page);
+                    return null;
                 }
 
-                // Changed since: its text gets a backup of its own; the one unread stays on disk.
-                unreadBackups.Remove(page);
                 modified.Add(page);
-                if (!backupNames.TryGetValue(page, out var name)) {
-                    name = $"{windowId}-{NewId()}{BackupExtension}";
-                    backupNames[page] = name;
+                if (!pageBackups.TryGetValue(page, out var backup)) {
+                    backup = new PageBackup();
+                    pageBackups[page] = backup;
                 }
 
-                if (!written.TryGetValue(name, out var editCount) || editCount != page.EditCount) {
-                    backups.Add(new BackupText(name, page.Text, page.EditCount));
+                // Saved, renamed or loaded again since: the backup on disk stays with what it was made against.
+                var file = FileBehind.Of(page.Document);
+                if (backup.File != file) {
+                    backup.Name($"{windowId}-{NewId()}{BackupExtension}", file);
                 }
 
-                return name;
+                string? text = null;
+                if (!backup.IsWritten(backup.FileName, page.EditCount)) {
+                    try {
+                        BeforeCapture?.Invoke(page);
+                        text = page.Text;
+                    } catch (OutOfMemoryException error) {
+                        logger.Error(error, "Not backing up {Tab}: too little memory; its backup before stays", page.DocumentName);
+                        isComplete = false;
+                    }
+                }
+
+                backups.Add(backup.FileName, new BackupText(backup, text, page.EditCount));
+                return backup.FileName;
             }));
         }
 
         // A page saved, or closed, since: its backup goes with the next write, and a new change gets a new one.
-        foreach (var page in backupNames.Keys.Where(page => !modified.Contains(page)).ToList()) {
-            backupNames.Remove(page);
+        foreach (var page in pageBackups.Keys.Where(page => !modified.Contains(page)).ToList()) {
+            pageBackups.Remove(page);
         }
 
-        // A page closed since no longer names its unread backup, which stays on disk all the same.
-        foreach (var page in unreadBackups.Keys.Where(page => !seen.Contains(page)).ToList()) {
-            unreadBackups.Remove(page);
+        AddKeptTabs(states, captured);
+        return (new SessionState { Windows = states }, backups, isComplete);
+    }
+
+    /// <summary>
+    /// Puts the tabs whose unsaved text didn't come back into <paramref name="states"/>, each in its window, or in the
+    /// first once that is gone: in the place of a tab that shows the same document with no unsaved text, which would have
+    /// its file at the next start, or else after the others. With no window left, as after the last closed because the
+    /// session couldn't all be written, they get one of their own, or the session written then would name them nowhere.
+    /// </summary>
+    /// <param name="states">The windows as they show now.</param>
+    /// <param name="captured">The window of each.</param>
+    private void AddKeptTabs(List<WindowState> states, List<MainWindow> captured) {
+        if (keptTabs.Count == 0) {
+            return;
         }
 
-        return (new SessionState { Windows = states }, backups);
+        if (states.Count == 0) {
+            states.Add(new WindowState { ActiveTab = 0 });
+        }
+
+        foreach (var (window, tab) in keptTabs) {
+            var index = Math.Max(0, captured.IndexOf(window));
+            List<TabState> tabs = [.. states[index].Tabs];
+            var stand = tabs.FindIndex(shown => shown.Backup is null
+                && String.Equals(shown.Path, tab.Path, StringComparison.OrdinalIgnoreCase)
+                && String.Equals(shown.UntitledName, tab.UntitledName, StringComparison.Ordinal));
+            if (stand >= 0) {
+                tabs[stand] = tab;
+            } else {
+                tabs.Add(tab);
+            }
+
+            states[index] = states[index] with { Tabs = tabs };
+        }
     }
 
     /// <summary>
     /// Writes <paramref name="backups"/>, then the session file for <paramref name="state"/>, then,
     /// when <paramref name="deletesStale"/>, deletes the backups the session file before named and
-    /// this one doesn't. A backup that fails keeps the one before; a session file that fails keeps the
-    /// one before, and every backup it names.
+    /// this one doesn't. A tab whose backup fails keeps the one before, with what that was made against
+    /// (<see cref="KeepBackup"/>); a session file that fails keeps the one before, and every backup it names.
     /// </summary>
     /// <returns>Whether every backup and the session file were written.</returns>
-    private bool Write(SessionState state, List<BackupText> backups, bool deletesStale) {
-        if (backups.Count > 0) {
+    private bool Write(SessionState state, Dictionary<string, BackupText> backups, bool deletesStale) {
+        if (backups.Values.Any(backup => backup.Text is not null)) {
             try {
                 Directory.CreateDirectory(BackupsFolder);
             } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
@@ -614,20 +669,24 @@ internal sealed class SessionService: IDisposable {
         }
 
         var isEveryBackupWritten = true;
-        foreach (var backup in backups) {
-            var path = Path.Combine(BackupsFolder, backup.FileName);
-            if (WriteFile(path, BackupEncoding.GetBytes(backup.Text))) {
-                lock (gate) {
-                    writtenEditCounts[backup.FileName] = backup.EditCount;
+        List<WindowState> written = [];
+        foreach (var window in state.Windows) {
+            List<TabState> tabs = [];
+            foreach (var tab in window.Tabs) {
+                if (tab.Backup is { } name && backups.TryGetValue(name, out var backup)) {
+                    var (kept, isWritten) = KeepBackup(tab, backup);
+                    tabs.Add(kept);
+                    isEveryBackupWritten &= isWritten;
+                } else {
+                    tabs.Add(tab);
                 }
-
-                Interlocked.Increment(ref backupsWritten);
-            } else {
-                isEveryBackupWritten = false;
             }
+
+            written.Add(window with { Tabs = tabs });
         }
 
-        if (!WriteFile(FilePath, JsonSerializer.SerializeToUtf8Bytes(state, SessionJsonContext.Readable.SessionState))) {
+        state = state with { Windows = written };
+        if (!WriteFile(FilePath, () => JsonSerializer.SerializeToUtf8Bytes(state, SessionJsonContext.Readable.SessionState))) {
             return false;
         }
 
@@ -638,16 +697,13 @@ internal sealed class SessionService: IDisposable {
         List<string> stale;
         lock (gate) {
             stale = deletesStale
-                ? [.. lastReferenced.Where(name => !referenced.Contains(name) && !unreadKept.Contains(name))]
+                ? [.. deletableBackups.Where(name => !referenced.Contains(name) && !keptBackups.Contains(name))]
                 : [];
             if (deletesStale) {
-                lastReferenced.Clear();
+                deletableBackups.Clear();
             }
 
-            lastReferenced.UnionWith(referenced);
-            foreach (var name in stale) {
-                writtenEditCounts.Remove(name);
-            }
+            deletableBackups.UnionWith(referenced);
         }
 
         foreach (var name in stale) {
@@ -663,15 +719,59 @@ internal sealed class SessionService: IDisposable {
     }
 
     /// <summary>
-    /// Writes <paramref name="bytes"/> to <paramref name="path"/> through a temporary file
-    /// (<see cref="SafeFileWriter"/>); a failure leaves the file before whole.
+    /// Writes <paramref name="backup"/> as <paramref name="tab"/> names it, unless it's on disk already.
+    /// </summary>
+    /// <returns>
+    /// The tab for the session file: as it is once its text is kept; otherwise with the backup before, and what the document
+    /// knew of its file, its format and the selection in that text then; or with none when there's none before. And whether
+    /// no write failed.
+    /// </returns>
+    private (TabState Tab, bool IsWritten) KeepBackup(TabState tab, BackupText backup) {
+        var name = tab.Backup!;
+        if (backup.Backup.IsWritten(name, backup.EditCount)) {
+            return (tab, true);
+        }
+
+        if (backup.Text is { } text && WriteFile(Path.Combine(BackupsFolder, name), () => BackupEncoding.GetBytes(text))) {
+            lock (gate) {
+                deletableBackups.Add(name);
+            }
+
+            backup.Backup.Written = new WrittenBackup(tab, backup.EditCount);
+            Interlocked.Increment(ref backupsWritten);
+            return (tab, true);
+        }
+
+        var kept = backup.Backup.Written is { Tab: var before }
+            // Its path stays: renamed, the file is still the one; saved elsewhere, the other file isn't what's kept here,
+            // so the user is asked.
+            ? tab with {
+                CodePage = before.CodePage,
+                ByteOrderMark = before.ByteOrderMark,
+                LineEnding = before.LineEnding,
+                SelectionStart = before.SelectionStart,
+                SelectionLength = before.SelectionLength,
+                FirstVisibleLine = before.FirstVisibleLine,
+                Backup = before.Backup,
+                DiskContent = before.DiskContent,
+                Lossy = before.Lossy,
+            }
+            : tab with { Backup = null };
+        // A text that couldn't be taken was logged, and told of, as it was.
+        return (kept, backup.Text is null);
+    }
+
+    /// <summary>
+    /// Writes what <paramref name="content"/> makes to <paramref name="path"/> through a temporary file
+    /// (<see cref="SafeFileWriter"/>); a failure, too little memory included, leaves the file before whole.
     /// </summary>
     /// <returns>Whether it was written; a failure is logged.</returns>
-    private bool WriteFile(string path, byte[] bytes) {
+    private bool WriteFile(string path, Func<byte[]> content) {
         try {
-            SafeFileWriter.Write(path, bytes, logger);
+            BeforeWrite?.Invoke(path);
+            SafeFileWriter.Write(path, content(), logger);
             return true;
-        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException or OutOfMemoryException) {
             logger.Error(error, "Couldn't write {Path}; the one before stays", path);
             return false;
         }
@@ -680,7 +780,7 @@ internal sealed class SessionService: IDisposable {
     /// <summary>
     /// Renames a session file that doesn't parse to <c>session.json.bad</c>, and its backups folder to
     /// <c>backups.bad</c>, each replacing an older one, so the text they hold is kept for the user to
-    /// find; nothing restores from them.
+    /// find; nothing restores from them. Backups that can't be renamed now stay where they are, and the older ones too.
     /// </summary>
     private void SetBrokenSessionAside() {
         var brokenPath = FilePath + BrokenSuffix;
@@ -694,12 +794,23 @@ internal sealed class SessionService: IDisposable {
 
         var brokenBackups = BackupsFolder + BrokenSuffix;
         try {
-            if (Directory.Exists(BackupsFolder)) {
-                if (Directory.Exists(brokenBackups)) {
-                    Directory.Delete(brokenBackups, recursive: true);
+            if (PathPresence.MayBeThere(BackupsFolder)) {
+                // Out of the way first, and deleted only once others are in its place.
+                var older = PathPresence.MayBeThere(brokenBackups) ? $"{brokenBackups}.{NewId()}" : null;
+                if (older is not null) {
+                    Directory.Move(brokenBackups, older);
                 }
 
-                Directory.Move(BackupsFolder, brokenBackups);
+                try {
+                    Directory.Move(BackupsFolder, brokenBackups);
+                } catch (Exception error) when (older is not null && error is IOException or UnauthorizedAccessException) {
+                    Directory.Move(older, brokenBackups);
+                    throw;
+                }
+
+                if (older is not null) {
+                    Directory.Delete(older, recursive: true);
+                }
             }
         } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
             logger.Error(error, "Couldn't set the backups of the broken session aside as {Folder}", brokenBackups);
@@ -750,7 +861,13 @@ internal sealed class SessionService: IDisposable {
         }
 
         windowIds.Remove(window);
-        restoring.Remove(window);
+        if (restoring.Remove(window, out var progress) && !IsExiting) {
+            // Closing it asked about the changes of the tabs that were back, not about these.
+            foreach (var tab in progress.NotBackYet.Where(tab => tab.Backup is { } backup && HasBackup(backup))) {
+                KeepForLater(window, tab);
+            }
+        }
+
         if (isDisposed) {
             return;
         }
@@ -770,7 +887,11 @@ internal sealed class SessionService: IDisposable {
             return;
         }
 
-        _ = BackUpAsync();
-        timer.Start(BackupInterval);
+        try {
+            _ = BackUpAsync();
+        } finally {
+            // Whatever failed: the timer runs once, and nothing else would start it again.
+            timer.Start(BackupInterval);
+        }
     }
 }

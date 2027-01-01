@@ -77,10 +77,17 @@ internal sealed class TextRope {
 
     /// <summary>
     /// Replaces the <paramref name="removedLength"/> characters at <paramref name="start"/> with
-    /// <paramref name="inserted"/>.
+    /// <paramref name="inserted"/>. When it fails, as when the memory runs out, the text is as it was.
     /// </summary>
+    /// <param name="start">Where the characters to remove start.</param>
+    /// <param name="removedLength">How many there are.</param>
+    /// <param name="inserted">What goes in their place.</param>
+    /// <param name="beforeChange">
+    /// Run once nothing here can fail any more, just before the text changes, for what must change with it: when it throws,
+    /// the text stays as it was. Not run when there's nothing to replace.
+    /// </param>
     /// <exception cref="ArgumentOutOfRangeException">The characters to remove aren't all in the text.</exception>
-    public void Replace(int start, int removedLength, ReadOnlySpan<char> inserted) {
+    public void Replace(int start, int removedLength, ReadOnlySpan<char> inserted, Action? beforeChange = null) {
         CheckRange(start, removedLength);
         if (removedLength == 0 && inserted.IsEmpty) {
             return;
@@ -117,6 +124,12 @@ internal sealed class TextRope {
             pieces[index] = piece;
             taken = end;
         }
+
+        // All the memory it takes, before anything changes.
+        var newCount = chunks.Count - (last - first + 1) + count;
+        chunks.EnsureCapacity(newCount);
+        starts.EnsureCapacity(newCount);
+        beforeChange?.Invoke();
 
         chunks.RemoveRange(first, last - first + 1);
         chunks.InsertRange(first, pieces);

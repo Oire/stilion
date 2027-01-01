@@ -27,7 +27,8 @@ machine: git ignores them.
 ./installer/Build-Installer.ps1
 ```
 
-This publishes `stilion.exe`, runs its smoke check on a hidden desktop, and compiles `stilion.iss` into
+This gets the ripgrep that ships with Stilion (`scripts/Get-Ripgrep.ps1`, which downloads it only when it isn't there
+already), publishes `stilion.exe`, runs its smoke check on a hidden desktop, and compiles `stilion.iss` into
 `installer/Output/stilion-v<version>-setup.exe`. The version comes from GitVersion. With uncommitted changes it
 stops, unless you add `-AllowDirty` for a trial build. `-NoPublish` takes the `stilion.exe` already in
 `artifacts/publish`. When there is a `signing.json`, `stilion.exe`, the installer and the uninstaller are signed;
@@ -43,12 +44,16 @@ before version 1. The steps of a release are in `docs/architecture/releasing.md`
 
 - For every user, into `Program Files\Oire\Stilion`, or for you alone, into
   `%LOCALAPPDATA%\Programs\Oire\Stilion`: Setup asks first.
-- `stilion.exe`, the `stilion` command in `bin`, the license and the third-party notices.
+- `stilion.exe`, `rg.exe` (ripgrep, which Stilion searches files with), the `stilion` command in `bin`, the license and
+  the third-party notices.
 - A shortcut in the Start menu, which Windows also needs to show Stilion's notifications.
+- Stilion in Open with, as "Stilion Code Editor", for text and code files. Files still open in the programs they did
+  before.
 - The `stilion` command on `PATH`, unless you uncheck it, and "Open with Stilion" in File Explorer's menu, if you
   check it.
 
-The uninstaller asks whether to remove your settings too, and keeps them unless you say Yes.
+The uninstaller asks whether to remove your settings too, with everything Stilion keeps for you, such as a ripgrep it
+downloaded, and keeps them unless you say Yes.
 
 For a silent install, use Inno Setup's options: `/VERYSILENT /SUPPRESSMSGBOXES`, `/ALLUSERS` or `/CURRENTUSER`,
 `/MERGETASKS="path,explorermenu"`. A silent uninstall (`unins000.exe /VERYSILENT /SUPPRESSMSGBOXES`) keeps the
@@ -71,18 +76,19 @@ Start it from an ordinary PowerShell: it doesn't run as administrator, nor when 
 While it runs:
 
 - Your own `PATH`, and then the one for every user, get a folder at their end for a few seconds each.
-- The Start menu has a Stilion shortcut, File Explorer's menu has "Open with Stilion", and Windows' list of
-  installed apps has Stilion.
+- The Start menu has a Stilion shortcut, File Explorer's menu has "Open with Stilion", Open with has Stilion Code Editor,
+  and Windows' list of installed apps has Stilion.
 - Windows may ask for administrator rights, twice or more, for PowerShell.
 - A folder, `Program Files\Stilion.InstallerTest`, holds the copy installed for every user. The test doesn't start when
   that folder is there already.
 - A registry key, `HKEY_CURRENT_USER\Software\Oire\Stilion.InstallerTest`, and a folder of the same name in each of
   your two `AppData\...\Oire` folders exist for the test alone.
 
-Before it changes anything, it copies both `PATH`s and your Stilion settings into a folder under `%TEMP%`. At the
-end, or as soon as something fails, it uninstalls what it installed, compares everything with those copies and puts
-back what differs. If the run is cut short, by a power cut for example, put everything back with
-`./installer/Test-Installer.ps1 -Restore <folder>`; the run says the folder's name as it starts.
+Before it changes anything, it copies both `PATH`s, your Stilion settings and what Windows itself keeps once you have
+picked Stilion in Open with into a folder under `%TEMP%`. At the end, or as soon as something fails, it uninstalls what
+it installed, compares everything with those copies and puts back what differs. If the run is cut short, by a power cut
+for example, put everything back with `./installer/Test-Installer.ps1 -Restore <folder>`; the run says the folder's name
+as it starts.
 
 What is installed for every user is there, and not under `%TEMP%` with the rest, because its uninstaller runs as
 administrator: from a folder of yours, any program you run could put another file in its place first, and get those

@@ -1,0 +1,5 @@
+{"type":"begin","data":{"path":{"text":"crlf.txt"}}}
+{"type":"match","data":{"path":{"text":"crlf.txt"},"lines":{"text":"red here\r\n"},"line_number":2,"absolute_offset":3,"submatches":[{"match":{"text":"red here\r"},"start":0,"end":9}]}}
+{"type":"match","data":{"path":{"text":"crlf.txt"},"lines":{"text":"red\r\n"},"line_number":4,"absolute_offset":15,"submatches":[{"match":{"text":"red\r"},"start":0,"end":4}]}}
+{"type":"end","data":{"path":{"text":"crlf.txt"},"binary_offset":null,"stats":{"elapsed":{"secs":0,"nanos":36700,"human":"0.000037s"},"searches":1,"searches_with_match":1,"bytes_searched":20,"bytes_printed":416,"matched_lines":2,"matches":2}}}
+{"data":{"elapsed_total":{"human":"0.002389s","nanos":2389000,"secs":0},"stats":{"bytes_printed":416,"bytes_searched":20,"elapsed":{"human":"0.000037s","nanos":36700,"secs":0},"matched_lines":2,"matches":2,"searches":1,"searches_with_match":1}},"type":"summary"}

@@ -9,7 +9,7 @@ namespace Oire.Stilion.Engine.Workspaces;
 /// <remarks>
 /// <see cref="Changed"/> is raised on a thread pool thread, one batch at a time, in order; a handler
 /// that touches the interface posts to the GUI thread. The watch doesn't tell the app's own changes
-/// from others': a save arrives as a change to the file saved.
+/// from others': a save arrives as a change to the file saved, never as the temporary file it went through.
 /// </remarks>
 public interface IWorkspaceWatch: IDisposable {
     /// <summary>The folder watched, a full path in the workspace's own form.</summary>

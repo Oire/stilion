@@ -26,11 +26,7 @@ public sealed class RecentHistoryTests: IDisposable {
         settings.Load();
     }
 
-    public void Dispose() {
-        if (Directory.Exists(folder)) {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     [Fact]
     public Task PutsWhatWasOpenedLastFirstAndEachOnce() => Gui.Run(() => {

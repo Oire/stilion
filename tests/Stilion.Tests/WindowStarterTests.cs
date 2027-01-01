@@ -46,11 +46,7 @@ public sealed class WindowStarterTests: IDisposable {
 
     private string Files => Path.Combine(folder, "files");
 
-    public void Dispose() {
-        if (Directory.Exists(folder)) {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     /// <summary>Writes <paramref name="text"/> to <paramref name="name"/> in the test's files folder; returns its path.</summary>
     private string WriteFile(string name, string text) {
@@ -129,6 +125,70 @@ public sealed class WindowStarterTests: IDisposable {
             made.Should().OnlyContain(window => window.IsShown);
             await Gui.WaitUntil(() => made.Any(window => window.Tabs.Find(WorkspaceKind.Local, routed) is not null));
             made.Should().HaveCount(2, "the command line opened in a window already there");
+        });
+    }
+
+    // Such a file takes many seconds: the next window and the command line don't wait for it, but the backups do.
+    [Fact]
+    public Task NothingWaitsForALargeFileOfTheSession() {
+        var large = WriteFile("large.sql", new string('x', 500));
+        var b = WriteFile("b.txt", "second\n");
+        WriteSession(large, b);
+
+        return WithStarter(async (starter, session, made, _) => {
+            starter.Start(null);
+            foreach (var window in made) {
+                window.Documents.UnaskedFileBytes = 100;
+                window.Documents.PiecewiseLength = 100;
+            }
+
+            var isLargeBack = false;
+            var isRestoring = false;
+            var noted = starter.Restored.ContinueWith(
+                _ => {
+                    isLargeBack = made[0].Tabs.Find(WorkspaceKind.Local, large) is not null;
+                    isRestoring = session.IsRestoring;
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.FromCurrentSynchronizationContext()
+            );
+            await noted.WaitAsync(Gui.Timeout);
+
+            made.Should().OnlyContain(window => window.IsShown);
+            made[1].Tabs.Find(WorkspaceKind.Local, b).Should().NotBeNull();
+            isLargeBack.Should().BeFalse();
+            isRestoring.Should().BeTrue("the large file's tab may have a backup");
+
+            await Gui.WaitUntil(() => !session.IsRestoring);
+            made[0].Page.Document.Path.Should().Be(large);
+        });
+    }
+
+    // What went wrong is logged, and the window shows all the same: what is typed there is kept beside what the session had.
+    [Fact]
+    public Task AWindowWhoseRestoreFailsKeepsTheTabsThatDidntComeBack() {
+        var a = WriteFile("a.txt", "first\n");
+        var b = WriteFile("b.txt", "second\n");
+        WriteSession(a, b);
+
+        return WithStarter(async (starter, session, made, _) => {
+            starter.Start(null);
+            made[0].Tabs.BeforePiece = () => throw new InvalidOperationException("Fails in this test.");
+
+            await starter.Restored.WaitAsync(Gui.Timeout);
+            await Gui.WaitUntil(() => !session.IsRestoring);
+            made[0].IsShown.Should().BeTrue();
+            made[0].Tabs.AddUntitled().Editor.WriteText("mine");
+            await session.BackUpAsync();
+
+            var state = JsonSerializer.Deserialize(
+                File.ReadAllBytes(session.FilePath),
+                SessionJsonContext.Readable.SessionState
+            )!;
+            state.Windows[0].Tabs.Select(tab => tab.Path).Should().Equal(a, null);
+            File.ReadAllText(Path.Combine(session.BackupsFolder, state.Windows[0].Tabs[1].Backup!)).Should().Be("mine");
+            state.Windows[1].Tabs.Select(tab => tab.Path).Should().Equal(b);
         });
     }
 

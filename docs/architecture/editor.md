@@ -32,8 +32,24 @@ How its text is colored is in `docs/architecture/coloring.md`.
   the rename. Open the clipboard for a window, never for none: when the other program did that too, Windows lets
   both in, and closing it takes it from that program. The numeric keypad's Insert and Delete raise no
   clipboard event in wxWidgets, so `EditorPage` runs them.
+- **A whole text goes in through `TextFiller`**, 32,768 characters at a time, whether at once (`EditorPage.SetText`) or
+  with the event loop running in between (`EditorPage.FillAsync`), in about the same time. Each piece takes its font and
+  color from a placeholder it goes in before, and is read back, since RichEdit changes some characters; the whole text never
+  is. The control is frozen through TOM meanwhile, or RichEdit lays out what is in after every piece, which takes a third
+  longer; it lays the text out once it shows, 100 ms at a time.
+  - **It may fail in the middle**, as when the memory runs out, so dispose of the filler, or the control stays frozen. Part of
+    a text is no one's: `SetText` then leaves the page empty and its document `IsIncomplete`, which nothing saves or backs up,
+    and `DocumentService.ShowOrClose` closes the tab in the same turn. The file, or the backup, still has the text.
+  - **`FillAsync` is for a page that is on no tab yet** (`EditorTabs.CreatePage`): its text, lines and undo history are
+    no one's until it ends. Then the page goes on a tab (`EditorTabs.Insert`, or `Replace` in the place of another), or is
+    destroyed. Texts of 4 million characters and more are opened so (`DocumentService.PiecewiseLength`).
+  - Letting the event loop run takes a real wait (`Task.Delay`), not a post: Windows gives posted messages before keys, so a
+    Cancel would never come.
 - **An edit is found by reading only around the selection** (`TextCtrl.GetRange`, which costs the same
-  in a text of any length), and only otherwise by comparing the whole text.
+  in a text of any length), and only otherwise by comparing the whole text. That may need more memory than is free: the page
+  `IsBehind` then, with the lines and the text of before, and the next edit, or `CatchUp`, finds all it missed as one
+  change. `EditorPage.Text` catches up first, or throws, so it's never an older text; code that changes the text by
+  `Lines` and `GetText` alone, as `AutoIndenter` does, calls `TryCatchUp` before.
 - **Word wrap** is the control's `DontWrap` style, changed as it's turned on and off
   (`EditorPage.IsWordWrapped`), which puts the first text line back at the top.
 - **No soft line breaks.** RichEdit ends a line at a VT (U+000B) too, which the text's lines, the
@@ -45,5 +61,5 @@ How its text is colored is in `docs/architecture/coloring.md`.
 - **The editor's window is subclassed** (`SetWindowSubclass`) by `UiaProviderBlocker`,
   `AccessibleNamer` and `SidewaysScroller` (which scrolls sideways by a third of the width, as the
   plain Edit control does, rather than a character at a time), until WxKit offers a hook
-  (trypsynth/wxkit#52, agreed on, not made yet). A subclass procedure is a static `UnmanagedCallersOnly` method, for Native
+  (trypsynth/wxkit#52, pull request trypsynth/wxkit#73). A subclass procedure is a static `UnmanagedCallersOnly` method, for Native
   AOT, and removes itself on `WM_NCDESTROY`.

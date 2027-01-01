@@ -109,7 +109,15 @@ internal sealed class ExplorerNode {
             return first.IsFolder ? -1 : 1;
         }
 
-        var byName = CultureInfo.CurrentCulture.CompareInfo.Compare(first.Name, second.Name, NameOrder);
-        return byName != 0 ? byName : String.CompareOrdinal(first.Name, second.Name);
+        return CompareNames(first.Name, second.Name);
+    }
+
+    /// <summary>
+    /// The order of two names in the same folder, both files' or both folders': in the user's language, letter case ignored
+    /// and digits compared as numbers; 0 only for the same name.
+    /// </summary>
+    public static int CompareNames(string first, string second) {
+        var byName = CultureInfo.CurrentCulture.CompareInfo.Compare(first, second, NameOrder);
+        return byName != 0 ? byName : String.CompareOrdinal(first, second);
     }
 }

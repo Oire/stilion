@@ -8,6 +8,8 @@
 #define MyAppCompany "Oire"
 #define MyAppURL "https://github.com/Oire/stilion"
 #define MyAppExeName "stilion.exe"
+; What Windows calls the program where it lists several: the AssemblyTitle of src\Stilion\Stilion.csproj.
+#define MyAppFriendlyName "Stilion Code Editor"
 
 ; The user's settings are in this folder of Oire's, in both of the user's AppData folders. Test-Installer.ps1 builds
 ; an installer with another name here, so that removing the settings never touches the user's own.
@@ -25,6 +27,30 @@
 #define PublishFolder "..\artifacts\publish"
 #define MyAppVersion GetVersionNumbersString(PublishFolder + "\" + MyAppExeName)
 
+; The kinds of files that have Stilion in their Open with: those it may be made the default for
+; (docs/plans/010-file-associations.md), then those a double click runs, shows or opens as a project elsewhere, and .ts,
+; which may be a video. Solutions (.sln, .slnx) are left to Visual Studio.
+#define OpenWithTypes \
+  ".txt .log " + \
+  ".md .markdown .adoc .textile .om " + \
+  ".json .jsonc .yaml .yml .toml .ini .cfg .conf .properties .editorconfig " + \
+  ".xml .xsd .xsl .xslt .xaml .axaml .opml .xlf .xliff .wsdl .config .resx " + \
+  ".sql .diff .patch " + \
+  ".cs .csx " + \
+  ".fs .fsx .vb " + \
+  ".c .h .cpp .hpp .cc .cxx .hxx " + \
+  ".java .kt .kts .scala " + \
+  ".rs .go " + \
+  ".php " + \
+  ".css .scss .less .jsx .tsx .mjs .cjs " + \
+  ".twig .latte .hbs .pug .ejs .cshtml .razor " + \
+  ".sh .psm1 .psd1 .rb .lua .pl .r .pyi " + \
+  ".swift .dart .hs .ml .ex .exs .erl .nim .zig " + \
+  ".bat .cmd .reg .vbs .wsf .js .py .pyw .ps1 " + \
+  ".html .htm .xhtml .svg .xspf " + \
+  ".csproj .fsproj .vbproj .vcxproj " + \
+  ".ts "
+
 [Setup]
 ; What Windows knows Stilion by across every version: never change it.
 AppId={{5090A553-DEF5-4B00-BD5F-7CF38FBB7D8F}
@@ -37,7 +63,7 @@ AppSupportURL={#MyAppURL}/issues
 AppUpdatesURL={#MyAppURL}/releases
 AppCopyright=Copyright © 2026 {#MyAppPublisher}.
 VersionInfoVersion={#MyAppVersion}
-UninstallDisplayName={#MyAppName}
+UninstallDisplayName={#MyAppName} {#MyAppVersion}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
 ; For every user, into Program Files. Setup first asks whether to install for this user alone instead, which goes
@@ -64,6 +90,8 @@ WizardStyle=modern
 
 ; Programs started after Setup or the uninstaller see the PATH they changed.
 ChangesEnvironment=yes
+; File Explorer reads again what programs open which files.
+ChangesAssociations=yes
 
 ; Build-Installer.ps1 passes /DSign and the sign tool named azure when installer\signing.json exists.
 #ifdef Sign
@@ -88,6 +116,9 @@ Name: "explorermenu"; Description: "{cm:AddToExplorerMenu}"; Flags: unchecked
 [Files]
 ; stilion.exe is a Native AOT build, with the .NET runtime and wxWidgets in it, so Setup installs no runtime.
 Source: "{#PublishFolder}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+; ripgrep, which searches the files: the release tools.json pins, put there by scripts\Get-Ripgrep.ps1. The folder's
+; other file is that script's own mark. Its license is in THIRD-PARTY-NOTICES.md.
+Source: "..\artifacts\tools\ripgrep\win-x64\rg.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "bin\stilion.cmd"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "bin\stilion"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
@@ -99,6 +130,18 @@ Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Name: "{autoprograms}\Oire\Stilion"; Filename: "{app}\{#MyAppExeName}"; Comment: "{cm:AppDescription}"; AppUserModelID: "Oire.Stilion"
 
 [Registry]
+; Stilion in Open with, which changes no default: Windows reads all of it from this one key, and no extension's own key
+; is touched. An extension that a newer version leaves out goes as the list is written again.
+Root: HKA; Subkey: "Software\Classes\Applications"; Flags: uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#MyAppFriendlyName}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: none; Flags: deletekey
+#define Rest ""
+#sub OpenWithType
+Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueName: "{#Copy(Rest, 1, Pos(" ", Rest) - 1)}"; ValueData: ""
+#endsub
+#for {Rest = OpenWithTypes; Rest != ""; Rest = Copy(Rest, Pos(" ", Rest) + 1)} OpenWithType
 ; A command in File Explorer's menu for files, folders, the inside of the open folder and drives. The keys above it
 ; come first, since they are uninstalled last: a per-user install may have made them, and they go once empty.
 Root: HKA; Subkey: "Software\Classes\*"; Flags: uninsdeletekeyifempty; Tasks: explorermenu

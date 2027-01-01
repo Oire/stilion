@@ -17,6 +17,9 @@ internal enum DiskState {
     /// </summary>
     Changed,
 
-    /// <summary>It couldn't be read, or a folder is there: it can't be told from a file changed.</summary>
+    /// <summary>It couldn't be looked at or read: it can't be told from a file changed.</summary>
     Unreadable,
+
+    /// <summary>A folder is there: there is nothing to write over, and a write fails and says why.</summary>
+    Folder,
 }

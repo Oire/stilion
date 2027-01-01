@@ -5,6 +5,7 @@ using Oire.Stilion.Engine.EditorConfig;
 using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Services;
+using Oire.Stilion.Services.Session;
 using Oire.Stilion.Tests.Services;
 using Oire.Stilion.Tests.Ui;
 using Oire.Stilion.Ui;
@@ -46,13 +47,7 @@ public sealed class DocumentServiceTests: IDisposable {
         File.WriteAllText(Path.Combine(folder, ".editorconfig"), "root = true\n");
     }
 
-    public void Dispose() {
-        foreach (var file in Directory.EnumerateFiles(folder)) {
-            File.SetAttributes(file, FileAttributes.Normal);
-        }
-
-        Directory.Delete(folder, recursive: true);
-    }
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     /// <summary>
     /// Shows a main window at a fixed size, announcing into <paramref name="announcer"/>, whose
@@ -357,26 +352,55 @@ public sealed class DocumentServiceTests: IDisposable {
         }, announcer);
     }
 
+    // The user went on to something else before the file was read.
     [Fact]
-    public Task SaysOpeningWhenAFileTakesLong() {
+    public Task SaysNothingOfAFileNoLongerWanted() {
         CapturingAnnouncer announcer = new();
+        // An error would throw.
         return WithWindow(async window => {
-            window.Documents.OpeningNoticeDelay = TimeSpan.FromMilliseconds(50);
-            var path = WriteFile("slow.txt", "slow\n"u8.ToArray());
+            window.Documents.Openings.Delay = TimeSpan.FromMilliseconds(1);
+            window.Documents.MaximumFileBytes = 16;
             await using GatedWorkspace workspace = new(folder);
+            var asked = 0;
+            bool IsWanted() {
+                asked++;
+                return false;
+            }
 
-            var opening = window.Documents.OpenAsync(workspace, path);
-            await Gui.WaitUntil(() => announcer.Messages.Count > 0);
-            announcer.Messages.Should().Equal("Opening slow.txt.");
-            window.GetStatusText(StatusBarField.Message).Should().Be("Opening slow.txt.");
-            window.Page.Document.IsUntitled.Should().BeTrue("the file is still being read");
-
+            var opening = window.Documents.OpenAsync(workspace, WriteFile("slow.txt", "slow\n"u8.ToArray()), IsWanted);
+            await Gui.WaitUntil(() => asked == 1);
             workspace.Release();
-            (await opening).Should().NotBeNull();
-            window.Editor.Value.Should().Be("slow\n");
-            window.GetStatusText(StatusBarField.Message).Should().BeEmpty("the message was about opening");
+            (await opening).Should().BeNull();
+
+            asked = 0;
+            (await window.Documents.OpenAsync(workspace, WriteFile("huge.txt", new byte[17]), IsWanted)).Should().BeNull();
+            asked.Should().BePositive();
+
+            announcer.Messages.Should().BeEmpty();
+            window.GetStatusText(StatusBarField.Message).Should().BeEmpty();
+            window.Tabs.Count.Should().Be(1);
+            window.Page.Document.IsUntitled.Should().BeTrue();
         }, announcer);
     }
+
+    // Reading the .editorconfig files gives nothing then, rather than an end: nobody may touch the tabs after.
+    [Fact]
+    public Task AFileReadAsTheWindowClosesDoesNotOpen() => WithWindow(async window => {
+        var editorConfig = WriteFile(".editorconfig", "root = true\n"u8.ToArray());
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        workspace.HoldReadsOf(editorConfig);
+
+        var opening = window.Documents.OpenAsync(workspace, WriteFile("late.txt", "late\n"u8.ToArray()), () => {
+            window.IsDisposed.Should().BeFalse("only a window that is there can be asked");
+            return true;
+        });
+        await Gui.WaitUntil(() => workspace.HeldReadCount == 1);
+        window.Destroy();
+
+        (await opening).Should().BeNull();
+        window.IsDisposed.Should().BeTrue();
+    });
 
     [Fact]
     public Task SaysAFileAnotherProgramHoldsIsInUse() => WithWindow(async window => {
@@ -456,6 +480,109 @@ public sealed class DocumentServiceTests: IDisposable {
 
         File.ReadAllBytes(path).Should().Equal("changed on disk\n"u8.ToArray());
         window.Page.Document.IsModified.Should().BeFalse();
+    });
+
+    /// <summary>What a save by hand asks before writing over <paramref name="name"/>, which it couldn't read.</summary>
+    private static string UncheckedQuestion(string name) =>
+        $"Stilion couldn't check whether {name} changed on disk. Save over it?";
+
+    // The write would succeed: only the question keeps what is on the disk.
+    [Theory]
+    [InlineData(WorkspaceError.InUse, false)]
+    [InlineData(WorkspaceError.InUse, true)]
+    [InlineData(WorkspaceError.Other, false)]
+    [InlineData(WorkspaceError.Other, true)]
+    public Task ASaveAsksBeforeWritingOverAFileItCannotCheck(WorkspaceError error, bool answer) => WithWindow(async window => {
+        List<Question> asked = [];
+        window.Documents.Ask = question => {
+            asked.Add(question);
+            return answer;
+        };
+        var path = WriteFile("notes.txt", "on disk\n"u8.ToArray());
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        page.Editor.WriteText("changed ");
+        // Only the test looks at the file.
+        window.DiskWatcher.Dispose();
+        (workspace.FailingFile, workspace.ReadFailure) = ("notes.txt", new WorkspaceException(error, path, "In this test."));
+
+        (await window.Documents.SaveAsync(page)).Should().Be(answer);
+
+        asked.Should().ContainSingle();
+        asked[0].Text.Should().Be(UncheckedQuestion("notes.txt"));
+        asked[0].IsNoDefault.Should().BeTrue();
+        workspace.FailedReadCount.Should().Be(
+            error == WorkspaceError.InUse ? LocalWorkspace.HeldFileRetryDelays.Count + 1 : 1,
+            "only a file in use is worth waiting for"
+        );
+        workspace.WriteCount.Should().Be(answer ? 1 : 0);
+        File.ReadAllText(path).Should().Be(answer ? "changed on disk\n" : "on disk\n");
+        page.Text.Should().Be("changed on disk\n");
+        page.Document.IsModified.Should().Be(!answer);
+    });
+
+    [Fact]
+    public Task ASaveOfAFileInUseForAMomentAsksNothing() => WithWindow(async window => {
+        var path = WriteFile("notes.txt", "on disk\n"u8.ToArray());
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await window.Documents.OpenAsync(workspace, path))!;
+        page.Editor.WriteText("changed ");
+        window.DiskWatcher.Dispose();
+        workspace.FailingFile = "notes.txt";
+        workspace.ReadFailure = new WorkspaceException(WorkspaceError.InUse, path, "In this test.");
+
+        var saving = window.Documents.SaveAsync(page);
+        await Gui.WaitUntil(() => workspace.FailedReadCount == 2);
+        workspace.ReadFailure = null;
+
+        (await saving).Should().BeTrue();
+        File.ReadAllText(path).Should().Be("changed on disk\n");
+        page.Document.IsModified.Should().BeFalse();
+    });
+
+    // Its size says nothing, and it can't be read until the other program is done.
+    [Fact]
+    public Task ASaveWaitsForAnotherProgramThatWritesTheFileAndAsksAboutWhatItWrote() => WithWindow(async window => {
+        var asked = AnswerQuestions(window, false);
+        var path = WriteFile("notes.txt", "on disk\n"u8.ToArray());
+        var page = (await window.OpenAsync(path))!;
+        page.Editor.WriteText("changed ");
+        window.DiskWatcher.Dispose();
+        var writer = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+        try {
+            var saving = window.Documents.SaveAsync(page);
+            await Task.Delay(TimeSpan.FromMilliseconds(100));
+            writer.Write("theirs!\n"u8);
+            await writer.DisposeAsync();
+
+            (await saving).Should().BeFalse();
+        } finally {
+            await writer.DisposeAsync();
+        }
+
+        asked.Should().Equal("notes.txt changed on disk since Stilion read it. Save over it?");
+        File.ReadAllText(path).Should().Be("theirs!\n");
+        page.Document.IsModified.Should().BeTrue();
+    });
+
+    // There is no file to write over, so the write's own failure says enough.
+    [Fact]
+    public Task ASaveWhereAFolderIsNowAsksNothingAboutTheFile() => WithWindow(async window => {
+        var asked = AnswerQuestions(window, false);
+        var errors = CollectErrors(window);
+        var path = WriteFile("notes.txt", "on disk\n"u8.ToArray());
+        var page = (await window.OpenAsync(path))!;
+        page.Editor.WriteText("changed ");
+        window.DiskWatcher.Dispose();
+        File.Delete(path);
+        Directory.CreateDirectory(path);
+
+        (await window.Documents.SaveAsync(page)).Should().BeFalse();
+
+        asked.Concat(errors).Should().ContainSingle().Which.Should().StartWith("Stilion couldn't save notes.txt");
+        page.Document.IsModified.Should().BeTrue();
     });
 
     [Fact]
@@ -842,6 +969,25 @@ public sealed class DocumentServiceTests: IDisposable {
         window.Commands.Run(CommandId.Undo).Should().BeTrue();
         window.Editor.Value.Should().Be("first  \nsecond\t\nlast", "one undo takes back all of the tidying");
         window.Page.Document.IsModified.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task ATextTidiedThatThePageCantReadStaysModified() => WithWindow(async window => {
+        WriteEditorConfig("[*]\ntrim_trailing_whitespace = true\ninsert_final_newline = true\n");
+        var path = WriteFile("notes.txt", "first  \nlast"u8.ToArray());
+        var page = (await window.OpenAsync(path))!;
+        page.BeforeReadingWhole = static () => throw new OutOfMemoryException();
+
+        (await window.Documents.SaveAsync(page)).Should().BeTrue();
+
+        File.ReadAllBytes(path).Should().Equal("first\nlast\n"u8.ToArray());
+        page.Editor.Value.Should().Be("first\nlast\n");
+        page.Document.IsModified.Should().BeTrue();
+
+        page.BeforeReadingWhole = null;
+        (await window.Documents.SaveAsync(page)).Should().BeTrue();
+        page.Document.IsModified.Should().BeFalse();
+        page.Text.Should().Be("first\nlast\n");
     });
 
     [Fact]
@@ -1251,4 +1397,165 @@ public sealed class DocumentServiceTests: IDisposable {
     });
 
     private static MenuItem ItemOf(MainWindow window, CommandId id) => window.MenuBar!.FindItem((int)id)!;
+
+    // A file still being read comes in the place of an empty page, whatever dialog is open for it.
+    [Theory]
+    [InlineData(nameof(CommandId.SaveAs))]
+    [InlineData(nameof(CommandId.SaveWithEncoding))]
+    [InlineData(nameof(CommandId.ReopenWithEncoding))]
+    public Task APageThatWentWhileItsDialogWasOpenIsLeftAtThat(string command) => WithWindow(async window => {
+        var path = WriteFile("notes.txt", "notes\n"u8.ToArray());
+        var opened = (await window.OpenAsync(path))!;
+        var page = command == nameof(CommandId.ReopenWithEncoding) ? opened : window.Tabs.AddUntitled();
+        var tabs = window.Tabs.Count;
+        void Replace() => window.Tabs.Replace(page, window.Tabs.CreatePage());
+        window.ChooseSavePath = (_, _) => {
+            Replace();
+            return path;
+        };
+        window.Documents.ChooseEncoding = (_, withByteOrderMarks, _) => {
+            Replace();
+            return EncodingDialog.ChoicesFor(withByteOrderMarks)[0];
+        };
+
+        var isDone = command switch {
+            nameof(CommandId.SaveAs) => await window.Documents.SaveAsAsync(page),
+            nameof(CommandId.SaveWithEncoding) => await window.Documents.SaveWithEncodingAsync(page),
+            _ => await window.Documents.ReopenWithEncodingAsync(page),
+        };
+
+        isDone.Should().BeFalse();
+        page.IsDisposed.Should().BeTrue();
+        window.Tabs.Count.Should().Be(tabs, "the tab with the file chosen stays too");
+        window.Page.Document.IsUntitled.Should().BeTrue();
+        File.ReadAllText(path).Should().Be("notes\n");
+    });
+
+    /// <summary>
+    /// Checks that <paramref name="page"/>'s document isn't saved over its file, <paramref name="path"/>, which holds what the
+    /// user hasn't seen: a save asks, and is told no, and an automatic one leaves it.
+    /// </summary>
+    private static async Task ShouldAskBeforeSaving(MainWindow window, EditorPage page, string path) {
+        var held = File.ReadAllBytes(path);
+        var asked = AnswerQuestions(window, false);
+
+        (await window.Documents.SaveAsync(page)).Should().BeFalse();
+        asked.Should().Equal($"{Path.GetFileName(path)} changed on disk since Stilion read it. Save over it?");
+        page.Editor.IsModified = true;
+        var checks = window.DiskWatcher.ChecksDone;
+        (await window.Documents.SaveAutomaticallyAsync(page, tidies: false)).IsSaved.Should().BeFalse();
+        // It has the file checked, which reads it: left to itself, the read may outlive the window.
+        await Gui.WaitUntil(() => window.DiskWatcher.ChecksDone > checks);
+
+        File.ReadAllBytes(path).Should().Equal(held);
+    }
+
+    /// <summary>
+    /// Checks that nothing has the file <paramref name="path"/> open, once another program, such as an antivirus one, that may
+    /// look at a new file for a moment is done.
+    /// </summary>
+    private static Task ShouldBeClosed(string path) => Gui.WaitUntil(
+        () => {
+            try {
+                using FileStream alone = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                return true;
+            } catch (IOException) {
+                return false;
+            }
+        },
+        TimeSpan.FromSeconds(5),
+        () => $"{path} is still open."
+    );
+
+    // The text on the disk now went in not at all, or in part, as RichEdit might leave it.
+    [Theory]
+    [InlineData("two\r\n", false, false)]
+    [InlineData("two\r\n", true, false)]
+    [InlineData("two\r\n", false, true)]
+    [InlineData("a\0b", false, false)]
+    [InlineData("a\0b", true, false)]
+    public Task AReloadThatFailsLeavesTheDocumentAsItWasAndASaveAsks(string onDisk, bool isModified, bool isInPart) =>
+        WithWindow(async window => {
+            var path = WriteFile("notes.txt", "one\n"u8.ToArray());
+            var page = (await window.OpenAsync(path))!;
+            if (isModified) {
+                page.Editor.WriteText("mine ");
+            }
+
+            var document = page.Document;
+            var (text, format, known) = (page.Text, document.Format, document.DiskContent);
+            // Only the test loads it again.
+            window.DiskWatcher.Dispose();
+            var bytes = Encoding.UTF8.GetBytes(onDisk);
+            File.WriteAllBytes(path, bytes);
+            window.Tabs.BeforePiece = () => {
+                if (isInPart) {
+                    page.ReplaceRange(0, 2, String.Empty);
+                }
+
+                throw new OutOfMemoryException();
+            };
+            void Reload() => window.Documents.Reload(page, TextFileDecoder.Decode(bytes), ContentFingerprint.Of(bytes));
+
+            FluentActions.Invoking(Reload).Should().Throw<OutOfMemoryException>();
+
+            page.Text.Should().Be(isInPart ? "e\n" : text);
+            page.Editor.Value.Should().Be(page.Text);
+            document.IsModified.Should().Be(isModified || isInPart);
+            document.Format.Should().Be(format);
+            document.DiskContent.Should().Be(known);
+            document.IsBinary.Should().BeFalse();
+            await ShouldAskBeforeSaving(window, page, path);
+            page.Text.Should().Be(isInPart ? "e\n" : text, "what the user has isn't lost either");
+
+            window.Tabs.BeforePiece = null;
+            Reload();
+            document.IsModified.Should().BeFalse();
+            document.DiskContent.Should().Be(ContentFingerprint.Of(bytes));
+            page.Text.Should().Be(onDisk == "a\0b" ? "a\u2400b" : "two\n");
+        }, new CapturingAnnouncer());
+
+    // Its tab has the file's name by then, and its text isn't there yet.
+    [Theory]
+    [InlineData("open", "")]
+    [InlineData("restore", "")]
+    [InlineData("restore a backup", "")]
+    [InlineData("reopen", "one\n")]
+    public Task AFileThatFailsToShowBeforeItsTextIsInIsNotSavedOver(string how, string shown) => WithWindow(async window => {
+        var path = WriteFile("notes.txt", "one\n"u8.ToArray());
+        LocalWorkspace workspace = new(folder);
+        if (how == "reopen") {
+            await window.OpenAsync(path);
+        }
+
+        if (how != "open") {
+            window.Tabs.AddUntitled().Editor.WriteText("x");
+        }
+
+        ChooseEncoding(window, 1252);
+        var isFailing = true;
+        void Fail(object? sender, EventArgs e) {
+            if (isFailing && window.Tabs.Current?.Document.Path is not null) {
+                isFailing = false;
+                throw new InvalidOperationException("Fails in this test.");
+            }
+        }
+
+        // The label of the page current already, or the page becoming current.
+        window.Tabs.PagesChanged += Fail;
+        window.Tabs.CurrentChanged += Fail;
+        TabState tab = new() { Path = path, DiskContent = ContentFingerprint.Of("one\n"u8.ToArray()) };
+
+        Func<Task> showing = how switch {
+            "open" => () => window.Documents.OpenAsync(workspace, path),
+            "reopen" => () => window.Documents.ReopenWithEncodingAsync(window.Tabs.Find(WorkspaceKind.Local, path)!),
+            _ => () => window.Documents.RestoreAsync(null, workspace, tab, how == "restore" ? null : "unsaved"),
+        };
+        await showing.Should().ThrowAsync<InvalidOperationException>();
+        await ShouldBeClosed(path);
+
+        var page = window.Tabs.Find(WorkspaceKind.Local, path)!;
+        page.Text.Should().Be(shown);
+        await ShouldAskBeforeSaving(window, page, path);
+    });
 }

@@ -25,7 +25,7 @@ internal sealed record AppSettings {
     /// <summary>The theme.</summary>
     public AppearanceSettings Appearance { get; set; } = new();
 
-    /// <summary>What the explorer hides, deleting, and saving automatically.</summary>
+    /// <summary>What the explorer and searches hide, deleting, and saving automatically.</summary>
     public FilesSettings Files { get; set; } = new();
 
     /// <summary>Windows notifications.</summary>

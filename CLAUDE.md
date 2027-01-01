@@ -39,6 +39,10 @@ full.
 - `docs/architecture/notifications.md`: what is a notification, a dialog or an announcement, posting one, Windows
   notifications, the panel's pages. Read it before telling the user of something new, or touching
   `src/Stilion/Notifications/`, the panel or its pages.
+- `docs/architecture/search.md`: ripgrep and where it's found, the tools list and downloading a tool, the search page,
+  filter-and-list dialogs, Quick Open, the command palette. Read it before touching `src/Stilion.Engine/Search/`,
+  `src/Stilion/Search/`, `src/Stilion/Tools/`, `SearchPane` or `FilterListDialog`, or adding a dialog that filters a list,
+  a tool to download, or a command.
 - `docs/architecture/updates.md`: finding, checking and installing a new version, what is refused, and how Stilion
   and its installer wait for each other. Read it before touching `UpdateService` and the types beside it,
   `UpdateController`, `UpdateDialog`, or what `installer/stilion.iss` does for `/UPDATE`.
@@ -74,7 +78,7 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   so Tab reaches them: wxWidgets leaves a read-only single-line field out of Tab's order otherwise.
 - **Keyboard alternatives:** every mouse interaction has a keyboard equivalent. No exceptions.
 - **Commands and menus:** every command is an `AppCommand` in the window's `CommandCatalog`, added
-  once it works, and the menus are built from it (`MenuBuilder`). Every menu and item has a
+  once it works, and the menus are built from it (`MenuBuilder`); the command palette lists it. Every menu and item has a
   mnemonic and shows its shortcut. The catalog and the builder refuse a label without a mnemonic,
   an id or a shortcut taken twice, a menu holding a single item, Ctrl+Alt with a letter (AltGr on
   Polish and other layouts) or with an arrow (graphics drivers rotate the screen with it, NVDA and
@@ -113,7 +117,7 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
 
 - Every string the user sees goes through `_()` from the start. Import
   `using static Oire.Stilion.Utils.Translation;`, never WxKit's own `Gettext`: it's the same functions, and keeps
-  names whole in right-to-left text. Mark strings with `_`, plurals `_n`, context `_p`.
+  names whole in right-to-left text. Mark strings with `_`, plurals `_n`, context `_p`, both `_pn`.
 - **Every task that adds or changes such a string updates every catalog in the same task**
   (`src/Stilion/po`): `dotnet build src/Stilion -t:WxKitUpdateCatalogs`, the translations, by
   `docs/glossaries/`, then `./scripts/Check-Catalogs.ps1`. No entry stays fuzzy or empty.
@@ -142,8 +146,9 @@ UI decision. The target is WCAG 2.2 AA, read through WCAG2ICT, with JAWS and NVD
   (`tests/Stilion.Tests`, `tests/Stilion.Engine.Tests`). The Agent project comes with Phase 5 (see
   the master plan); don't split into more projects for organization's sake.
 - The Engine (`Oire.Stilion.Engine`, `net10.0`, `IsAotCompatible`) holds what the Agent will share
-  on Linux: text files (encodings, line endings), change tracking (`Engine.Text`), `.editorconfig`,
-  ignore rules, the workspace and its file watching. It references no WxKit and nothing
+  on Linux: text files (encodings, line endings), change tracking and fuzzy matching (`Engine.Text`),
+  `.editorconfig`, ignore rules, searching and listing files with ripgrep (`Engine.Search`), the
+  workspace and its file watching. It references no WxKit and nothing
   Windows-only; the app gives it what is Windows' alone (the Recycle Bin) through an interface.
   Its constants live in its own `Utils/Constants`, `ControlText` among them.
 - The tokenizer stays in the app, plain .NET with no WxKit reference: coloring happens where the
@@ -302,6 +307,8 @@ How to write each of these is in `docs/architecture/testing.md`.
 
 Before a change is done, these pass:
 
+- `./scripts/Get-Ripgrep.ps1`, once for each clone or worktree and again when `src/Stilion/Tools/tools.json`
+  moves ripgrep: the tests that search fail without it, and never skip
 - `dotnet build Stilion.slnx`
 - `./scripts/Test-App.ps1`, the app's tests
 - `dotnet test --project tests/Stilion.Engine.Tests`
@@ -313,9 +320,10 @@ Before a change is done, these pass:
   `./installer/Test-Installer.ps1`, which really installs on the computer, only once its user has agreed
 
 `./scripts/Measure-Performance.ps1` measures startup (the window appearing, with an empty session,
-a session of several tabs, and a second copy handing over) and coloring against the budgets on the
+a session of several tabs, and a second copy handing over), coloring and search against the budgets on the
 published build; it isn't in CI, since the numbers depend on the machine. Run it, with JAWS running,
-after a change that may make startup or coloring slower, and say how busy the machine was.
+after a change that may make one of them slower, and record the numbers in `docs/measurements.md`, with how busy the
+machine was.
 
 ## Public repository
 

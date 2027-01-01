@@ -29,12 +29,21 @@ anywhere.
 own, and `installer/README.md` tells users. A file added goes into all three.
 
 - For every user, into `Program Files\Oire\Stilion`; for one, into `%LOCALAPPDATA%\Programs\Oire\Stilion`.
-- `stilion.exe`, `LICENSE` and `THIRD-PARTY-NOTICES.md`; `bin\stilion.cmd` and `bin\stilion`, whose folder goes on
-  `PATH`. The .NET runtime and wxWidgets are inside `stilion.exe`.
-- Later phases add, beside `stilion.exe`: `rg.exe` (Phase 3), `servers\` (Phase 4), `agent\` (Phase 5) and `manual\`
+- `stilion.exe`, `rg.exe`, `LICENSE` and `THIRD-PARTY-NOTICES.md`; `bin\stilion.cmd` and `bin\stilion`, whose folder
+  goes on `PATH`. The .NET runtime and wxWidgets are inside `stilion.exe`.
+- `rg.exe` is the ripgrep `src/Stilion/Tools/tools.json` pins: `Build-Installer.ps1` runs `Get-Ripgrep.ps1`, which checks
+  its archive's SHA-256. Stilion's own signature isn't put on it. A newer version's license and dependencies are
+  compared with `THIRD-PARTY-NOTICES.md`, which names the version.
+- Later phases add, beside `stilion.exe`: `servers\` (Phase 4), `agent\` (Phase 5) and `manual\`
   (Phase 7). Plan 003's "Installed layout" has their folders.
 - `Oire\Stilion.lnk` in the Start menu, with `App.AppUserModelId`, which Windows notifications need: its place is
   `App.ToastShortcutPath`. "Open with Stilion" in File Explorer's menu is in the registry.
+- Windows' list of installed apps names it with its version, "Stilion 1.0.0.250". Nothing looks Stilion up by that name:
+  its key there is `AppId`.
+- Stilion is in Open with, as "Stilion Code Editor", for the extensions of `OpenWithTypes` in `installer/stilion.iss`:
+  `Software\Classes\Applications\stilion.exe` holds all of it, its name, its icon, its command and `SupportedTypes`. The
+  installer changes no default program and no extension's own key, which other programs share. The name is the exe's
+  description too (`AssemblyTitle` in `src/Stilion/Stilion.csproj`); everywhere else Stilion is called Stilion.
 - **Stilion never writes beside `stilion.exe`**, where a user has no right to. What it downloads goes under
   `%LOCALAPPDATA%\Oire\Stilion`, and the installer replaces only what it installed.
 - The uninstaller asks whether the settings go too: the `Oire\Stilion` folder in `%APPDATA%` and in

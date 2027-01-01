@@ -11,9 +11,14 @@
 #   lines in view colored within 300 ms of opening, and a keystroke colored in under 16 ms at the 95th
 #   percentile, judged on keystrokes sent as WM_CHAR, as the keyboard types (WriteText and
 #   EM_REPLACESEL are printed for comparison).
+# - Search: the published executable runs with --measure-search, which opens no window, and searches a
+#   sample project of 10,000 files with the ripgrep ./scripts/Get-Ripgrep.ps1 downloads: the first
+#   result within 200 ms, for a common word, a word in one file alone, a regular expression and a
+#   case-sensitive whole word, 10 times each. Listing the files, as Quick Open does, has no budget.
 #
-# The JSON stays in artifacts/startup.json and artifacts/measurements.json. Windows open and take the
-# focus throughout. Not run in CI: the numbers depend on the machine; run it with JAWS running.
+# The JSON stays in artifacts/startup.json, artifacts/measurements.json and artifacts/search.json.
+# Windows open and take the focus throughout startup and coloring. Not run in CI: the numbers depend on
+# the machine; run it with JAWS running, and record them in docs/measurements.md.
 param(
     [string]$Runtime = "win-x64",
     [int]$TimeoutSeconds = 1800,
@@ -21,7 +26,7 @@ param(
     [int]$StartupRuns = 10,
     # Measures the build already in artifacts/publish instead of publishing again.
     [switch]$NoPublish,
-    # Measures startup only, not coloring, which takes about ten minutes.
+    # Measures startup only, not coloring, which takes about ten minutes, nor search.
     [switch]$StartupOnly
 )
 $ErrorActionPreference = "Stop"
@@ -30,9 +35,13 @@ $name = "stilion"
 $executable = Join-Path $root "artifacts/publish/$name.exe"
 $output = Join-Path $root "artifacts/measurements.json"
 $startupOutput = Join-Path $root "artifacts/startup.json"
+$searchOutput = Join-Path $root "artifacts/search.json"
+# Where Get-Ripgrep.ps1 puts the ripgrep of this platform.
+$ripgrep = Join-Path $root "artifacts/tools/ripgrep/$Runtime/rg.exe"
 $startupBudget = 300
 $openBudget = 300
 $keystrokeBudget = 16
+$searchBudget = 200
 # How long a window may take to appear, or a copy to exit, before the run gives up.
 $waitSeconds = 30
 # The files the session of several tabs restores, copied from the repository into a folder that the
@@ -52,6 +61,11 @@ if (-not $NoPublish) {
     & (Join-Path $PSScriptRoot "Test-Publish.ps1") -Runtime $Runtime
 }
 if (-not (Test-Path $executable)) { throw "There is no $executable to measure." }
+if (-not $StartupOnly) {
+    # Before the long part, so a download that fails doesn't end it.
+    & (Join-Path $PSScriptRoot "Get-Ripgrep.ps1")
+    if (-not (Test-Path $ripgrep)) { throw "There is no $ripgrep to search with." }
+}
 
 function Format-Ms([double]$value) { "{0:0.0} ms" -f $value }
 
@@ -75,15 +89,16 @@ function New-RunFolder {
 }
 
 # Starts the published executable with $arguments, its temporary folder (where --instance keeps the
-# settings, the session and the logs) being $folder. The handle is opened at once, so the exit code
-# stays readable after the process has gone.
-function Start-Stilion([string]$folder, [string[]]$arguments) {
+# settings, the session and the logs) being $folder, and $environment its other variables. The handle is
+# opened at once, so the exit code stays readable after the process has gone.
+function Start-Stilion([string]$folder, [string[]]$arguments, [hashtable]$environment = @{}) {
     $info = [Diagnostics.ProcessStartInfo]::new($executable)
     foreach ($argument in $arguments) { $info.ArgumentList.Add($argument) }
     $info.UseShellExecute = $false
     $info.WorkingDirectory = $folder
     $info.Environment["TEMP"] = $folder
     $info.Environment["TMP"] = $folder
+    foreach ($variable in $environment.Keys) { $info.Environment[$variable] = $environment[$variable] }
     # wxWidgets' debug messages would come to this console; they're read and dropped.
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
@@ -148,14 +163,68 @@ function Measure-Startup([scriptblock]$prepare, [scriptblock]$finish, [string[]]
     , $timings
 }
 
-# One line for a startup's timings: the first run, then the others' median and slowest.
-function Write-Startup([string]$title, [double[]]$timings, [double]$budget) {
+# One line for a series of runs: the first, then the others' median and slowest.
+function Write-Runs([string]$title, [double[]]$timings, [double]$budget) {
     $rest = @($timings | Select-Object -Skip 1)
     $median = Get-Percentile $rest 50
     $verdict = $budget -gt 0 ? ", budget $budget ms: the first $(Format-Budget $timings[0] $budget), the median $(Format-Budget $median $budget)" : ""
     Write-Host ("  {0}: the first run {1}, then median {2}, slowest {3}{4}." -f $title,
         (Format-Ms $timings[0]), (Format-Ms $median), (Format-Ms ($rest | Measure-Object -Maximum).Maximum), $verdict)
     Write-Host ("    Every run: {0}." -f (($timings | ForEach-Object { "{0:0}" -f $_ }) -join ", "))
+}
+
+# Runs the published executable with --measure-search and returns what it measured. The sample project is in
+# a temporary folder of the script's own, so it goes even when the run is stopped.
+function Measure-Search {
+    Remove-Item $searchOutput -ErrorAction SilentlyContinue
+    $folder = New-RunFolder
+    try {
+        $process = Start-Stilion $folder @("--measure-search", "--out", $searchOutput) @{ STILION_RG = $ripgrep }
+        if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+            # With the ripgrep it started, which would keep the folder from being deleted.
+            $process.Kill($true)
+            $process.WaitForExit()
+            throw "The published $name did not finish measuring search within $TimeoutSeconds seconds."
+        }
+        if ($process.ExitCode -ne 0) {
+            $failureFile = Join-Path $folder "$name-measure-search.txt"
+            $failure = (Test-Path $failureFile) ? "`n$(Get-Content $failureFile -Raw)" : ""
+            throw "The published $name exited with $($process.ExitCode).$failure"
+        }
+        $search = Get-Content $searchOutput -Raw | ConvertFrom-Json
+        # Stilion looks elsewhere when STILION_RG names nothing.
+        if ($search.ripgrep -ne [IO.Path]::GetFullPath($ripgrep)) { throw "Search ran with $($search.ripgrep), not $ripgrep." }
+        $search
+    } finally {
+        Remove-Item -Recurse -Force $folder -ErrorAction SilentlyContinue
+    }
+}
+
+# Prints what Measure-Search returned, and counts the budgets missed.
+function Write-Search($search) {
+    $version = (& $ripgrep --version | Select-Object -First 1)
+    $build = $search.isDebugBuild ? " Debug build: these numbers say nothing about the budget." : ""
+    Write-Host ""
+    Write-Host "Search in a project of $($search.fileCount) files, with $version, from its start, $($search.listingMs.Count) runs each.$build"
+    foreach ($series in $search.searches) {
+        $what = switch ($series.kind) {
+            "CommonWord" { "A common word" }
+            "RareWord" { "A word in one file alone" }
+            "RegularExpression" { "A regular expression" }
+            "CaseSensitiveWholeWord" { "A case-sensitive whole word" }
+            default { $series.kind }
+        }
+        $limit = $series.isLimitReached ? ", where search stops" : ""
+        Write-Host ""
+        Write-Host "$what, $($series.text). Results: $($series.resultCount)$limit."
+        $firstResults = [double[]]$series.firstResultMs
+        Write-Runs "The first result" $firstResults $searchBudget
+        Write-Runs "The end, no budget of its own" $series.endMs 0
+        if ($firstResults[0] -gt $searchBudget) { $script:missed++ }
+        if ((Get-Percentile @($firstResults | Select-Object -Skip 1) 50) -gt $searchBudget) { $script:missed++ }
+    }
+    Write-Host ""
+    Write-Runs "Listing the files, as Quick Open does, no budget of its own" $search.listingMs 0
 }
 
 $missed = 0
@@ -230,13 +299,13 @@ try {
 
 Write-Host ""
 Write-Host "Startup, from starting the process until its window is shown, $StartupRuns runs each:"
-Write-Startup "An empty session" $empty $startupBudget
+Write-Runs "An empty session" $empty $startupBudget
 $emptyMedian = Get-Percentile @($empty | Select-Object -Skip 1) 50
 if ($empty[0] -gt $startupBudget) { $missed++ }
 if ($emptyMedian -gt $startupBudget) { $missed++ }
-Write-Startup "A session of $($sessionFiles.Count) tabs and a folder, no budget of its own" $withSession 0
-Write-Startup "A second copy handing over a file, until it exits, no budget of its own" $handOver 0
-Write-Startup "  Until the running window shows the file" $handOverShown 0
+Write-Runs "A session of $($sessionFiles.Count) tabs and a folder, no budget of its own" $withSession 0
+Write-Runs "A second copy handing over a file, until it exits, no budget of its own" $handOver 0
+Write-Runs "  Until the running window shows the file" $handOverShown 0
 [ordered]@{
     measuredAt = (Get-Date).ToString("o")
     processor = $processor
@@ -328,8 +397,12 @@ if (-not $StartupOnly) {
         # Page Down has no budget of its own; a keystroke's is the nearest.
         Write-Series "Page Down to colored, no budget of its own" $sample.pageDown 0
     }
+
+    Write-Host ""
+    Write-Host "Measuring search. This takes under a minute, with no window."
+    Write-Search (Measure-Search)
 }
 
 Write-Host ""
 Write-Host ($missed -eq 0 ? "Every budget is met." : "Budgets missed: $missed.")
-Write-Host "The measurements are in $startupOutput$($StartupOnly ? '' : " and $output")."
+Write-Host "The measurements are in $($StartupOnly ? $startupOutput : "$startupOutput, $output and $searchOutput")."

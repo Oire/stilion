@@ -81,10 +81,7 @@ internal enum CommandId {
     /// <summary>Edit, Delete: the selected text, as the Delete key deletes it.</summary>
     Delete,
 
-    /// <summary>
-    /// Go to Line: asks for a line of the file, or a line and a column, and moves the caret there; on
-    /// the Edit menu, where Notepad has it, until Phase 3's Go menu.
-    /// </summary>
+    /// <summary>Go, Go to Line: asks for a line of the file, or a line and a column, and moves the caret there.</summary>
     GoToLine,
 
     /// <summary>Edit, Find: the Find dialog, seeded with the selection or the word at the caret.</summary>
@@ -156,6 +153,11 @@ internal enum CommandId {
     /// <summary>The explorer's Delete: the selected item, to the Recycle Bin, asking first unless the user turned that off.</summary>
     DeleteItem,
 
+    /// <summary>
+    /// View, Command Palette (Ctrl+Shift+P): lists the commands that can be done now, and runs the one chosen.
+    /// </summary>
+    CommandPalette,
+
     /// <summary>View, Next Pane (F6): the focus to the next pane shown: the explorer, the editor or the bottom pane.</summary>
     NextPane,
 
@@ -195,6 +197,24 @@ internal enum CommandId {
     /// </summary>
     Notifications,
 
+    /// <summary>
+    /// View, Search (Ctrl+Shift+F): the bottom pane on its search page, the focus in the field for what to search the
+    /// open folder's files for.
+    /// </summary>
+    Search,
+
     /// <summary>Help, Check for Updates: shows a newer version of Stilion, or says that there's none.</summary>
     CheckForUpdates,
+
+    /// <summary>
+    /// Go, Go to File (Ctrl+P), which is Quick Open: finds a file by part of its name and opens it, at the line typed
+    /// after it.
+    /// </summary>
+    GoToFile,
+
+    /// <summary>Go, Next Search Result (F4): the next match the search page's last search found, opened and selected.</summary>
+    NextSearchResult,
+
+    /// <summary>Go, Previous Search Result (Shift+F4): the match before.</summary>
+    PreviousSearchResult,
 }

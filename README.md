@@ -16,6 +16,9 @@ Stilion is in early development. **There is nothing to download before version 1
 - Light and dark themes, and Windows' high contrast. Stilion follows Windows, or keeps the theme you pick,
   and imports VS Code themes.
 - Find and replace in the open file, with regular expressions if you like.
+- [Search in all the files of a folder](#searching-in-a-folders-files), which shows its results as it finds them.
+- [Quick Open](#quick-open), which opens a file when you type a few letters of its name, and the
+  [command palette](#the-command-palette), which does the same for commands.
 - Undo and Redo that say what they changed, through your screen reader.
 - `.editorconfig` files, many text encodings, and Windows, Linux and classic Mac line endings.
 - Tabs and unsaved changes that come back when you start Stilion again.
@@ -28,7 +31,6 @@ Stilion is in early development. **There is nothing to download before version 1
 
 ## What is still to come
 
-- Searching in all the files of a folder.
 - Completion, errors and other help from language servers.
 - Working on files inside WSL and over SSH.
 - A user manual, and version 1 itself: the first installer to download.
@@ -85,6 +87,11 @@ dotnet run --project src/Stilion
 
 To make one `stilion.exe` you can keep and run on its own, see [Publishing](#publishing).
 
+Stilion searches files with ripgrep, a program of its own. The installer puts it beside Stilion; for a build of
+yours, get it once with `./scripts/Get-Ripgrep.ps1`, in PowerShell 7. It downloads the version Stilion is tested with into
+`artifacts/tools`, where Stilion finds it. Without it, Stilion uses a ripgrep on your `PATH`, and offers to download one
+when there is none. To use another, put its full path in the environment variable `STILION_RG`.
+
 If Stilion is already running, a build you start hands its command line to it and exits. To run a
 build apart from it, with its settings and session in a temporary folder, add `--instance`:
 `dotnet run --project src/Stilion -- --instance dev`.
@@ -99,12 +106,13 @@ build apart from it, with its settings and session in a temporary folder, add `-
   shown.
 - Opens files in tabs. Ctrl+Tab switches to the tab used last, or to the next one, as you choose in
   Settings, and says the file's name. A file another program changes reloads, or asks first when
-  you have unsaved changes in it.
+  you have unsaved changes in it. A notification tells you of one that can't reload, as when it has grown too large.
 - Reads and writes UTF-8, with or without a byte order mark, UTF-16, and legacy code pages, which it
   guesses for a file that isn't UTF-8; a file saved unchanged stays byte for byte the same. Mixed
-  line endings become LF, and you're told. Binary files ask before they open; files over the
-  coloring limit (5 MB unless you change it) open without coloring, and files over 100 MB don't
-  open.
+  line endings become LF, and you're told. Binary files ask before they open, and files over the
+  coloring limit (5 MB unless you change it) open without coloring.
+- Opens files of up to 120 MB. Over 100 MB, it asks first, and says about how long opening takes and how much
+  memory it needs. When a file takes more than a second to open, a window shows how far it has come; Escape cancels.
 - Colors every language [TextMateSharp](https://github.com/danipen/TextMateSharp) bundles, plus Kotlin, D, Elixir, Erlang, Haskell, Nim, OCaml,
   Scala, TOML and Zig, with the themes VS Code ships. The theme follows Windows: light, dark, or
   high contrast in the system's colors. A VS Code theme file and a VS Code extension's grammars can
@@ -114,6 +122,7 @@ build apart from it, with its settings and session in a temporary folder, add `-
   lines.
 - Finds and replaces plain text or regular expressions in a dialog that stays open, and goes to a
   line.
+- Searches the files of the open folder with [ripgrep](https://github.com/BurntSushi/ripgrep), up to 20,000 results.
 - Says what Undo and Redo changed, through your screen reader.
 - Wraps long lines if you like; line numbers always count the file's own lines.
 - Saves files automatically if you turn that on, after a delay or when you leave the editor.
@@ -142,7 +151,7 @@ File menu:
 - Save All: Ctrl+K S
 - Reopen with Encoding, Save with Encoding, and the Line Endings submenu (LF, CRLF, CR): no
   shortcut
-- Close Tab: Ctrl+W
+- Close Tab: Ctrl+W or Ctrl+F4
 - Close Window: Alt+F4
 - Settings: Ctrl+Comma
 - Exit: no shortcut. It closes every window.
@@ -157,17 +166,18 @@ Edit menu:
 - Find Next: F3
 - Find Previous: Shift+F3
 - Replace: Ctrl+H
-- Go to Line: Ctrl+G
 - Select All: Ctrl+A
 
 View menu:
 
+- Command Palette: Ctrl+Shift+P
 - Explorer: Ctrl+Shift+E
 - Wider Side Bar: Ctrl+K Right Arrow
 - Narrower Side Bar: Ctrl+K Left Arrow
 - Panel: Ctrl+J. It shows or hides the panel under the editor.
 - Taller Panel: Ctrl+K Up Arrow
 - Shorter Panel: Ctrl+K Down Arrow
+- Search: Ctrl+Shift+F. It searches in the files of the open folder.
 - Notifications: Ctrl+K N. It shows what Stilion told you, newest first, in the panel. In the list, Enter does
   the first thing a notification offers, and Delete dismisses it.
 - Next Pane: F6
@@ -176,6 +186,13 @@ View menu:
 - Change Language: Ctrl+K M
 - Import Language: no shortcut
 - Theme submenu: Follow Windows, each theme, and Import Theme
+
+Go menu:
+
+- Go to File: Ctrl+P. This is Quick Open.
+- Go to Line: Ctrl+G
+- Next Search Result: F4
+- Previous Search Result: Shift+F4
 
 Window menu:
 
@@ -191,10 +208,94 @@ The explorer's own commands are on its context menu (Shift+F10 or the Applicatio
 New Folder, Reveal in File Explorer, Copy Path, Copy Relative Path, Rename (F2) and Delete (the
 Delete key). The editor's context menu holds Undo, Redo, Cut, Copy, Paste, Delete and Select All.
 
+### Searching in a folder's files
+
+Open a folder, then press Ctrl+Shift+F. The Search page of the panel opens, with these fields:
+
+- Search for: the text to find. If you selected text on one line in the editor, it is there already.
+- Match case, Whole word and Regular expression: check boxes, off at first. Regular expressions are
+  [ripgrep's](#regular-expressions).
+- Files to include: leave it empty to search every file.
+- Files to exclude: the files to leave out, besides those your settings leave out.
+
+The search starts by itself half a second after you stop typing, once there are two characters to search for. Press
+Enter in any field to start it at once. Results come into the Results list as they are found, and nothing moves while
+you read them. Your screen reader says how many there are at the end, such as "12 results in 3 files." A search stops
+at 20,000 results.
+
+If you'd rather start each search yourself, uncheck "Search as you type" in Settings, Files. A mistake in a regular
+expression or a file pattern is shown as you type, and your screen reader says it when you press Enter.
+
+While a search takes long, a bar moves and the page shows how many results there are so far. Your screen reader says that
+number after three seconds, then now and then. To stop the search, press Stop, which takes the place of the Search button
+after the first second. Searching for something else, clearing the text to search for, or hiding the panel stops it too.
+
+To clear the search, empty the "Search for" field. Half a second later the results are gone, and your screen reader says
+"Search cleared." If searches don't start as you type, press Enter in the empty field: the results go, and your screen
+reader asks you to type what to search for.
+
+The results are a tree: a file, with its folder and its number of results, then the lines found in it, such as
+"var total = 0;, line 12, column 5". Files are in the same order as in the explorer. To jump to a file or a line, type its
+first letters.
+
+- On a file, Enter or Right Arrow opens its list of lines.
+- On a line, Enter goes to that place in the editor, with the text found selected.
+- A file shows up to 1,000 results at first. If it has more, the last item under it says so, such as "Show 1,000 more
+  results, 19,000 left". Press Enter on it to add them; you are then on the first new one.
+- Ctrl+C copies the whole line you are on or, on a file, its full path.
+- F4 goes to the next result and Shift+F4 to the one before, from anywhere in the window, those not shown in the list
+  included.
+- Escape goes back to the editor.
+
+**File patterns** are separated by commas. A few examples:
+
+- `*.cs` is every C# file. `*.cs, *.md` is every C# and Markdown file, and so is `*.{cs,md}`.
+- `src/` is everything in folders called `src`.
+- `src/**/*.cs` is the C# files in the `src` folder of the folder you opened, and in the folders inside it.
+
+**What isn't searched:** the files you hide in Settings, Files, which are hidden in the explorer, in searches and in Quick
+Open alike; the `.git` folder; binary files; and files over 120 MB, which don't open either. The files `.gitignore` hides
+aren't searched either, in a Git repository or not: searches and Quick Open follow it in every folder, as the explorer
+does. A file named `.ignore`, written the same way, counts for searches and Quick Open alone.
+
+**Older encodings:** a search reads files as UTF-8, or as UTF-16 when they have a byte order mark. In a file with a legacy
+encoding, such as Windows-1251 or Windows-1252, it finds only text in unaccented Latin letters, digits and punctuation: it
+doesn't find Russian, Ukrainian or Hebrew words there, nor accented letters, though the editor shows them, and it doesn't say
+so. It finds nothing in a UTF-16 file without a byte order mark. To search such files, save them as UTF-8 first, with Save
+with Encoding.
+
+**When ripgrep is missing:** if Stilion finds no ripgrep, a notification says so, with the button Download Ripgrep. It
+downloads it from ripgrep's page on GitHub, only when you press the button, and Escape cancels the download.
+
+The search reads the files on disk. When one of them is open with changes you haven't saved, the page says that they may
+have moved results.
+
+### Quick Open
+
+Press Ctrl+P and type a few letters of a file's name, in their order. `mwin` finds `MainWindow.cs`. Letters of its folders
+count too. The best match comes first, and Enter opens it. Before you type, the files you used last are at the top, so
+Ctrl+P and Enter go back to the file you were in before.
+
+- `name:12` opens the file at line 12, and `name:12:5` at column 5 of that line.
+- `:12` alone goes to line 12 of the file you're in.
+
+Down Arrow goes from the field into the list, where your screen reader reads each file and its folder. Type there to go back
+to the field and add to what you typed. When you pause, your screen reader says how many files match. With no folder open,
+the list has your open and recent files.
+
+### The command palette
+
+Press Ctrl+Shift+P to find any command by its name, without knowing its menu or its shortcut. Each command is listed with
+its menu, its submenu if it is in one, and its shortcut, such as "File: Save As, Ctrl+Shift+S" or "File: Line Endings: LF
+(Linux and macOS)". Type a few letters and press Enter to run it.
+
+It lists only what you can do now, from where you are: to find the explorer's own commands, such as Rename, open it
+from the explorer. The commands you chose last come first. The keys are the same as in Quick Open.
+
 ### The panel and notifications
 
 The panel is the part of the window under the editor. It is hidden at first: Ctrl+J shows and hides it, F6 goes
-to it once it's shown, and Escape goes back to the editor. For now it has one page, Notifications.
+to it once it's shown, and Escape goes back to the editor. It has two pages, Search and Notifications.
 
 A notification is something you may want to act on later, such as a new version, or a file that couldn't be
 saved automatically. Your screen reader says it once, the status bar shows how many there are, and nothing moves
@@ -232,15 +333,21 @@ The installer puts `stilion` on your `PATH`, for cmd.exe, PowerShell and Git Bas
 - The session and the backups of unsaved tabs: `%LOCALAPPDATA%\Oire\Stilion\session`, which stays
   on this computer.
 - An update it is about to install, and when it last looked for one: `%LOCALAPPDATA%\Oire\Stilion\updates`.
+- ripgrep, if you had Stilion download it: `%LOCALAPPDATA%\Oire\Stilion\tools`.
 
-### Regular expressions in Find and Replace
+### Regular expressions
+
+Stilion has two kinds, which are nearly the same.
 
 The Find and Replace dialog (Ctrl+F, Ctrl+H) searches the open file's text with .NET's regular
 expressions ([the syntax](https://learn.microsoft.com/dotnet/standard/base-types/regular-expression-language-quick-reference)),
 `^` and `$` matching at each line's start and end. A replacement takes `$1` and `${name}` for the
 match's groups and `$$` for a dollar sign. A search that runs longer than a second is stopped.
-Find in files, which comes later, will search the files on disk with ripgrep, whose syntax differs
-from .NET's in a few details.
+
+The Search page (Ctrl+Shift+F) has ripgrep's regular expressions
+([the syntax](https://docs.rs/regex/latest/regex/#syntax)). Most of what you know from .NET works there too, but
+lookahead, lookbehind and backreferences such as `\1` don't. An expression finds text on one line at a time. When there is a
+mistake in it, the page shows what ripgrep says is wrong, in English.
 
 ## Working on the code
 
@@ -253,11 +360,15 @@ Besides what [Building Stilion](#building-stilion) lists, you need:
 ### Testing
 
 ```
+./scripts/Get-Ripgrep.ps1
 ./scripts/Test-App.ps1
 dotnet test --project tests/Stilion.Engine.Tests
 dotnet format Stilion.slnx --verify-no-changes
 ./scripts/Check-Catalogs.ps1
 ```
+
+`Get-Ripgrep.ps1` is needed once, and again when the version in `src/Stilion/Tools/tools.json` changes: the tests
+that search fail without it.
 
 Many of the app's tests open windows and some use the clipboard, so `Test-App.ps1` runs them on hidden
 desktops with a clipboard of their own, where they don't disturb you. Don't run them with `dotnet test` unless
@@ -319,7 +430,7 @@ build isn't signed, so Windows says that its publisher is unknown. The
 [installer's own README](installer/README.md) says the rest: what it installs, silent installs, and how to
 test it.
 
-### Measuring startup and coloring
+### Measuring startup, coloring and search
 
 ```
 ./scripts/Measure-Performance.ps1
@@ -331,11 +442,13 @@ first run cold), with a session of several tabs and a folder to restore, and as 
 handing a file to the one running; each copy runs apart from the Stilion in use, with its settings
 and session in a temporary folder. Then coloring: the published build runs with
 `--measure-coloring` on a 5,000-line sample in each language, against the lines in view colored
-within 300 ms of opening and a keystroke colored in under 16 ms at the 95th percentile. The numbers
-go to `artifacts/startup.json` and `artifacts/measurements.json`. It takes about ten minutes, with
-windows opening, closing and taking the focus. Add `-NoPublish` to measure the build already in
-`artifacts/publish`, or `-StartupOnly` to skip coloring. The numbers depend on the machine, so CI
-doesn't run it.
+within 300 ms of opening and a keystroke colored in under 16 ms at the 95th percentile. Search comes
+last: the published build runs with `--measure-search`, which searches a sample project of 10,000 files
+in the temporary folder, against the first result within 200 ms. The numbers go to
+`artifacts/startup.json`, `artifacts/measurements.json` and `artifacts/search.json`. It takes about ten
+minutes, with windows opening, closing and taking the focus. Add `-NoPublish` to measure the build
+already in `artifacts/publish`, or `-StartupOnly` to skip coloring and search. The numbers depend on
+the machine, so CI doesn't run it; those so far are in [`docs/measurements.md`](docs/measurements.md).
 
 ## Contributing
 

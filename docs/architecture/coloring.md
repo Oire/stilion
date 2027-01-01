@@ -34,6 +34,10 @@ needs for JAWS. Read it before changing how the editor is colored.
   it puts the font on such text either way (trypsynth/wxkit#42). The tab stop
   (`TextCtrl.SetDefaultTabInterval`) is measured in the editor's font, so it's set again when the font
   changes, and after other text is put in, which brings RichEdit's own back.
+- **Never set the font of a long stretch at once.** RichEdit keeps each word of another script as a run of its own, and
+  goes through a stretch's runs in a time that grows with their square: a megabyte of Russian took over a minute. New text
+  goes in with its font already (`TextFiller`, in `editor.md`), and `TextColorizer.SetFont` sets another 512 characters at a
+  time. Setting a color costs nothing of the kind.
 - **COM objects released at once.** WxKit releases the TOM objects its shim takes; coloring holds
   none of its own. A COM object Stilion does take (TOM's `ITextDocument` and `ITextRange`, for
   replacing a range without moving the selection, `TomDocument.Replace`, until WxKit offers it:

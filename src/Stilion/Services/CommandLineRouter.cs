@@ -56,7 +56,7 @@ internal sealed class CommandLineRouter {
     internal IReadOnlyList<MainWindow> Windows => windows;
 
     /// <summary>The window active last, or the one opened last when none was active yet; null with none open.</summary>
-    internal MainWindow? LastActive => windows.LastOrDefault(IsOpen);
+    internal MainWindow? LastActive => windows.LastOrDefault(static window => window.IsOpen);
 
     /// <summary>
     /// Brings a window to the front (<see cref="MainWindow.BringForward"/>): the copy started later let this one
@@ -215,7 +215,7 @@ internal sealed class CommandLineRouter {
     /// window already, as nothing changes then; or opens it in an empty window, or a new one.
     /// </summary>
     private async Task OpenFolderAsync(string folder) {
-        if (windows.Find(window => IsOpen(window) && HasFolder(window, folder)) is { } holder) {
+        if (windows.Find(window => window.IsOpen && HasFolder(window, folder)) is { } holder) {
             var wasActive = IsActive(holder);
             BringForward(holder);
             if (wasActive) {
@@ -229,7 +229,7 @@ internal sealed class CommandLineRouter {
         // A window with nothing in it, as the app's first is, takes the folder rather than stay empty.
         var target = windows.LastOrDefault(IsEmpty) ?? OpenWindow();
         await target.OpenFolderAsync(folder);
-        if (IsOpen(target)) {
+        if (target.IsOpen) {
             BringForward(target);
         }
     }
@@ -243,9 +243,9 @@ internal sealed class CommandLineRouter {
     /// </summary>
     private async Task OpenFileAsync(OpenRequest request) {
         var path = request.Path;
-        var target = windows.LastOrDefault(window => IsOpen(window) && window.Tabs.Find(WorkspaceKind.Local, path) is not null)
+        var target = windows.LastOrDefault(window => window.IsOpen && window.Tabs.Find(WorkspaceKind.Local, path) is not null)
             ?? windows
-                .Where(window => IsOpen(window) && window.Workspace is LocalWorkspace workspace && workspace.IsUnder(path, workspace.Root))
+                .Where(window => window.IsOpen && window.Workspace is LocalWorkspace workspace && workspace.IsUnder(path, workspace.Root))
                 .MaxBy(window => window.Workspace!.Root.Length)
             ?? LastActive
             ?? OpenWindow();
@@ -255,7 +255,7 @@ internal sealed class CommandLineRouter {
         var page = request.Kind == OpenRequestKind.NewFile
             ? await target.OpenNewFileAsync(path)
             : await target.OpenAsync(path);
-        if (!IsOpen(target)) {
+        if (!target.IsOpen) {
             return;
         }
 
@@ -294,9 +294,6 @@ internal sealed class CommandLineRouter {
         return window;
     }
 
-    /// <summary>Whether <paramref name="window"/> is open, rather than destroyed or being destroyed.</summary>
-    private static bool IsOpen(MainWindow window) => !window.IsDisposed && !window.IsBeingDeleted;
-
     /// <summary>Whether <paramref name="window"/> has <paramref name="folder"/>, a full path, open.</summary>
     private static bool HasFolder(MainWindow window, string folder) =>
         window.Workspace is LocalWorkspace workspace
@@ -307,7 +304,7 @@ internal sealed class CommandLineRouter {
     /// and unchanged.
     /// </summary>
     private static bool IsEmpty(MainWindow window) =>
-        IsOpen(window) && window.Workspace is null && window.Tabs.Pages.All(page =>
+        window.IsOpen && window.Workspace is null && window.Tabs.Pages.All(page =>
             page.Document.IsUntitled && !page.Document.IsModified && page.Editor.LastPosition == 0
         );
 }

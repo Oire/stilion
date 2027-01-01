@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Services;
 using Oire.Stilion.Services.Configuration;
@@ -60,11 +61,7 @@ public sealed class ExplorerPaneTests: IDisposable {
         Write("Thumbs.db");
     }
 
-    public void Dispose() {
-        if (Directory.Exists(top)) {
-            Directory.Delete(top, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(top);
 
     /// <summary>Writes <paramref name="text"/> to <paramref name="relative"/> in the project, making its folders.</summary>
     private void Write(string relative, string text = "") {
@@ -77,9 +74,13 @@ public sealed class ExplorerPaneTests: IDisposable {
     /// Shows a main window at a fixed size in the background, runs <paramref name="body"/>, and
     /// destroys the window, and any window it opened.
     /// </summary>
-    private static Task WithWindow(Func<MainWindow, CapturingAnnouncer, Task> body, SettingsService? settings = null) => Gui.Run(async () => {
+    private static Task WithWindow(
+        Func<MainWindow, CapturingAnnouncer, Task> body,
+        SettingsService? settings = null,
+        RipgrepLocator? ripgrep = null
+    ) => Gui.Run(async () => {
         CapturingAnnouncer announcer = new();
-        var window = MainWindowBuilder.Build(announcer, settings: settings);
+        var window = MainWindowBuilder.Build(announcer, settings: settings, ripgrep: ripgrep);
         // Never the user's bin.
         window.RecycleBin = new RecordingRecycleBin();
         List<MainWindow> opened = [];
@@ -125,6 +126,22 @@ public sealed class ExplorerPaneTests: IDisposable {
         pane.Tree.ItemHasChildren(Child(root, "src").Item!.Value).Should().BeTrue("a folder shows it can expand");
         pane.Tree.ItemHasChildren(Child(root, "a.txt").Item!.Value).Should().BeFalse();
     });
+
+    [Fact]
+    public Task SearchesTheFolderWithTheRipgrepTheWindowFinds() {
+        var missing = Path.Combine(top, "no-rg.exe");
+        return WithWindow(async (window, _) => {
+            await window.OpenFolderAsync(project);
+
+            var list = async () => {
+                await foreach (var _ in window.Workspace!.ListFilesAsync([], CancellationToken.None)) { }
+            };
+
+            var error = (await list.Should().ThrowAsync<WorkspaceException>()).Which;
+            error.Error.Should().Be(WorkspaceError.ToolMissing);
+            error.Message.Should().Contain(missing);
+        }, ripgrep: new RipgrepLocator(null, top, name => name == RipgrepLocator.PathVariable ? missing : null));
+    }
 
     [Fact]
     public void SortsFoldersFirstThenNamesIgnoringCaseWithNumbersAsNumbers() {
@@ -432,6 +449,34 @@ public sealed class ExplorerPaneTests: IDisposable {
         window.Recent.Folders.Should().NotContain(gone);
     });
 
+    // It may be there still: it stays on the list, and the user is told what is so.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ARecentItemThatCantBeLookedAtStaysOnTheList(bool isFolder) => WithWindow(async (window, _) => {
+        var parent = Directory.CreateDirectory(Path.Combine(top, "barred")).FullName;
+        var path = Path.Combine(parent, "item");
+        if (isFolder) {
+            Directory.CreateDirectory(path);
+            window.Recent.AddFolder(path);
+        } else {
+            await File.WriteAllTextAsync(path, "text");
+            window.Recent.AddFile(path);
+        }
+
+        List<string> errors = [];
+        window.ShowError = errors.Add;
+
+        using (new DeniedFolder(parent)) {
+            await window.OpenRecentAsync(path, isFolder);
+        }
+
+        errors.Should().Equal(isFolder
+            ? $"You don't have permission to open {path}."
+            : "Stilion couldn't open item: you don't have permission to read it.");
+        (isFolder ? window.Recent.Folders : window.Recent.Files).Should().Contain(path);
+    });
+
     [Fact]
     public Task NewWindowOpensAnotherWindowWithAnUntitledDocument() => WithWindow((window, _) => {
         MainWindow? opened = null;
@@ -446,6 +491,7 @@ public sealed class ExplorerPaneTests: IDisposable {
         opened.Tabs.Count.Should().Be(1);
         opened.Tabs.Current!.Document.IsUntitled.Should().BeTrue();
         opened.Workspace.Should().BeNull();
+        opened.RipgrepController.Should().BeSameAs(window.RipgrepController, "one notification, and one download");
         return Task.CompletedTask;
     });
 
@@ -523,8 +569,8 @@ public sealed class ExplorerPaneTests: IDisposable {
             pane.BeginRename(gitIgnore);
             var field = await WaitForRenameField(pane);
 
-            var style = NativeMethods.GetWindowLongPtr(field.NativeHandle, EditStyle.GwlExStyle);
-            (style & EditStyle.WsExRtlReading).Should().Be(0);
+            var style = NativeMethods.GetWindowLongPtr(field.NativeHandle, NativeWindowStyle.GwlExStyle);
+            (style & NativeWindowStyle.WsExRtlReading).Should().Be(0);
             AccessibilityInfo.Of(field).Name.Should().Be("Rename .gitignore");
         } finally {
             window.Destroy();

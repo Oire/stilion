@@ -136,6 +136,29 @@ public sealed class TextRopeTests {
         rope.LastIndexOf('z', 8).Should().Be(-1);
     }
 
+    // The lines change with the text, or neither does.
+    [Fact]
+    public void WhatFailsJustBeforeAChangeLeavesTheTextAsItWas() {
+        TextRope rope = new("abcdefghij", maxChunkLength: 4);
+        var calls = 0;
+
+        FluentActions.Invoking(() => rope.Replace(1, 6, "a longer text", () => throw new InvalidOperationException()))
+            .Should().Throw<InvalidOperationException>();
+
+        rope.ToString().Should().Be("abcdefghij");
+        ReadEach(rope).Should().Be("abcdefghij");
+        rope.ChunkCount.Should().Be(3);
+
+        rope.Replace(1, 6, "a longer text", () => {
+            calls++;
+            rope.ToString().Should().Be("abcdefghij", "it runs before the change");
+        });
+        rope.Replace(3, 0, "", () => calls++);
+        calls.Should().Be(1, "nothing changed the second time");
+        rope.ToString().Should().Be("aa longer texthij");
+        ReadEach(rope).Should().Be("aa longer texthij");
+    }
+
     [Fact]
     public void RejectsWhatIsOutsideTheText() {
         TextRope rope = new("abc", maxChunkLength: 2);

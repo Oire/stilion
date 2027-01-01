@@ -43,15 +43,7 @@ public sealed class AutoSaverTests: IDisposable {
         File.WriteAllText(Path.Combine(folder, ".editorconfig"), "root = true\n");
     }
 
-    public void Dispose() {
-        if (Directory.Exists(folder)) {
-            foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)) {
-                File.SetAttributes(file, FileAttributes.Normal);
-            }
-
-            Directory.Delete(folder, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     /// <summary>
     /// Shows a main window at a fixed size in the background, saving files by themselves in
@@ -108,6 +100,18 @@ public sealed class AutoSaverTests: IDisposable {
         TaskCompletionSource done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Application.Post(() => done.SetResult());
         await done.Task.WaitAsync(Gui.Timeout);
+    }
+
+    /// <summary>
+    /// What a dialog the test only pretends to show does to <paramref name="page"/>: it takes the focus, which has the document
+    /// saved while it's open, and gives it back.
+    /// </summary>
+    private static void TakeFocusForADialog(AutoSaverContext context, EditorPage page) {
+        context.Window.Splitter.ShowPane();
+        context.Window.Explorer.Tree.SetFocus();
+        // As its own event loop would, with what the lost focus posted.
+        context.Saver.SaveOnFocusChangeAsync(page);
+        page.Editor.SetFocus();
     }
 
     /// <summary>Fires the delay, and waits for the saves it began.</summary>
@@ -199,6 +203,107 @@ public sealed class AutoSaverTests: IDisposable {
         File.ReadAllText(path).Should().Be("first\nmore\n");
         page.Document.IsModified.Should().BeFalse();
     });
+
+    // As when a dialog closes: what the loss asks for runs once the focus is back.
+    [Fact]
+    public Task SavesNothingWhenTheFocusIsBackAtOnce() => WithWindow(AutoSaveMode.OnFocusChange, async context => {
+        var path = Write("notes.txt", "first\n");
+        var page = await OpenAsync(context.Window, path);
+        Type(page, "more\n");
+        context.Window.Splitter.ShowPane();
+
+        context.Window.Explorer.Tree.SetFocus();
+        page.Editor.SetFocus();
+        await FlushPosted();
+        await context.Saver.Saving.WaitAsync(Gui.Timeout);
+
+        context.Saver.SavesTried.Should().Be(0, "the user hasn't left it");
+        File.ReadAllText(path).Should().Be("first\n");
+    });
+
+    // The save of another tab, slow as on a network, is still being written as the second tab's turn is waited for.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ASaveWaitingItsTurnLeavesADocumentTheUserIsBackIn(bool isBack) =>
+        WithWindow(AutoSaveMode.OnFocusChange, async context => {
+            WriteEditorConfig("[*]\ntrim_trailing_whitespace = true\n");
+            var firstPath = Write("first.txt", "first\n");
+            var secondPath = Write("second.txt", "second\n");
+            await using GatedWorkspace workspace = new(folder);
+            workspace.Release();
+            var window = context.Window;
+            window.Splitter.ShowPane();
+            var first = (await window.Documents.OpenAsync(workspace, firstPath))!;
+            Type(first, "a");
+            workspace.HoldWrites();
+            var second = (await window.Documents.OpenAsync(workspace, secondPath))!;
+            await Gui.WaitUntil(() => workspace.WriteCount == 1);
+            Type(second, "b  \n");
+
+            window.Explorer.Tree.SetFocus();
+            await FlushPosted();
+            if (isBack) {
+                window.Tabs.Select(second);
+            }
+
+            workspace.ReleaseWrites();
+            await context.Saver.Saving.WaitAsync(Gui.Timeout);
+
+            File.ReadAllText(firstPath).Should().Be("afirst\n");
+            context.Saver.SavesTried.Should().Be(isBack ? 1 : 2);
+            File.ReadAllText(secondPath).Should().Be(isBack ? "second\n" : "b\nsecond\n");
+            second.Text.Should().Be(isBack ? "b  \nsecond\n" : "b\nsecond\n");
+            second.Document.IsModified.Should().Be(isBack);
+            if (!isBack) {
+                return;
+            }
+
+            // Nothing is forgotten: closing the tab asks, and the next time the user leaves it, it's saved.
+            List<string> asked = [];
+            window.Tabs.AskToSave = name => {
+                asked.Add(name);
+                return SaveChangesAnswer.Cancel;
+            };
+            (await window.Tabs.CloseAsync(second)).Should().BeFalse();
+            asked.Should().Equal("second.txt");
+            context.Saver.SavesTried.Should().Be(1);
+
+            window.Explorer.Tree.SetFocus();
+            await WaitForSaveAsync(context, 1);
+            File.ReadAllText(secondPath).Should().Be("b\nsecond\n");
+            second.Document.IsModified.Should().BeFalse();
+        });
+
+    // One dialog may come over another: only once the last is gone is it known whether the user left the document.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task SavesAfterTheDialogsThatCameByThemselvesOnlyWhatTheUserLeft(bool isBack) =>
+        WithWindow(AutoSaveMode.OnFocusChange, async context => {
+            var path = Write("notes.txt", "first\n");
+            var page = await OpenAsync(context.Window, path);
+            Type(page, "more\n");
+            context.Window.Splitter.ShowPane();
+
+            context.Saver.BeginInterruption();
+            context.Window.Explorer.Tree.SetFocus();
+            await FlushPosted();
+            context.Saver.BeginInterruption();
+            context.Saver.EndInterruption();
+            await context.Saver.Saving.WaitAsync(Gui.Timeout);
+            context.Saver.SavesTried.Should().Be(0);
+            if (isBack) {
+                page.Editor.SetFocus();
+            }
+
+            context.Saver.EndInterruption();
+            await FlushPosted();
+            await context.Saver.Saving.WaitAsync(Gui.Timeout);
+
+            context.Saver.SavesTried.Should().Be(isBack ? 0 : 1);
+            File.ReadAllText(path).Should().Be(isBack ? "first\n" : "first\nmore\n");
+        });
 
     [Fact]
     public Task SavesNothingWhenItsOff() => WithWindow(AutoSaveMode.Off, async context => {
@@ -307,6 +412,8 @@ public sealed class AutoSaverTests: IDisposable {
         Type(page, "more");
         page.Document.IsLossy = true;
 
+        context.Window.Splitter.ShowPane();
+        context.Window.Explorer.Tree.SetFocus();
         await context.Saver.SaveOnFocusChangeAsync(page);
 
         File.ReadAllText(path).Should().Be("first\n", "only Save, which asks, saves a lossy document");
@@ -454,6 +561,64 @@ public sealed class AutoSaverTests: IDisposable {
         );
     });
 
+    // It isn't taken for deleted, so nothing else would tell the user that it isn't saved.
+    [Fact]
+    public Task AFileThatCantBeLookedAtIsSaidNotToBeSaved() => WithWindow(AutoSaveMode.AfterDelay, async context => {
+        Directory.CreateDirectory(Path.Combine(folder, "barred"));
+        var path = Write(Path.Combine("barred", "notes.txt"), "first\n");
+        var page = await OpenAsync(context.Window, path);
+        Type(page, "more ");
+
+        using (new DeniedFolder(Path.GetDirectoryName(path)!)) {
+            await FireAsync(context);
+            Type(page, "and ");
+            await FireAsync(context);
+        }
+
+        var failure = "Stilion couldn't save notes.txt: you don't have permission to write there.";
+        context.Announcer.Messages.Should().Equal(failure);
+        context.Window.Notifications.For(context.Window).Should().ContainSingle().Which.Message.Should().Be(failure);
+        page.Document.IsDeletedFromDisk.Should().BeFalse();
+        page.Text.Should().Be("first\nmore and ");
+        File.ReadAllText(path).Should().Be("first\n");
+
+        Type(page, "still ");
+        await FireAsync(context);
+        File.ReadAllText(path).Should().Be("first\nmore and still ");
+        context.Window.Notifications.For(context.Window).Should().BeEmpty();
+    });
+
+    // As the .editorconfig files are read, as the file is compared with what the document knows, and as it's written.
+    [Theory]
+    [InlineData(".editorconfig")]
+    [InlineData("notes.txt")]
+    [InlineData(null)]
+    public Task ASaveOfItsOwnWithTooLittleMemoryIsToldAndTheTextStays(string? failingRead) => WithWindow(AutoSaveMode.AfterDelay, async context => {
+        var path = Write("notes.txt", "first\n");
+        await using GatedWorkspace workspace = new(folder);
+        workspace.Release();
+        var page = (await context.Window.Documents.OpenAsync(workspace, path))!;
+        Type(page, "more ");
+        (workspace.FailingFile, workspace.ReadFailure) = (failingRead, failingRead is null ? null : new OutOfMemoryException());
+        workspace.WriteFailure = new OutOfMemoryException();
+
+        await FireAsync(context);
+
+        var failure = "Stilion couldn't save notes.txt: there isn't enough memory free.";
+        context.Announcer.Messages.Should().Equal(failure);
+        context.Message.Should().Be(failure);
+        context.Window.Notifications.For(context.Window).Should().ContainSingle().Which.Message.Should().Be(failure);
+        page.Document.IsModified.Should().BeTrue();
+        page.Text.Should().Be("more first\n");
+        File.ReadAllText(path).Should().Be("first\n");
+
+        (workspace.ReadFailure, workspace.WriteFailure) = (null, null);
+        Type(page, "and ");
+        await FireAsync(context);
+        File.ReadAllText(path).Should().Be("more and first\n");
+        context.Window.Notifications.For(context.Window).Should().BeEmpty();
+    });
+
     // The user chose to lose the text while its file, on a slow folder, was still being written.
     [Fact]
     public Task AFailureOfATabClosedMeanwhileIsntTold() => WithWindow(AutoSaveMode.AfterDelay, async context => {
@@ -495,6 +660,9 @@ public sealed class AutoSaverTests: IDisposable {
             Type(page, "more");
             announcer.Clear();
 
+            // A test's window can't lose the focus to another application.
+            window.Splitter.ShowPane();
+            window.Explorer.Tree.SetFocus();
             await window.AutoSaver.SaveOnFocusChangeAsync(page);
 
             toasts.Messages.Should().Equal("notes.txt is open in another program. Close it there and try again.");
@@ -515,8 +683,7 @@ public sealed class AutoSaverTests: IDisposable {
         var page = await OpenAsync(context.Window, path);
         Type(page, "more");
         context.Window.Tabs.AskToSave = _ => {
-            // As the focus leaving for the dialog would.
-            context.Saver.SaveOnFocusChangeAsync(page);
+            TakeFocusForADialog(context, page);
             return SaveChangesAnswer.DontSave;
         };
 
@@ -557,7 +724,7 @@ public sealed class AutoSaverTests: IDisposable {
         var page = await OpenAsync(context.Window, path);
         Type(page, "more");
         context.Window.ChooseSavePath = (_, _) => {
-            context.Saver.SaveOnFocusChangeAsync(page);
+            TakeFocusForADialog(context, page);
             return null;
         };
 

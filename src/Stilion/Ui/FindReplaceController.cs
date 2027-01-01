@@ -73,9 +73,15 @@ internal sealed class FindReplaceController {
     internal Action<string> ShowMessage { get; set; } = _ => { };
 
     /// <summary>
+    /// Told that the user goes to a match, before it's selected; the window sets it, and it does nothing until then.
+    /// </summary>
+    internal Action NoteMatchChosen { get; set; } = static () => { };
+
+    /// <summary>
     /// Whether a match found from the editor, the dialog closed or not focused, is announced as one
-    /// found from the dialog is. On until the check by ear finds JAWS and NVDA read the new selection
-    /// on their own (Task 19's manual check).
+    /// found from the dialog is; and so whether Next Search Result announces one in the editor that has the focus
+    /// already (<see cref="Search.SearchController"/>). On until the check by ear finds JAWS and NVDA read the new
+    /// selection on their own (Task 19's manual check).
     /// </summary>
     internal bool IsMatchAnnouncedFromEditor { get; set; } = true;
 
@@ -197,28 +203,6 @@ internal sealed class FindReplaceController {
         };
     }
 
-    /// <summary>"Line 12: " and the line, without its indentation, cut to <see cref="MaxShownLength"/> characters.</summary>
-    /// <param name="line">The line, counted from 0.</param>
-    /// <param name="lineText">The line's text, without its line break.</param>
-    internal static string DescribeLine(int line, string lineText) {
-        ArgumentNullException.ThrowIfNull(lineText);
-
-        var shown = lineText.Trim();
-        if (shown.Length == 0) {
-            // TRANSLATORS: {0} is the number of a line with nothing on it but spaces or tabs.
-            return _("Line {0}, blank.", line + 1);
-        }
-
-        if (shown.Length > MaxShownLength) {
-            // Never half a surrogate pair.
-            var cut = Char.IsHighSurrogate(shown[MaxShownLength - 1]) ? MaxShownLength - 1 : MaxShownLength;
-            shown = shown[..cut].TrimEnd();
-        }
-
-        // TRANSLATORS: {0} is the number of the line a match was found on, {1} the line's text.
-        return _("Line {0}: {1}", line + 1, shown);
-    }
-
     /// <summary>
     /// What a pattern's problem is, in a sentence, the characters named in words: screen readers leave most
     /// punctuation out.
@@ -285,10 +269,8 @@ internal sealed class FindReplaceController {
 
         var lines = page.Lines;
         var start = Math.Clamp(page.Editor.SelectionStart, 0, lines.Length);
-        var length = Math.Clamp(page.Editor.SelectionLength, 0, lines.Length - start);
-        if (length > 0) {
-            var selected = page.GetText(start, length);
-            return selected.Contains(ControlText.LineBreak, StringComparison.Ordinal) ? null : selected;
+        if (Math.Min(page.Editor.SelectionLength, lines.Length - start) > 0) {
+            return SelectionOnOneLine(page);
         }
 
         var line = lines.GetLine(start);
@@ -306,6 +288,20 @@ internal sealed class FindReplaceController {
         }
 
         return wordEnd > wordStart ? lineText[wordStart..wordEnd] : null;
+    }
+
+    /// <summary>The text selected in <paramref name="page"/> when it's on one line; null for none, or for more.</summary>
+    internal static string? SelectionOnOneLine(EditorPage page) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        var start = Math.Clamp(page.Editor.SelectionStart, 0, page.Lines.Length);
+        var length = Math.Clamp(page.Editor.SelectionLength, 0, page.Lines.Length - start);
+        if (length == 0) {
+            return null;
+        }
+
+        var selected = page.GetText(start, length);
+        return selected.Contains(ControlText.LineBreak, StringComparison.Ordinal) ? null : selected;
     }
 
     /// <summary>Finds the next or previous match and selects it, or says why not.</summary>
@@ -342,6 +338,7 @@ internal sealed class FindReplaceController {
             return;
         }
 
+        NoteMatchChosen();
         page.Select(match.Start, match.End);
         var wrapped = !result.IsWrapped ? null
             : forward
@@ -353,11 +350,22 @@ internal sealed class FindReplaceController {
         ShowMessage(shown ?? String.Empty);
         Dialog?.ShowMessage(shown ?? String.Empty);
         if (IsMatchAnnouncedFromEditor || IsFocusInDialog()) {
-            var lines = page.Lines;
-            var line = lines.GetLine(match.Start);
-            var lineText = page.GetText(lines.GetLineStart(line), lines.GetLineLength(line));
-            announcer.Announce(Join(shown, DescribeLine(line, lineText)), AnnouncementPriority.Medium);
+            AnnounceMatch(page, match.Start, shown);
         }
+    }
+
+    /// <summary>
+    /// Announces the line of the match at <paramref name="start"/> in <paramref name="page"/>, after
+    /// <paramref name="prefix"/>, such as that the search wrapped, in one announcement, so neither cuts the other off.
+    /// Next Search Result does it too, so both say a match in the same words.
+    /// </summary>
+    internal void AnnounceMatch(EditorPage page, int start, string? prefix) {
+        ArgumentNullException.ThrowIfNull(page);
+
+        var lines = page.Lines;
+        var line = lines.GetLine(start);
+        var lineText = page.GetText(lines.GetLineStart(line), lines.GetLineLength(line));
+        announcer.Announce(Join(prefix, Sentences.DescribeLine(line + 1, lineText, MaxShownLength)), AnnouncementPriority.Medium);
     }
 
     /// <summary>Whether the focus is in the dialog, shown, where the screen reader doesn't read the editor.</summary>
@@ -424,6 +432,5 @@ internal sealed class FindReplaceController {
     private static string? Join(string? first, string? second) =>
         first is null ? second
             : second is null ? first
-            // TRANSLATORS: Two sentences said one after the other, such as "Replaced." and "Line 12: x = 1".
-            : _p("two sentences", "{0} {1}", first, second);
+            : Sentences.Join(first, second);
 }

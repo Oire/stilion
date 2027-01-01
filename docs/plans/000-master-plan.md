@@ -17,7 +17,7 @@ The app is called Stilion, after *stilus*, the Roman writing tool that wrote wit
 the wax out with the other; a stylus also makes braille dots by hand. The word itself is coined. Its
 only command is `stilion`, on Windows and on the remote side alike, with no short form. Plume, Tengwa,
 Levitas, Ogma and Scriptum were considered and dropped for clashes with existing products or Tolkien's
-estate, and Punctum, the first name, after a trademark search (see Phase 2 below).
+estate, and Punctum, the first name, in Phase 2 (see below).
 
 ## Overview
 
@@ -63,15 +63,20 @@ v1 does five things:
   repository ready to go public, the bottom pane with notifications, the catalogs and the interface in
   French, German, Russian, Ukrainian and Hebrew (right to left), the `stilion` command, the installer
   (Inno Setup, as Ondine), NetSparkle updates, installers built by hand as 1.0.0.N and not distributed.
-  Note: the app was called Punctum until 2026-12-23. The trademark search (`docs/release/trademark-search.md`)
-  found close marks in software, so the user chose the new name, Stilion, and everything was renamed. The
-  repository is now `github.com/Oire/stilion`. The completed plans keep the old name, as they do the old
+  Note: the app was called Punctum until 2026-12-23, when the user chose the new name, Stilion, and everything was
+  renamed. The repository is now `github.com/Oire/stilion`. The completed plans keep the old name, as they do the old
   phase numbers.
   Done, and checked with an installed copy on 2026-12-23: the installer, a real update and a Windows notification.
   What is left to check by hand is in the plan's Post-completion.
-- [ ] **Phase 3: navigation and search** (`004-navigation-and-search.md`). The search pane with ripgrep, Quick Open, the command
+- [x] **Phase 3: navigation and search** (`completed/004-navigation-and-search.md`). The search pane with ripgrep, Quick Open, the command
   palette; ripgrep in the installer, downloaded on request when missing, and pinned tools kept current
-  by a weekly workflow. (Go to Symbol needs a language server and moves to Phase 4.)
+  by a weekly workflow. (Go to Symbol needs a language server and moves to Phase 4.) Built on 2026-12-24;
+  its numbers are in `docs/measurements.md`. The check by ear is still to do: plan 004's Post-completion.
+- [ ] **File associations** (`010-file-associations.md`). Added on 2026-12-30 (the user's decision), a small pull request
+  between Phase 3 and Phase 3a: a page in Settings to choose the files Stilion opens, offered as the installation ends.
+- [ ] **Phase 3a: large files in parts** (`009-large-files.md`). Added on 2026-12-24 (the user's decision), to come before
+  language servers; the later phases keep their numbers. A file over the part size stays on disk, and the editor
+  shows and edits one part of it at a time, for SQL dumps of 500 MB and more.
 - [ ] **Phase 4: language servers** (`005-language-servers.md`). The LSP client, completion, signature help, hover, go to
   definition, references, rename, diagnostics and the problems pane, semantic-token coloring, Go to
   Symbol, method navigation (F7, Shift+F7); the bundled servers in the installer, and the server

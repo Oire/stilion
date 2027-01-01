@@ -6,7 +6,7 @@ using static Oire.Stilion.Utils.Translation;
 namespace Oire.Stilion.Ui.Dialogs;
 
 /// <summary>
-/// Edit, Go to Line: asks for a line of the file, or a line and a column written <c>line:column</c>,
+/// Go, Go to Line: asks for a line of the file, or a line and a column written <c>line:column</c>,
 /// such as <c>12:5</c>, with the current line filled in and selected, and OK and Cancel. OK, or
 /// Enter, moves there and closes; a number out of range, or anything that isn't a number, keeps the
 /// dialog open and says why beside the field and through the screen reader. Escape cancels.
@@ -108,16 +108,26 @@ internal sealed class GoToLineDialog: Dialog {
 
     /// <summary>
     /// Asks for a line of <paramref name="page"/>'s text over <paramref name="parent"/>, and moves
-    /// the page's caret there (<see cref="EditorPage.GoToPosition"/>) before the dialog closes.
+    /// the page's caret there (<see cref="EditorPage.GoToPosition"/>) before the dialog closes. A page that has gone
+    /// meanwhile, as when a file still being read came in its place, has no caret to move: the dialog just closes.
     /// </summary>
+    /// <param name="parent">The window the dialog is over.</param>
+    /// <param name="page">The page whose caret moves.</param>
+    /// <param name="announcer">Says what's wrong with what was typed.</param>
+    /// <param name="going">Run just before the caret moves; null for nothing.</param>
     /// <returns>Whether the caret moved; false when the user canceled.</returns>
-    public static bool Ask(Window parent, EditorPage page, IAnnouncer announcer) {
+    public static bool Ask(Window parent, EditorPage page, IAnnouncer announcer, Action? going = null) {
         ArgumentNullException.ThrowIfNull(page);
 
         var lines = page.Lines;
         var currentLine = lines.GetLine(Math.Clamp(page.Editor.InsertionPoint, 0, lines.Length)) + 1;
-        using GoToLineDialog dialog = new(parent, lines, currentLine, announcer, page.GoToPosition);
-        return dialog.ShowModal() == StandardId.Ok;
+        using GoToLineDialog dialog = new(parent, lines, currentLine, announcer, position => {
+            if (!page.IsDisposed) {
+                going?.Invoke();
+                page.GoToPosition(position);
+            }
+        });
+        return dialog.ShowModal() == StandardId.Ok && !page.IsDisposed;
     }
 
     /// <summary>

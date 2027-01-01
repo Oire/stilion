@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using AwesomeAssertions;
+using Oire.Stilion.Engine.Utils;
 using Oire.Stilion.Engine.Workspaces;
 
 namespace Oire.Stilion.Engine.Tests.Workspaces;
@@ -24,16 +25,7 @@ public sealed class LocalWorkspaceTests: IAsyncDisposable {
 
     public async ValueTask DisposeAsync() {
         await workspace.DisposeAsync();
-        if (!Directory.Exists(root)) {
-            return;
-        }
-
-        // A read-only file would stop the delete on Windows.
-        foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) {
-            File.SetAttributes(file, FileAttributes.Normal);
-        }
-
-        Directory.Delete(root, recursive: true);
+        FolderDeleter.Delete(root);
     }
 
     [Fact]
@@ -94,6 +86,63 @@ public sealed class LocalWorkspaceTests: IAsyncDisposable {
 
         (await workspace.ReadFileAsync(path, Token)).Should().Equal("hello\n"u8.ToArray());
         Directory.GetFiles(root).Should().Equal([path], "the temporary file is renamed, not left behind");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(1024 * 1024)]
+    [InlineData((3 * 1024 * 1024) + 17)]
+    public async Task TellsHowMuchOfAFileItHasRead(int length) {
+        var path = Path.Combine(root, "large.bin");
+        var content = new byte[length];
+        new Random(length).NextBytes(content);
+        await File.WriteAllBytesAsync(path, content, Token);
+        ReadCounter progress = new();
+
+        var read = await workspace.ReadFileAsync(path, Token, progress);
+
+        read.AsSpan().SequenceEqual(content).Should().BeTrue();
+        progress.Counts.Should().BeInAscendingOrder().And.OnlyHaveUniqueItems();
+        progress.Counts.LastOrDefault().Should().Be(length);
+        progress.Counts.Count.Should().BeGreaterThanOrEqualTo(length / (1024 * 1024), "it's told as the file is read, not at the end");
+    }
+
+    [Fact]
+    public async Task StopsReadingWhenItsCanceled() {
+        var path = Path.Combine(root, "large.bin");
+        await File.WriteAllBytesAsync(path, new byte[4 * 1024 * 1024], Token);
+        using CancellationTokenSource canceling = new();
+        ReadCounter progress = new() { Counted = _ => canceling.Cancel() };
+
+        var read = () => workspace.ReadFileAsync(path, canceling.Token, progress);
+
+        await read.Should().ThrowAsync<OperationCanceledException>();
+        progress.Counts.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task SaysWhyAFileCannotBeReadToldOfOrNot() {
+        ReadCounter progress = new();
+
+        var missing = () => workspace.ReadFileAsync(Path.Combine(root, "missing.txt"), Token, progress);
+        var folder = () => workspace.ReadFileAsync(root, Token, progress);
+
+        (await missing.Should().ThrowAsync<WorkspaceException>()).Which.Error.Should().Be(WorkspaceError.NotFound);
+        (await folder.Should().ThrowAsync<WorkspaceException>()).Which.Error.Should().Be(WorkspaceError.Other);
+        progress.Counts.Should().BeEmpty();
+    }
+
+    // Linux gives the files of /proc no size, though they hold text.
+    [Fact]
+    public async Task ReadsAFileLongerThanItsSizeSays() {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux has such files.");
+        ReadCounter progress = new();
+
+        var read = await workspace.ReadFileAsync("/proc/self/status", Token, progress);
+
+        System.Text.Encoding.UTF8.GetString(read).Should().StartWith("Name:").And.EndWith("\n");
+        progress.Counts[^1].Should().Be(read.Length);
     }
 
     [Fact]
@@ -267,6 +316,21 @@ public sealed class LocalWorkspaceTests: IAsyncDisposable {
     }
 
     [Fact]
+    public async Task LeavesOutTheTemporaryFileOfASaveBeingWritten() {
+        IReadOnlyList<WorkspaceEntry> listed = [];
+        await using LocalWorkspace writing = new(root, recycleBin: null, temporary => {
+            var stream = LocalWorkspace.OpenTemporaryFile(temporary);
+            File.WriteAllText(Path.Combine(root, "other.tmp"), "");
+            listed = workspace.ListAsync(root, Token).GetAwaiter().GetResult();
+            return stream;
+        });
+
+        await writing.WriteFileAsync(Path.Combine(root, "a.txt"), "one"u8.ToArray(), Token);
+
+        listed.Select(entry => entry.Name).Should().Equal("other.tmp");
+    }
+
+    [Fact]
     public async Task ListsFilesWindowsHides() {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Hidden and System are Windows' attributes.");
         var path = Path.Combine(root, "desktop.ini");
@@ -332,6 +396,52 @@ public sealed class LocalWorkspaceTests: IAsyncDisposable {
         });
         folder!.Kind.Should().Be(WorkspaceEntryKind.Folder);
         missing.Should().BeNull();
+    }
+
+    // A share this computer doesn't have, as while its server restarts, or a folder that denies access: a file open from
+    // there isn't deleted.
+    [Fact]
+    public async Task NeverTakesWhatCantBeLookedAtForNothing() {
+        if (OperatingSystem.IsWindows()) {
+            await ShouldNotBeMissing(@"\\127.0.0.1\stilion-no-such-share\folder");
+            return;
+        }
+
+        var barred = Path.Combine(root, "barred");
+        var folder = Path.Combine(barred, "folder");
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "file.txt"), "text", Token);
+        using (new UnreadableFolder(barred)) {
+            await ShouldNotBeMissing(folder);
+        }
+    }
+
+    private async Task ShouldNotBeMissing(string folder) {
+        var file = Path.Combine(folder, "file.txt");
+        PathPresence.MayBeThere(file).Should().BeTrue();
+        Func<Task>[] operations = [
+            () => workspace.GetInfoAsync(file, Token),
+            () => workspace.GetInfoAsync(folder, Token),
+            () => workspace.ListAsync(folder, Token),
+            () => workspace.RenameAsync(file, Path.Combine(folder, "new.txt"), Token),
+            () => workspace.CreateFileAsync(Path.Combine(folder, "new.txt"), Token),
+            () => workspace.WriteFileAsync(file, "new"u8.ToArray(), Token),
+        ];
+        foreach (var operation in operations) {
+            (await operation.Should().ThrowAsync<WorkspaceException>()).Which.Error.Should().NotBe(WorkspaceError.NotFound);
+        }
+    }
+
+    [Fact]
+    public void OnlyWhatIsntThereIsMissing() {
+        var file = Path.Combine(root, "file.txt");
+        File.WriteAllText(file, "");
+
+        PathPresence.MayBeThere(file).Should().BeTrue();
+        PathPresence.MayBeThere(root).Should().BeTrue();
+        PathPresence.MayBeThere(Path.Combine(root, "missing.txt")).Should().BeFalse();
+        PathPresence.MayBeThere(Path.Combine(root, "missing", "missing.txt")).Should().BeFalse();
+        PathPresence.MayBeThere(Path.Combine(file, "under a file.txt")).Should().BeFalse();
     }
 
     [Fact]

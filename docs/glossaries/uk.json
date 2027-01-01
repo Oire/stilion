@@ -96,6 +96,15 @@
       "notes": "Plural. From Ondine's glossary"
     },
     {
+      "term": "download",
+      "translation": "завантажити",
+      "avoid": [
+        "скачати"
+      ],
+      "context": "To copy an update or a tool, such as ripgrep, from a server; also the noun",
+      "notes": "The noun is «завантаження»"
+    },
+    {
       "term": "installer",
       "translation": "програма встановлення",
       "context": "The program that installs Stilion",
@@ -219,6 +228,12 @@
       "term": "command",
       "translation": "команда",
       "context": "Something Stilion does, on a menu or by its shortcut"
+    },
+    {
+      "term": "command palette",
+      "translation": "палітра команд",
+      "context": "The dialog that lists every command of the menus, to find one by its name and run it",
+      "notes": "Feminine. VS Code's word, translated"
     },
     {
       "term": "shortcut",
@@ -499,6 +514,30 @@
       "notes": "«Знайти далі», «Знайти попереднє», as in Notepad++. The noun is «пошук», also for what is done in all the files of a folder"
     },
     {
+      "term": "search",
+      "translation": "шукати, пошук",
+      "context": "What is done in all the files of the open folder, and the panel's page for it",
+      "notes": "The button is «Знайти»"
+    },
+    {
+      "term": "result",
+      "translation": "результат",
+      "context": "A match a search found in the files of the open folder",
+      "notes": "5 результатів. In the open file, it's «збіг»"
+    },
+    {
+      "term": "Stop",
+      "translation": "Зупинити",
+      "context": "The button that ends a search while it runs, in the place of the one that starts it",
+      "notes": "As in «Пошук зупинено.»"
+    },
+    {
+      "term": "files to include, files to exclude",
+      "translation": "файли для включення, файли для виключення",
+      "context": "The search page's fields for the patterns of the only files to search, and of those not to",
+      "notes": "A pattern is «шаблон»"
+    },
+    {
       "term": "replace",
       "translation": "замінити",
       "context": "To put other text in place of a match"
@@ -510,6 +549,12 @@
       "notes": "VS Code's word. 5 збігів"
     },
     {
+      "term": "match, of a filter",
+      "translation": "збіг",
+      "context": "An item of a list that fits what is typed in the filter box over it, such as a file or a command",
+      "notes": "The same word as a match's in the text: «5 збігів»"
+    },
+    {
       "term": "match case, whole word",
       "translation": "враховувати регістр, лише цілі слова",
       "context": "Two of Find's check boxes",
@@ -519,6 +564,17 @@
       "term": "wrapped to the top, wrapped to the bottom",
       "translation": "пошук продовжено з початку, пошук продовжено з кінця",
       "context": "A search went past the end or the start of the file and went on from the other side"
+    },
+    {
+      "term": "wrapped to the first result, wrapped to the last result",
+      "translation": "продовжено з першого результату, продовжено з останнього результату",
+      "context": "Next Search Result went past the last result, or Previous Search Result past the first, and went on from the other end"
+    },
+    {
+      "term": "Go",
+      "translation": "Перехід",
+      "context": "The menu of the commands that go to a file, a line or a result of a search",
+      "notes": "A noun, as «Редагування» and «Вигляд»"
     },
     {
       "term": "regular expression",
@@ -582,6 +638,12 @@
       "translation": "Відкрити за допомогою Stilion",
       "context": "The command the installer can add to File Explorer's menu for files and folders",
       "notes": "Windows' own command is «Відкрити за допомогою»"
+    },
+    {
+      "term": "memory",
+      "translation": "пам'ять",
+      "context": "The computer's memory a program needs or that is free",
+      "notes": "Windows' word; «оперативна пам'ять» only where a disk could be meant"
     }
   ]
 }

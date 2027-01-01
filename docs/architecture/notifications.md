@@ -12,9 +12,18 @@ A notification is what the user may act on later rather than at once. The app ha
 - **A dialog** for a question that needs an answer now: save changes, delete a file, a file changed on disk while
   it's edited here.
 - **A notification** for what can wait, above all when there is something to do about it: an update, a tool or a
-  language server that is missing, a connection lost, a file auto save couldn't save.
+  language server that is missing, a connection lost, a file auto save couldn't save, a file changed on disk that
+  couldn't be loaded again.
 - **An announcement alone** (`IAnnouncer`) for the result of what the user just did, or why it can't be done. They
   are there to hear it, and it has nothing to come back to.
+- **A progress bar alone** for how far something has come, in the window that has the focus: it's the screen reader's to
+  read, as it does in any program, and words of Stilion's own would talk over it. Stilion says only the progress that no bar
+  in the focused window shows, as the number of results of a long search. So a bar:
+  - is Windows' own (`Gauge`), named by its label or its `AccessibleName`, and gets each percentage as it comes;
+  - moves without a percentage only until there is one: as it begins or ends that, it tells of 0%, so one shown in a window
+    that isn't about it starts and stops while it's hidden (`SearchPane.ShowSearching`);
+  - can be asked for its value: work on the GUI thread leaves it free after 100 ms at the most (`ProgressReader` asks, in
+    `LargeFileOpeningTests`).
 - **The log alone** for what went wrong in the background and needs nothing from the user, such as a daily update check
   that failed.
 
@@ -30,6 +39,8 @@ A notification is what the user may act on later rather than at once. The app ha
 - **`Window`** is the window it concerns, which alone lists it, and it goes when that window closes. Leave it null for
   what concerns every window.
 - When what it says is no longer so, whoever posted it dismisses it: auto save's failure goes once the file is saved.
+- What the user asked for may fail again while its notification is there. It isn't posted a second time, but the sentence
+  is said again, so the command never ends in silence (`RipgrepController.TellMissing`).
 
 ## Told once
 
@@ -72,5 +83,9 @@ window, what gives its first control the focus (F6 lands there), and what makes 
 - Its letters share Alt with the menu bar: `WindowCatalog` has the panel shown.
 - The panel's keys are the window's (`PaneNavigator`, `ChordHandler`): F6, Escape, Ctrl+K Up and Down. A page's own
   keys go through `MainWindow.HandleKey`, which its `CharHook` gives every key, as `NotificationsPane.HandleKey` does.
+- **Escape in a page's field goes back to the editor**, as from its other controls; only a tree's own rename field keeps it.
+- **Edit's commands work on the field with the focus** (`MainWindow.FocusedField`): wxWidgets leaves most of their
+  shortcuts to a field, but not Ctrl+Z when it has nothing to undo, nor Ctrl+Y, which would then change the editor's text.
 - A page that may be empty says so as the user comes to it (`NotificationsPane.FocusPage`): a screen reader reads an
   empty list as its name alone.
+- The Search page has its own rules, in `search.md`.

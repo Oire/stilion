@@ -19,7 +19,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 the Interface section's IntelliSense, method navigation and problems pane above all.
 
 **Written before Phases 1 to 3 landed.** This plan names types their plans (`002-local-editor-core.md`,
-`004-navigation-and-search.md`, or their copies in `completed/`) create: `IWorkspace`,
+`completed/004-navigation-and-search.md`) create: `IWorkspace`,
 `LocalWorkspace`, `EditorPage` (with its `Edited` event and `TextChangeTracker`), `Document`,
 `LineMap`, `CommandCatalog`, `EditorContextMenu`, `BottomPane`, `SearchPane`, `FilterListDialog`,
 `IAnnouncer`, `CapturingAnnouncer`, `SettingsService`, `SettingsDialog`, `ColoringController`,
@@ -29,7 +29,20 @@ the code and update this plan where they differ (mark the changes with "➕"). �
 (`NotificationCenter`) and the installer; Phase 3 built `tools.json`, `Update-Tools.ps1` and
 `ToolDownloader`, which this plan uses for the servers. ➕ What Phase 2 left for later phases (the panel's pages,
 strings and catalogs, letters, right to left, the tests' parts) is listed in Phase 3's plan
-(`004-navigation-and-search.md`, or its copy in `completed/`) and holds here too.
+(`completed/004-navigation-and-search.md`) and holds here too.
+
+➕ **What Phase 3 left for this one**, checked on 2026-12-24 (`docs/architecture/search.md` has the rules):
+
+- The commands go on the Go menu (`CommandMenu.Go`), whose letters taken so far are F, G, N and P in English; D, G, N and
+  V in German; F, G, P and S in French; Й, П, С and Ф in Russian; Й, Н, П and Ф in Ukrainian; ב, ל, מ and ק in Hebrew. The
+  letters of the panel's pages and of the notifications' buttons count too.
+- `FilterListDialog` is made to be derived from: its items are `FilterListItem`s, its texts `FilterListLabels`, and
+  `isLeftToRight` is for names and code. Go to Symbol's items keep the document's order until something is typed; then the
+  best match comes first, unless `FindMatches` is overridden, as in `LanguageDialog`.
+- F4 and Shift+F4 are `SearchController.GoAsync`, over `SearchResultTree.FindMatch` and its `Select`. Windows' tree tells
+  screen readers of an item selected from code wherever the focus is, so `Select` highlights it and selects it only once
+  the tree has the focus. The Problems and References pages need the same.
+- `ToolDownloader` and the installer take what `tools.json` pins. `ToolDownloader` extracts `.zip` and `.tar.gz` archives.
 
 ## Done when
 
@@ -184,7 +197,10 @@ strings and catalogs, letters, right to left, the tests' parts) is listed in Pha
   `IAnnouncer`; completion items are spoken only while the list is open and the user moves in it.
   Background work (diagnostics arriving, semantic tokens, underlines) is silent.
 - **F4 and Shift+F4** walk the bottom pane's current result list, whichever of Search and References
-  was filled last (a small `IResultList` both pages implement).
+  was filled last (a small `IResultList` both pages implement). ➕ In the code they are `CommandId.NextSearchResult` and
+  `PreviousSearchResult`, "Next Search Result" and "Previous Search Result", and `SearchController.GoAsync` does the work:
+  its order, its wrapping, what it says and the file it no longer waits for go to what both pages share, and the commands'
+  names are chosen again then.
 
 ## Development approach
 
@@ -471,7 +487,8 @@ strings and catalogs, letters, right to left, the tests' parts) is listed in Pha
   `src/Stilion/Lsp/ProblemSoundPlayer.cs`, `src/Stilion/Sounds/problem.wav` (embedded)
 - Create: `src/Stilion/Services/Configuration/IntelliSenseSettings.cs` (with its first setting,
   `problemSound`)
-- Modify: `CommandCatalog.cs`, `src/Stilion/Ui/Panes/BottomPane.cs`, ➕
+- Modify: ➕ `src/Stilion/Ui/MainWindow.cs` (the commands, and the page, which `BottomPane.Add` takes: neither
+  `CommandCatalog.cs` nor `BottomPane.cs` changes for one), ➕
   `src/Stilion/Services/Configuration/AppSettings.cs` (the `intelliSense` section)
 - Create: `tests/Stilion.Tests/Ui/Panes/ProblemsPaneTests.cs`, `tests/Stilion.Tests/Lsp/ProblemNavigatorTests.cs`
 
@@ -617,7 +634,7 @@ strings and catalogs, letters, right to left, the tests' parts) is listed in Pha
   A location outside the folder still opens through the workspace (a framework's source, for example),
   read-only if it can't be written.
 - [ ] Go, Find All References (Shift+F12): fills `ReferencesPane`, a bottom pane page shaped like the
-  search results (files as roots with counts, references as "Line 12: preview"), and announces "N
+  search results (files as roots with counts, references as "preview, line 12, column 5", ➕ 2027-01-01), and announces "N
   references in M files." once. Enter opens a reference with it selected.
 - [ ] `IResultList`: the search and references pages both implement it; F4 and Shift+F4 walk the one
   filled last, as the Decisions say.

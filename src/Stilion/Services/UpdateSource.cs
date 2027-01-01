@@ -25,6 +25,12 @@ internal sealed record UpdateSource {
     /// Whether an address may be read, asked before every request, redirections included: HTTPS alone. Tests
     /// allow their own server on this computer.
     /// </summary>
-    public Func<Uri, bool> IsAllowed { get; init; } =
-        static address => address.IsAbsoluteUri && address.Scheme == Uri.UriSchemeHttps;
+    public Func<Uri, bool> IsAllowed { get; init; } = IsHttps;
+
+    /// <summary>Whether <paramref name="address"/> is an HTTPS one, the only kind Stilion reads anything from.</summary>
+    public static bool IsHttps(Uri address) {
+        ArgumentNullException.ThrowIfNull(address);
+
+        return address.IsAbsoluteUri && address.Scheme == Uri.UriSchemeHttps;
+    }
 }

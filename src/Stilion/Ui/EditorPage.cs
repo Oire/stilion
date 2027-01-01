@@ -8,6 +8,7 @@ using Oire.Stilion.Engine.EditorConfig;
 using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Utils.Constants;
+using Serilog;
 using TextMateSharp.Grammars;
 using WxKit;
 using static Oire.Stilion.Utils.Translation;
@@ -51,6 +52,7 @@ internal sealed class EditorPage: Panel {
     private readonly GrammarCatalog catalog;
     private readonly TextColorizer colorizer;
     private readonly TextChangeTracker changes = new(String.Empty);
+    private readonly ILogger logger = Log.ForContext<EditorPage>();
     private ThemeColors theme;
     private IGrammar? grammar;
     private ColoringController? coloring;
@@ -151,9 +153,9 @@ internal sealed class EditorPage: Panel {
     internal TextCtrl Editor { get; }
 
     /// <summary>
-    /// How many times the text changed since the page was made: once for each <see cref="Edited"/>,
-    /// and for text put in with <see cref="SetText"/>. A save compares it before and after its write
-    /// to know whether the text it wrote is still the text shown.
+    /// How many times the text changed since the page was made: once for each edit, one there was too little memory to
+    /// find included (<see cref="IsBehind"/>), and for text put in with <see cref="SetText"/>. A save compares it before
+    /// and after its write to know whether the text it wrote is still the text shown.
     /// </summary>
     internal int EditCount { get; private set; }
 
@@ -226,15 +228,33 @@ internal sealed class EditorPage: Panel {
     /// <summary>
     /// The text's lines as the file has them, split at <c>\n</c> alone, kept up to date with each
     /// edit before <see cref="Edited"/> is raised: every line and column the user sees comes from here.
-    /// The change tracker keeps them, the same object for the page's life.
+    /// The change tracker keeps them, the same object for the page's life. While the page <see cref="IsBehind"/>, they are
+    /// those of the text before.
     /// </summary>
     internal LineMap Lines => changes.Lines;
 
     /// <summary>
     /// The text as the editor holds it, its line breaks <c>\n</c>, kept up to date with each edit
-    /// before <see cref="Edited"/> is raised. Each read builds the string anew.
+    /// before <see cref="Edited"/> is raised. Each read builds the string anew, and first catches up with the editor if
+    /// the page <see cref="IsBehind"/> (<see cref="CatchUp"/>): it's never an older text.
     /// </summary>
-    internal string Text => changes.Text;
+    /// <exception cref="OutOfMemoryException">It's a large one, and there's too little memory.</exception>
+    internal string Text {
+        get {
+            CatchUp();
+            return changes.Text;
+        }
+    }
+
+    /// <summary>
+    /// Whether the editor holds an edit the page couldn't find, since comparing the whole text takes more memory than was
+    /// free: <see cref="Lines"/> and <see cref="GetText"/> are of the text before it, and <see cref="Edited"/> wasn't
+    /// raised. The next edit, or <see cref="CatchUp"/>, finds both as one change.
+    /// </summary>
+    internal bool IsBehind { get; private set; }
+
+    /// <summary>Called before the editor's whole text is read to find an edit; null for nothing. Tests have it fail.</summary>
+    internal Action? BeforeReadingWhole { get; set; }
 
     /// <summary>
     /// How many edits the page found by reading only around the selection, never the whole text
@@ -382,6 +402,75 @@ internal sealed class EditorPage: Panel {
         UseLanguage(catalog.FindLanguage(fileName));
         // The control knows only \n, which keeps its positions and Value's in step.
         SetText(ToControlLineBreaks(text));
+        ShowAsOpened();
+        if (takeFocus) {
+            Editor.SetFocus();
+        }
+    }
+
+    /// <summary>
+    /// Does what <see cref="ShowText"/> does for a large text, in pieces, with the GUI thread free in between, so a dialog
+    /// can show how far it has come and be canceled, and the window goes on working. For a new page that isn't on a tab
+    /// yet (<see cref="EditorTabs.CreatePage"/>): until it ends, the text, the lines and the undo history are none's. The
+    /// focus stays where it is.
+    /// </summary>
+    /// <param name="text">The file's text; its line breaks may be <c>\r\n</c>, <c>\r</c> or <c>\n</c>.</param>
+    /// <param name="fileName">The file's name, which its language goes by, as in <see cref="ShowText"/>.</param>
+    /// <param name="turn">
+    /// About how long the GUI thread may be taken at once. Each time it's let go takes some 15 ms more, so a user who only
+    /// waits is served better by a longer one, and one who types meanwhile by a shorter one.
+    /// </param>
+    /// <param name="filled">Told what share of the text is in, from 0 to 1, after each turn; null to tell nobody.</param>
+    /// <param name="cancellationToken">Stops it, as closing the window must; the page is of no use then.</param>
+    /// <returns>Whether the editor holds the text as it is, its line breaks aside: RichEdit changes some characters.</returns>
+    internal async Task<bool> FillAsync(
+        string text,
+        string fileName,
+        TimeSpan turn,
+        Action<double>? filled,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(fileName);
+
+        if (Editor.LastPosition > 0) {
+            throw new InvalidOperationException("Only a new page's editor is filled in pieces.");
+        }
+
+        coloring?.Dispose();
+        coloring = null;
+        UseLanguage(catalog.FindLanguage(fileName));
+        Document.IsIncomplete = true;
+        var given = await Task.Run(() => ToControlLineBreaks(text), cancellationToken);
+        using TextFiller filler = new(Editor, given, textFont, theme.DefaultForeground);
+        var started = Stopwatch.GetTimestamp();
+        while (!filler.IsDone) {
+            BeforePiece?.Invoke();
+            filler.PutNext();
+            if (Stopwatch.GetElapsedTime(started) >= turn) {
+                filled?.Invoke(filler.Share);
+                // Not a turn of the loop alone: what's posted comes before keys, painting and timers.
+                await Task.Delay(1, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                started = Stopwatch.GetTimestamp();
+            }
+        }
+
+        var held = filler.Finish();
+        await Task.Run(() => changes.Reset(held), cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        EditCount++;
+        SetTabStop();
+        ShowAsOpened();
+        Document.IsIncomplete = false;
+        return ReferenceEquals(held, given);
+    }
+
+    /// <summary>
+    /// Makes the text just put in a file's just opened: unmodified, with nothing to undo, the insertion point at the start,
+    /// and colored.
+    /// </summary>
+    private void ShowAsOpened() {
         Editor.EmptyUndoBuffer();
         // Nothing can come back in a font from before.
         hasFontChanged = false;
@@ -390,9 +479,6 @@ internal sealed class EditorPage: Panel {
         RememberSelection();
         canRedo = false;
         Restart();
-        if (takeFocus) {
-            Editor.SetFocus();
-        }
     }
 
     /// <summary>
@@ -482,20 +568,55 @@ internal sealed class EditorPage: Panel {
     /// from it. Colors nothing: the controller's <see cref="ColoringController.Load"/> does, and so
     /// does <see cref="ShowText"/>.
     /// </summary>
+    /// <remarks>
+    /// When it fails, as when the memory runs out, the text before is gone, and the new one is there in part. The page is
+    /// then left empty and unmodified, and its document <see cref="Documents.Document.IsIncomplete"/>, so nothing saves or
+    /// backs up what it shows until a whole text goes in. <see cref="DocumentService"/> closes its tab.
+    /// </remarks>
     /// <param name="text">The text, its line breaks <c>\n</c> alone.</param>
     internal void SetText(string text) {
         ArgumentNullException.ThrowIfNull(text);
 
-        Editor.ChangeValue(text);
-        EditCount++;
-        changes.Reset(Editor.Value);
-        RememberSelection();
-        canRedo = Editor.CanRedo;
-        // New text comes in the control's own font, which isn't the editor's, and with RichEdit's own
-        // tab stop.
-        SetTabStop();
-        ApplyFont(0, Editor.LastPosition);
+        Document.IsIncomplete = true;
+        try {
+            var held = text;
+            if (text.Length == 0) {
+                Editor.ChangeValue(text);
+            } else {
+                using TextFiller filler = new(Editor, text, textFont, theme.DefaultForeground);
+                while (!filler.IsDone) {
+                    BeforePiece?.Invoke();
+                    filler.PutNext();
+                }
+
+                held = filler.Finish();
+            }
+
+            changes.Reset(held);
+            // New text comes with RichEdit's own tab stop.
+            SetTabStop();
+            Document.IsIncomplete = false;
+        } finally {
+            if (Document.IsIncomplete) {
+                Editor.ChangeValue(String.Empty);
+                Editor.EmptyUndoBuffer();
+                Editor.IsModified = false;
+                changes.Reset(String.Empty);
+            }
+
+            // Whatever was missed is of the text before.
+            IsBehind = false;
+            EditCount++;
+            RememberSelection();
+            canRedo = Editor.CanRedo;
+        }
     }
+
+    /// <summary>
+    /// Called before each piece of a text goes in (<see cref="TextFiller"/>), and before a reloaded file's does
+    /// (<see cref="ReloadText"/>) or a tidied one's (<see cref="ApplyTidied"/>); null for nothing. Tests have it fail.
+    /// </summary>
+    internal Action? BeforePiece { get; set; }
 
     /// <summary>
     /// Takes what the document's <c>.editorconfig</c> files say: the document keeps it for saving
@@ -545,6 +666,9 @@ internal sealed class EditorPage: Panel {
     /// </summary>
     /// <param name="text">The file's text; its line breaks may be <c>\r\n</c>, <c>\r</c> or <c>\n</c>.</param>
     /// <returns>Whether the text changed: false when it was the same.</returns>
+    /// <exception cref="OutOfMemoryException">
+    /// There was too little memory. The editor may hold the new text all the same, modified (<see cref="IsBehind"/>).
+    /// </exception>
     internal bool ReloadText(string text) {
         ArgumentNullException.ThrowIfNull(text);
 
@@ -576,12 +700,16 @@ internal sealed class EditorPage: Panel {
         }
 
         try {
+            BeforePiece?.Invoke();
             ReplaceRange(prefix, oldText.Length - suffix, newText[prefix..^suffix]);
         } finally {
             if (wasReadOnly) {
                 Editor.IsEditable = false;
             }
         }
+
+        // What the edit's own event throws never comes here.
+        CatchUp();
 
         var newStart = PositionOf(startLine, startColumn);
         var newEnd = Math.Max(newStart, PositionOf(endLine, endColumn));
@@ -603,7 +731,7 @@ internal sealed class EditorPage: Panel {
     /// The position of <paramref name="column"/>, counted from 0, on text line <paramref name="line"/>,
     /// each taken to the nearest the text has.
     /// </summary>
-    private int PositionOf(int line, int column) {
+    internal int PositionOf(int line, int column) {
         var lines = Lines;
         var shown = Math.Min(line, lines.LineCount - 1);
         return lines.GetLineStart(shown) + Math.Min(column, lines.GetLineLength(shown));
@@ -614,12 +742,16 @@ internal sealed class EditorPage: Panel {
     /// <c>insert_final_newline</c>, <see cref="SaveTidier"/>), as one undoable edit, the selection
     /// kept on the same text. The text must be the one <paramref name="tidied"/> was made from.
     /// </summary>
+    /// <exception cref="OutOfMemoryException">
+    /// There was too little memory. The editor may hold the tidied text all the same, modified (<see cref="IsBehind"/>).
+    /// </exception>
     internal void ApplyTidied(TidiedText tidied) {
         ArgumentNullException.ThrowIfNull(tidied);
 
         var start = Editor.SelectionStart;
         var end = start + Editor.SelectionLength;
         var replacement = tidied.Replacement;
+        BeforePiece?.Invoke();
         ReplaceRange(replacement.Start, replacement.End, replacement.Text);
         var newStart = tidied.MapPosition(start);
         var newEnd = tidied.MapPosition(end);
@@ -628,6 +760,8 @@ internal sealed class EditorPage: Panel {
         }
 
         RememberSelection();
+        // What the edit's own event throws never comes here.
+        CatchUp();
     }
 
     /// <summary>
@@ -702,7 +836,8 @@ internal sealed class EditorPage: Panel {
     /// the selection (<see cref="TryFindChangeNearSelection"/>), which costs the same in a file of
     /// any size. Anything else, an undo or a redo, a drop, text written by code elsewhere, and an
     /// edit that turns out not to lie around the selection, is found by comparing the whole text,
-    /// which costs about 6.5 ms per megabyte.
+    /// which costs about 6.5 ms per megabyte. That takes several times the text's size in memory: when there's too little,
+    /// the edit is counted, but not found yet (<see cref="IsBehind"/>). What is thrown here reaches nobody but the log.
     /// </remarks>
     private void OnTextChanged(object? sender, CommandEventArgs e) {
         e.Skip();
@@ -718,23 +853,36 @@ internal sealed class EditorPage: Panel {
         var isExpected = isEditExpected;
         isEditExpected = false;
 
+        // An edit missed before this one is found with it, and may have brought other formats back.
+        isUndoOrRedo |= IsBehind;
+
         string? value = null;
         TextChange? change;
-        if (kind != EditKind.Edit) {
-            // Exactly what the undo or the redo changed, which the announcement says: the selection
-            // it left has nothing to do with it, and the formats it brings back, wider than any
-            // change, make coloring take every line in view for changed anyway.
-            value = Editor.Value;
-            change = changes.Update(value);
-        } else if (!isUndoOrRedo && isExpected && TryFindChangeNearSelection(out change)) {
-            EditsFoundNearSelection++;
-        } else {
-            value = Editor.Value;
-            change = changes.Update(value, selectionStart, selectionLength);
+        try {
+            if (kind != EditKind.Edit || IsBehind) {
+                // Exactly what the undo or the redo changed, which the announcement says: the selection
+                // it left has nothing to do with it, and the formats it brings back, wider than any
+                // change, make coloring take every line in view for changed anyway.
+                value = ReadWhole();
+                change = changes.Update(value);
+            } else if (!isUndoOrRedo && isExpected && TryFindChangeNearSelection(out change)) {
+                EditsFoundNearSelection++;
+            } else {
+                value = ReadWhole();
+                change = changes.Update(value, selectionStart, selectionLength);
+            }
+        } catch (OutOfMemoryException error) {
+            logger.Error(error, "Too little memory to find an edit of {Name}; it's looked for again later", DocumentName);
+            IsBehind = true;
+            // The text did change: a backup or a save made before is of an older one.
+            EditCount++;
+            RememberSelection();
+            return;
         }
 
+        IsBehind = false;
         if (change is not null && kind == EditKind.Edit) {
-            change = changes.IncludeSlide(change);
+            change = IncludeSlide(change);
         }
 
         RememberSelection();
@@ -743,10 +891,71 @@ internal sealed class EditorPage: Panel {
             return;
         }
 
+        EditCount++;
+        RaiseEdited(change, kind, isUndoOrRedo, value, started);
+    }
+
+    /// <summary>The editor's whole text, to find an edit in.</summary>
+    private string ReadWhole() {
+        BeforeReadingWhole?.Invoke();
+        return Editor.Value;
+    }
+
+    /// <summary>
+    /// <paramref name="change"/> with its slide, which only coloring needs: without it when there's too little memory, as in
+    /// one very long line, since the change is in the text and the lines already.
+    /// </summary>
+    private TextChange IncludeSlide(TextChange change) {
+        try {
+            return changes.IncludeSlide(change);
+        } catch (OutOfMemoryException error) {
+            logger.Warning(error, "Too little memory for all of an edit of {Name}; its colors may be wrong", DocumentName);
+            return change;
+        }
+    }
+
+    /// <summary>
+    /// Finds the edits there was too little memory for (<see cref="IsBehind"/>), as one change, and raises
+    /// <see cref="Edited"/> for them; does nothing when there are none. <see cref="EditCount"/> has them already.
+    /// </summary>
+    /// <exception cref="OutOfMemoryException">There's too little memory still.</exception>
+    internal void CatchUp() {
+        if (!IsBehind) {
+            return;
+        }
+
+        var started = Stopwatch.GetTimestamp();
+        var value = ReadWhole();
+        var change = changes.Update(value);
+        IsBehind = false;
+        // One of them may have been an undo, which brings other formats back.
+        RaiseEdited(change, EditKind.Edit, isUndoOrRedo: true, value, started);
+    }
+
+    /// <summary><see cref="CatchUp"/>, for a key, which has nobody to tell of a failure but the log.</summary>
+    /// <returns>Whether the page has the editor's text; false when there's too little memory still.</returns>
+    internal bool TryCatchUp() {
+        try {
+            CatchUp();
+            return true;
+        } catch (OutOfMemoryException error) {
+            logger.Error(error, "Too little memory still to find an edit of {Name}", DocumentName);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Raises <see cref="Edited"/> for an edit found, then gives the text it wrote the color and the font it may lack.
+    /// </summary>
+    /// <param name="change">What changed; null for an undo or a redo that left the text the same.</param>
+    /// <param name="kind">Whether it was an undo or a redo.</param>
+    /// <param name="isUndoOrRedo">Whether it may have been one.</param>
+    /// <param name="value">The whole text after it, or null when it wasn't read.</param>
+    /// <param name="started">When the page began to handle it.</param>
+    private void RaiseEdited(TextChange? change, EditKind kind, bool isUndoOrRedo, string? value, long started) {
         var edited = value is null
             ? new EditedEventArgs(change, kind, isUndoOrRedo, () => changes.Text, started)
             : new EditedEventArgs(change, kind, isUndoOrRedo, value, started);
-        EditCount++;
         Edited?.Invoke(this, edited);
         edited.EndRaising();
         if (coloring is null) {

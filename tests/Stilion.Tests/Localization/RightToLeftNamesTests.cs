@@ -43,7 +43,7 @@ public sealed class RightToLeftNamesTests: IDisposable {
         File.WriteAllText(Path.Combine(project, "z.txt"), "z\n");
     }
 
-    public void Dispose() => Directory.Delete(top, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(top);
 
     /// <summary>Runs <paramref name="body"/> with a main window in Hebrew that has the folder open.</summary>
     private Task WithWindow(Func<MainWindow, CapturingAnnouncer, Task> body) => Gui.Run(async () => {
@@ -103,7 +103,7 @@ public sealed class RightToLeftNamesTests: IDisposable {
     public Task TheTabsAreBareAndTheTitleTheWindowMenuAndTheStatusBarHaveMarks() => WithWindow(async (window, _) => {
         await window.OpenFileAsync(window.Workspace!, Node(window, ".editorconfig").Path);
         window.Tabs.Book.GetPageText(window.Tabs.Book.SelectedIndex).Should().Be(".editorconfig");
-        (NativeMethods.GetWindowLongPtr(window.Tabs.Book.NativeHandle, EditStyle.GwlExStyle) & EditStyle.WsExRtlReading)
+        (NativeMethods.GetWindowLongPtr(window.Tabs.Book.NativeHandle, NativeWindowStyle.GwlExStyle) & NativeWindowStyle.WsExRtlReading)
             .Should().NotBe(0);
         window.Title.Should().Be($"{Mark}.editorconfig - project - Stilion");
         var item = window.MenuBar!.Menus.SelectMany(static menu => menu.Items)
@@ -145,7 +145,7 @@ public sealed class RightToLeftNamesTests: IDisposable {
     });
 
     [Fact]
-    public Task TheLanguagesAreFoundByWhatIsTyped() => Gui.Run(async () => {
+    public Task TheLanguagesAreFoundByWhatIsTyped() => Gui.Run(() => {
         using InterfaceLanguageScope scope = new("he");
         CodeLanguage[] languages = [
             new GrammarCatalog().Languages.Single(static language => language.Name == "C#"),
@@ -155,17 +155,48 @@ public sealed class RightToLeftNamesTests: IDisposable {
         using LanguageDialog dialog = new(parent, languages, null, new CapturingAnnouncer());
         try {
             dialog.List.Items.Should().Equal("טקסט רגיל", "C#", "C++");
-            (NativeMethods.GetWindowLongPtr(dialog.List.NativeHandle, EditStyle.GwlExStyle) & EditStyle.WsExRtlReading)
+            (NativeMethods.GetWindowLongPtr(dialog.List.NativeHandle, NativeWindowStyle.GwlExStyle) & NativeWindowStyle.WsExRtlReading)
                 .Should().NotBe(0);
             dialog.ShowWithoutActivating();
             dialog.List.SetFocus();
 
             KeyPresser.Type(dialog.List.NativeHandle, 'C');
-            await Gui.WaitUntil(() => dialog.List.SelectedIndex == 1);
 
-            dialog.Filter.Value = "C#";
+            dialog.Filter.Value.Should().Be("C");
+            dialog.List.Items.Should().Equal("C#", "C++");
+
+            dialog.List.SetFocus();
+            KeyPresser.Type(dialog.List.NativeHandle, '#');
+
+            dialog.Filter.Value.Should().Be("C#");
             dialog.List.Items.Should().Equal("C#");
             LanguageDialog.NameOf(languages[0] with { ImportFolder = project }).Should().Be("C# (יובאה)");
+        } finally {
+            parent.Destroy();
+        }
+    });
+
+    // Commands with their shortcuts read right to left; files and their folders are bare, and read left to right.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task AListWithAFilterShowsBothTextsWhole(bool isLeftToRight) => Gui.Run(() => {
+        using InterfaceLanguageScope scope = new("he");
+        Frame parent = new(null, nameof(RightToLeftNamesTests));
+        try {
+            using FilterListDialog dialog = new(
+                parent,
+                new FilterListLabels("a", "&b", "&c", "c"),
+                [new FilterListItem("הגדרות", "Ctrl+,"), new FilterListItem(".gitignore", ".github")],
+                new CapturingAnnouncer(),
+                isLeftToRight: isLeftToRight
+            );
+
+            dialog.List.Items.Should().Equal(isLeftToRight
+                ? ["הגדרות, Ctrl+,", ".gitignore, .github"]
+                : [$"הגדרות, Ctrl+,{Mark}", $".gitignore, {Mark}.github"]);
+            var style = NativeMethods.GetWindowLongPtr(dialog.List.NativeHandle, NativeWindowStyle.GwlExStyle) & NativeWindowStyle.WsExRtlReading;
+            (style != 0).Should().Be(isLeftToRight);
         } finally {
             parent.Destroy();
         }
@@ -194,7 +225,7 @@ public sealed class RightToLeftNamesTests: IDisposable {
         WindowCatalog.WithDialogs((_, dialog) => {
             if (dialog is SettingsDialog settings) {
                 foreach (var choice in (Choice[])[settings.Appearance.LightTheme, settings.Appearance.DarkTheme, settings.Appearance.FixedTheme]) {
-                    (NativeMethods.GetWindowLongPtr(choice.NativeHandle, EditStyle.GwlExStyle) & EditStyle.WsExRtlReading)
+                    (NativeMethods.GetWindowLongPtr(choice.NativeHandle, NativeWindowStyle.GwlExStyle) & NativeWindowStyle.WsExRtlReading)
                         .Should().NotBe(0);
                     choice.Items.Should().NotContain(static name => name.Contains(Mark, StringComparison.Ordinal));
                 }

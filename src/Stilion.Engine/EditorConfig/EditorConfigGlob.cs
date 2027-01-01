@@ -27,7 +27,7 @@ namespace Oire.Stilion.Engine.EditorConfig;
 /// A glob with a <c>/</c> in it matches paths relative to the folder of its <c>.editorconfig</c>, a
 /// leading <c>/</c> making no difference; any other matches a file name at any depth below it. A
 /// glob ending in <c>/</c> matches no file. Matching takes letter case into account, as the cores
-/// do. A glob that makes no valid pattern, such as <c>[z-a]</c>, matches nothing.
+/// do, unless told otherwise. A glob that makes no valid pattern, such as <c>[z-a]</c>, matches nothing.
 /// </para>
 /// </remarks>
 public sealed partial class EditorConfigGlob {
@@ -39,7 +39,8 @@ public sealed partial class EditorConfigGlob {
 
     /// <summary>Makes the glob of the section named <paramref name="pattern"/>.</summary>
     /// <param name="pattern">The section's name, between its square brackets.</param>
-    public EditorConfigGlob(string pattern) {
+    /// <param name="ignoreCase">Whether letter case is ignored, for a use of these globs outside EditorConfig.</param>
+    public EditorConfigGlob(string pattern, bool ignoreCase = false) {
         ArgumentNullException.ThrowIfNull(pattern);
 
         Pattern = pattern;
@@ -50,7 +51,9 @@ public sealed partial class EditorConfigGlob {
         try {
             regex = new Regex(
                 "^" + Translate(full, numberRanges) + @"\z",
-                RegexOptions.CultureInvariant | RegexOptions.Singleline,
+                RegexOptions.CultureInvariant
+                    | RegexOptions.Singleline
+                    | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None),
                 MatchTimeout
             );
         } catch (ArgumentException) {
@@ -61,6 +64,9 @@ public sealed partial class EditorConfigGlob {
 
     /// <summary>The section's name, as the file has it.</summary>
     public string Pattern { get; }
+
+    /// <summary>Whether the glob makes a valid pattern; one that doesn't, such as <c>[z-a]</c>, matches nothing.</summary>
+    public bool IsValid => regex is not null;
 
     /// <summary>
     /// Whether the glob matches <paramref name="relativePath"/>, a file's path relative to the folder
@@ -219,12 +225,13 @@ public sealed partial class EditorConfigGlob {
                 character = glob[++position];
             }
 
-            if (Char.IsLetterOrDigit(character) || (character == '-' && !isEscaped)) {
-                // A dash makes a range, as in [a-z].
-                result.Append(character);
-            } else {
-                result.Append('\\').Append(character);
+            // Only these say something in a set of a regular expression, which refuses a backslash before others, such as
+            // "_". A dash makes a range, as in [a-z].
+            if (character is '\\' or '[' or ']' or '^' || (character == '-' && isEscaped)) {
+                result.Append('\\');
             }
+
+            result.Append(character);
         }
 
         result.Append(']');

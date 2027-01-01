@@ -43,6 +43,7 @@ public sealed class TextDirectionTests {
         }
 
         WindowCatalog.WithMainWindow(window => Check("Main window", window));
+        WindowCatalog.WithSearchPage(window => Check("Search page", window));
         WindowCatalog.WithDialogs(Check);
 
         others.Should().BeEmpty();
@@ -59,12 +60,20 @@ public sealed class TextDirectionTests {
                 FindDialog find => [find.FindField, find.ReplaceField],
                 GoToLineDialog goTo => [goTo.Field],
                 NameDialog names => [names.Field],
-                LanguageDialog language => [language.Filter],
+                // The names of commands are in Hebrew.
+                CommandPaletteDialog => [],
+                FilterListDialog list => [list.Filter],
                 SettingsDialog settings => [settings.Files.Excludes],
                 _ => [],
             };
             foreach (var field in fields) {
                 IsLeftToRight(field).Should().BeTrue($"a field of {name}");
+            }
+        });
+        WindowCatalog.WithSearchPage(window => {
+            var page = window.SearchPane;
+            foreach (var field in (TextCtrl[])[page.QueryField!, page.IncludeField!, page.ExcludeField!]) {
+                IsLeftToRight(field).Should().BeTrue("a field of the search page");
             }
         });
     });
@@ -74,11 +83,16 @@ public sealed class TextDirectionTests {
     public Task AnyOtherFieldIsRightToLeftInHebrew() => Gui.Run(() => {
         using var scope = ScopeOf("he");
 
+        var palettes = 0;
         WindowCatalog.WithDialogs((_, dialog) => {
             if (dialog is UpdateDialog update) {
                 IsLeftToRight(update.Notes).Should().BeFalse("the release notes are in Hebrew");
+            } else if (dialog is CommandPaletteDialog palette) {
+                IsLeftToRight(palette.Filter).Should().BeFalse("the names of commands are in Hebrew");
+                palettes++;
             }
         });
+        palettes.Should().Be(1);
     });
 
     [Theory]
@@ -165,9 +179,9 @@ public sealed class TextDirectionTests {
     /// </summary>
     private static bool IsLeftToRight(TextCtrl field) {
         // WinUser.h: WS_EX_LAYOUTRTL, WS_EX_RIGHT; ES_CENTER and ES_RIGHT.
-        const long Mirrored = 0x00400000 | 0x1000 | EditStyle.WsExRtlReading;
+        const long Mirrored = 0x00400000 | 0x1000 | NativeWindowStyle.WsExRtlReading;
         const long Aligned = 0x0003;
-        return (NativeMethods.GetWindowLongPtr(field.NativeHandle, EditStyle.GwlExStyle) & Mirrored) == 0
+        return (NativeMethods.GetWindowLongPtr(field.NativeHandle, NativeWindowStyle.GwlExStyle) & Mirrored) == 0
             && (NativeMethods.GetWindowLongPtr(field.NativeHandle, NativeMethods.GwlStyle) & Aligned) == 0;
     }
 }

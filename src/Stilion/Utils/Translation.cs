@@ -31,6 +31,13 @@ internal static class Translation {
     /// </summary>
     public static string _p(string context, string text, params object[] values) => Gettext._p(context, text, Shown(values));
 
+    /// <summary>
+    /// The form of a string for <paramref name="count"/>, in the sense <paramref name="context"/> gives it, with
+    /// <paramref name="values"/> in place of its placeholders.
+    /// </summary>
+    public static string _pn(string context, string singular, string plural, long count, params object[] values) =>
+        Gettext._pn(context, singular, plural, count, Shown(values));
+
     private static object[] Shown(object[] values) => RightToLeftText.IsOn
         ? [.. values.Select(static value => value is string text ? RightToLeftText.Show(text) : value)]
         : values;

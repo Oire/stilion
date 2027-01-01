@@ -8,7 +8,8 @@ namespace Oire.Stilion.Coloring.Tom;
 
 /// <summary>
 /// A RichEdit text control's Text Object Model document, for what WxKit doesn't offer: replacing a
-/// range of text as one undoable edit without moving the selection (<see cref="Replace"/>). Held only
+/// range of text as one undoable edit without moving the selection (<see cref="Replace"/>), and keeping the control from
+/// laying it out meanwhile (<see cref="Freeze"/>). Held only
 /// while it's used, and released with <see cref="Dispose"/>.
 /// </summary>
 /// <remarks>
@@ -102,6 +103,16 @@ internal sealed class TomDocument: IDisposable {
             Release(range);
         }
     }
+
+    /// <summary>
+    /// Has the control neither lay out nor draw what changes, however often the event loop runs, until
+    /// <see cref="Unfreeze"/>; disposing of this object doesn't end it. The text, its length and its format can be read
+    /// meanwhile.
+    /// </summary>
+    public void Freeze() => Document.Freeze();
+
+    /// <summary>Ends <see cref="Freeze"/>: the control draws itself, and lays out what isn't in view when it has time.</summary>
+    public void Unfreeze() => Document.Unfreeze();
 
     /// <summary>Releases the TOM document. Call it before the control is destroyed.</summary>
     public void Dispose() {

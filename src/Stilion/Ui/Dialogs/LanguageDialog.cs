@@ -1,5 +1,4 @@
 using Oire.Stilion.Coloring;
-using Oire.Stilion.Documents;
 using Oire.Stilion.Utils;
 using WxKit;
 using static Oire.Stilion.Utils.Translation;
@@ -8,29 +7,21 @@ using App = Oire.Stilion.Utils.Constants.App;
 namespace Oire.Stilion.Ui.Dialogs;
 
 /// <summary>
-/// Asks for the language a document is colored as, for View, Change Language: a labeled filter box
-/// and a labeled list of the languages, Plain Text first, then the others by name, with the
-/// document's own selected, and OK and Cancel. Typing in the filter box keeps in the list the
-/// languages whose name or id holds what's typed, and selects the first; once typing pauses, how many
-/// are listed and which is selected is said, since the screen reader is in the filter box, not the
-/// list. Up and Down in the filter box move the list's selection, which is said too. Enter, or a
-/// double click in the list, chooses; Escape cancels. A language imported from a VS Code extension is listed
-/// with "(imported)" after its name, and Remove, enabled while one is selected, deletes it with
-/// everything its extension brought, once the user says yes.
+/// Asks for the language a document is colored as, for View, Change Language: a <see cref="FilterListDialog"/> of the
+/// languages, Plain Text first, then the others by name, with the document's own selected. The filter keeps the
+/// languages whose name or id holds what's typed, in their order, and the selected one stays selected while it's listed;
+/// once typing pauses, how many are listed and which is selected is said. A language imported from a VS Code extension
+/// is listed with "(imported)" after its name, and Remove, enabled while one is selected, deletes it with everything its
+/// extension brought, once the user says yes.
 /// </summary>
 /// <remarks>Every member must be called on the GUI thread.</remarks>
-internal sealed class LanguageDialog: Dialog {
+internal sealed class LanguageDialog: FilterListDialog {
     /// <summary>The list's smallest size, in device-independent pixels, so a dozen languages show at once.</summary>
     private static readonly Size ListSize = new(280, 260);
 
-    /// <summary>How long typing in the filter box pauses before what it left listed is said.</summary>
-    internal static readonly TimeSpan ResultDelay = TimeSpan.FromMilliseconds(400);
-
     private readonly IAnnouncer announcer;
     private readonly Func<CodeLanguage, IReadOnlyList<CodeLanguage>>? remove;
-    private readonly List<CodeLanguage?> shown = [];
     private IReadOnlyList<CodeLanguage> languages;
-    private IDelayTimer resultTimer = new DelayTimer();
 
     /// <summary>
     /// Creates the dialog over <paramref name="parent"/>, listing <paramref name="languages"/> after
@@ -51,86 +42,36 @@ internal sealed class LanguageDialog: Dialog {
         CodeLanguage? current,
         IAnnouncer announcer,
         Func<CodeLanguage, IReadOnlyList<CodeLanguage>>? remove = null
-    // TRANSLATORS: The dialog's title. In this dialog a language is a programming language, such as C#.
-    ) : base(parent, _("Change Language")) {
-        ArgumentNullException.ThrowIfNull(languages);
-        ArgumentNullException.ThrowIfNull(announcer);
-
+    ) : base(
+        parent,
+        new FilterListLabels(
+            // TRANSLATORS: The dialog's title. In this dialog a language is a programming language, such as C#.
+            _("Change Language"),
+            // TRANSLATORS: The field over the list: only the languages with this text in their names are listed.
+            _("&Filter:"),
+            // TRANSLATORS: A programming language, such as C#.
+            _("&Language:"),
+            // TRANSLATORS: A programming language, such as C#.
+            _("Language"),
+            _("&Remove")
+        ),
+        ItemsOf(languages),
+        announcer,
+        selected: ItemOf(current),
+        // What is listed, and typed, is languages' names, such as C#.
+        isLeftToRight: true,
+        listSize: ListSize
+    ) {
         this.languages = languages;
         this.announcer = announcer;
         this.remove = remove;
         Confirm = question => QuestionDialog.Ask(this, question);
         ShowError = message => MessageBox.Show(message, App.Name, MessageDialogStyle.Ok | MessageDialogStyle.IconError, this);
-
-        // Each label first: a control takes its accessible name from the StaticText just before it.
-        // TRANSLATORS: The field over the list: only the languages with this text in their names are listed.
-        FilterLabel = new StaticText(this, _("&Filter:"));
-        // What is typed is a language's name, such as C#, as the list shows it.
-        Filter = TextDirection.MakeLeftToRight(this, () => new TextCtrl(this));
-        ClipboardHandler.AttachToField(Filter);
-        // TRANSLATORS: A programming language, such as C#.
-        ListLabel = new StaticText(this, _("&Language:"));
-        List = new ListBox(this, [], style: ListBoxStyle.Single);
-        // TRANSLATORS: A programming language, such as C#.
-        List.AccessibleName = _("Language");
-        TextDirection.ReadLeftToRight(List);
-        List.MinSize = FromDip(ListSize);
-        List.ItemDoubleClicked += (_, _) => EndModal(StandardId.Ok);
-        List.SelectionChanged += (_, e) => {
-            e.Skip();
-            ShowCanRemove();
-        };
-        // A button carries its own label.
-        RemoveButton = new Button(this, _("&Remove"));
+        RemoveButton = ActionButton!;
         RemoveButton.Click += (_, _) => RemoveChosen();
-        ShowMatching(String.Empty, current);
-        Filter.TextChanged += (_, _) => {
-            ShowMatching(Filter.Value, Chosen?.Language);
-            resultTimer.Start(ResultDelay);
-        };
-        Filter.KeyDown += OnFilterKeyDown;
-        resultTimer.Elapsed += OnResultTimerElapsed;
-        Disposed += (_, _) => resultTimer.Dispose();
-
-        var border = FromDip(10);
-        BoxSizer sizer = new(Orientation.Vertical);
-        sizer.Add(FilterLabel, new SizerFlags().Border(Direction.Left | Direction.Right | Direction.Top, border));
-        sizer.Add(Filter, new SizerFlags().Expand().Border(Direction.Left | Direction.Right | Direction.Top, border));
-        sizer.Add(ListLabel, new SizerFlags().Border(Direction.Left | Direction.Right | Direction.Top, border));
-        sizer.Add(List, new SizerFlags(1).Expand().Border(Direction.All, border));
-        sizer.Add(RemoveButton, new SizerFlags().Border(Direction.Left | Direction.Right | Direction.Bottom, border));
-        var buttons = CreateStdDialogButtonSizer(DialogButtons.Ok | DialogButtons.Cancel);
-        sizer.Add(buttons, new SizerFlags().Expand().Border(Direction.Left | Direction.Right | Direction.Bottom, border));
-        Sizer = sizer;
-        // Before wxWidgets' own handler, which would close the dialog with nothing chosen.
-        OkButton = buttons.AffirmativeButton ?? throw new InvalidOperationException("The dialog has no OK button.");
-        OkButton.Click += (_, e) => {
-            if (Chosen is not null) {
-                e.Skip();
-                return;
-            }
-
-            AnnounceNothingMatches();
-        };
-        Fit();
-        CenterOnParent();
-        Filter.SetFocus();
+        SelectedItemChanged += (_, _) => ShowCanRemove();
+        ShowCanRemove();
     }
-
-    /// <summary>The label before the filter box, which names it.</summary>
-    internal StaticText FilterLabel { get; }
-
-    /// <summary>The filter box: the list keeps the languages whose name or id holds what's typed.</summary>
-    internal TextCtrl Filter { get; }
-
-    /// <summary>The label before the list, which names it.</summary>
-    internal StaticText ListLabel { get; }
-
-    /// <summary>The list of languages.</summary>
-    internal ListBox List { get; }
-
-    /// <summary>The OK button, the dialog's default, which Enter presses.</summary>
-    internal Button OkButton { get; }
 
     /// <summary>Remove: enabled while an imported language is selected.</summary>
     internal Button RemoveButton { get; }
@@ -141,27 +82,20 @@ internal sealed class LanguageDialog: Dialog {
     /// <summary>Tells the user a language couldn't be removed; tests replace it, since it waits for the user.</summary>
     internal Action<string> ShowError { get; set; }
 
-    /// <summary>
-    /// What says, once typing in the filter box pauses (<see cref="ResultDelay"/>), what it left
-    /// listed: WxKit's timer, or one tests fire themselves. Setting it disposes the one before.
-    /// </summary>
-    internal IDelayTimer ResultTimer {
-        get => resultTimer;
-        set {
-            ArgumentNullException.ThrowIfNull(value);
-            resultTimer.Elapsed -= OnResultTimerElapsed;
-            resultTimer.Dispose();
-            resultTimer = value;
-            resultTimer.Elapsed += OnResultTimerElapsed;
-        }
-    }
-
     /// <summary>The languages listed, in order, null for Plain Text.</summary>
-    internal IReadOnlyList<CodeLanguage?> Shown => shown;
+    internal IReadOnlyList<CodeLanguage?> Shown => [.. Rows.Select(static item => (CodeLanguage?)item.Tag)];
 
     /// <summary>The language selected, or null when none is, such as when nothing matches the filter.</summary>
-    public LanguageChoice? Chosen =>
-        List.SelectedIndex is var index and >= 0 && index < shown.Count ? new LanguageChoice(shown[index]) : null;
+    public LanguageChoice? Chosen => ChosenItem is { } item ? new LanguageChoice((CodeLanguage?)item.Tag) : null;
+
+    /// <inheritdoc/>
+    protected override TimeSpan ResultDelay => TimeSpan.FromMilliseconds(400);
+
+    /// <inheritdoc/>
+    protected override AnnouncementPriority ResultPriority => AnnouncementPriority.Medium;
+
+    /// <inheritdoc/>
+    protected override bool IsSelectionKept => true;
 
     /// <summary>
     /// Asks over <paramref name="parent"/> for the language a document is colored as, with
@@ -208,54 +142,22 @@ internal sealed class LanguageDialog: Dialog {
                 || language.Id.Contains(trimmed, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Says that the filter left no language to choose.</summary>
-    private void AnnounceNothingMatches() =>
-        announcer.Announce(_("No language matches the filter."), AnnouncementPriority.High);
+    /// <summary>The languages that match, in their own order: there are too few for the best match to come first.</summary>
+    protected override IReadOnlyList<FilterListItem> FindMatches(
+        IReadOnlyList<FilterListItem> candidates,
+        string filter,
+        CancellationToken cancellationToken
+    ) => [.. candidates.Where(item => Matches((CodeLanguage?)item.Tag, filter))];
 
-    /// <summary>
-    /// Typing in the filter box paused: says how many languages are listed and which is selected, or
-    /// that none matches, queued behind the screen reader's echo of what was typed.
-    /// </summary>
-    private void OnResultTimerElapsed(object? sender, EventArgs e) {
-        if (IsDisposed) {
-            return;
-        }
+    /// <summary>How many languages are listed and which is selected, or that none matches.</summary>
+    protected override string DescribeResult() => Chosen is { } chosen
+        // TRANSLATORS: {0} is how many programming languages the filter leaves in the list, {1} the name of the
+        // selected one.
+        ? _n("{0} language. {1} selected.", "{0} languages. {1} selected.", MatchCount, MatchCount, NameOf(chosen.Language))
+        : DescribeNoMatch();
 
-        var message = Chosen is { } chosen
-            // TRANSLATORS: {0} is how many programming languages the filter leaves in the list, {1} the name of the
-            // selected one.
-            ? _n("{0} language. {1} selected.", "{0} languages. {1} selected.", shown.Count, shown.Count, NameOf(chosen.Language))
-            : _("No language matches the filter.");
-        announcer.Announce(message, AnnouncementPriority.Medium);
-    }
-
-    /// <summary>
-    /// Up and Down in the filter box move the list's selection, which is said, as the focus stays in
-    /// the filter box; any other key goes on.
-    /// </summary>
-    private void OnFilterKeyDown(object? sender, KeyEventArgs e) {
-        var step = e.Modifiers == KeyModifiers.None
-            ? e.KeyCode switch {
-                KeyCode.Up or KeyCode.NumpadUp => -1,
-                KeyCode.Down or KeyCode.NumpadDown => 1,
-                _ => 0,
-            }
-            : 0;
-        if (step == 0 || shown.Count == 0) {
-            e.Skip();
-            return;
-        }
-
-        var index = Math.Clamp(List.SelectedIndex + step, 0, shown.Count - 1);
-        if (index != List.SelectedIndex) {
-            List.SelectedIndex = index;
-            List.EnsureVisible(index);
-            ShowCanRemove();
-        }
-
-        resultTimer.Stop();
-        announcer.Announce(NameOf(shown[index]), AnnouncementPriority.High);
-    }
+    /// <inheritdoc/>
+    protected override string DescribeNoMatch() => _("No language matches the filter.");
 
     /// <summary>
     /// What the list shows for <paramref name="language"/>: its name, with "(imported)" after an
@@ -314,7 +216,7 @@ internal sealed class LanguageDialog: Dialog {
         var hadFocus = RemoveButton.HasFocus;
         languages = left;
         // A bundled language the imported one took the place of is back, and selected.
-        ShowMatching(Filter.Value, left.FirstOrDefault(other => other.Id == language.Id));
+        ReplaceItems(ItemsOf(left), selected: ItemOf(left.FirstOrDefault(other => other.Id == language.Id)));
         if (hadFocus && !RemoveButton.IsEnabled) {
             List.SetFocus();
         }
@@ -323,25 +225,12 @@ internal sealed class LanguageDialog: Dialog {
         announcer.Announce(_("Removed {0}.", names), AnnouncementPriority.Medium);
     }
 
-    /// <summary>
-    /// Lists Plain Text and the languages that match <paramref name="filter"/>, and selects
-    /// <paramref name="selected"/> if it's listed, or else the first.
-    /// </summary>
-    private void ShowMatching(string filter, CodeLanguage? selected) {
-        shown.Clear();
-        if (Matches(null, filter)) {
-            shown.Add(null);
-        }
+    /// <summary>The list's items: Plain Text, then <paramref name="languages"/>.</summary>
+    private static IReadOnlyList<FilterListItem> ItemsOf(IReadOnlyList<CodeLanguage> languages) {
+        ArgumentNullException.ThrowIfNull(languages);
 
-        shown.AddRange(languages.Where(language => Matches(language, filter)));
-        List.Set(shown.Select(NameOf));
-        if (shown.Count > 0) {
-            var index = shown.IndexOf(selected);
-            List.SelectedIndex = index >= 0 ? index : 0;
-            List.EnsureVisible(List.SelectedIndex);
-        }
-
-        // Setting the selection raises no SelectionChanged.
-        ShowCanRemove();
+        return [ItemOf(null), .. languages.Select(ItemOf)];
     }
+
+    private static FilterListItem ItemOf(CodeLanguage? language) => new(NameOf(language), Tag: language);
 }

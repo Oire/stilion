@@ -123,7 +123,7 @@ public sealed class MenuBuilderTests {
             CommandCatalog.HasMnemonic(MenuBuilder.TitleOf(menu)).Should().BeTrue();
         }
 
-        onTheBar.Select(MenuBuilder.TitleOf).Should().Equal("&File", "&Edit", "&View", "&Window", "&Help");
+        onTheBar.Select(MenuBuilder.TitleOf).Should().Equal("&File", "&Edit", "&View", "&Go", "&Window", "&Help");
     });
 
     [Fact]

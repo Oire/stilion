@@ -44,6 +44,8 @@ Every menu, window and question gives each label a letter of its own, in every l
 it over `WindowCatalog`, with the side bar and the panel shown, since their controls share Alt with the menu
 bar. A question's buttons come from `QuestionButtons`, which has every question's. A letter must be typed on the
 language's usual keyboard without a dead key or AltGr.
+A label that is also in a dialog may need another letter on a page of the panel, which shares Alt with the menu bar while a
+dialog doesn't: mark it again with `_p`, in a context named after the page, as "search page".
 `LabelFitTests` checks that no label is cut off at the size a dialog opens with, nor a text of the status bar, whose
 fields are as wide as the longest texts expected in the language (`MainWindow.WidthOf`).
 
@@ -73,8 +75,9 @@ the tabs, the status bar and every dialog.
 - **Names begin and end with punctuation**, and in right-to-left text that punctuation goes to the wrong side:
   `.gitignore` shows as "gitignore." and `C#` as "#C". There are two ways to prevent it:
   - **A control that lists names reads left to right** (`TextDirection.ReadLeftToRight`), its text still at the
-    right edge: the explorer's tree, the tabs, the list of languages, the themes in Settings. Nothing is added to
-    the names, so type-ahead, and what a screen reader says, are the names alone. Prefer this.
+    right edge: the explorer's tree, the search results, Quick Open's files, the tabs, the list of languages, the
+    themes in Settings. Nothing is added to the names, so type-ahead, a filter over the list, and a screen reader
+    have the names alone. Prefer this.
   - **Elsewhere, a LEFT-TO-RIGHT MARK** (U+200E, invisible) at the end that needs one (`RightToLeftText`):
     messages, the title, the status bar, menus, notifications. Everything put in a string's placeholder has it
     already, through `Translation`; a name shown alone goes through `RightToLeftText.Show`, and several with commas

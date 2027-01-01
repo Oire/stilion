@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Oire.Stilion.Engine.Search;
 using WxKit;
 using App = Oire.Stilion.Utils.Constants.App;
 using CommandLine = Oire.Stilion.Utils.Constants.CommandLine;
@@ -22,7 +23,7 @@ public sealed class SmokeTests: IDisposable {
 
     private string FailureFile => Path.Combine(folder, CommandLine.SmokeFailureFileName);
 
-    public void Dispose() => Directory.Delete(folder, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     private Task<int> Run(IReadOnlyList<SmokeExpectation> expectations) =>
         Gui.Run(() => Smoke.RunAsync(expectations, FailureFile));
@@ -103,6 +104,25 @@ public sealed class SmokeTests: IDisposable {
     // The published build proves imported grammars, JSON and property list, load from their files.
     [Fact]
     public void UpdateCheckPasses() => Smoke.CheckUpdates().Should().BeNull();
+
+    [Fact]
+    public async Task ToolCheckPassesWithNoRipgrepBesideTheProgram() =>
+        (await Smoke.CheckToolsAsync(new RipgrepLocator(null, folder, static _ => null), folder)).Should().BeNull();
+
+    // As the installer puts it there: Test-Installer.ps1 counts on this check.
+    [Fact]
+    public async Task ToolCheckFindsTheRipgrepBesideTheProgramAndSearchesWithIt() {
+        var installed = Path.Combine(folder, "rg.exe");
+        File.Copy(TestRipgrep.Path, installed);
+
+        (await Smoke.CheckToolsAsync(new RipgrepLocator(null, folder, static _ => null), folder)).Should().BeNull();
+
+        var failure = await Smoke.CheckToolsAsync(
+            new RipgrepLocator(null, folder, static name => name == RipgrepLocator.PathVariable ? Environment.ProcessPath : null),
+            folder
+        );
+        failure.Should().Contain("not at " + installed, "a search would use another one");
+    }
 
     [Fact]
     public void ImportedLanguageCheckPasses() => Smoke.CheckImportedLanguages().Should().BeNull();

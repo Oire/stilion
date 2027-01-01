@@ -184,7 +184,7 @@ public sealed class IgnoreRules {
     /// </summary>
     private bool IsMatched(List<(string Path, string Name)> chain, int depth, bool isFolder) {
         var fromRoot = String.Join('/', chain.Take(depth).Select(part => part.Name));
-        if (LastMatch(excludes, fromRoot, isFolder) is { IsNegated: false }) {
+        if (excludes.FindLast(fromRoot, isFolder, IgnoreCase) is { IsNegated: false }) {
             return true;
         }
 
@@ -196,31 +196,20 @@ public sealed class IgnoreRules {
             }
 
             var relative = String.Join('/', chain.Skip(folderDepth).Take(depth - folderDepth).Select(part => part.Name));
-            if (LastMatch(file, relative, isFolder) is { } decided) {
+            if (file.FindLast(relative, isFolder, IgnoreCase) is { } decided) {
                 return !decided.IsNegated;
             }
         }
 
         foreach (var (folder, rootPath) in foldersAbove) {
             if (gitIgnores.GetValueOrDefault(folder) is { } file
-                && LastMatch(file, rootPath + "/" + fromRoot, isFolder) is { } decided) {
+                && file.FindLast(rootPath + "/" + fromRoot, isFolder, IgnoreCase) is { } decided) {
                 return !decided.IsNegated;
             }
         }
 
         var fromTop = rootFromTop.Length == 0 ? fromRoot : rootFromTop + "/" + fromRoot;
-        return infoExclude is { } exclude && LastMatch(exclude, fromTop, isFolder) is { IsNegated: false };
-    }
-
-    /// <summary>The last pattern of <paramref name="file"/> that matches <paramref name="relativePath"/>; null for none.</summary>
-    private IgnorePattern? LastMatch(IgnoreFile file, string relativePath, bool isFolder) {
-        for (var i = file.Patterns.Count - 1; i >= 0; i--) {
-            if (file.Patterns[i].Matches(relativePath, isFolder, IgnoreCase)) {
-                return file.Patterns[i];
-            }
-        }
-
-        return null;
+        return infoExclude is { } exclude && exclude.FindLast(fromTop, isFolder, IgnoreCase) is { IsNegated: false };
     }
 
     /// <summary>

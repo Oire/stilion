@@ -15,11 +15,7 @@ public sealed class AppFoldersTests: IDisposable {
 
     private string LocalRoot => Path.Combine(folder, "Local");
 
-    public void Dispose() {
-        if (Directory.Exists(folder)) {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     [Fact]
     public void PutsTheSettingsFolderUnderTheRoamingRoot() =>
@@ -43,6 +39,15 @@ public sealed class AppFoldersTests: IDisposable {
 
         folders.Themes.Should().Be(Path.Combine(RoamingRoot, "Oire", "Stilion", "themes"));
         folders.Grammars.Should().Be(Path.Combine(RoamingRoot, "Oire", "Stilion", "grammars"));
+    }
+
+    // It's there only once the tool is, whole: a search looks for it.
+    [Fact]
+    public void KeepsEachToolsVersionInTheLocalFolderAndDoesntCreateIt() {
+        new AppFolders(RoamingRoot, LocalRoot).GetToolFolder("ripgrep", "16.0.0")
+            .Should().Be(Path.Combine(LocalRoot, "Oire", "Stilion", "tools", "ripgrep", "16.0.0"));
+
+        Directory.Exists(folder).Should().BeFalse();
     }
 
     [Fact]

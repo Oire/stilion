@@ -78,6 +78,12 @@ internal static class RichEdit {
     public const int EmGetOleInterface = WmUser + 60;
 
     /// <summary>
+    /// <c>EM_SETEVENTMASK</c> (<c>richedit.h</c>, <c>WM_USER + 69</c>): the notifications the control sends its parent, such
+    /// as <c>EN_CHANGE</c>, are those of the <c>ENM_*</c> flags in <c>lParam</c>; gives the flags before.
+    /// </summary>
+    public const int EmSetEventMask = WmUser + 69;
+
+    /// <summary>
     /// <c>EM_GETSCROLLPOS</c> (<c>richedit.h</c>, <c>WM_USER + 221</c>): writes how far the view is
     /// scrolled, in pixels, to the <c>POINT*</c> in <c>lParam</c>.
     /// </summary>

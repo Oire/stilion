@@ -1,3 +1,4 @@
+using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Workspaces;
 
 namespace Oire.Stilion.Tests.Documents;
@@ -16,6 +17,7 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
     private int readCount;
     private int writeCount;
     private int heldReadCount;
+    private int failedReadCount;
     private TaskCompletionSource? writeGate;
     private readonly Lock readHoldLock = new();
     private string? heldPath;
@@ -24,11 +26,29 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
     /// <summary>How many reads have started.</summary>
     public int ReadCount => Volatile.Read(ref readCount);
 
+    /// <summary>What the last read that tells how far it has come tells, for a test to say so itself; null before one.</summary>
+    public IProgress<long>? ReadProgress { get; private set; }
+
     /// <summary>How many writes have started.</summary>
     public int WriteCount => Volatile.Read(ref writeCount);
 
     /// <summary>The error every write fails with, or null to write.</summary>
     public WorkspaceError? WriteError { get; set; }
+
+    /// <summary>What every write fails with, other than <see cref="WriteError"/>, or null to write.</summary>
+    public Exception? WriteFailure { get; set; }
+
+    /// <summary>What each write waits for once the file is written, or null for nothing.</summary>
+    public Func<Task>? AfterWrite { get; set; }
+
+    /// <summary>What every read fails with, once it's let go, or null to read.</summary>
+    public Exception? ReadFailure { get; set; }
+
+    /// <summary>The name of the only file whose reads fail with <see cref="ReadFailure"/>, or null for every file.</summary>
+    public string? FailingFile { get; set; }
+
+    /// <summary>How many reads failed with <see cref="ReadFailure"/>.</summary>
+    public int FailedReadCount => Volatile.Read(ref failedReadCount);
 
     /// <summary>Makes every write to come wait for <see cref="ReleaseWrites"/>.</summary>
     public void HoldWrites() =>
@@ -94,10 +114,17 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
 
     public bool IsUnder(string path, string folder) => inner.IsUnder(path, folder);
 
-    public async Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken) {
+    public async Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken, IProgress<long>? progress = null) {
+        // Not the .editorconfig files', which are read in between.
+        ReadProgress = progress ?? ReadProgress;
         Interlocked.Increment(ref readCount);
         await gate.Task.WaitAsync(cancellationToken);
-        var bytes = await inner.ReadFileAsync(path, cancellationToken);
+        if (ReadFailure is { } failure && (FailingFile is null || GetName(path) == FailingFile)) {
+            Interlocked.Increment(ref failedReadCount);
+            throw failure;
+        }
+
+        var bytes = await inner.ReadFileAsync(path, cancellationToken, progress);
         TaskCompletionSource? held;
         lock (readHoldLock) {
             held = String.Equals(heldPath, path, StringComparison.OrdinalIgnoreCase) ? readGate : null;
@@ -117,11 +144,18 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
             await held.Task.WaitAsync(cancellationToken);
         }
 
+        if (WriteFailure is { } failure) {
+            throw failure;
+        }
+
         if (WriteError is { } error) {
             throw new WorkspaceException(error, path, $"Writing {path} fails in this test.");
         }
 
         await inner.WriteFileAsync(path, content, cancellationToken);
+        if (AfterWrite is { } after) {
+            await after();
+        }
     }
 
     public Task<WorkspaceFileInfo?> GetInfoAsync(string path, CancellationToken cancellationToken) =>
@@ -143,6 +177,17 @@ internal sealed class GatedWorkspace(string root): IWorkspace {
         inner.DeleteAsync(path, mode, cancellationToken);
 
     public IWorkspaceWatch Watch(string folder, bool includeSubfolders) => inner.Watch(folder, includeSubfolders);
+
+    public IAsyncEnumerable<SearchBatch> SearchAsync(
+        SearchQuery query,
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    ) => inner.SearchAsync(query, excludes, cancellationToken);
+
+    public IAsyncEnumerable<IReadOnlyList<string>> ListFilesAsync(
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    ) => inner.ListFilesAsync(excludes, cancellationToken);
 
     public ValueTask DisposeAsync() => inner.DisposeAsync();
 }

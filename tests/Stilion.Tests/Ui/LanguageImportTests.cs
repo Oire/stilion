@@ -27,7 +27,7 @@ public sealed class LanguageImportTests: IDisposable {
 
     public LanguageImportTests() => Directory.CreateDirectory(root);
 
-    public void Dispose() => Directory.Delete(root, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(root);
 
     /// <summary>Shows a main window over the test's folders, runs <paramref name="body"/>, and destroys the window.</summary>
     private Task WithWindow(Func<MainWindow, CapturingAnnouncer, List<string>, Task> body) => Gui.Run(async () => {

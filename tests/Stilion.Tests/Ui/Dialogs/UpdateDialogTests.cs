@@ -11,8 +11,8 @@ using InteropMethods = Oire.Stilion.Interop.NativeMethods;
 namespace Oire.Stilion.Tests.Ui.Dialogs;
 
 /// <summary>
-/// The update dialog: what a screen reader finds in it; Install, whose progress can be read, is said by quarters and
-/// never moves the focus; every way it can fail, which leaves the dialog open; and Escape, which cancels a download
+/// The update dialog: what a screen reader finds in it; Install, whose progress the bar tells and Stilion never says, and
+/// which never moves the focus; every way it can fail, which leaves the dialog open; and Escape, which cancels a download
 /// under way.
 /// </summary>
 public sealed class UpdateDialogTests {
@@ -104,7 +104,7 @@ public sealed class UpdateDialogTests {
     }, notes: "");
 
     [Fact]
-    public Task TheProgressCanBeReadIsSaidByQuartersAndMovesNoFocus() => WithDialog(async dialog => {
+    public Task TheProgressIsTheBarsToTellAndMovesNoFocus() => WithDialog(async dialog => {
         TaskCompletionSource<DownloadedUpdate?> finish = new();
         IProgress<int>? progress = null;
         updates.Download = (told, _) => {
@@ -120,6 +120,7 @@ public sealed class UpdateDialogTests {
         dialog.InstallButton.IsEnabled.Should().BeTrue("a disabled button would leave the focus nowhere");
         dialog.SkipButton.IsEnabled.Should().BeFalse();
         MsaaChecker.ShouldBe(dialog.LaterButton, MsaaReader.RolePushButton, "Cancel Download");
+        using WinEventRecorder recorder = new(dialog.Progress.NativeHandle);
         for (var percent = 0; percent <= 60; percent++) {
             progress!.Report(percent);
         }
@@ -129,17 +130,18 @@ public sealed class UpdateDialogTests {
         msaa.Role.Should().Be(MsaaReader.RoleProgressBar);
         msaa.Name.Should().Be("Download progress:");
         msaa.Value.Should().Be("60%");
-        announcer.Messages.Should().Equal("Downloading the update.", "25% downloaded.", "50% downloaded.");
+        await Gui.WaitUntil(() => recorder.Events.Count(static recorded => recorded.EventType == WinEvent.ObjectValueChange) == 60);
+        announcer.Messages.Should().Equal("Downloading the update.");
 
-        // Pressed again, Install says how far it is.
+        // Pressed again, Install says what it's doing.
         ButtonClicker.Click(dialog, dialog.InstallButton);
-        announcer.Messages[^1].Should().Be("60% downloaded.");
+        announcer.Messages.Should().Equal("Downloading the update.", "Downloading the update.");
 
         progress!.Report(100);
         finish.SetResult(FakeUpdateService.MakeDownloaded(FakeUpdateService.UpdateTo()));
         await installing;
 
-        announcer.Messages.Should().HaveCount(5);
+        announcer.Messages.Should().HaveCount(3);
         announcer.Messages[^1].Should().Be(StartingText);
         dialog.IsInstallerStarted.Should().BeTrue();
         dialog.IsShown.Should().BeFalse();

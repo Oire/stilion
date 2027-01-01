@@ -5,22 +5,36 @@ these files.
 
 The two test projects, and what every change's tests cover, are in `CLAUDE.md`, "Tests".
 
+- **Temporary folders** go through `FolderDeleter.Delete` (`tests/Shared`, compiled into both test projects), never
+  `Directory.Delete`: it takes read-only files too, tries again for 5 seconds while something holds a file, and then fails
+  the test with the files held and the programs that hold them. "This test run itself" there is a file the test or Stilion
+  never closed: find it, rather than wait longer. What a test starts and doesn't await may still read a file as its window
+  goes, such as the check of a file changed on disk, so a test that causes one waits for it (`DiskChangeWatcher.ChecksDone`).
 - **On hidden desktops.** `./scripts/Test-App.ps1` builds the app's tests and runs them in parallel parts,
   each a process on a Windows desktop of its own (`CreateDesktop`), so none of their windows shows
   on the user's. `-Class Ui.MainWindowTests` runs only the classes named, `-NoBuild` skips the build, and
-  the logs are in `TestResults/app/`. Don't count on a screen reader following a hidden desktop: a
+  the logs are in `TestResults/app/`, with each test's time in an `.xml` file beside its part's. Don't count on a screen reader following a hidden desktop: a
   change to the editor, coloring or what is announced also runs
   `./scripts/Test-App.ps1 -Class Accessibility.ColoringSilenceTests -OnDesktop` once, with JAWS running.
+- **The parts.** The script names the classes of each, and "rest" runs every class it doesn't name, so a new one always
+  runs. The parts take about the same time, so that none runs on alone at the end, but for `windows`:
+  - Several processes that open main windows at the same time slow each other down, whatever desktop they are on: two that
+    do nothing else take three times as long as one, and four thirteen times. So the tests that do little else are in
+    `windows`, twice as long as the others, and those that mostly wait, or start other programs, run beside it.
+  - Four parts at once is the fastest here, about 80 seconds in all on a computer with 16 GB, and leaves over 4 GB of
+    memory free. With more, tests that wait for the disk began to fail. `-AtOnce` changes it.
+  - When a part grows, look at the times in its `.xml` file and move its longest classes: those that open main windows into
+    `windows`, the others into a shorter part. Compare times from a part that ran alone, since the others slow it down.
 - **Away from the user's clipboard.** Those desktops are in a window station apart
   (`DesktopRunner.RunApart`), which has its own clipboard, so no test there can change the user's, not even
   one that hangs and is stopped. Windows gives a logon session one such station, so the parts share its
   clipboard, and a new test class that uses it goes in the script's `clipboard` part.
   - Windows takes that station to have no screen: a window is shown but never visible
     (`IsWindowVisible`) nor drawn, and controls have no visual styles. Ask `NativeMethods.IsShown` in a test.
-  - Two things need more: a tree takes a new name only from a visible field, and RichEdit tells of its
-    scroll bar only on a visible window. Classes that check them are in the `visible` part, on a hidden desktop
-    beside the user's, whose clipboard is the user's. A class goes there only when it fails without, and never
-    one that uses the clipboard.
+  - Three things need more: a tree takes a new name only from a visible field, RichEdit tells of its
+    scroll bar only on a visible window, and so does a list box of an item selected from code. Classes that check them
+    are in the `visible` part, on a hidden desktop beside the user's, whose clipboard is the user's. A class goes there
+    only when it fails without, and never one that uses the clipboard.
   - CI runs everything on an ordinary desktop (`dotnet test`), drawn and with visual styles. `-OnDesktop`
     has the user's desktop and the user's clipboard.
 - **GUI tests** run on CI's `windows-latest`, with no screen reader. Show frames at a fixed size,
@@ -70,8 +84,9 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   files and keys of the test's own, never `Build-Installer.ps1` itself, which could upload once there is a
   `deploy.json`, nor the repository's `keys/`. Those that need `netsparkle-generate-appcast` are skipped without it, as
   on CI.
-- **Updates.** No test starts an installer, nor asks a server but its own on this computer
-  (`docs/architecture/updates.md`).
+- **Updates and downloaded tools.** No test starts an installer, nor asks a server but its own on this computer
+  (`UpdateServer`; `docs/architecture/updates.md`). A window from `MainWindowBuilder` can download nothing: its
+  `RipgrepController` is refused every address.
 - **Keys through `CharHook`.** wxWidgets raises it for no key posted to a window but Escape, so a chord's keys
   and the Notifications page's Enter and Delete are given to `MainWindow.HandleKey`, which `CharHook` calls and which
   asks each handler in turn.
@@ -97,11 +112,17 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   prove the recorders hear typing, and hear coloring with RichEdit's own provider handed back
   (`UiaProviderBlocker.Dispose`), so a deaf recorder can't make silence pass. With the provider
   refused, the managed client hears nothing from UI Automation's proxy, typing included, so only
-  the WinEvent recorder has a control there (`docs/spikes/coloring.md`).
+  the WinEvent recorder has a control there (`docs/spikes/coloring.md`). A tree has `UiaTreeEventRecorder`, which hears
+  the focus, the selection and new names of its items, or a list's. With JAWS running, the managed client can wait for itself
+  for 20 seconds as it raises an event, and hears nothing meanwhile (the recorder's remarks say why), so a silence test calls
+  its `PrepareClient` before its window opens, and `CatchUp` before it reads or clears the events: it fails if the client is
+  deaf. Only that client in the test's own process is held up: one in another process that uses Windows' own UI Automation
+  hears each item at once. Stop a UI Automation recorder before its window goes:
+  the client takes in the events of the window's end too, and on a desktop apart it needs six seconds more to stop.
 - **Languages.** A test in another language opens an `InterfaceLanguageScope` before its first window, which
   puts English back after the last. `SampleCatalogs` hold small catalogs of the tests' own, one of them in
   Hebrew, for what must work whatever the real catalogs say. `WindowCatalog` makes every menu and window, the side bar and
-  the panel shown, for `MnemonicTests`, `TextDirectionTests` and `LabelFitTests`: a new dialog, page or menu joins it, and
+  the panel shown, on each of its pages, for `MnemonicTests`, `TextDirectionTests` and `LabelFitTests`: a new dialog, page or menu joins it, and
   `MnemonicTests` fails until each dialog and each label with a mnemonic is there. Questions join by themselves, since
   their labels are all in `QuestionButtons`. It reads each catalog from its
   `.po` file, not from `stilion.exe`, so `Test-App.ps1 -Language <code> -NoBuild` checks one after an edit with no

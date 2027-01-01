@@ -1,14 +1,15 @@
 using Oire.Stilion.Documents;
 using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
+using Oire.Stilion.Tools;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Utils;
 
 namespace Oire.Stilion;
 
 /// <summary>
-/// The notifications and the updates every window shares, made as the settings and the way this copy was started
-/// ask: the settings are read each time, so a check box in Settings is in force at once.
+/// The notifications, the updates and the ripgrep every window shares, made as the settings and the way this copy was
+/// started ask: the settings are read each time, so a check box in Settings is in force at once.
 /// </summary>
 /// <remarks>Every member must be called on the GUI thread.</remarks>
 internal sealed class SharedServices: IDisposable {
@@ -47,6 +48,8 @@ internal sealed class SharedServices: IDisposable {
 
         toasts = isSeparateInstance ? null : createToasts();
         Notifications = new NotificationCenter(toasts, () => settings.Current.Notifications.Toasts);
+        // A copy run apart too: it asks no server anything until the user presses the button.
+        Ripgrep = new RipgrepController(new ToolDownloader(folders), Notifications);
         if (isSeparateInstance) {
             return;
         }
@@ -67,6 +70,9 @@ internal sealed class SharedServices: IDisposable {
 
     /// <summary>The app's one center of notifications.</summary>
     public NotificationCenter Notifications { get; }
+
+    /// <summary>What finds ripgrep for every window, and downloads it when the user asks.</summary>
+    public RipgrepController Ripgrep { get; }
 
     /// <summary>The app's updates; null for a copy that never looks for any.</summary>
     public UpdateController? Updates { get; }
@@ -92,5 +98,6 @@ internal sealed class SharedServices: IDisposable {
         (toasts as IDisposable)?.Dispose();
         scheduler?.Dispose();
         (updateService as IDisposable)?.Dispose();
+        Ripgrep.Dispose();
     }
 }

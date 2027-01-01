@@ -310,14 +310,11 @@ many members.
 
 ### Task 2: Search for trademarks on the name (gate)
 
-Outcome: the app is renamed to **Stilion** (the user's decision, 2026-12-23). For Punctum, PUNQTUM is
-registered in class 9 in the US (for software among other goods) and in Israel, PUNCTUA is applied for in
-the US in classes 9 and 42, and a German software company is named punctum. For Stilion, no identical mark
-was found in the American, Israeli or EU registers; national French and German marks, TMview, WIPO and the
-UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
+Outcome: the app is renamed to **Stilion** (the user's decision, 2026-12-23). ➕ The record of the search was for
+that decision alone, and was deleted on 2027-01-01.
 
 #### Files
-- Create: `docs/release/trademark-search.md`
+- Create: a record of the search (deleted since)
 
 #### Steps
 - [x] Search the public registers for "Punctum" and close variants in Nice classes 9 (software) and 42
@@ -351,8 +348,8 @@ UK IPO are not searched. Everything is in `docs/release/trademark-search.md`.
 - [x] What that search did find: `docs/plans/completed/001-coloring-spike.md`'s post-completion said that
   Ondine is private; and the example path in `RecentMenu`'s doc comment, `RecentHistoryTests`,
   `SettingsServiceTests` and plan 002 looked like a real folder, so it's `C:\projects` now.
-  ➕ Also changed: an example address in plan 007 no longer carries a real first name, the master plan says
-  where `plan-exec` comes from, and what `docs/release/trademark-search.md` says of Stilion is facts alone.
+  ➕ Also changed: an example address in plan 007 no longer carries a real first name, and the master plan
+  says where `plan-exec` comes from.
   ➕ Commits before 2026-12-23 keep two local folder paths, of the Ondine and WxKit checkouts, with no user
   name in them; only rewriting the history would remove them.
 - [x] Search every commit for secrets (keys, tokens, passwords), since going public shows the history too.
@@ -924,6 +921,6 @@ maintainer's machine, as Ondine's CLAUDE.md says:
   read once; the interface in the languages they read, Hebrew mirrored.
 - The repository can go public as soon as Tasks 2 and 3 are done: Claude says so then, and when is the
   user's decision. The source being public isn't a release: there is still nothing to download.
-- Phase 3's plan (`004-navigation-and-search.md`) was written before this phase: it no longer builds the
+- Phase 3's plan (`completed/004-navigation-and-search.md`) was written before this phase: it no longer builds the
   bottom pane, and its missing-ripgrep message becomes a notification. Check its names against what this
   phase built, and update it before it starts.

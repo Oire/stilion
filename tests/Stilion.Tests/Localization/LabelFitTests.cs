@@ -34,6 +34,46 @@ public sealed class LabelFitTests {
         String.Join('\n', problems).Should().BeEmpty();
     });
 
+    // The panel has the room the window gives it, a third of it at first, and its labels wrap under each other.
+    [Theory]
+    [MemberData(nameof(MnemonicTests.Languages), MemberType = typeof(MnemonicTests))]
+    public Task TheSearchPageShowsItsLabelsWholeWithRoomForResults(string language) => Gui.Run(() => {
+        using var scope = language == InterfaceLanguages.English
+            ? new InterfaceLanguageScope(language)
+            : new InterfaceLanguageScope(language, PoCatalog.For(language));
+
+        WindowCatalog.WithSearchPage(window => {
+            MainWindowBuilder.ShowInBackground(window);
+            var page = window.SearchPane;
+            page.ShowProblem(String.Empty);
+            var labels = page.Children
+                // How the search goes wraps by itself, a pixel lower than its best height.
+                .Where(control => control is StaticText or Button or CheckBox && control.IsShown && control != page.Status)
+                .ToList();
+
+            labels.Should().HaveCount(8, "three fields and the results, three check boxes and a button");
+            page.Status!.Size.Width.Should().BeGreaterThan(page.Status.BestSize.Width, "it's on one line, its note included");
+            String.Join('\n', labels.Where(static label => IsCutOff(label)).Select(static label => label.Label)).Should().BeEmpty();
+            page.Tree!.Size.Height.Should().BeGreaterThan(window.FromDip(40), "a few results show too");
+        });
+    });
+
+    [Theory]
+    [InlineData(600)]
+    [InlineData(480)]
+    public Task TheSearchPagesStatusTakesMoreLinesInANarrowWindow(int width) => Gui.Run(() => WindowCatalog.WithSearchPage(window => {
+        window.Splitter.HidePane();
+        window.Size = window.FromDip(new Size(width, 650));
+        MainWindowBuilder.ShowInBackground(window);
+
+        window.SearchPane.ShowStatus("Stopped at 20,000 results in 4,321 files, which is a lot of files and of results for a window as narrow as this.");
+
+        var status = window.SearchPane.Status!;
+        var text = status.GetTextExtent(status.Label);
+        text.Width.Should().BeGreaterThan(status.Size.Width);
+        status.Size.Height.Should().BeGreaterThanOrEqualTo((2 * text.Height) - 1);
+    }));
+
     // A list, which has no best width of its own to compare: its titles were cut off in most languages.
     [Theory]
     [MemberData(nameof(MnemonicTests.Languages), MemberType = typeof(MnemonicTests))]

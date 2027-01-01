@@ -27,11 +27,7 @@ public sealed class TabSwitcherTests: IDisposable {
         Guid.NewGuid().ToString("N")
     );
 
-    public void Dispose() {
-        if (Directory.Exists(folder)) {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     /// <summary>
     /// Shows a main window at a fixed size with Ctrl+Tab in <paramref name="order"/> and the

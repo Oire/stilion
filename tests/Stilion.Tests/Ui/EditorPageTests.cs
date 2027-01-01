@@ -439,10 +439,9 @@ public sealed class EditorPageTests {
     public Task LeavesAFileWithNoGrammarInTheDefaultColor() => WithPage(page => {
         page.ShowText(Sample, ".cs");
         page.Theme = DarkPlus;
-        // Text put in with no coloring takes the format of the text it replaces, here a keyword's
-        // Dark+ color: the default color must be set, or some of it stays in that color.
+        // Text put in with no coloring doesn't take the format of the text it replaces, here a keyword's Dark+ color.
         page.SetText(Sample);
-        ShownColors(page, RunsOf(DarkPlus)).Should().Contain(color => color != DarkPlus.DefaultForeground);
+        ShownColors(page, RunsOf(DarkPlus)).Should().OnlyContain(color => color == DarkPlus.DefaultForeground);
 
         page.ShowText(Sample, ".unknown");
 
@@ -999,6 +998,91 @@ public sealed class EditorPageTests {
 
         found.Should().Be(0);
         page.Editor.Value.Should().Be(changed);
+    });
+
+    // Comparing a large text takes several times its size. The edit is in the editor all the same, and nobody hears of what
+    // an event handler throws, so the page itself must know.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task AnEditThereIsTooLittleMemoryToFindIsCountedAndFoundOnceThereIs(bool isUndo) => WithPage(page => {
+        page.ShowText(isUndo ? Sample : "new\n" + Sample, ".cs");
+        if (isUndo) {
+            Type(page.Editor, 0, "new\n");
+        }
+
+        var edits = CollectEditsAndTexts(page);
+        var count = page.EditCount;
+        page.BeforeReadingWhole = static () => throw new OutOfMemoryException();
+
+        if (isUndo) {
+            page.Undo().Should().BeTrue();
+        } else {
+            page.ReplaceRange(0, 4, String.Empty);
+        }
+
+        page.Editor.Value.Should().Be(Sample);
+        page.IsBehind.Should().BeTrue();
+        page.EditCount.Should().Be(count + 1);
+        edits.Should().BeEmpty();
+        FluentActions.Invoking(() => page.Text).Should().Throw<OutOfMemoryException>("an older text is never given for this one");
+        page.TryCatchUp().Should().BeFalse();
+
+        page.BeforeReadingWhole = null;
+        page.Text.Should().Be(Sample);
+        page.IsBehind.Should().BeFalse();
+        page.EditCount.Should().Be(count + 1, "it was counted as it was made");
+        StartsOf(page.Lines).Should().Equal(StartsIn(Sample));
+        var (edit, text) = edits.Should().ContainSingle().Which;
+        text.Should().Be(Sample);
+        edit.Change!.RemovedText.Should().Be("new\n");
+        edit.IsUndoOrRedo.Should().BeTrue("it may have brought other colors back");
+        var runs = RunsOf(LightPlus);
+        ShownColors(page, runs).Should().Equal(runs.Select(run => run.Color));
+
+        page.CatchUp();
+        edits.Should().ContainSingle("there's nothing left to find");
+    });
+
+    // The missed edit leaves every position as it was, so what is around the caret looks right.
+    [Fact]
+    public Task AKeyAfterAMissedEditFindsBothByComparingTheWholeText() => WithPage(page => {
+        page.ShowText(ManyLines, ".cs");
+        var far = ManyLines.IndexOf("value35", StringComparison.Ordinal);
+        page.BeforeReadingWhole = static () => throw new OutOfMemoryException();
+        page.ReplaceRange(far, far + 7, "other35");
+        page.IsBehind.Should().BeTrue();
+        page.Editor.Select(Middle..Middle);
+        var (count, found) = (page.EditCount, page.EditsFoundNearSelection);
+        var expected = ManyLines.Remove(far, 7).Insert(far, "other35").Insert(Middle, "x");
+
+        KeyPresser.PressKey(page.Editor.NativeHandle, KeyPresser.X, 'x');
+        page.IsBehind.Should().BeTrue("there's too little memory still");
+        page.EditCount.Should().Be(count + 1);
+
+        page.BeforeReadingWhole = null;
+        KeyPresser.PressKey(page.Editor.NativeHandle, KeyPresser.X, 'x');
+        page.IsBehind.Should().BeFalse();
+        page.EditsFoundNearSelection.Should().Be(found);
+        page.Text.Should().Be(expected.Insert(Middle, "x")).And.Be(page.Editor.Value);
+        StartsOf(page.Lines).Should().Equal(StartsIn(page.Text));
+
+        KeyPresser.PressKey(page.Editor.NativeHandle, KeyPresser.X, 'x');
+        page.EditsFoundNearSelection.Should().Be(found + 1, "the next is found around the caret again");
+        page.Text.Should().Be(page.Editor.Value);
+    });
+
+    [Fact]
+    public Task ANewTextLeavesNoEditToFind() => WithPage(page => {
+        page.ShowText("one\n", ".cs");
+        page.BeforeReadingWhole = static () => throw new OutOfMemoryException();
+        page.ReplaceRange(0, 3, "two");
+        page.IsBehind.Should().BeTrue();
+
+        page.ShowText("three\n", ".cs");
+
+        page.IsBehind.Should().BeFalse();
+        page.Text.Should().Be("three\n");
     });
 
     /// <summary><c>WM_SETTEXT</c> (<c>WinUser.h</c>): replaces a window's whole text.</summary>

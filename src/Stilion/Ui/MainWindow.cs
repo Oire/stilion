@@ -1,14 +1,18 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Documents;
 using Oire.Stilion.Editing;
 using Oire.Stilion.Engine.Ignoring;
+using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Notifications;
+using Oire.Stilion.Search;
 using Oire.Stilion.Services;
 using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Services.Session;
+using Oire.Stilion.Tools;
 using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Dialogs;
 using Oire.Stilion.Ui.Panes;
@@ -121,15 +125,17 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <param name="updates">
     /// The app's updates; null for a copy that never looks for any, such as one run apart (<c>--instance</c>).
     /// </param>
+    /// <param name="ripgrep">What finds ripgrep, and downloads it when the user asks; one of the window's own when null.</param>
     public MainWindow(
         AppFolders folders,
         SettingsService settings,
         PrismAnnouncer prism,
         GrammarCatalog? grammars = null,
         NotificationCenter? notifications = null,
-        UpdateController? updates = null
+        UpdateController? updates = null,
+        RipgrepController? ripgrep = null
     )
-        : this(folders, settings, AnnouncerFor(prism), grammars, notifications, updates) { }
+        : this(folders, settings, AnnouncerFor(prism), grammars, notifications, updates, ripgrep) { }
 
     /// <summary>
     /// The app's announcer for a window, made of its live region: <paramref name="prism"/> first, and
@@ -170,7 +176,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <paramref name="createAnnouncer"/> makes of the window's live region, so tests capture the
     /// announcements, and coloring through <paramref name="grammars"/>, which the windows it opens
     /// share, or a catalog of its own when null (<see cref="CreateGrammars"/>), as with
-    /// <paramref name="notifications"/>. It never looks for updates when <paramref name="updates"/> is null.
+    /// <paramref name="notifications"/> and <paramref name="ripgrep"/>. It never looks for updates when
+    /// <paramref name="updates"/> is null.
     /// </summary>
     internal MainWindow(
         AppFolders folders,
@@ -178,7 +185,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         Func<LiveRegion, IAnnouncer> createAnnouncer,
         GrammarCatalog? grammars = null,
         NotificationCenter? notifications = null,
-        UpdateController? updates = null
+        UpdateController? updates = null,
+        RipgrepController? ripgrep = null
     )
         : base(null, App.Name) {
         ArgumentNullException.ThrowIfNull(folders);
@@ -224,6 +232,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         PanelSplitter.PaneShowing += (_, _) => BottomPane.BuildCurrent();
         Notifications = notifications ?? new NotificationCenter();
         Notifications.Add(this);
+        RipgrepController = ripgrep ?? new RipgrepController(new ToolDownloader(folders), Notifications);
         NotificationsPane = new NotificationsPane(BottomPane, Notifications, this, Announcer);
         BottomPane.Add(new BottomPanePage(
             NotificationsPane.PageName,
@@ -232,6 +241,16 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             NotificationsPane.FocusPage,
             NotificationsPane.Build
         ));
+        SearchPane = new SearchPane(BottomPane);
+        BottomPane.Add(new BottomPanePage(
+            SearchPane.PageName,
+            SearchPane.PageTitle,
+            SearchPane,
+            SearchPane.FocusPage,
+            SearchPane.Build
+        ));
+        Search = new SearchController(this, SearchPane);
+        QuickOpen = new QuickOpenController(this);
         PanelSplitter.SetPanes(Tabs, BottomPane);
         Splitter.SetPanes(PanelSplitter, Explorer);
         NavigatedPane editorPane = new(Tabs, Tabs.FocusCurrent);
@@ -247,7 +266,11 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         );
         // The setting is the default for each new tab, the first one included.
         Tabs.PageAdded += (_, page) => {
-            page.IsWordWrapped = this.settings.Current.Editor.WordWrap;
+            // One a large file was put into wraps already, as it should: changing it would lay all of it out again.
+            if (page.Editor.LastPosition == 0) {
+                page.IsWordWrapped = this.settings.Current.Editor.WordWrap;
+            }
+
             // Pages are added once the catalog is filled, from the first untitled one on.
             page.EditorContextMenu = new EditorContextMenu(page.Editor, Commands);
             page.ClipboardHandler.ShowInUse = () => ShowError(FailureMessages.ClipboardInUse);
@@ -257,6 +280,11 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         ChooseLanguage = current => LanguageDialog.Ask(this, catalog, current, Announcer, RemoveLanguage);
         UndoAnnouncer = new UndoAnnouncer(Announcer);
         Documents = new DocumentService(this, Tabs, Announcer, settings) { ShowMessage = ShowMessage };
+        Documents.Openings.GiveFocusBack = focused => {
+            if (IsOpen) {
+                FocusAgain(focused);
+            }
+        };
         Tabs.Save = Documents.SaveAsync;
         // The documents of the files the explorer renames or deletes follow them.
         Explorer.ItemRenamed = Documents.FollowRename;
@@ -265,21 +293,31 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         Explorer.ShowError = message => Documents.ShowError(message);
         // What the window must say or ask about a file changed on disk waits until it's the active
         // window, with no dialog of its own over it. The open folder's files follow its explorer's watch.
-        DiskWatcher = new DiskChangeWatcher(Tabs, Documents) { CanTellNow = () => IsActive };
+        DiskWatcher = new DiskChangeWatcher(Tabs, Documents, Notifications, this) { CanTellNow = () => IsActive };
         // An automatic save that found its file changed or gone wrote nothing: the user is told or asked.
         Documents.CheckOnDisk = page => DiskWatcher.CheckFilesAsync([page]);
         // A save by hand asks before writing over a file changed on disk whose question waits, as in a
         // tab in the background that Save All or closing the window saves.
         Documents.HasDiskQuestion = DiskWatcher.HasQuestion;
-        Explorer.ChangesOnDisk = async (workspace, changes) =>
+        Explorer.ChangesOnDisk = async (workspace, changes) => {
+            QuickOpen.Files.NoteChanges(workspace);
             await DiskWatcher.ApplyChangesAsync(workspace, changes);
+        };
         // Files save themselves as the settings say, never while a question about one waits, nor while
         // the explorer moves files about, nor before a tab restored from its backup has had its file
-        // checked on disk, nor while the window asks whether to save its tabs before it closes.
+        // checked on disk, nor while the window asks whether to save its tabs before it closes, nor while the dialog of a
+        // file being opened is shown.
         AutoSaver = new AutoSaver(Tabs, Documents, settings, Notifications, this) {
             ShowMessage = ShowMessage,
             IsOnHold = page => isHoldingForClose || DiskWatcher.HasQuestion(page) || Explorer.IsMovingItems
-                || notCheckedYet.Contains(page),
+                || notCheckedYet.Contains(page) || Documents.Openings.Shown is not null,
+        };
+        // That dialog comes by itself: the user hasn't left the document the focus goes from.
+        Documents.Openings.DialogShowing += (_, _) => AutoSaver.BeginInterruption();
+        Documents.Openings.DialogClosed += (_, _) => {
+            if (IsOpen) {
+                AutoSaver.EndInterruption();
+            }
         };
         BoxSizer sizer = new(Orientation.Horizontal);
         sizer.Add(Splitter, new SizerFlags(1).Expand());
@@ -290,7 +328,10 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         Switcher.Watch(Tabs.Book);
         Switcher.Watch(Tabs.EmptyArea);
         Switcher.Watch(BottomPane);
-        FindReplace = new FindReplaceController(this, Tabs, Announcer) { ShowMessage = ShowMessage };
+        FindReplace = new FindReplaceController(this, Tabs, Announcer) {
+            ShowMessage = ShowMessage,
+            NoteMatchChosen = () => NotePlaceChosen(),
+        };
 
         AddCommands();
         MenuBuilder.Attach(this, Commands);
@@ -330,6 +371,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             catalog.LanguagesChanged -= OnLanguagesChanged;
             Notifications.Changed -= OnNotificationsChanged;
             Notifications.Remove(this);
+            Search.Dispose();
+            QuickOpen.Dispose();
             Recent.Dispose();
             AutoSaver.Dispose();
             DiskWatcher.Dispose();
@@ -346,12 +389,16 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 ShowTitle();
                 ShowStatus();
             }
+
+            Search.ShowNote();
         };
+        Tabs.PagesChanged += (_, _) => Search.ShowNote();
         Tabs.PageEdited += (sender, e) => {
             if (ReferenceEquals(sender, Tabs.Current)) {
                 ShowTitle();
             }
 
+            Search.ShowNote();
             // An undo or a redo Edit, Undo or Edit, Redo ran says what it changed; typing says nothing.
             UndoAnnouncer.Announce(e);
         };
@@ -414,6 +461,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <summary>The bottom pane's Notifications page.</summary>
     internal NotificationsPane NotificationsPane { get; }
 
+    /// <summary>The bottom pane's search page.</summary>
+    internal SearchPane SearchPane { get; }
+
+    /// <summary>Searches the open folder's files for what the search page asks.</summary>
+    internal SearchController Search { get; }
+
+    /// <summary>Go, Go to File: finds a file by part of its name.</summary>
+    internal QuickOpenController QuickOpen { get; }
+
     /// <summary>
     /// Brings the window to the front, shown, restored if it's minimized, and made the foreground window
     /// (<see cref="Window.Raise"/>, which wxWidgets does with <c>SetForegroundWindow</c>), once the user asked
@@ -438,6 +494,12 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// give their own, so they never touch the user's.
     /// </summary>
     internal IRecycleBin RecycleBin { get; set; } = new WindowsRecycleBin();
+
+    /// <summary>
+    /// What finds the ripgrep that searches each folder opened, tells the user when it's missing, and downloads it when
+    /// they ask, one for every window.
+    /// </summary>
+    internal RipgrepController RipgrepController { get; }
 
     /// <summary>The folders and files opened lately, which File, Open Recent lists.</summary>
     internal RecentHistory Recent { get; }
@@ -502,7 +564,28 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <exception cref="InvalidOperationException">The file's language has no grammar.</exception>
     internal ColoringController Coloring => Page.Coloring;
 
-    /// <summary>The window's commands, which its menus are built from.</summary>
+    /// <summary>
+    /// The text field with the focus in a pane, such as the search page's, which Edit's commands work on then, as
+    /// everywhere in Windows; null when the focus is in the editor, a dialog or no field. wxWidgets leaves most of their
+    /// shortcuts to the field, but not Ctrl+Z when it has nothing to undo, nor Ctrl+Y: those would change the editor's
+    /// text unseen.
+    /// </summary>
+    private TextCtrl? FocusedField =>
+        Window.FindFocus() is TextCtrl focused && Navigator.Current is { } pane && !ReferenceEquals(pane.Window, Tabs) ? focused : null;
+
+    /// <summary>
+    /// What Edit's commands work on: the field with the focus, or the current editor when the focus is in it, or in no
+    /// pane; null for neither. With the focus on anything else in another pane, such as a search's results, nothing: the
+    /// editor's text, with a result selected in it, would change unseen. Copy alone does work on those results
+    /// (<see cref="IsInResults"/>).
+    /// </summary>
+    private TextCtrl? EditedText =>
+        Navigator.Current is { } pane && !ReferenceEquals(pane.Window, Tabs) ? FocusedField : Tabs.Current?.Editor;
+
+    /// <summary>Whether the focus is in the tree of a search's results, whose selected item Copy copies.</summary>
+    private bool IsInResults => SearchPane.Tree?.HasFocus == true;
+
+    /// <summary>The window's commands, which its menus are built from, and which the command palette lists.</summary>
     internal CommandCatalog Commands { get; }
 
     /// <summary>What the window announces through: prism's screen reader, or else its live region.</summary>
@@ -524,6 +607,12 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// it, since the dialog waits for the user.
     /// </summary>
     internal Func<CodeLanguage?, LanguageChoice?> ChooseLanguage { get; set; }
+
+    /// <summary>
+    /// Shows the command palette, and gives what closed it, <see cref="StandardId.Ok"/> once a command was chosen; tests
+    /// replace it, since the dialog waits for the user.
+    /// </summary>
+    internal Func<CommandPaletteDialog, int> ShowPaletteDialog { get; set; } = static dialog => dialog.ShowModal();
 
     /// <summary>
     /// Reads what Windows shows, light, dark or high contrast, and its window colors
@@ -570,27 +659,27 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
     /// <summary>
     /// Gives a key to what takes it before the focused control has it, in this order: Ctrl+Tab's switcher, whose
-    /// Escape stays where it was wherever the focus is; a chord; the Notifications page's own keys; Escape while
-    /// Check for Updates waits for its answer; and F6 and Escape between the panes. The window's <c>CharHook</c>
-    /// gives it every key.
+    /// Escape stays where it was wherever the focus is; a chord; the Notifications page's own keys; Enter in the search
+    /// page's fields; Escape while Check for Updates waits for its answer or ripgrep downloads; and F6 and Escape between
+    /// the panes. The window's <c>CharHook</c> gives it every key.
     /// </summary>
     /// <returns>Whether one took it; one that wasn't taken goes on to the focused control.</returns>
     internal bool HandleKey(KeyCode key, KeyModifiers modifiers) =>
         Switcher.HandleKey(key)
         || Chords.HandleKey(key, modifiers)
         || NotificationsPane.HandleKey(key, modifiers)
-        || (key == KeyCode.Escape && modifiers == KeyModifiers.None && CancelUpdateCheck())
+        || SearchPane.HandleKey(key, modifiers)
+        || (key == KeyCode.Escape && modifiers == KeyModifiers.None && CancelWait())
         || Navigator.HandleKey(key, modifiers);
 
     /// <summary>
-    /// Ends the check for updates the window waits for, wherever the focus is but in a field being edited, such as the
-    /// explorer's rename field, which Escape cancels.
+    /// Ends the check for updates or the download of ripgrep the window waits for, wherever the focus is but in the
+    /// explorer's rename field, whose edit Escape cancels.
     /// </summary>
     /// <returns>Whether there was one to end.</returns>
-    private bool CancelUpdateCheck() =>
-        updates is not null
-        && (Window.FindFocus() is not TextCtrl || ReferenceEquals(Navigator.Current?.Window, Tabs))
-        && updates.CancelCheck(this);
+    private bool CancelWait() =>
+        !PaneNavigator.IsRenameField(Window.FindFocus())
+        && (updates?.CancelCheck(this) == true || RipgrepController.CancelDownload(this));
 
     /// <summary>What a field of the status bar shows.</summary>
     internal string GetStatusText(StatusBarField field) => StatusBar?.GetStatusText((int)field) ?? String.Empty;
@@ -634,6 +723,16 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     }
 
     /// <summary>
+    /// How many places the user chose to go to in the window: a file, a line, a match. A file still being read when
+    /// it changes doesn't open over the place chosen after it, even one in the same tab.
+    /// </summary>
+    internal int PlacesChosen { get; private set; }
+
+    /// <summary>The user chose a place to go to: whatever takes them to one calls it, before the caret moves.</summary>
+    /// <returns><see cref="PlacesChosen"/>, for a file that takes its time to compare with once it's read.</returns>
+    internal int NotePlaceChosen() => ++PlacesChosen;
+
+    /// <summary>
     /// Opens a new, empty document for <paramref name="path"/>, a file not there yet, which saving
     /// creates (<see cref="DocumentService.OpenNewAsync"/>), through the open folder's workspace when
     /// it's in it, or switches to its tab when it's open. It isn't put on File, Open Recent, since
@@ -643,6 +742,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     internal async Task<EditorPage?> OpenNewFileAsync(string path) {
         ArgumentException.ThrowIfNullOrEmpty(path);
 
+        NotePlaceChosen();
         var fullPath = Path.GetFullPath(path);
         return await Documents.OpenNewAsync(WorkspaceOf(fullPath), fullPath);
     }
@@ -651,12 +751,22 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// Opens the file <paramref name="path"/> of <paramref name="workspace"/> in a tab, with the focus
     /// in its editor (<see cref="DocumentService.OpenAsync"/>), and puts it first on File, Open Recent.
     /// </summary>
+    /// <param name="workspace">The workspace the file is in.</param>
+    /// <param name="path">The file, in the workspace's own path form.</param>
+    /// <param name="isWanted">
+    /// Whether the user still waits for it, asked once it's read; null when they always do. Who gives it calls
+    /// <see cref="NotePlaceChosen"/> first, and compares.
+    /// </param>
     /// <returns>The file's page, or null when it didn't open.</returns>
-    internal async Task<EditorPage?> OpenFileAsync(IWorkspace workspace, string path) {
+    internal async Task<EditorPage?> OpenFileAsync(IWorkspace workspace, string path, Func<bool>? isWanted = null) {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentException.ThrowIfNullOrEmpty(path);
 
-        var page = await Documents.OpenAsync(workspace, path);
+        if (isWanted is null) {
+            NotePlaceChosen();
+        }
+
+        var page = await Documents.OpenAsync(workspace, path, isWanted);
         // Only local paths can be opened again from the list.
         if (page is not null && workspace.Kind == WorkspaceKind.Local && !IsDisposed) {
             Recent.AddFile(path);
@@ -668,13 +778,19 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <summary>
     /// Opens <paramref name="folder"/> in the explorer, which takes the focus, and puts it first on
     /// File, Open Recent. A window that has a folder closes its tabs first, asking to save those with
-    /// changes: a window shows one folder. A folder that isn't there says so, and leaves the list.
+    /// changes: a window shows one folder. A folder that isn't there says so, and leaves the list; one that can't be looked
+    /// at now, as on a share that doesn't answer, says so and stays there.
     /// </summary>
-    /// <returns>Whether it opened: false when it isn't there, or the user kept a tab open.</returns>
+    /// <returns>Whether it opened: false when it isn't there or can't be looked at, or the user kept a tab open.</returns>
     internal async Task<bool> OpenFolderAsync(string folder) {
         ArgumentException.ThrowIfNullOrEmpty(folder);
 
-        var (workspace, isThere) = await FindFolderAsync(folder);
+        var (workspace, isThere, error) = await FindFolderAsync(folder);
+        if (error is { } reason) {
+            ShowError(ExplorerPane.ListFailureMessage(workspace.Root, reason));
+            return false;
+        }
+
         if (!isThere) {
             Recent.Remove(workspace.Root);
             // TRANSLATORS: {0} is the folder's path.
@@ -698,18 +814,23 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         return true;
     }
 
-    /// <summary>A workspace on <paramref name="folder"/>, and whether it's there, a folder.</summary>
-    private async Task<(LocalWorkspace Workspace, bool IsThere)> FindFolderAsync(string folder) {
-        LocalWorkspace workspace = new(folder, RecycleBin);
-        WorkspaceFileInfo? info;
+    /// <summary>
+    /// A workspace on <paramref name="folder"/>, whether it's there, a folder, and why when that can't be told; null when it can.
+    /// </summary>
+    private async Task<(LocalWorkspace Workspace, bool IsThere, WorkspaceError? Error)> FindFolderAsync(string folder) {
+        LocalWorkspace workspace = new(
+            folder,
+            RecycleBin,
+            RipgrepController.Locator,
+            problem => logger.Warning("Searching {Folder}: {Problem}", folder, problem)
+        );
         try {
-            info = await workspace.GetInfoAsync(workspace.Root, CancellationToken.None);
+            var info = await workspace.GetInfoAsync(workspace.Root, CancellationToken.None);
+            return (workspace, info is not null && IgnoreRules.IsFolder(info.Kind), null);
         } catch (WorkspaceException error) {
             logger.Warning(error, "Unable to open the folder {Folder}", workspace.Root);
-            info = null;
+            return (workspace, false, error.Error == WorkspaceError.NotFound ? null : error.Error);
         }
-
-        return (workspace, info is not null && IgnoreRules.IsFolder(info.Kind));
     }
 
     /// <summary>
@@ -717,7 +838,9 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// its files follow, if it could start one, rather than watches of their own.
     /// </summary>
     private async Task ShowFolderAsync(LocalWorkspace workspace) {
+        Search.Forget();
         Workspace = workspace;
+        QuickOpen.Files.Follow(workspace);
         ShowTitle();
         await Explorer.ShowFolderAsync(workspace, settings.Current.Files.Excludes);
         if (!IsDisposed && ReferenceEquals(Workspace, workspace)) {
@@ -765,6 +888,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             BottomPaneVisible = PanelSplitter.IsPaneShown,
             BottomPaneHeight = PanelSplitter.PaneSize,
             BottomPanePage = BottomPane.Current?.Name,
+            Search = SearchPane.State,
             Tabs = tabs,
             ActiveTab = Tabs.Current is { } current ? kept.IndexOf(current) : -1,
             RecentlyUsed = [.. Tabs.RecentlyUsed.Select(page => kept.IndexOf(page)).Where(index => index >= 0)],
@@ -869,7 +993,12 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// in order, none made current nor given the focus. Null restores every tab first, as does a
     /// current tab that couldn't come back; it's then called after them.
     /// </param>
-    internal async Task RestoreAsync(WindowState state, Action? currentRestored = null) {
+    /// <param name="largeAfter">
+    /// What the files over <see cref="DocumentService.UnaskedFileBytes"/> wait for, once all else is back; null for nothing.
+    /// The user agreed to open them, so they come back without a question, but each takes many seconds, so neither the
+    /// window nor any other tab waits for one: were it the current tab, the window shows with its empty untitled one.
+    /// </param>
+    internal async Task RestoreAsync(WindowState state, Action? currentRestored = null, Func<Task>? largeAfter = null) {
         ArgumentNullException.ThrowIfNull(state);
 
         if (state.Geometry is { } text && WindowGeometry.TryParse(text, out var geometry) && geometry is not null) {
@@ -882,9 +1011,11 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
         RestoreBottomPane(state);
         List<string> missing = [];
+        List<string> unreachable = [];
+        List<string> tooLarge = [];
         List<string> unread = [];
         if (state.Folder is { } folderPath) {
-            var (workspace, isThere) = await FindFolderAsync(folderPath);
+            var (workspace, isThere, error) = await FindFolderAsync(folderPath);
             if (isThere) {
                 if (state.ExplorerVisible) {
                     Splitter.ShowPane();
@@ -892,8 +1023,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
                 await ShowFolderAsync(workspace);
             } else {
-                logger.Warning("Not restoring the folder {Folder}: it isn't there anymore", folderPath);
-                missing.Add(folderPath);
+                logger.Warning("Not restoring the folder {Folder}: it isn't there anymore, or can't be looked at", folderPath);
+                (error is null ? missing : unreachable).Add(folderPath);
             }
         }
 
@@ -908,44 +1039,66 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         List<EditorPage> fromBackups = [];
         // Told each tab done, so the session written meanwhile keeps those not back yet.
         var progress = Session?.RestoreProgressOf(this);
+        // The tabs of files so large that they come back last.
+        List<int> large = [];
+        var activeIndex = state.ActiveTab >= 0 && state.ActiveTab < restored.Length ? state.ActiveTab : -1;
+        var isShown = false;
 
         // Restores the tab at index: behind the current one, at its place among the tabs back so far,
         // once the window is shown; otherwise current, after the others or in the spare's place.
         async Task<bool> RestoreTabAsync(int index, bool isBehind) {
             var tab = state.Tabs[index];
-            var backup = tab.Backup is { } name ? Session?.ReadBackup(name) : null;
-            // There, but held by another program or barred: the tab comes back without it, and it's kept.
-            var unreadBackup = backup is null && tab.Backup is { } named && Session?.HasBackup(named) == true ? named : null;
             int? behindAt = isBehind ? restored.Take(index).OfType<EditorPage>().Distinct().Count() : null;
-            var page = await Documents.RestoreAsync(
-                isBehind ? null : spare,
-                tab.Path is { } path ? WorkspaceOf(path) : null,
-                tab,
-                backup,
-                behindAt
-            );
+            string? backup = null;
+            EditorPage? page = null;
+            var isAnothers = false;
+            var isOutOfMemory = false;
+            try {
+                backup = tab.Backup is { } name ? Session?.ReadBackup(name) : null;
+                (page, isAnothers) = await Documents.RestoreAsync(
+                    isBehind ? null : spare,
+                    tab.Path is { } path ? WorkspaceOf(path) : null,
+                    tab,
+                    backup,
+                    behindAt
+                );
+            } catch (OutOfMemoryException error) {
+                logger.Error(error, "Not restoring {Tab}: too little memory", tab.Path ?? tab.UntitledName);
+                isOutOfMemory = true;
+            }
+
             if (IsDisposed) {
                 return false;
             }
 
-            if (unreadBackup is not null) {
-                // Named again only by the tab's own page: not when none came back, nor when a tab
-                // before it holds the file.
-                var owner = page is not null && Array.IndexOf(restored, page) is var holder && (holder < 0 || holder == index)
-                    ? page
-                    : null;
-                Session?.KeepUnread(owner, unreadBackup);
-                unread.Add(tab.Path is { } unreadPath ? Path.GetFileName(unreadPath) : tab.UntitledName ?? unreadBackup);
+            // Whether its unsaved text is still in the backup alone: another program has that or it's barred, there was too
+            // little memory, or a tab has the file, one before it or one the user opened meanwhile. Only a backup Windows
+            // says is gone isn't kept.
+            var isKept = (backup is null || page is null || isAnothers)
+                && tab.Backup is { } named
+                && Session?.HasBackup(named) == true;
+            if (isKept) {
+                backup = null;
+                Session!.KeepForLater(this, tab);
+                unread.Add(tab.Path is { } unreadPath ? Path.GetFileName(unreadPath) : tab.UntitledName ?? tab.Backup!);
             }
 
             if (page is null) {
-                missing.Add(tab.Path ?? tab.UntitledName ?? String.Empty);
+                if (!isKept) {
+                    var isUnreachable = tab.Path is { } sought && await IsFileThereAsync(sought) != false;
+                    if (IsDisposed) {
+                        return false;
+                    }
+
+                    (isOutOfMemory || large.Contains(index) ? tooLarge : isUnreachable ? unreachable : missing)
+                        .Add(tab.Path ?? tab.UntitledName ?? String.Empty);
+                }
+
                 progress?.Restored(index, null);
                 return true;
             }
 
-            // A file the session named twice, as two tabs of one file once could: the tab restored
-            // first holds it, and keeps its own backup, not this one's.
+            // A file the session named twice: the tab restored first holds it.
             if (Array.IndexOf(restored, page) is var earlier and >= 0 && earlier != index) {
                 logger.Warning("Not restoring {Path} a second time: a tab before it holds it", tab.Path);
                 progress?.Restored(index, null);
@@ -957,25 +1110,77 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             }
 
             restored[index] = page;
-            if (backup is not null && tab.Backup is { } kept) {
+            if (backup is not null) {
                 fromBackups.Add(page);
                 notCheckedYet.Add(page);
                 if (page.Document.IsModified) {
-                    Session?.Adopt(page, kept);
+                    Session?.Adopt(page, tab);
                 }
             }
 
-            RestoreLanguage(page, tab.Language);
-            page.RestoreView(tab.SelectionStart, tab.SelectionLength, tab.FirstVisibleLine);
+            if (!isAnothers) {
+                RestoreLanguage(page, tab.Language);
+                page.RestoreView(tab.SelectionStart, tab.SelectionLength, tab.FirstVisibleLine);
+            }
+
             progress?.Restored(index, page);
             return true;
         }
 
+        // Restores the tabs of large files, behind the current one once the window is shown.
+        async Task<bool> RestoreLargeAsync() {
+            if (largeAfter is not null) {
+                if (!isShown) {
+                    isShown = true;
+                    currentRestored?.Invoke();
+                }
+
+                await largeAfter();
+            }
+
+            foreach (var index in large) {
+                if (IsDisposed) {
+                    return false;
+                }
+
+                // TRANSLATORS: {0} is a file's name. Said when a file takes a while to open.
+                var opening = _("Opening {0}.", Path.GetFileName(state.Tabs[index].Path!));
+                if (index == activeIndex) {
+                    // The user expects it, and finds an empty tab.
+                    Documents.Tell(opening);
+                } else {
+                    ShowMessage(opening);
+                }
+
+                if (!await RestoreTabAsync(index, isBehind: isShown)) {
+                    return false;
+                }
+
+                if (GetStatusText(StatusBarField.Message) == opening) {
+                    ShowMessage(String.Empty);
+                }
+            }
+
+            return true;
+        }
+
+        async Task<bool> IsLargeAsync(int index) => state.Tabs[index].Path is { } path
+            && await Documents.IsLargeAsync(WorkspaceOf(path), path);
+
         // The current tab first, alone, when the window is to be shown with it: the others, each a
         // file read and colored, would keep the window from appearing a quarter of a second each.
-        var activeIndex = state.ActiveTab >= 0 && state.ActiveTab < restored.Length ? state.ActiveTab : -1;
-        var isShown = false;
-        if (currentRestored is not null && activeIndex >= 0) {
+        if (activeIndex >= 0 && await IsLargeAsync(activeIndex)) {
+            large.Add(activeIndex);
+        }
+
+        if (currentRestored is not null && large.Count > 0 && !IsDisposed) {
+            // What the user types in the untitled tab meanwhile is kept with the tabs not back yet.
+            progress?.Begin();
+            ShowTitle();
+            ShowStatus();
+            isShown = true;
+            currentRestored();
+        } else if (currentRestored is not null && activeIndex >= 0) {
             if (!await RestoreTabAsync(activeIndex, isBehind: false)) {
                 return;
             }
@@ -996,19 +1201,22 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         }
 
         for (var index = 0; index < state.Tabs.Count; index++) {
-            if (isShown && index == activeIndex) {
+            if (large.Contains(index) || (isShown && index == activeIndex)) {
                 continue;
             }
 
-            if (!await RestoreTabAsync(index, isBehind: isShown)) {
+            if (index != activeIndex && await IsLargeAsync(index)) {
+                large.Add(index);
+                continue;
+            }
+
+            if (IsDisposed || !await RestoreTabAsync(index, isBehind: isShown)) {
                 return;
             }
         }
 
-        // The untitled tab the window opened with goes, unless no tab came back in its place; a window
-        // left with no tab comes back with none.
-        if (spare is not null && Tabs.Pages.Contains(spare) && (state.Tabs.Count == 0 || restored.Any(page => page is not null))) {
-            Tabs.CloseKeepingFocus(spare);
+        if (large.Count > 0 && !await RestoreLargeAsync()) {
+            return;
         }
 
         // Once shown, the current tab is the user's to change.
@@ -1016,7 +1224,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Tabs.Select(active);
         }
 
+        // Before the untitled tab goes, whose place the one used last then takes.
         Tabs.RestoreRecentlyUsed(state.RecentlyUsed.Select(index => restored[index]).OfType<EditorPage>());
+        // The untitled tab the window opened with goes, unless no tab came back in its place, or the user typed in it; a
+        // window left with no tab comes back with none.
+        if (spare is not null && Tabs.Pages.Contains(spare) && DocumentService.IsUntouched(spare)
+            && (state.Tabs.Count == 0 || restored.Any(page => page is not null))) {
+            Tabs.CloseKeepingFocus(spare);
+        }
+
         Session?.FinishRestore(this);
         ShowTitle();
         ShowStatus();
@@ -1027,6 +1243,22 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 "Stilion couldn't reopen {0}: they aren't there anymore.",
                 missing.Count,
                 RightToLeftText.Join(missing)
+            ));
+        }
+
+        if (unreachable.Count > 0) {
+            // TRANSLATORS: {0} is a file's or a folder's name, or several with commas between them. They may be there still,
+            // but access is denied, or the network doesn't answer.
+            Documents.Tell(_("Stilion couldn't reopen {0}. The log has the details.", RightToLeftText.Join(unreachable)));
+        }
+
+        if (tooLarge.Count > 0) {
+            // TRANSLATORS: {0} is a file's name, or several with commas between them; the plural counts them.
+            Documents.Tell(_n(
+                "Stilion couldn't reopen {0}: it's too large, or too little memory is free.",
+                "Stilion couldn't reopen {0}: they're too large, or too little memory is free.",
+                tooLarge.Count,
+                RightToLeftText.Join(tooLarge)
             ));
         }
 
@@ -1055,7 +1287,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// in it, or else a <see cref="LocalWorkspace"/> on its own folder. The document keeps it, to save
     /// through; a local workspace holds nothing to dispose.
     /// </summary>
-    private IWorkspace WorkspaceOf(string path) {
+    internal IWorkspace WorkspaceOf(string path) {
         var fullPath = Path.GetFullPath(path);
         return Workspace is { Kind: WorkspaceKind.Local } open && open.IsUnder(fullPath, open.Root)
             ? open
@@ -1336,6 +1568,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Group = 3,
             Label = _("&Close Tab"),
             Shortcut = "Ctrl+W",
+            // Windows' own key for closing a document inside a window, as Alt+F4 closes the window.
+            ExtraShortcuts = ["Ctrl+F4"],
             Run = async () => {
                 if (Tabs.Current is { } page) {
                     await Tabs.CloseAsync(page);
@@ -1386,9 +1620,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Group = 0,
             Label = _("&Undo"),
             Shortcut = "Ctrl+Z",
-            // The page's, not the control's, so its edit is raised as an undo.
-            Run = () => Tabs.Current?.Undo(),
-            IsEnabled = () => Tabs.Current?.Editor.CanUndo == true,
+            Run = () => {
+                if (FocusedField is { } field) {
+                    field.Undo();
+                } else {
+                    // The page's, not the control's, so its edit is raised as an undo.
+                    Tabs.Current?.Undo();
+                }
+            },
+            IsEnabled = () => EditedText?.CanUndo == true,
             Refused = UndoAnnouncer.AnnounceNothingToUndo,
         });
         Commands.Add(new AppCommand {
@@ -1399,7 +1639,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Shortcut = "Ctrl+Y",
             ExtraShortcuts = ["Ctrl+Shift+Z"],
             Run = () => Tabs.Current?.Redo(),
-            IsEnabled = () => Tabs.Current?.Editor.CanRedo == true,
+            // A field can't: Windows would undo there instead.
+            IsEnabled = () => FocusedField is null && EditedText?.CanRedo == true,
             Refused = UndoAnnouncer.AnnounceNothingToRedo,
         });
         Commands.Add(new AppCommand {
@@ -1408,8 +1649,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Group = 1,
             Label = _("Cu&t"),
             Shortcut = "Ctrl+X",
-            Run = () => Tabs.Current?.Editor.Cut(),
-            IsEnabled = () => Tabs.Current?.Editor.CanCut == true,
+            Run = () => EditedText?.Cut(),
+            IsEnabled = () => EditedText?.CanCut == true,
         });
         Commands.Add(new AppCommand {
             Id = CommandId.Copy,
@@ -1417,8 +1658,20 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Group = 1,
             Label = _("&Copy"),
             Shortcut = "Ctrl+C",
-            Run = () => Tabs.Current?.Editor.Copy(),
-            IsEnabled = () => Tabs.Current?.Editor.CanCopy == true,
+            Run = async () => {
+                if (IsInResults) {
+                    await Search.CopyAsync();
+                } else {
+                    EditedText?.Copy();
+                }
+            },
+            IsEnabled = () => IsInResults ? SearchPane.Results.Selected is { IsRest: false } : EditedText?.CanCopy == true,
+            Refused = () => {
+                // In a text, Copy with nothing selected does nothing, as everywhere in Windows.
+                if (IsInResults) {
+                    Search.RefuseCopy();
+                }
+            },
         });
         Commands.Add(new AppCommand {
             Id = CommandId.Paste,
@@ -1427,8 +1680,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Label = _("&Paste"),
             Shortcut = "Ctrl+V",
             // Through WM_PASTE, which the page turns into a plain-text paste.
-            Run = () => Tabs.Current?.Editor.Paste(),
-            IsEnabled = () => Tabs.Current?.Editor.CanPaste == true,
+            Run = () => EditedText?.Paste(),
+            IsEnabled = () => EditedText?.CanPaste == true,
         });
         Commands.Add(new AppCommand {
             Id = CommandId.Delete,
@@ -1436,11 +1689,17 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Group = 1,
             Label = _("&Delete"),
             // No shortcut: the Delete key stays the editor's own.
-            Run = () => Tabs.Current?.DeleteSelection(),
+            Run = () => {
+                if (FocusedField is { } field) {
+                    field.Remove(field.SelectionStart..(field.SelectionStart + field.SelectionLength));
+                } else {
+                    Tabs.Current?.DeleteSelection();
+                }
+            },
             // What can be cut can be deleted: a selection, in an editor that isn't read-only.
-            IsEnabled = () => Tabs.Current?.Editor.CanCut == true,
+            IsEnabled = () => EditedText?.CanCut == true,
         });
-        // Where Notepad has them, before Go to Line.
+        // Where Notepad has them.
         Commands.Add(new AppCommand {
             Id = CommandId.Find,
             Menu = CommandMenu.Edit,
@@ -1478,24 +1737,14 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             IsEnabled = () => Tabs.Current is not null,
         });
         Commands.Add(new AppCommand {
-            Id = CommandId.GoToLine,
-            // Go, Go to Line, once Phase 3 gives the Go menu more: no menu holds a single item.
-            Menu = CommandMenu.Edit,
-            Group = 2,
-            Label = _("&Go to Line..."),
-            Shortcut = "Ctrl+G",
-            Run = GoToLine,
-            IsEnabled = () => Tabs.Current is not null,
-        });
-        Commands.Add(new AppCommand {
             Id = CommandId.SelectAll,
             Menu = CommandMenu.Edit,
             Group = 3,
             Label = _("Select &All"),
             Shortcut = "Ctrl+A",
             // The text alone: SelectAll would take RichEdit's final paragraph mark too.
-            Run = () => Tabs.Current?.Editor.Select(0..Tabs.Current.Editor.LastPosition),
-            IsEnabled = () => Tabs.Current?.Editor.LastPosition > 0,
+            Run = () => EditedText?.Select(0..EditedText.LastPosition),
+            IsEnabled = () => EditedText?.LastPosition > 0,
         });
 
         Commands.Add(new AppCommand {
@@ -1577,6 +1826,16 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Refused = RefuseHiddenPanel,
         });
         Commands.Add(new AppCommand {
+            Id = CommandId.Search,
+            Menu = CommandMenu.View,
+            Group = -1,
+            // TRANSLATORS: Shows the page of the panel where all the files of the open folder are searched: a noun.
+            Label = _("Sear&ch"),
+            // VS Code's.
+            Shortcut = "Ctrl+Shift+F",
+            Run = ShowSearch,
+        });
+        Commands.Add(new AppCommand {
             Id = CommandId.Notifications,
             Menu = CommandMenu.View,
             Group = -1,
@@ -1586,7 +1845,18 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Shortcut = "Ctrl+K N",
             Run = () => ShowNotifications(null),
         });
-        // Moving between the panes comes first, as VS Code's F6 and Shift+F6.
+        Commands.Add(new AppCommand {
+            Id = CommandId.CommandPalette,
+            Menu = CommandMenu.View,
+            // First, as VS Code's View menu has it.
+            Group = -3,
+            // TRANSLATORS: Opens a list of every command of the menus, to find one by its name and run it.
+            Label = _("Co&mmand Palette..."),
+            // VS Code's; its other one, F1, is kept for Help, User Manual.
+            Shortcut = "Ctrl+Shift+P",
+            Run = ShowCommandPalette,
+        });
+        // Moving between the panes comes next, as VS Code's F6 and Shift+F6.
         Commands.Add(new AppCommand {
             Id = CommandId.NextPane,
             Menu = CommandMenu.View,
@@ -1647,7 +1917,8 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             // TRANSLATORS: On the Theme menu: a light or a dark theme, whichever Windows uses.
             Label = _("&Follow Windows"),
             Kind = MenuItemKind.Radio,
-            // On View, Theme, among the themes (ThemeMenu).
+            // ThemeMenu puts it there, among the themes.
+            Submenu = ThemeMenu.Title,
             HasMenuItem = false,
             Run = FollowWindowsTheme,
             IsChecked = () => settings.Current.Appearance.ThemeMode == ThemeMode.FollowWindows,
@@ -1658,11 +1929,53 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Group = 2,
             // TRANSLATORS: Adds a color theme from a file.
             Label = _("&Import Theme..."),
+            Submenu = ThemeMenu.Title,
             HasMenuItem = false,
             Run = ImportTheme,
             IsEnabled = () => themes.CanImport,
         });
 
+        Commands.Add(new AppCommand {
+            Id = CommandId.GoToFile,
+            Menu = CommandMenu.Go,
+            Group = 0,
+            // TRANSLATORS: Finds a file of the open folder by part of its name, and opens it.
+            Label = _("Go to &File..."),
+            // VS Code's.
+            Shortcut = "Ctrl+P",
+            Run = async () => await QuickOpen.ShowAsync(),
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.GoToLine,
+            Menu = CommandMenu.Go,
+            Group = 0,
+            Label = _("&Go to Line..."),
+            Shortcut = "Ctrl+G",
+            Run = GoToLine,
+            IsEnabled = () => Tabs.Current is not null,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.NextSearchResult,
+            Menu = CommandMenu.Go,
+            Group = 1,
+            // TRANSLATORS: Opens the file of the next result of the search in the open folder's files, at that result.
+            Label = _("&Next Search Result"),
+            // VS Code's.
+            Shortcut = "F4",
+            Run = async () => await Search.GoAsync(forward: true),
+            IsEnabled = () => SearchPane.Results.Files.Count > 0,
+            Refused = Search.RefuseNoResults,
+        });
+        Commands.Add(new AppCommand {
+            Id = CommandId.PreviousSearchResult,
+            Menu = CommandMenu.Go,
+            Group = 1,
+            Label = _("&Previous Search Result"),
+            Shortcut = "Shift+F4",
+            Run = async () => await Search.GoAsync(forward: false),
+            IsEnabled = () => SearchPane.Results.Files.Count > 0,
+            Refused = Search.RefuseNoResults,
+        });
         Commands.Add(new AppCommand {
             Id = CommandId.NextTab,
             Menu = CommandMenu.Window,
@@ -1887,6 +2200,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 Tabs.TextFont = EditorFont.From(settings.Current.Editor);
                 break;
             case SettingsSection.Files:
+                QuickOpen.Files.ApplyExcludes();
                 await Explorer.ApplyExcludesAsync(settings.Current.Files.Excludes);
                 break;
         }
@@ -1953,10 +2267,19 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     }
 
     /// <summary>
+    /// What has the focus, for <see cref="FocusAgain"/> once a dialog closes; the explorer's tree for its rename field,
+    /// which goes as it loses the focus.
+    /// </summary>
+    internal static Window? FindFocusToGiveBack() {
+        var focused = FindFocus();
+        return PaneNavigator.IsRenameField(focused) ? focused!.Parent : focused;
+    }
+
+    /// <summary>
     /// After a dialog: gives the focus back to <paramref name="focused"/>, which had it before, when
     /// it's still one of the window's own, or else to the current editor, or the empty area.
     /// </summary>
-    private void FocusAgain(Window? focused) {
+    internal void FocusAgain(Window? focused) {
         if (focused is { IsDisposed: false } && IsOwn(focused)) {
             focused.SetFocus();
         } else {
@@ -1964,11 +2287,18 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         }
     }
 
-    /// <summary>Whether <paramref name="window"/> is this window or inside it.</summary>
+    /// <summary>
+    /// Whether <paramref name="window"/> is this window or inside it, an open dialog over it included. One just closed is
+    /// still there until the next idle time, and may still have the focus.
+    /// </summary>
     private bool IsOwn(Window window) {
         for (Window? at = window; at is not null; at = at.Parent) {
             if (ReferenceEquals(at, this)) {
                 return true;
+            }
+
+            if (at.IsTopLevel && !at.IsShown) {
+                return false;
             }
         }
 
@@ -2116,12 +2446,54 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             return;
         }
 
-        if (ChooseLanguage(page.Language) is { } choice) {
+        // A file still being read may have come in the place of an empty page while the dialog was open: the language was
+        // chosen for that page.
+        if (ChooseLanguage(page.Language) is { } choice && !page.IsDisposed) {
             page.ChangeLanguage(choice.Language);
             ShowStatus();
         }
 
         Tabs.FocusCurrent();
+    }
+
+    /// <summary>
+    /// View, Command Palette: lists the commands that can be done now (<see cref="CommandPaletteDialog"/>), gives the focus
+    /// back to what had it, and then runs the command chosen, as its menu item would there.
+    /// </summary>
+    /// <remarks>
+    /// What can be done depends on where the focus is, as Edit's commands do, so the commands are asked before the dialog
+    /// takes it, and the one chosen again once it's back. The explorer's commands act on the item selected in its tree, so
+    /// they're listed only from there: from the editor, "Explorer: Delete" would delete a file the user isn't on.
+    /// </remarks>
+    private void ShowCommandPalette() {
+        var focused = FindFocusToGiveBack();
+        if (PaneNavigator.IsRenameField(FindFocus())) {
+            // The field goes as the dialog opens, and what is run then runs from the tree: so it is asked from there.
+            focused!.SetFocus();
+        }
+
+        var isInExplorer = ReferenceEquals(Navigator.Current?.Window, Explorer);
+        CommandId? chosen;
+        using (CommandPaletteDialog dialog = new(
+            this,
+            [
+                .. Commands.ListEnabled().Where(command =>
+                    command.Id != CommandId.CommandPalette && (isInExplorer || command.Menu != CommandMenu.Explorer)),
+            ],
+            Announcer
+        )) {
+            chosen = ShowPaletteDialog(dialog) == StandardId.Ok ? dialog.Chosen : null;
+        }
+
+        if (!IsOpen) {
+            return;
+        }
+
+        FocusAgain(focused);
+        if (chosen is { } id) {
+            Commands.NoteUsed(id);
+            Commands.Run(id);
+        }
     }
 
     /// <summary>
@@ -2134,8 +2506,12 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             return;
         }
 
-        GoToLineDialog.Ask(this, page, Announcer);
-        Tabs.FocusCurrent();
+        // A file still being read may have come over the page while the dialog was open.
+        if (GoToLineDialog.Ask(this, page, Announcer, () => NotePlaceChosen()) && Tabs.Pages.Contains(page)) {
+            Tabs.Select(page);
+        } else {
+            Tabs.FocusCurrent();
+        }
     }
 
     /// <summary>Puts <paramref name="message"/> in the status bar's messages field; an empty one clears it.</summary>
@@ -2144,6 +2520,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
         SetField(StatusBarField.Message, message);
     }
+
+    /// <summary>Says <paramref name="message"/>, and shows it on the status bar.</summary>
+    internal void Say(string message) {
+        ShowMessage(message);
+        Announcer.Announce(message, AnnouncementPriority.Medium);
+    }
+
+    /// <summary>Whether the window is there still, and isn't closing.</summary>
+    internal bool IsOpen => !IsDisposed && !IsBeingDeleted;
 
     /// <summary>File, Open Folder: asks for a folder and opens it in the explorer.</summary>
     private async Task ChooseAndOpenFolderAsync() {
@@ -2202,7 +2587,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
     /// <summary>
     /// Opens a folder or file of File, Open Recent; one that isn't there anymore says so, and leaves
-    /// the list.
+    /// the list. One that can't be looked at stays there, and opening it says why.
     /// </summary>
     internal async Task OpenRecentAsync(string path, bool isFolder) {
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -2212,16 +2597,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             return;
         }
 
-        LocalWorkspace workspace = new(Path.GetDirectoryName(path) ?? path);
-        WorkspaceFileInfo? info;
-        try {
-            info = await workspace.GetInfoAsync(path, CancellationToken.None);
-        } catch (WorkspaceException error) {
-            logger.Warning(error, "Unable to find the recent file {Path}", path);
-            info = null;
-        }
-
-        if (info is null || IgnoreRules.IsFolder(info.Kind)) {
+        if (await IsFileThereAsync(path) == false) {
             Recent.Remove(path);
             // TRANSLATORS: {0} is the file's path.
             ShowError(_("The file {0} isn't there anymore.", path));
@@ -2232,11 +2608,27 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     }
 
     /// <summary>
+    /// Whether a file this computer reaches is there still, at <paramref name="path"/>, a full path; null when it can't be
+    /// told, as in a folder that denies access or on a share that doesn't answer.
+    /// </summary>
+    internal async Task<bool?> IsFileThereAsync(string path) {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        try {
+            var info = await WorkspaceOf(path).GetInfoAsync(path, CancellationToken.None);
+            return info is not null && !IgnoreRules.IsFolder(info.Kind);
+        } catch (WorkspaceException error) {
+            logger.Warning(error, "Unable to look for the file {Path}", path);
+            return error.Error == WorkspaceError.NotFound ? false : null;
+        }
+    }
+
+    /// <summary>
     /// File, New Window: another main window, with the same settings and one new untitled document,
     /// shown with the focus in its editor.
     /// </summary>
     private void OpenNewWindow() {
-        MainWindow window = new(folders, settings, createAnnouncer, catalog, Notifications, updates) { ShowNewWindow = ShowNewWindow };
+        MainWindow window = new(folders, settings, createAnnouncer, catalog, Notifications, updates, RipgrepController) { ShowNewWindow = ShowNewWindow };
         Session?.Attach(window);
         WindowOpened?.Invoke(this, window);
         ShowNewWindow(window);
@@ -2290,8 +2682,14 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 Navigator.FocusEditor();
             }
 
+            var ofSearch = Search.Leave();
             PanelSplitter.HidePane();
-            Announcer.Announce(_("The panel is hidden."), AnnouncementPriority.Medium);
+            var hidden = _("The panel is hidden.");
+            // The page that shows it is hidden with it, and the user may still be waiting for the search's end.
+            Announcer.Announce(
+                ofSearch.Length > 0 ? Sentences.Join(hidden, ofSearch) : hidden,
+                AnnouncementPriority.Medium
+            );
             return;
         }
 
@@ -2309,6 +2707,22 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         NotificationsPane.ShowNotification(notification);
     }
 
+    /// <summary>
+    /// View, Search: shows the bottom pane on its search page, the focus in the field for what to search for, filled
+    /// with the editor's selection when that is on one line. From the page itself, the field keeps what it holds: the
+    /// user goes back to it to change it.
+    /// </summary>
+    private void ShowSearch() {
+        var isThere = Window.FindFocus() is { } focused && SearchPane.IsDescendant(focused);
+        var selected = !isThere && Tabs.Current is { } page ? FindReplaceController.SelectionOnOneLine(page) : null;
+        BottomPane.Select(SearchPane.PageName);
+        PanelSplitter.ShowPane();
+        SearchPane.FocusQuery(
+            // As Find does: the text itself, whatever it means in a regular expression.
+            selected is not null && SearchPane.State.RegularExpression ? Regex.Escape(selected) : selected
+        );
+    }
+
     /// <summary>Whether no dialog is open over the window, which would have the focus.</summary>
     internal bool CanShowDialog => NativeMethods.IsWindowEnabled(NativeHandle);
 
@@ -2321,7 +2735,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
 
     /// <inheritdoc/>
     void INotificationWindow.ShowNotification(Notification notification) {
-        if (IsDisposed || IsBeingDeleted) {
+        if (!IsOpen) {
             return;
         }
 
@@ -2337,7 +2751,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// follow, silently, the focus where it is.
     /// </summary>
     private void OnNotificationsChanged(object? sender, EventArgs e) {
-        if (IsDisposed || IsBeingDeleted) {
+        if (!IsOpen) {
             return;
         }
 
@@ -2382,7 +2796,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// Brings the window to the front: shown, restored if it's minimized, and made the foreground window.
     /// </summary>
     private void BringToFront() {
-        if (IsDisposed || IsBeingDeleted) {
+        if (!IsOpen) {
             return;
         }
 
@@ -2416,6 +2830,10 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     private void RestoreBottomPane(WindowState state) {
         if (state.BottomPaneHeight is { } height) {
             PanelSplitter.PaneSize = height;
+        }
+
+        if (state.Search is { } search) {
+            SearchPane.State = search;
         }
 
         if (state.BottomPanePage is { } name && !BottomPane.Select(name)) {

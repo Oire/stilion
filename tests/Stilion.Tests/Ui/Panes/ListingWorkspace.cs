@@ -1,3 +1,4 @@
+using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Workspaces;
 
 namespace Oire.Stilion.Tests.Ui.Panes;
@@ -40,8 +41,8 @@ internal sealed class ListingWorkspace(string root): IWorkspace {
 
     public bool IsUnder(string path, string folder) => inner.IsUnder(path, folder);
 
-    public Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken) =>
-        inner.ReadFileAsync(path, cancellationToken);
+    public Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken, IProgress<long>? progress = null) =>
+        inner.ReadFileAsync(path, cancellationToken, progress);
 
     public Task WriteFileAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) =>
         inner.WriteFileAsync(path, content, cancellationToken);
@@ -74,6 +75,17 @@ internal sealed class ListingWorkspace(string root): IWorkspace {
         inner.DeleteAsync(path, mode, cancellationToken);
 
     public IWorkspaceWatch Watch(string folder, bool includeSubfolders) => inner.Watch(folder, includeSubfolders);
+
+    public IAsyncEnumerable<SearchBatch> SearchAsync(
+        SearchQuery query,
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    ) => inner.SearchAsync(query, excludes, cancellationToken);
+
+    public IAsyncEnumerable<IReadOnlyList<string>> ListFilesAsync(
+        IReadOnlyList<string> excludes,
+        CancellationToken cancellationToken
+    ) => inner.ListFilesAsync(excludes, cancellationToken);
 
     public ValueTask DisposeAsync() => inner.DisposeAsync();
 }

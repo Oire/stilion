@@ -48,7 +48,7 @@ public sealed class MainWindowTests: IDisposable {
 
     public MainWindowTests() => Directory.CreateDirectory(folder);
 
-    public void Dispose() => Directory.Delete(folder, recursive: true);
+    public void Dispose() => FolderDeleter.Delete(folder);
 
     /// <summary>Shows a main window at a fixed size, runs <paramref name="body"/>, and destroys the window.</summary>
     private static Task WithWindow(Func<MainWindow, Task> body, AppFolders? folders = null) => Gui.Run(async () => {
@@ -114,8 +114,11 @@ public sealed class MainWindowTests: IDisposable {
         }
 
         // A letter's key code is its capital's, as its virtual key is.
-        var (editor, key) = (window.Editor.NativeHandle, (int)keystrokes[0].Key);
+        var pressed = keystrokes[0].Key;
+        var (editor, key) = (window.Editor.NativeHandle, pressed == KeyCode.F4 ? KeyPresser.F4 : (int)pressed);
         await (keystrokes[0].Modifiers switch {
+            KeyModifiers.None => KeyPresser.Post(editor, key, condition),
+            KeyModifiers.Shift => KeyPresser.PostWithShift(editor, key, condition),
             KeyModifiers.Control => KeyPresser.PostWithControl(editor, key, condition),
             KeyModifiers.Control | KeyModifiers.Shift => KeyPresser.PostWithControlAndShift(editor, key, condition),
             _ => throw new NotSupportedException($"The test can't press {shortcut} yet."),
@@ -124,7 +127,8 @@ public sealed class MainWindowTests: IDisposable {
 
     // Through the accelerators and the chord handler: Windows opens and closes a shortcut's menu, and drops
     // the command of an item disabled then, so running the command directly would prove nothing. The
-    // explorer's F2 and Delete are the tree's own keys (ExplorerPaneTests).
+    // explorer's F2 and Delete are the tree's own keys (ExplorerPaneTests). Copy says why only in the search results
+    // (SearchResultCopyTests): in a text with nothing selected it's silent, as everywhere in Windows.
     [Fact]
     public Task EveryShortcutOfACommandThatCantBeDoneSaysWhyOnce() => Gui.Run(async () => {
         CapturingAnnouncer announcer = new();
@@ -132,7 +136,8 @@ public sealed class MainWindowTests: IDisposable {
         try {
             MainWindowBuilder.ShowInBackground(window);
             var commands = window.Commands.Commands
-                .Where(command => command is { Refused: not null, Shortcut: not null } && command.Menu != CommandMenu.Explorer)
+                .Where(command => command is { Refused: not null, Shortcut: not null, Id: not CommandId.Copy }
+                    && command.Menu != CommandMenu.Explorer)
                 .ToList();
             commands.Select(command => command.Id).Should().Contain([CommandId.Undo, CommandId.Redo, CommandId.Explorer]);
             foreach (var command in commands) {
@@ -193,20 +198,21 @@ public sealed class MainWindowTests: IDisposable {
     });
 
     [Fact]
-    public Task HasTheFileEditViewWindowAndHelpMenus() => WithWindow(window => {
+    public Task HasTheFileEditViewGoWindowAndHelpMenus() => WithWindow(window => {
         var bar = window.MenuBar!;
 
         Enumerable.Range(0, bar.Menus.Count).Select(bar.GetMenuLabel)
-            .Should().Equal("&File", "&Edit", "&View", "&Window", "&Help");
+            .Should().Equal("&File", "&Edit", "&View", "&Go", "&Window", "&Help");
     });
 
     // Word Wrap waited on the Edit menu until Change Language gave View a second command.
     [Fact]
-    public Task PutsThePanesWordWrapAndTheLanguageCommandsOnTheViewMenu() => WithWindow(window => {
+    public Task PutsThePaletteThePanesWordWrapAndTheLanguageCommandsOnTheViewMenu() => WithWindow(window => {
         var view = window.MenuBar!.Menus[2];
 
         var items = view.Items.Where(item => !item.IsSeparator).ToList();
-        items.Take(12).Select(item => item.Id).Should().Equal(
+        items.Take(14).Select(item => item.Id).Should().Equal(
+            (int)CommandId.CommandPalette,
             (int)CommandId.NextPane,
             (int)CommandId.PreviousPane,
             (int)CommandId.Explorer,
@@ -215,16 +221,17 @@ public sealed class MainWindowTests: IDisposable {
             (int)CommandId.Panel,
             (int)CommandId.TallerPanel,
             (int)CommandId.ShorterPanel,
+            (int)CommandId.Search,
             (int)CommandId.Notifications,
             (int)CommandId.WordWrap,
             (int)CommandId.ChangeLanguage,
             (int)CommandId.ImportLanguage
         );
-        items.Should().HaveCount(13);
-        items[12].SubMenu.Should().BeSameAs(window.ThemeMenu.Submenu, "View, Theme comes last");
-        view.Items.Select(item => item.IsSeparator).Take(11).Should().Equal(
-            [false, false, true, false, false, false, false, false, false, false, true],
-            "moving between the panes, then the explorer, the panel, their sizes and the notifications, each a group of its own"
+        items.Should().HaveCount(15);
+        items[14].SubMenu.Should().BeSameAs(window.ThemeMenu.Submenu, "View, Theme comes last");
+        view.Items.Select(item => item.IsSeparator).Take(14).Should().Equal(
+            [false, true, false, false, true, false, false, false, false, false, false, false, false, true],
+            "the command palette, moving between the panes, then the explorer, the panel, their sizes and the panel's pages, each a group of its own"
         );
         window.MenuBar!.Menus[1].Items.Select(item => item.Id).Should().NotContain((int)CommandId.WordWrap);
     });
@@ -332,7 +339,11 @@ public sealed class MainWindowTests: IDisposable {
             [CommandId.ShorterPanel] = "Ctrl+K Down",
             [CommandId.WordWrap] = "Alt+Z",
             [CommandId.ChangeLanguage] = "Ctrl+K M",
+            [CommandId.CommandPalette] = "Ctrl+Shift+P",
+            [CommandId.GoToFile] = "Ctrl+P",
             [CommandId.GoToLine] = "Ctrl+G",
+            [CommandId.NextSearchResult] = "F4",
+            [CommandId.PreviousSearchResult] = "Shift+F4",
             [CommandId.Find] = "Ctrl+F",
             [CommandId.FindNext] = "F3",
             [CommandId.FindPrevious] = "Shift+F3",
@@ -446,10 +457,12 @@ public sealed class MainWindowTests: IDisposable {
     });
 
     [Fact]
-    public Task GoesToALineFromTheEditMenuBeforeSelectAll() => WithWindow(async window => {
-        var edit = window.MenuBar!.Menus[1];
-        var ids = edit.Items.Where(item => !item.IsSeparator).Select(item => item.Id).ToList();
-        ids.IndexOf((int)CommandId.GoToLine).Should().Be(ids.IndexOf((int)CommandId.SelectAll) - 1, "where Notepad has it");
+    public Task GoesToALineFromTheGoMenu() => WithWindow(async window => {
+        window.MenuBar!.Menus[3].Items.Where(item => !item.IsSeparator).Select(item => item.Id)
+            .Should().Equal(
+                (int)CommandId.GoToFile, (int)CommandId.GoToLine, (int)CommandId.NextSearchResult, (int)CommandId.PreviousSearchResult
+            );
+        ItemOf(window, CommandId.GoToFile).Label.Should().Be("Go to &File...\tCtrl+P");
         ItemOf(window, CommandId.GoToLine).Label.Should().Be("&Go to Line...\tCtrl+G");
 
         window.ShowText(Sample, ".cs");
@@ -620,6 +633,22 @@ public sealed class MainWindowTests: IDisposable {
         window.Page.Language.Should().BeNull();
         window.Page.IsColored.Should().BeFalse();
         window.GetStatusText(StatusBarField.Language).Should().Be("Plain Text");
+    });
+
+    // A file still being read comes in the place of the empty page while the dialog is open.
+    [Fact]
+    public Task ALanguageChosenForAPageThatWentIsNoOthers() => WithWindow(window => {
+        var page = window.Page;
+        window.ChooseLanguage = _ => {
+            window.Tabs.Replace(page, window.Tabs.CreatePage());
+            return new LanguageChoice(new GrammarCatalog().FindLanguageById("kotlin"));
+        };
+
+        window.Commands.Run(CommandId.ChangeLanguage).Should().BeTrue();
+
+        page.IsDisposed.Should().BeTrue();
+        window.Page.Language.Should().BeNull();
+        window.Page.Editor.HasFocus.Should().BeTrue();
     });
 
     // A large file, or a binary one opened anyway, is never colored.

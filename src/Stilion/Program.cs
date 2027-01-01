@@ -23,7 +23,9 @@ internal static class Program {
     /// event loop and exits with its result, writing a failure to <c>%TEMP%\stilion-smoke.txt</c>.
     /// <c>--measure-coloring --out &lt;file&gt;</c> measures coloring (see
     /// <see cref="ColoringMeasurer"/>), writes the measurements to the file and exits, writing a
-    /// failure to <c>%TEMP%\stilion-measure-coloring.txt</c>. Both log to
+    /// failure to <c>%TEMP%\stilion-measure-coloring.txt</c>. <c>--measure-search --out &lt;file&gt;</c>
+    /// does the same for search (see <see cref="SearchMeasurer"/>), with no window, writing a failure to
+    /// <c>%TEMP%\stilion-measure-search.txt</c>. All three log to
     /// <c>%TEMP%\Oire\Stilion\logs</c> rather than the user's logs folder. Any other argument is a
     /// folder or a file to open, <c>&lt;file&gt;[:line[:column]]</c> (<see cref="StartupOptions.ResolvePath"/>),
     /// in the copy already running if there's one (<see cref="CommandLineRouter"/>): this copy then
@@ -107,11 +109,20 @@ internal static class Program {
         var runResult = ExitCode.Error;
         try {
             Log.Information(
-                "App startup: version={Version} smoke={IsSmoke} measureColoring={IsMeasuringColoring}",
+                "App startup: version={Version} smoke={IsSmoke} measureColoring={IsMeasuringColoring} measureSearch={IsMeasuringSearch}",
                 typeof(Program).Assembly.GetName().Version,
                 options.IsSmoke,
-                options.IsMeasuringColoring
+                options.IsMeasuringColoring,
+                options.IsMeasuringSearch
             );
+
+            if (options.IsMeasuringSearch) {
+                // Before the event loop, which it doesn't need and which ends when no window is left.
+                return SearchMeasurer.RunAsync(
+                    options.OutputPath,
+                    Path.Combine(Path.GetTempPath(), CommandLine.MeasureSearchFailureFileName)
+                ).GetAwaiter().GetResult();
+            }
 
             RichEditLibrary.KeepLoaded();
             var loopResult = Application.Run(() => {
@@ -221,7 +232,7 @@ internal static class Program {
     /// </summary>
     /// <param name="folders">The app's folders.</param>
     /// <param name="settings">The settings, which every window shares.</param>
-    /// <param name="shared">The notifications and the updates every window shares, disposed with the last window.</param>
+    /// <param name="shared">The notifications, the updates and the ripgrep every window shares, disposed with the last window.</param>
     /// <param name="session">What keeps the session; null when none is kept.</param>
     /// <param name="commandLine">
     /// This copy's command line as <see cref="CommandLineRouter.CreateMessage"/> makes it; null when it
@@ -243,7 +254,7 @@ internal static class Program {
         PrismAnnouncer prism = new();
         try {
             WindowStarter starter = new(
-                () => new MainWindow(folders, settings, prism, grammars, shared.Notifications, shared.Updates),
+                () => new MainWindow(folders, settings, prism, grammars, shared.Notifications, shared.Updates, shared.Ripgrep),
                 window => window.ShowWithEditorFocused(),
                 session,
                 () => {

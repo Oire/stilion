@@ -4,9 +4,11 @@ using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Services;
 using Oire.Stilion.Tests.Services;
 using Oire.Stilion.Tests.Ui;
+using Oire.Stilion.Tools;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Dialogs;
+using Oire.Stilion.Ui.Panes;
 using WxKit;
 using static WxKit.Gettext;
 
@@ -38,6 +40,19 @@ internal static class WindowCatalog {
         ("Go to Line", static parent => new GoToLineDialog(parent, new LineMap("a\nb"), 1, new CapturingAnnouncer(), static _ => { })),
         ("New File", static parent => new NameDialog(parent, _("New File"), "a.txt", new CapturingAnnouncer(), static _ => null)),
         ("Change Language", static parent => new LanguageDialog(parent, Grammars.Languages, null, new CapturingAnnouncer())),
+        ("Go to File", static parent => new QuickOpenDialog(
+            parent,
+            null,
+            [new FilterListItem("a.txt", @"C:\src")],
+            isListing: false,
+            "a.txt",
+            new CapturingAnnouncer()
+        )),
+        ("Command Palette", static parent => new CommandPaletteDialog(
+            parent,
+            [new AppCommand { Id = CommandId.Save, Menu = CommandMenu.File, Group = 0, Label = _("&Save"), Run = static () => { } }],
+            new CapturingAnnouncer()
+        )),
         ("Encoding", static parent => new EncodingDialog(parent, _("Save with Encoding"), EncodingDialog.ChoicesFor(true), null)),
         ("Update", static parent => new UpdateDialog(
             parent,
@@ -59,10 +74,20 @@ internal static class WindowCatalog {
             var installing = dialog.InstallAsync();
             return installing.IsCompleted ? throw new InvalidOperationException("The download has ended.") : dialog;
         }),
+        ("Opening", static parent => new OpeningDialog(parent, "dump.sql", 40)),
         ("Settings, General", static parent => Settings(parent, 0)),
         ("Settings, Editor", static parent => Settings(parent, 1)),
         ("Settings, Appearance", static parent => Settings(parent, 2)),
         ("Settings, Files", static parent => Settings(parent, 3)),
+    ];
+
+    /// <summary>
+    /// What posts each notification with actions, but the update's, which <see cref="WithMainWindow"/> posts.
+    /// </summary>
+    private static IReadOnlyList<(string Name, Action<MainWindow> Post)> OtherNotifications { get; } = [
+        ("Ripgrep missing", static window => window.RipgrepController.TellMissing(window)),
+        ("File not reloaded", static window => window.DiskWatcher.TellOutdated(window.Page, isTooLarge: true)),
+        ("Ripgrep not downloaded", static window => window.RipgrepController.TellFailed(ToolDownloadError.Connection)),
     ];
 
     /// <summary>
@@ -81,6 +106,17 @@ internal static class WindowCatalog {
             window.Destroy();
         }
     }
+
+    /// <summary>
+    /// Runs <paramref name="body"/> with a main window that has the search page in its panel, each of its texts shown.
+    /// </summary>
+    public static void WithSearchPage(Action<MainWindow> body) => WithMainWindow(window => {
+        window.BottomPane.Select(SearchPane.PageName);
+        window.SearchPane.ShowProblem(_("Type what to search for."));
+        window.SearchPane.ShowStatus(_("Searching..."));
+        window.SearchPane.ShowNote(_("Unsaved changes may have moved results."));
+        body(window);
+    });
 
     /// <summary>Runs <paramref name="body"/> with each of <see cref="Dialogs"/>.</summary>
     public static void WithDialogs(Action<string, Dialog> body) {
@@ -114,6 +150,28 @@ internal static class WindowCatalog {
             AddMenu(levels, "Editor's context menu", editor);
             using var notifications = window.NotificationsPane.BuildMenu();
             AddMenu(levels, "Notifications' context menu", notifications);
+            // The buttons of the other notifications, which take the place of the first one's.
+            foreach (var (name, post) in OtherNotifications) {
+                window.Notifications.Clear(window);
+                post(window);
+                var page = ReadControls(name, window);
+                levels.Add(new LabelLevel(name, [.. titles, .. page.Labels], [.. titles, .. page.Required]));
+                using var menu = window.NotificationsPane.BuildMenu();
+                AddMenu(levels, $"{name}, context menu", menu);
+            }
+        });
+        WithSearchPage(window => {
+            var bar = window.MenuBar!;
+            string[] titles = [.. Enumerable.Range(0, bar.Menus.Count).Select(bar.GetMenuLabel)];
+            var controls = ReadControls("Search page", window);
+            levels.Add(new LabelLevel("Search page", [.. titles, .. controls.Labels], [.. titles, .. controls.Required]));
+        });
+        WithSearchPage(window => {
+            window.SearchPane.ShowSearching(true);
+            var bar = window.MenuBar!;
+            string[] titles = [.. Enumerable.Range(0, bar.Menus.Count).Select(bar.GetMenuLabel)];
+            var controls = ReadControls("Search page, searching", window);
+            levels.Add(new LabelLevel("Search page, searching", [.. titles, .. controls.Labels], [.. titles, .. controls.Required]));
         });
         WithDialogs((name, dialog) => levels.Add(ReadControls(name, dialog)));
         levels.AddRange(Questions.Select(static question => new LabelLevel(

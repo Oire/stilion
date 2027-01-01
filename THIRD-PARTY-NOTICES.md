@@ -2,8 +2,9 @@
 
 Stilion is licensed under the Apache License 2.0 (see `LICENSE`). Its published build is one
 Native AOT executable, `stilion.exe`, which contains the following third-party components, each
-under its own license. Each section says where its license text was copied from: a file inside a
-NuGet package, named with the package's name and version, or a file in a public repository.
+under its own license, but for ripgrep, a program of its own beside it. Each section says where its
+license text was copied from: a file inside a NuGet package, named with the package's name and
+version, or a file in a public repository.
 
 ## WxKit
 
@@ -1210,6 +1211,217 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+## ripgrep
+
+Stilion searches files with ripgrep 16.0.0, a program of its own, `rg.exe`: the installer puts it beside
+`stilion.exe`, and a Stilion that finds none downloads it when the user asks. It is distributed
+unchanged, as `ripgrep-16.0.0-x86_64-pc-windows-msvc.zip` of ripgrep's own release has it.
+
+- Source: https://github.com/BurntSushi/ripgrep
+- Author: Andrew Gallant
+- License: the Unlicense or the MIT License; Stilion uses it under the MIT License
+
+The text is `LICENSE-MIT` of ripgrep's repository at tag `16.0.0`.
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2015 Andrew Gallant
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### Rust libraries in ripgrep
+
+`rg.exe` contains the Rust libraries below, at the versions of ripgrep's `Cargo.lock`, and Rust's
+standard library. Each is at https://crates.io/crates/ under its name. All of them may be used under
+the MIT License, whose terms are those above, with these copyright notices, from each library's own
+license file:
+
+- aho-corasick 1.1.5, encoding_rs_io 0.1.8, memchr 2.8.3, termcolor 1.4.1, walkdir 2.5.1: Copyright (c)
+  2015 Andrew Gallant
+- pcre2 0.2.11, pcre2-sys 0.2.10, same-file 1.0.6, winapi-util 0.1.11: Copyright (c) 2017 Andrew Gallant
+- bstr 1.14.0: Copyright (c) 2018-2019 Andrew Gallant
+- cfg-if 1.0.5: Copyright (c) 2014 Alex Crichton
+- crossbeam-channel 0.5.17, crossbeam-deque 0.8.8, crossbeam-epoch 0.9.21, crossbeam-utils 0.8.23:
+  Copyright (c) 2019 The Crossbeam Project Developers
+- encoding_rs 0.8.44, multiversion_no_op 1.0.0: Copyright Mozilla Foundation
+- lexopt 0.3.2: Copyright (c) 2021 Jan Verbeek
+- log 0.4.35, regex 1.13.2, regex-automata 0.4.19, regex-syntax 0.8.12: Copyright (c) 2014 The Rust
+  Project Developers
+- core_detect 1.0.0: Copyright (c) 2017-2020 The Rust Project Developers
+- memmap2 0.9.12: Copyright (c) 2020 Yevhenii Reizner, Copyright (c) 2015 Dan Burkert
+- scopeguard 1.2.0: Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers
+- textwrap 0.16.4: Copyright (c) 2016 Martin Geisler
+- windows-link 0.2.1, windows-sys 0.61.2: Copyright (c) Microsoft Corporation
+- anyhow 1.0.104, itoa 1.0.19, serde 1.0.229, serde_core 1.0.229, serde_json 1.0.154, simdutf8 0.1.5,
+  zmij 1.0.23, and Rust's standard library (https://github.com/rust-lang/rust): their license files name
+  no copyright holder
+
+encoding_rs also holds data of the WHATWG Encoding Standard, under the BSD 3-Clause License. The text is
+its `LICENSE-WHATWG`.
+
+```text
+Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### PCRE2
+
+`rg.exe` also contains PCRE2 10.45, with its just-in-time compiler.
+
+- Source: https://github.com/PCRE2Project/pcre2
+- Authors: Philip Hazel, Zoltan Herczeg and contributors
+- License: BSD 3-Clause License, with an exemption for some binary packages
+
+The text is `LICENCE.md` of PCRE2's repository at tag `pcre2-10.45`.
+
+```text
+PCRE2 License
+=============
+
+| SPDX-License-Identifier: | BSD-3-Clause WITH PCRE2-exception |
+|---------|-------|
+
+PCRE2 is a library of functions to support regular expressions whose syntax
+and semantics are as close as possible to those of the Perl 5 language.
+
+Releases 10.00 and above of PCRE2 are distributed under the terms of the "BSD"
+licence, as specified below, with one exemption for certain binary
+redistributions. The documentation for PCRE2, supplied in the "doc" directory,
+is distributed under the same terms as the software itself. The data in the
+testdata directory is not copyrighted and is in the public domain.
+
+The basic library functions are written in C and are freestanding. Also
+included in the distribution is a just-in-time compiler that can be used to
+optimize pattern matching. This is an optional feature that can be omitted when
+the library is built.
+
+
+COPYRIGHT
+---------
+
+### The basic library functions
+
+    Written by:       Philip Hazel
+    Email local part: Philip.Hazel
+    Email domain:     gmail.com
+
+    Retired from University of Cambridge Computing Service,
+    Cambridge, England.
+
+    Copyright (c) 1997-2007 University of Cambridge
+    Copyright (c) 2007-2024 Philip Hazel
+    All rights reserved.
+
+### PCRE2 Just-In-Time compilation support
+
+    Written by:       Zoltan Herczeg
+    Email local part: hzmester
+    Email domain:     freemail.hu
+
+    Copyright (c) 2010-2024 Zoltan Herczeg
+    All rights reserved.
+
+### Stack-less Just-In-Time compiler
+
+    Written by:       Zoltan Herczeg
+    Email local part: hzmester
+    Email domain:     freemail.hu
+
+    Copyright (c) 2009-2024 Zoltan Herczeg
+    All rights reserved.
+
+### All other contributions
+
+Many other contributors have participated in the authorship of PCRE2. As PCRE2
+has never required a Contributor Licensing Agreement, or other copyright
+assignment agreement, all contributions have copyright retained by each
+original contributor or their employer.
+
+
+THE "BSD" LICENCE
+-----------------
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notices,
+  this list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright
+  notices, this list of conditions and the following disclaimer in the
+  documentation and/or other materials provided with the distribution.
+
+* Neither the name of the University of Cambridge nor the names of any
+  contributors may be used to endorse or promote products derived from this
+  software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+
+EXEMPTION FOR BINARY LIBRARY-LIKE PACKAGES
+------------------------------------------
+
+The second condition in the BSD licence (covering binary redistributions) does
+not apply all the way down a chain of software. If binary package A includes
+PCRE2, it must respect the condition, but if package B is software that
+includes package A, the condition is not imposed on package B unless it uses
+PCRE2 independently.
+
+End
 ```
 
 ## .NET runtime

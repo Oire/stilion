@@ -2,8 +2,8 @@ namespace Oire.Stilion.Ui.Commands;
 
 /// <summary>
 /// Every command of a window, each an <see cref="AppCommand"/>: the menus are built from it
-/// (<see cref="MenuBuilder"/>), and Phase 3's command palette lists it. A command is added only
-/// once it works.
+/// (<see cref="MenuBuilder"/>), and the command palette lists it (<see cref="ListEnabled"/>). A command is added
+/// only once it works.
 /// </summary>
 /// <remarks>
 /// It refuses what the house rules forbid, so a command that breaks one fails every test that
@@ -33,6 +33,9 @@ internal sealed class CommandCatalog {
     private readonly Dictionary<CommandId, AppCommand> byId = [];
     private readonly Dictionary<string, AppCommand> byShortcut = new(StringComparer.Ordinal);
     private readonly HashSet<string> chordStarts = new(StringComparer.Ordinal);
+
+    /// <summary>The commands chosen in the command palette since the window opened, the last one first.</summary>
+    private readonly List<CommandId> recentlyUsed = [];
 
     /// <summary>The commands, in the order they were added.</summary>
     public IReadOnlyList<AppCommand> Commands => commands;
@@ -126,6 +129,28 @@ internal sealed class CommandCatalog {
     /// <summary>The command with <paramref name="id"/>, or null when the catalog has none.</summary>
     /// <param name="id">A menu item's id, which may be no command's.</param>
     public AppCommand? Find(int id) => Enum.IsDefined((CommandId)id) ? Find((CommandId)id) : null;
+
+    /// <summary>
+    /// The commands that can be done now: those chosen in the command palette (<see cref="NoteUsed"/>), the last one
+    /// first, then the rest as the menus have them. Must be called on the GUI thread, with the focus where the command
+    /// would run: some can be done only there.
+    /// </summary>
+    public IReadOnlyList<AppCommand> ListEnabled() => [
+        .. commands.Where(static command => command.CanRun)
+            .OrderBy(command => recentlyUsed.IndexOf(command.Id) is var index and >= 0 ? index : Int32.MaxValue)
+            .ThenBy(static command => command.Menu)
+            .ThenBy(static command => command.Group),
+    ];
+
+    /// <summary>
+    /// Notes that the command with <paramref name="id"/> was chosen in the command palette, which lists it first from
+    /// then on, for as long as the window is open. What a menu or a shortcut runs doesn't count: the user has a way to
+    /// it already.
+    /// </summary>
+    public void NoteUsed(CommandId id) {
+        recentlyUsed.Remove(id);
+        recentlyUsed.Insert(0, id);
+    }
 
     /// <summary>
     /// Runs the command with <paramref name="id"/> if it can be done now, and says whether it ran.

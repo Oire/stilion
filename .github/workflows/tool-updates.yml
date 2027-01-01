@@ -1,0 +1,94 @@
+# Looks every week for newer releases of the tools in src/Stilion/Tools/tools.json, and opens a pull request for each
+# tool that has one. It never merges anything.
+#
+# It uses the repository's own token, so it needs no secret. CI doesn't start by itself on a pull request opened with
+# that token: GitHub makes the run, which waits until someone with write access presses "Approve workflows to run" on
+# the pull request. See https://docs.github.com/en/actions/concepts/security/github_token
+#
+# "Allow GitHub Actions to create and approve pull requests" has to be on in the repository's settings (Actions,
+# General).
+#
+# To refuse one version, close its pull request: it isn't opened again. To keep a tool at its version, give it a
+# "heldBack" with the reason in tools.json.
+
+name: Tool updates
+
+on:
+  schedule:
+    # Mondays. Not on the hour, when GitHub is busy and runs come late.
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+
+      - name: Open a pull request for each tool that moved
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $manifest = "src/Stilion/Tools/tools.json"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          $failures = [Collections.Generic.List[string]]::new()
+          foreach ($id in (Get-Content $manifest -Raw | ConvertFrom-Json).tools.id) {
+              try {
+                  # Each from master alone, whatever the tool before it left.
+                  git switch --quiet --discard-changes master
+                  $update = ./scripts/Update-Tools.ps1 -Tool $id
+                  if (-not $update) { continue }
+
+                  $title = "Update $($update.Name) to $($update.Version)"
+                  $branch = "tools/$id/$($update.Version)"
+                  # Only this workflow's own: anyone can give a branch of a fork the same name.
+                  $requests = gh pr list --app github-actions --state all --limit 1000 --json "number,state,headRefName" |
+                      ConvertFrom-Json
+                  if ($requests | Where-Object headRefName -CEQ $branch) {
+                      Write-Host "$title already has a pull request, open or closed."
+                      continue
+                  }
+
+                  # A run that failed before it opened the pull request left the branch, with the same change.
+                  if (-not (git ls-remote --heads origin "refs/heads/$branch")) {
+                      git switch --quiet --create $branch
+                      git commit --quiet --message $title -- $manifest
+                      git push --quiet origin $branch
+                  }
+
+                  $body = Join-Path $env:RUNNER_TEMP "body.md"
+                  Set-Content $body @"
+          Moves $($update.Name) from $($update.From) to $($update.Version). The sizes and SHA-256 are those of the archives downloaded from the release.
+
+          [Release notes]($($update.Notes))
+
+          If Stilion ships this tool, as it does ripgrep, bring its section of THIRD-PARTY-NOTICES.md up to date on this branch before merging: the version, the license and, for ripgrep, the libraries of its Cargo.lock. A test fails until the notices name ripgrep's new version.
+
+          CI doesn't start by itself here: press "Approve workflows to run", and merge only once it has passed. To refuse this version, close this pull request.
+          "@
+                  $address = gh pr create --base master --head $branch --title $title --body-file $body
+                  Write-Host "${title}: $address"
+
+                  $older = $requests | Where-Object { $_.state -eq "OPEN" -and $_.headRefName.StartsWith("tools/$id/") }
+                  foreach ($request in $older) { gh pr close $request.number --comment "Replaced by $address." }
+              } catch {
+                  # The other tools still get theirs.
+                  $failures.Add("${id}: $_")
+              }
+          }
+          if ($failures.Count -gt 0) { throw "Not every tool could be updated.`n$($failures -join "`n")" }

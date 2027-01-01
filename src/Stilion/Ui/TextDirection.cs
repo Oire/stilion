@@ -55,8 +55,8 @@ internal static class TextDirection {
         }
 
         var (index, bit) = control is TreeCtrl
-            ? (EditStyle.GwlStyle, TreeView.RtlReading)
-            : (EditStyle.GwlExStyle, EditStyle.WsExRtlReading);
+            ? (NativeWindowStyle.GwlStyle, TreeView.RtlReading)
+            : (NativeWindowStyle.GwlExStyle, NativeWindowStyle.WsExRtlReading);
         var style = InteropMethods.GetWindowLongPtr(control.NativeHandle, index);
         InteropMethods.SetWindowLongPtr(control.NativeHandle, index, style | bit);
     }
@@ -66,9 +66,9 @@ internal static class TextDirection {
     /// text stays at the edge the label is at.
     /// </summary>
     public static void ReadLeftToRight(nint field) {
-        var style = InteropMethods.GetWindowLongPtr(field, EditStyle.GwlExStyle);
-        if ((style & EditStyle.WsExRtlReading) != 0) {
-            InteropMethods.SetWindowLongPtr(field, EditStyle.GwlExStyle, style & ~EditStyle.WsExRtlReading);
+        var style = InteropMethods.GetWindowLongPtr(field, NativeWindowStyle.GwlExStyle);
+        if ((style & NativeWindowStyle.WsExRtlReading) != 0) {
+            InteropMethods.SetWindowLongPtr(field, NativeWindowStyle.GwlExStyle, style & ~NativeWindowStyle.WsExRtlReading);
         }
     }
 }

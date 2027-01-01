@@ -71,7 +71,10 @@ internal sealed class WindowStarter {
     /// </summary>
     public CommandLineRouter Router { get; }
 
-    /// <summary>Completes once every window is back, every tab included.</summary>
+    /// <summary>
+    /// Completes once every window is back, every tab included, but for those of the largest files
+    /// (<see cref="MainWindow.RestoreAsync"/>), which nothing waits for.
+    /// </summary>
     public Task Restored => restored.Task;
 
     /// <summary>
@@ -138,13 +141,32 @@ internal sealed class WindowStarter {
         }
 
         Application.Post(async () => {
+            // Each window's whole restore, its largest files included.
+            List<Task> whole = [];
             try {
                 foreach (var (window, windowState) in restoring) {
-                    await RestoreAsync(window, windowState);
+                    TaskCompletionSource rest = new();
+                    var before = whole.LastOrDefault() ?? Task.CompletedTask;
+                    whole.Add(RestoreAsync(window, windowState, async () => {
+                        rest.SetResult();
+                        await restored.Task;
+                        // One such file at a time: each takes much memory.
+                        await before.ConfigureAwait(
+                            ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext
+                        );
+                    }));
+                    await Task.WhenAny(whole[^1], rest.Task);
                 }
             } finally {
-                session.IsRestoring = false;
+                // Unless large files are still to come.
+                session.IsRestoring = whole.Exists(static restore => !restore.IsCompleted);
                 restored.SetResult();
+            }
+
+            try {
+                await Task.WhenAll(whole);
+            } finally {
+                session.IsRestoring = false;
             }
         });
     }
@@ -154,17 +176,22 @@ internal sealed class WindowStarter {
     /// back, while the other tabs come back behind it; shown even when restoring failed, which is
     /// logged.
     /// </summary>
-    private async Task RestoreAsync(MainWindow window, WindowState state) {
+    /// <param name="window">The window.</param>
+    /// <param name="state">What the session kept of it.</param>
+    /// <param name="largeAfter">What its largest files wait for, once the rest is back.</param>
+    private async Task RestoreAsync(MainWindow window, WindowState state, Func<Task> largeAfter) {
         var isShown = false;
         void Show() {
             if (!isShown && !window.IsDisposed) {
                 isShown = true;
+                // The user works in it from now on, even if its restore failed before any tab was back.
+                session?.RestoreProgressOf(window)?.Begin();
                 show(window);
             }
         }
 
         try {
-            await window.RestoreAsync(state, Show);
+            await window.RestoreAsync(state, Show, largeAfter);
         } catch (Exception ex) when (ex is not OutOfMemoryException) {
             logger.Error(ex, "App startup: unable to restore a window of the session");
         } finally {

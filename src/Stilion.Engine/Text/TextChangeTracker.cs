@@ -19,6 +19,10 @@ namespace Oire.Stilion.Engine.Text;
 /// (<see cref="UpdateWithin"/>), only that stretch is compared, and the change is the same as
 /// comparing the whole text would give.
 /// </para>
+/// <para>
+/// An update that fails, as when the memory runs out, leaves the shadow copy and its lines as they were, so the next one
+/// finds both edits as one change.
+/// </para>
 /// </remarks>
 public sealed class TextChangeTracker {
     private readonly TextRope text;
@@ -242,8 +246,8 @@ public sealed class TextChangeTracker {
     /// <summary>Makes <paramref name="change"/> part of the shadow copy and its lines, and returns it.</summary>
     private TextChange? Apply(TextChange? change) {
         if (change is not null) {
-            text.Replace(change.Start, change.RemovedLength, change.InsertedText);
-            Lines.Apply(change);
+            // The lines with the text, or neither.
+            text.Replace(change.Start, change.RemovedLength, change.InsertedText, () => Lines.Apply(change));
         }
 
         return change;

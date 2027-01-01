@@ -1,4 +1,3 @@
-using System.Globalization;
 using Oire.Stilion.Services;
 using Oire.Stilion.Utils;
 using Serilog;
@@ -17,16 +16,13 @@ namespace Oire.Stilion.Ui.Dialogs;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The focus stays where it is through all of it. While the installer downloads, Install stays available and says how
-/// much has arrived, since disabling the button that has the focus would leave the user nowhere. By itself the dialog
-/// says each quarter, never every percent.
+/// The focus stays where it is through all of it. While the installer downloads, Install stays available and says that it
+/// does, since disabling the button that has the focus would leave the user nowhere. How much has arrived is the bar's to
+/// tell: a screen reader reads it by itself, and words of Stilion's own would talk over it.
 /// </para>
 /// <para>Every member must be called on the GUI thread.</para>
 /// </remarks>
 internal sealed class UpdateDialog: Dialog {
-    /// <summary>How far apart the percentages said by themselves are.</summary>
-    internal const int AnnouncedStep = 25;
-
     /// <summary>The release notes' smallest size, in characters and lines.</summary>
     private static readonly Size NotesSize = new(60, 12);
 
@@ -42,15 +38,13 @@ internal sealed class UpdateDialog: Dialog {
     /// <summary>Whether the installer is being started, which can't be taken back from here.</summary>
     private bool isStarting;
 
-    private int announced;
-
     /// <summary>Creates the dialog over <paramref name="parent"/>.</summary>
     /// <param name="parent">The window it's shown over.</param>
     /// <param name="updates">What downloads the update.</param>
     /// <param name="update">The update.</param>
     /// <param name="installedVersion">This copy's version.</param>
     /// <param name="install">Keeps the session and starts the installer downloaded, which it takes over.</param>
-    /// <param name="announcer">Says how the download goes.</param>
+    /// <param name="announcer">Says what it does once Install is pressed.</param>
     public UpdateDialog(
         Window parent,
         IUpdateService updates,
@@ -191,18 +185,18 @@ internal sealed class UpdateDialog: Dialog {
 
     /// <summary>
     /// What Install does: downloads the installer and has it started, or says why it couldn't, the dialog staying
-    /// open. While that goes on, it says how far it has come.
+    /// open. While that goes on, it says what it's doing.
     /// </summary>
     internal async Task InstallAsync() {
         if (download is not null || isStarting) {
-            Announce(isStarting ? StartingText : PercentText(Progress.Value));
+            Announce(isStarting ? StartingText : DownloadingText);
             return;
         }
 
         using CancellationTokenSource source = new();
         download = source;
         ShowProgress();
-        Announce(_("Downloading the update."));
+        Announce(DownloadingText);
         string? problem;
         try {
             var downloaded = await updates.DownloadAsync(update, new Progress<int>(OnProgress), source.Token);
@@ -255,9 +249,7 @@ internal sealed class UpdateDialog: Dialog {
 
     private static string NotStartedText => _("The installer didn't start, so Stilion stays open. Nothing was installed.");
 
-    private static string PercentText(int percent) =>
-        // TRANSLATORS: Said while the update downloads; {0} is a percentage, such as 50%.
-        _("{0} downloaded.", (percent / 100.0).ToString("P0", CultureInfo.CurrentCulture));
+    private static string DownloadingText => _("Downloading the update.");
 
     /// <summary>Has the installer started.</summary>
     /// <returns>Why it wasn't; null when it runs.</returns>
@@ -294,19 +286,12 @@ internal sealed class UpdateDialog: Dialog {
 
     private void OnProgress(int percent) {
         // Progress may still come once the download has ended.
-        if (IsDisposed || download is null || percent <= Progress.Value) {
-            return;
-        }
-
-        Progress.Value = percent;
-        if (percent < 100 && percent / AnnouncedStep > announced / AnnouncedStep) {
-            announced = percent;
-            Announce(PercentText(percent));
+        if (!IsDisposed && download is not null && percent > Progress.Value) {
+            Progress.Value = percent;
         }
     }
 
     private void ShowProgress() {
-        announced = 0;
         Progress.Value = 0;
         ProgressLabel.Label = ProgressText;
         ProgressLabel.Show();

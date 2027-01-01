@@ -227,6 +227,12 @@
       "notes": "Feminine"
     },
     {
+      "term": "command palette",
+      "translation": "פלטת הפקודות",
+      "context": "The dialog that lists every command of the menus, to find one by its name and run it",
+      "notes": "Feminine. Not לוח, which is the clipboard"
+    },
+    {
       "term": "action",
       "translation": "פעולה",
       "context": "What a notification offers to do about it, on a button",
@@ -417,6 +423,30 @@
       "notes": "Find Next is חיפוש הבא, as in Notepad++; Find Previous חיפוש הקודם"
     },
     {
+      "term": "search",
+      "translation": "חיפוש",
+      "context": "What is done in all the files of the open folder, and the panel's page for it",
+      "notes": "The same word as Find's: the page's name tells them apart"
+    },
+    {
+      "term": "result",
+      "translation": "תוצאה",
+      "context": "A match a search found in the files of the open folder",
+      "notes": "Feminine; plural תוצאות. In the open file, it's התאמה"
+    },
+    {
+      "term": "Stop",
+      "translation": "עצירה",
+      "context": "The button that ends a search while it runs, in the place of the one that starts it",
+      "notes": "A verbal noun, as every button"
+    },
+    {
+      "term": "files to include, files to exclude",
+      "translation": "קבצים להכללה, קבצים להחרגה",
+      "context": "The search page's fields for the patterns of the only files to search, and of those not to",
+      "notes": "A pattern is תבנית"
+    },
+    {
       "term": "replace",
       "translation": "החלפה",
       "context": "To put other text in place of a match",
@@ -429,10 +459,27 @@
       "notes": "Feminine; plural התאמות. Match case is התאמת רישיות, from Word's התאם רישיות"
     },
     {
+      "term": "match, of a filter",
+      "translation": "התאמה",
+      "context": "An item of a list that fits what is typed in the filter box over it, such as a file or a command",
+      "notes": "The same word as a match's in the text; plural התאמות"
+    },
+    {
       "term": "wrapped to the top, wrapped to the bottom",
       "translation": "החיפוש המשיך מתחילת הקובץ, החיפוש המשיך מסוף הקובץ",
       "context": "A search went past the end or the start of the file and went on from the other side",
       "notes": "Never גלישה, which is word wrap"
+    },
+    {
+      "term": "wrapped to the first result, wrapped to the last result",
+      "translation": "המעבר המשיך מהתוצאה הראשונה, המעבר המשיך מהתוצאה האחרונה",
+      "context": "Next Search Result went past the last result, or Previous Search Result past the first, and went on from the other end"
+    },
+    {
+      "term": "Go",
+      "translation": "מעבר",
+      "context": "The menu of the commands that go to a file, a line or a result of a search",
+      "notes": "A verbal noun, as in מעבר לשורה"
     },
     {
       "term": "regular expression",
@@ -481,6 +528,12 @@
       "translation": "עדכון",
       "context": "A newer version, and installing it",
       "notes": "As in Ondine; plural עדכונים"
+    },
+    {
+      "term": "download",
+      "translation": "להוריד",
+      "context": "To copy an update or a tool, such as ripgrep, from a server; also the noun",
+      "notes": "The noun, on buttons too, is הורדה"
     },
     {
       "term": "installer",
@@ -589,6 +642,12 @@
       "translation": "פתיחה באמצעות Stilion",
       "context": "The command the installer can add to File Explorer's menu for files and folders",
       "notes": "A verbal noun, as Stilion's other commands, where Windows' own command has the imperative"
+    },
+    {
+      "term": "memory",
+      "translation": "זיכרון",
+      "context": "The computer's memory a program needs or that is free",
+      "notes": "Windows' word. גיגה-בייט in words, as מגה-בייט"
     }
   ]
 }

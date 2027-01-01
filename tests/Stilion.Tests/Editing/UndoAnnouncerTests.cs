@@ -207,10 +207,9 @@ public sealed class UndoAnnouncerTests {
         redo.Shortcut.Should().Be("Ctrl+Y", "the menu item shows Ctrl+Y");
         redo.ExtraShortcuts.Should().Equal("Ctrl+Shift+Z");
         window.Commands.FindByShortcut("Ctrl+Shift+Z").Should().BeSameAs(redo);
-        window.Accelerators.Should().ContainSingle()
+        window.Accelerators.Should().ContainSingle(accelerator => accelerator.Id == (int)CommandId.Redo)
             .Which.Should().Match<Accelerator>(accelerator =>
-                accelerator.Id == (int)CommandId.Redo
-                && accelerator.Key == (KeyCode)'Z'
+                accelerator.Key == (KeyCode)'Z'
                 && accelerator.Modifiers == (KeyModifiers.Control | KeyModifiers.Shift));
     });
 
