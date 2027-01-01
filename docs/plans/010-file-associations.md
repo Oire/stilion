@@ -99,10 +99,10 @@ This plan's:
   Checking a kind checks all its extensions, and unchecking it unchecks them all. A kind is **partly checked** when some of
   its extensions are checked and some aren't, and changes at once as they do. Space on a partly checked kind checks it all; the
   user can't choose the part state itself. There's no Select All, which would invite taking everything at once.
-- **The states are the tree's state images**, 1 for unchecked, 2 for checked and 3 for partly checked, set through wxWidgets'
-  `SetStateImages` and `SetItemState`, which counts from 0. NVDA reads exactly these from Windows' tree
-  (`TVIS_STATEIMAGEMASK`, in its `sysTreeView32.py`, read on 2026-12-31). What JAWS and Narrator say, and what MSAA and
-  UI Automation give, Task 1 finds out.
+- **The check boxes are Windows' own** (the user's decision, of 2027-01-01, by ear): `TVS_EX_PARTIALCHECKBOXES`, set with
+  `TVM_SETEXTENDEDSTYLE` before the tree has any item, and never with `TVS_CHECKBOXES`. The states are 1 for unchecked, 2 for
+  checked and 3 for partly checked; wxWidgets' `SetItemState` counts from 0. Pictures of Stilion's own (`SetStateImages`) and
+  the state in the item's words are out: see Task 1's results.
 - **A field, "Other extensions"**, takes any the user types, for what no kind has.
 - **The kinds**, fifteen branches in this order (the user agreed to about so many on 2026-12-31), and only these:
   - Plain text and logs: `.txt`, `.log`
@@ -189,15 +189,29 @@ change the rest of the plan.
 - [ ] whether a new registration makes Windows say that a new program can open a type the user has already chosen one for, and
   whether Stilion shows in Open with twice
 - [ ] what the `ms-settings` addresses do on this version of Windows
-- [ ] **a trial of the tree, by ear**: a throwaway window with a WxKit tree of three kinds, with state images and Space. The user
-  listens with JAWS and NVDA, and Narrator if they like, and braille: is an item's state said as it's reached, as Space
-  changes it, and for a kind as one of its extensions changes; is "partly checked" said? If JAWS doesn't say it, try
-  Windows' own check boxes (`TVS_EX_PARTIALCHECKBOXES`, set before the tree is filled, and never with `TVS_CHECKBOXES`), then
-  the state in the item's words. If none is good, one ordinary check box for each kind, as this plan first had it
-- [ ] the trial also records what MSAA and UI Automation give for the three states, which Task 4's tests then hold
+- [x] **a trial of the tree, by ear**, on 2027-01-01, with JAWS 2027 and NVDA: three trees of three kinds, with Space
+- [x] the trial also records what MSAA gives for the three states, which Task 4's tests then hold
 - [ ] everything made for the trial is removed, and the results are written here
 - [ ] if the default value doesn't make Stilion the default, **stop**: the page would then only show what Stilion opens, with a
   button for Windows' settings, and the user decides whether that's worth having before Task 2
+
+#### Results: the tree
+
+- **Windows' check boxes** (chosen): MSAA gives each item the role `ROLE_SYSTEM_CHECKBUTTON` (0x2C), and the state
+  `STATE_SYSTEM_CHECKED` (0x10), `STATE_SYSTEM_MIXED` (0x20) or neither. JAWS says the state as an item is reached and as Space
+  changes it, "partially checked" too, and still says open, closed and the position.
+- **State images**: the role is `ROLE_SYSTEM_OUTLINEITEM`, and MSAA has no state for the boxes. NVDA is right all the same, since
+  it reads the image's number. JAWS says the state as an item is reached, but nothing as Space changes it.
+- **The state in the item's words**: refused by the user, since it's awkward for everyone who sees it.
+- **JAWS says the state twice** as the user moves through the tree, with Windows' check boxes and with state images alike. Its
+  default scripts seem to cause it: `SayTreeViewItem` says the item's value, which has the state in it already, then the state
+  by itself. Stilion does nothing about it; it's for Freedom Scientific.
+- In all of them each change raises `EVENT_OBJECT_STATECHANGE` for each item changed.
+- The tree would cycle through all three states by itself on Space. Handling the key in both `KeyDown` and `CharTyped` stops
+  that, and each press then counts once. **Clicks weren't tried**: Task 4 finds out what a click on a box does, and keeps the
+  user from choosing the part state with it. WxKit 0.2.0-preview.7 has no event for it; its master has `StateImageClick`.
+- **Not settled**: UI Automation. .NET's UI Automation client found no toggle pattern on the items of any of the trees, which may be that
+  client's own doing. Narrator wasn't tried.
 
 ### Task 2: Register Stilion's kinds of files in the installer
 
