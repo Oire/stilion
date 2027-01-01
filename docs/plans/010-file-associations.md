@@ -238,6 +238,7 @@ With dialog box can no longer be used to change the default program used to open
 Not tried, and not needed by the Decisions: a registration for everyone (`HKEY_LOCAL_MACHINE`), which the installer doesn't make
 for any extension, and a new registration for a type the user has already chosen a program for, which Stilion leaves alone.
 How Windows' question sounds wasn't tried by ear either: it's Windows' own window.
+Whether Stilion shows twice in Open with, by its `Applications` entry and by a ProgID, wasn't tried: Task 4 looks at it.
 
 #### Results: the tree
 
