@@ -14,14 +14,15 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 ## Done when
 
 - [ ] Settings has a File Associations page that shows, for each kind of file, whether Stilion opens it now, and changes it
-- [ ] a kind with no program of its own opens in Stilion once its box is checked and the dialog applied; for one that another
-  program is registered for, Stilion asks first; for one the user chose a program for, Windows' own page opens
-- [ ] unchecking gives back what Stilion set, with the program that was there before; for a type the user gave Stilion in
-  Windows, Windows' page opens
+- [ ] a type no other program is registered for opens in Stilion once its box is checked and the dialog applied; for one that
+  another program is registered for, Windows asks once, with Stilion in its list; one the user chose a program for stays as
+  it is, and the page says so
+- [ ] unchecking takes away what Stilion registered, and nothing else; for a type the user gave Stilion in Windows, the page
+  says that only Windows' settings can change it
 - [ ] pressing OK or Apply on a page the user didn't touch changes nothing and asks nothing
 - [ ] the installer's last page offers "Choose which files Stilion opens", which opens that page; a silent installation and an
   update never do, and installing changes no association
-- [ ] uninstalling gives the user's types back to the programs they had
+- [ ] uninstalling takes away every registration Stilion made, and nothing of another program's
 - [ ] the page works by keyboard alone, and the user has heard it with JAWS and NVDA
 - [ ] all validation commands pass
 
@@ -132,25 +133,31 @@ This plan's:
 - **Each kind has a ProgID of its own**, so File Explorer's Type column, which screen readers read, says "C# source
   file" rather than the same words for everything.
 - **Other extensions** are typed with spaces or commas between them, with or without the dot. They share one ProgID, and are read
-  back from the key that keeps what Stilion replaced, so the field shows them again. What Windows itself runs (`.exe`, `.com`,
+  back from Stilion's list of what it registered, so the field shows them again. What Windows itself runs (`.exe`, `.com`,
   `.bat`, `.cmd`, `.msi`, `.scr`, `.lnk` and the like) is refused in a sentence; the other types left out below may be typed,
-  since the user then means it. The five states and their questions hold for these as for the rest.
+  since the user then means it. The five states hold for these as for the rest.
+- **Windows asks, not Stilion** (the user's decision, of 2027-01-01, after Task 1's results): checking a type only adds Stilion
+  to the programs registered for it, `OpenWithProgids` under `HKEY_CURRENT_USER`. **The default value is never written**, since
+  Windows ignores it as soon as another program is registered, and doesn't need it when none is.
 - **Five states, for each extension**, and what checking its box does:
-  - Stilion opens it, by a default Stilion set: nothing to do. `Applications\stilion.exe`, which "Open with, Always" uses,
-    counts as Stilion too
-  - Stilion opens it, because the user chose it in Windows: nothing to do
-  - no program: Stilion takes it
-  - another program is registered, but the user didn't choose it: Stilion asks once, naming the types and programs, and takes
-    them on Yes
-  - the user chose another program: only Windows' settings can change it, and Stilion offers to open them
+  - Stilion opens it, being the only one registered: nothing to do
+  - Stilion opens it, because the user chose it in Windows: nothing to do. `Applications\stilion.exe`, which "Open with, Always"
+    uses, counts as Stilion too
+  - no program: Stilion is registered, and opens it from then on
+  - another program is registered, but the user didn't choose it: Stilion is registered, and Windows asks at the next such file.
+    The page says so beforehand
+  - the user chose another program: nothing is registered, and the page says that only Windows' settings can change it
+- **A type is checked** when Stilion is registered for it or opens it, so also while Windows has still to ask.
+- **The installer registers nothing for an extension**, neither in `OpenWithProgids` nor in `Capabilities`: either makes Windows
+  ask about files that opened without a question before. Its ProgIDs, which no extension names yet, disturb nothing.
 - **Stilion never works around the user's choice in Windows**: whether there is one is read, never written.
 - **The state is Windows'**, read as the page is first chosen; Stilion's settings file keeps none of it.
-- **What Stilion replaced is kept** in `HKEY_CURRENT_USER\Software\Oire\Stilion\Associations`, a value for each extension, also
-  when there was nothing. The page and the uninstaller read it. An earlier default comes back only while the present one is
-  still Stilion's, and only if its ProgID is still registered; otherwise the value alone is deleted, never the key.
+- **Nothing is replaced, so nothing is kept or given back.** Stilion's own list of what it registered is its
+  `Capabilities\FileAssociations` under `HKEY_CURRENT_USER`, with the checked types alone, which Windows' page for Stilion
+  needs anyway. The page reads the "Other extensions" from it, and the uninstaller what to take away.
 - **Only extensions the user changed are applied**, each on its own; a kind has no state of its own to apply.
 - **Associations are the user's**, written under `HKEY_CURRENT_USER`, also when Stilion is installed for everyone. The ProgIDs
-  and the capabilities are the installer's.
+  are the installer's, the capabilities Stilion's.
 - **Nothing is preselected.** Opening the page or installing changes nothing until the user checks a box.
 
 ## Development approach
@@ -197,7 +204,7 @@ change the rest of the plan.
 
 #### Results: what opens a file
 
-⚠️ **This may change the plan; the user decides before Task 2.** Tried on 2027-01-01 on Windows 11, build 26300.9974, with
+⚠️ **This changed the plan: see the Decisions.** Tried on 2027-01-01 on Windows 11, build 26300.9974, with
 made-up extensions and two made-up programs, A and B, under `HKEY_CURRENT_USER` alone, with no choice of the user's. "Asks" means
 that Windows shows its question which program to use, and `QueryCurrentDefault` answers 0x80070483, no association.
 
@@ -261,16 +268,14 @@ chosen a program for.
 #### Steps
 - [ ] `FileKindCatalog` holds exactly the Decisions' kinds, with translated names
 - [ ] the installer registers a ProgID for each kind, with its type's name in the installer's language, its icon and its
-  "open" command; `Capabilities` with every extension; `RegisteredApplications`; and `OpenWithProgids`
-- [ ] extensions belong to other programs too: the uninstaller removes values (`uninsdeletevalue`), and an extension's keys only
-  if they're empty (`uninsdeletekeyifempty`), never with `uninsdeletekey`; `[Setup]` has `ChangesAssociations=yes` already
-- [ ] tests: the installer's extensions are the catalog's; none twice, and none the Decisions leave out; Stilion colors each,
+  "open" command, and nothing for any extension
+- [ ] the uninstaller deletes these ProgIDs; `[Setup]` has `ChangesAssociations=yes` already
+- [ ] tests: the installer's ProgIDs are the catalog's kinds; no extension twice, and none the Decisions leave out; Stilion colors each,
   but for plain text and the ones the Decisions name
-- [ ] the installer's test knows the new traces, for one user and for everyone; a made-up program's entries for the same
-  extension are still there after uninstalling
+- [ ] the installer's test knows the new traces, for one user and for everyone, and that installing registers no extension
 - [ ] validation commands pass
 
-### Task 3: Read, change and give back associations
+### Task 3: Read and change associations
 
 #### Files
 - Create: `src/Stilion/Services/Associations/AssociationService.cs`, `IAssociationRegistry.cs`, `WindowsAssociationRegistry.cs`,
@@ -279,16 +284,18 @@ chosen a program for.
 - Create: `tests/Stilion.Tests/Services/Associations/AssociationServiceTests.cs`, `WindowsAssociationRegistryTests.cs`
 
 #### Steps
-- [ ] the five states, with the other program's name for the question
-- [ ] taking a type and giving it back, by the Decisions' rules, with what was there kept in Stilion's key; the shell is told
-  once after all changes; a refused write is logged and reported for its types, and the others go on
+- [ ] the five states, with the other program's name
+- [ ] registering Stilion for a type and taking that away, by the Decisions' rules, with Stilion's list and its value in
+  `RegisteredApplications`, which goes with the last type; the shell is told once after all changes; a refused write is
+  logged and reported for its types, and the others go on
 - [ ] `InstalledCopy`: whether this copy is the one installed, for one user or for everyone, from what `InstallerStarter` reads
   now; any other copy, such as a build, changes nothing
-- [ ] the uninstaller gives back through the same key, so types a later version drops are covered. When another installation of
-  Stilion still registers the ProgIDs, it leaves them. It runs as whoever gave the administrator's password, which may be
-  another user: `installer/README.md` says what then stays, by Task 1's results
-- [ ] tests: each state, taking and giving back; the earlier default gone meanwhile, or the type taken by another program;
-  access denied; not installed; the installer's test proves the giving back with a made-up extension
+- [ ] the uninstaller takes away what Stilion's list names, so types a later version drops are covered: the value
+  (`OpenWithProgids` belongs to other programs too), and a key only if it's empty. When another installation of Stilion still
+  registers the ProgIDs, it leaves them. It runs as whoever gave the administrator's password, which may be another user:
+  `installer/README.md` says what then stays
+- [ ] tests: each state, registering and taking away; another program's entries for the same extension untouched; access denied;
+  not installed; the installer's test proves the uninstaller's part with a made-up extension
 - [ ] validation commands pass
 
 ### Task 4: The File Associations page
@@ -302,22 +309,24 @@ chosen a program for.
 #### Steps
 - [ ] a tree labeled "Files Stilion opens", its `AccessibleName` the same words, collapsed at first, the first kind selected. A
   kind's text is its name alone, such as "C and C++"; an extension's is the extension with the program that has it now, if
-  that isn't Stilion, such as ".cs, Visual Studio". Extensions read left to right in Hebrew
-- [ ] Space changes the selected item, as does a click on its box; arrows, letters and Enter do what they do in any tree. The
-  boxes are drawn for the DPI, in light, dark and high contrast
+  that isn't Stilion, such as ".cs, Visual Studio", and when it's checked all the same, that Windows will ask. Extensions read left to right in Hebrew
+- [ ] Space changes the selected item, as does a click on its box; arrows, letters and Enter do what they do in any tree.
 - [ ] a kind's state follows its extensions at once, and nothing but the item the user is on is announced
 - [ ] the field "Other extensions", after the tree, left to right in Hebrew, with `ClipboardHandler.AttachToField`; what can't be
   an extension, or what Windows runs, is told on OK and Apply, with the focus back in the field
-- [ ] applying comes after the settings are saved, for the extensions the user changed. First the question about types another
-  program is registered for, then the one about Windows' settings: "You chose another program for .txt. Only Windows'
-  settings can change that. Open them?", or the other way around for a box unchecked. On Yes the dialog stays open, after
-  OK too. "Settings applied." is said only when nothing was left out; Cancel doesn't undo what Apply did
+- [ ] the boxes are Windows' own, by the Decisions; a click on a box does what Space does, and never chooses the part state
+- [ ] a type the user chose a program for in Windows can't be changed here: Space on it, and on a kind for such a type in it,
+  says why in a sentence, once, and the kind's other types change
+- [ ] applying comes after the settings are saved, for the extensions the user changed. When Windows will ask about some of
+  them, the page says so in a sentence before, not in a dialog for each. "Settings applied." is said only when nothing was
+  left out; Cancel doesn't undo what Apply did
 - [ ] a button, "Windows' Default Apps...", that opens Stilion's page there, or the general one where Windows has none
 - [ ] coming back to the dialog, the extensions the user hasn't changed are read again before the focus returns; the changed
   ones, the selected item, what's expanded and the focus stay
 - [ ] a copy that isn't installed: the tree and the field are disabled, and a line above them says why
 - [ ] tests: MSAA names, roles and states, the third one included, and its keys; an untouched page writes and asks nothing; OK
-  right after Apply asks nothing; each question's words and choices; coming back with an unapplied change
+  right after Apply writes nothing; the sentences about Windows' question and the user's choice; a click on a box; coming
+  back with an unapplied change
 - [ ] validation commands pass
 
 ### Task 5: The offer at the end of the installation
@@ -340,8 +349,8 @@ chosen a program for.
 
 #### Steps
 - [ ] README and `CHANGELOG.md`; `installer/README.md`
-- [ ] `docs/architecture/associations.md`, new and listed in CLAUDE.md: the five states, Task 1's results, what is kept and given
-  back, what tests must never touch; `releasing.md` and `files-and-session.md` point to it
+- [ ] `docs/architecture/associations.md`, new and listed in CLAUDE.md: the five states, Task 1's results, what is registered and
+  taken away, what tests must never touch; `releasing.md` and `files-and-session.md` point to it
 - [ ] ticked in `docs/plans/000-master-plan.md`; the manual in `008-release.md`
 - [ ] validation commands pass
 
