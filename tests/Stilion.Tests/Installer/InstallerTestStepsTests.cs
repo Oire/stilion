@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using AwesomeAssertions;
+using Oire.Stilion.Services.Associations;
 
 namespace Oire.Stilion.Tests.Installer;
 
@@ -64,11 +65,12 @@ public sealed class InstallerTestStepsTests: IDisposable {
                 Set-Content "$($scope.InstallFolder)\unins000.exe" "not a program"
                 $scope.Hive.CreateSubKey($uninstallKey).SetValue("InstallLocation", "$($scope.InstallFolder)\")
                 $scope.Hive.CreateSubKey("$openWithKey\shell\open\command").SetValue("", "`"$($scope.InstallFolder)\stilion.exe`" `"%1`"")
+                foreach ($key in $kindKeys) { $scope.Hive.CreateSubKey("$key\shell\open\command").SetValue("", "`"$($scope.InstallFolder)\stilion.exe`" `"%1`"") }
                 $scope.Hive.OpenSubKey("Environment", $true).SetValue("Path", "%A%;C:\B;$($scope.InstallFolder)\bin;", "ExpandString")
             } elseif ($uninstallerWorks) {
                 Remove-Item $scope.InstallFolder -Recurse
                 $scope.Hive.DeleteSubKeyTree($uninstallKey)
-                $scope.Hive.DeleteSubKeyTree($openWithKey)
+                foreach ($key in @($openWithKey) + $kindKeys) { $scope.Hive.DeleteSubKeyTree($key) }
                 Write-StoredValue $scope.Hive "Environment" "Path" $original
             } else {
                 Remove-Item "$($scope.InstallFolder)\unins000.exe"
@@ -79,7 +81,7 @@ public sealed class InstallerTestStepsTests: IDisposable {
         function Show-State {
             "ran: $($ran -join ', ')"
             "folder: $(Test-Path $scope.TestFolder)"
-            "installed: $(($uninstallKey, $openWithKey | Where-Object { Test-RegistryKey $scope $_ }).Count)"
+            "installed: $((@($uninstallKey, $openWithKey) + $kindKeys | Where-Object { Test-RegistryKey $scope $_ }).Count)"
             "same PATH: $(Test-SameValue $original (Read-Path $scope))"
             "others: $(($others | Where-Object { Test-RegistryKey $scope $_ }).Count)"
         }
@@ -146,6 +148,48 @@ public sealed class InstallerTestStepsTests: IDisposable {
         );
     }
 
+    // A kind it didn't know would stay behind after a run that was cut short.
+    [Fact]
+    public async Task ItKnowsTheKeyOfEachKindOfFile() => (await RunAsync("$kindKeys")).Should().Equal(
+        FileKindCatalog.GetKinds().Select(kind => kind.ProgId).Append(FileKindCatalog.OtherProgId)
+            .Select(progId => $@"Software\Classes\{progId}")
+    );
+
+    // Each way an installer could make Windows ask about a type, and the kinds' own keys, which don't.
+    [Fact]
+    public async Task ItSeesWhateverIsRegisteredForAnExtension() {
+        var output = await RunAsync(Setting + """
+            $other = "Software\Classes\.stilion-other"
+            $scope.Hive.CreateSubKey("$other\OpenWithProgids").SetValue("Other.File", "")
+            $before = Get-Associations $scope ".stilion-test", ".stilion-other"
+            $before
+            function Show-Change { (Get-Associations $scope ".stilion-test", ".stilion-other") -cne $before }
+            $scope.Hive.CreateSubKey($kindKeys[0]).SetValue("", "Text file")
+            Show-Change
+            $scope.Hive.OpenSubKey("$other\OpenWithProgids", $true).SetValue("Oire.Stilion.PlainText", "")
+            Show-Change
+            $scope.Hive.OpenSubKey("$other\OpenWithProgids", $true).DeleteValue("Oire.Stilion.PlainText")
+            $scope.Hive.CreateSubKey("Software\RegisteredApplications").SetValue("Stilion", "Software\Oire\Stilion\Capabilities")
+            Show-Change
+            $scope.Hive.DeleteSubKey("Software\RegisteredApplications")
+            $scope.Hive.OpenSubKey($other, $true).SetValue("", "Oire.Stilion.PlainText")
+            Show-Change
+            $scope.Hive.OpenSubKey($other, $true).DeleteValue("")
+            Show-Change
+            """);
+
+        output.Should().Equal(
+            ".stilion-test False  []",
+            ".stilion-other True  [Other.File]",
+            "capabilities: ",
+            "False",
+            "True",
+            "True",
+            "True",
+            "False"
+        );
+    }
+
     [Fact]
     public async Task ItInstallsFromACopyAndUninstallingLeavesNothing() {
         var output = await RunAsync(Setting + """
@@ -159,7 +203,7 @@ public sealed class InstallerTestStepsTests: IDisposable {
             "0",
             "ran: setup.exe",
             "folder: True",
-            "installed: 2",
+            "installed: 18",
             "same PATH: False",
             "others: 2",
             "0",
@@ -212,7 +256,7 @@ public sealed class InstallerTestStepsTests: IDisposable {
             """);
 
         output.Should().Equal(
-            "3, still installed: True",
+            "19, still installed: True",
             "0",
             @"ran: setup.exe, Stilion\unins000.exe",
             "folder: False",

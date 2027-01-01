@@ -49,6 +49,8 @@ before version 1. The steps of a release are in `docs/architecture/releasing.md`
 - A shortcut in the Start menu, which Windows also needs to show Stilion's notifications.
 - Stilion in Open with, as "Stilion Code Editor", for text and code files. Files still open in the programs they did
   before.
+- The kinds of files you can have Stilion open, such as "C# source file", so that Windows knows their names. No extension
+  has Stilion registered for it, so nothing changes until you choose it.
 - The `stilion` command on `PATH`, unless you uncheck it, and "Open with Stilion" in File Explorer's menu, if you
   check it.
 
@@ -77,7 +79,7 @@ While it runs:
 
 - Your own `PATH`, and then the one for every user, get a folder at their end for a few seconds each.
 - The Start menu has a Stilion shortcut, File Explorer's menu has "Open with Stilion", Open with has Stilion Code Editor,
-  and Windows' list of installed apps has Stilion.
+  Windows knows Stilion's kinds of files, and its list of installed apps has Stilion.
 - Windows may ask for administrator rights, twice or more, for PowerShell.
 - A folder, `Program Files\Stilion.InstallerTest`, holds the copy installed for every user. The test doesn't start when
   that folder is there already.

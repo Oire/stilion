@@ -134,7 +134,7 @@ This plan's:
   file" rather than the same words for everything.
 - **Other extensions** are typed with spaces or commas between them, with or without the dot. They share one ProgID, and are read
   back from Stilion's list of what it registered, so the field shows them again. What Windows itself runs (`.exe`, `.com`,
-  `.bat`, `.cmd`, `.msi`, `.scr`, `.lnk` and the like) is refused in a sentence; the other types left out below may be typed,
+  `.bat`, `.cmd`, `.msi`, `.scr`, `.lnk` and the like) is refused in a sentence; the other types left out above may be typed,
   since the user then means it. The five states hold for these as for the rest.
 - **Windows asks, not Stilion** (the user's decision, of 2027-01-01, after Task 1's results): checking a type only adds Stilion
   to the programs registered for it, `OpenWithProgids` under `HKEY_CURRENT_USER`. **The default value is never written**, since
@@ -266,16 +266,27 @@ Whether Stilion shows twice in Open with, by its `Applications` entry and by a P
   `installer/Test-Installer.ps1`, `installer/README.md`
 - Create: `tests/Stilion.Tests/Services/Associations/FileKindCatalogTests.cs`; modify `InstallerScriptTests.cs`,
   `InstallerTestStepsTests.cs`
+- Modify too: `src/Stilion/Utils/Constants/App.cs`, `src/Stilion/Coloring/GrammarCatalog.cs` and its tests, the catalogs, the
+  glossaries, `docs/architecture/releasing.md`
 
 #### Steps
-- [ ] `FileKindCatalog` holds exactly the Decisions' kinds, with translated names
-- [ ] the installer registers a ProgID for each kind, with its type's name in the installer's language, its icon and its
+- [x] `FileKindCatalog` holds exactly the Decisions' kinds, with translated names
+- [x] the installer registers a ProgID for each kind, with its type's name in the installer's language, its icon and its
   "open" command, and nothing for any extension
-- [ ] the uninstaller deletes these ProgIDs; `[Setup]` has `ChangesAssociations=yes` already
-- [ ] tests: the installer's ProgIDs are the catalog's kinds; no extension twice, and none the Decisions leave out; Stilion colors each,
+- [x] the uninstaller deletes these ProgIDs; `[Setup]` has `ChangesAssociations=yes` already
+- [x] tests: the installer's ProgIDs are the catalog's kinds; no extension twice, and none the Decisions leave out; Stilion colors each,
   but for plain text and the ones the Decisions name
-- [ ] the installer's test knows the new traces, for one user and for everyone, and that installing registers no extension
-- [ ] validation commands pass
+- [x] the installer's test knows the new traces, for one user and for everyone, and that installing registers no extension
+- [x] validation commands pass (`Test-Installer.ps1` has the new checks, but wasn't run: it really installs, and waits for the
+  user's agreement)
+
+#### Results
+- The ProgIDs are `Oire.Stilion.` and the kind, such as `Oire.Stilion.CSharp` (`App.ProgIdPrefix`, `FileKindCatalog`).
+- The one that the other extensions share, `Oire.Stilion.OtherExtensions` (`FileKindCatalog.OtherProgId`), is registered
+  too, since the ProgIDs are the installer's. Its type's name is "Text or code file".
+- A type's name is the installer's own message, in the singular: "C# source file", where the kind's name is "C#".
+- `.config` and `.resx` are colored as XML. Of the kinds' extensions, only `.txt`, `.textile`, `.om`, `.twig` and `.latte`
+  have no grammar.
 
 ### Task 3: Read and change associations
 

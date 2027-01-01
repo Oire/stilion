@@ -9,6 +9,23 @@ AddToPath=Befehl „stilion“ zu PATH hinzufügen, für die Befehlszeile
 AddToExplorerMenu=„Mit Stilion öffnen“ zum Menü des Datei-Explorers für Dateien und Ordner hinzufügen
 ; That command. The name Windows' own "Open with" has in each language, where there is one
 OpenWithStilion=Mit Stilion öffnen
+; What File Explorer's Type column calls one file of each kind Stilion is made to open; screen readers read it
+FileTypePlainText=Textdatei
+FileTypeMarkup=Markup-Datei
+FileTypeData=Einstellungs- oder Datendatei
+FileTypeXml=XML-Datei
+FileTypeSqlAndPatches=SQL- oder Patch-Datei
+FileTypeCSharp=C#-Quelldatei
+FileTypeFSharpAndVisualBasic=F#- oder Visual Basic-Quelldatei
+FileTypeCAndCpp=C- oder C++-Quelldatei
+FileTypeJavaKotlinAndScala=Java-, Kotlin- oder Scala-Quelldatei
+FileTypeRustAndGo=Rust- oder Go-Quelldatei
+FileTypePhp=PHP-Quelldatei
+FileTypeWebStylesAndScripts=Web-Stylesheet oder -Skript
+FileTypeWebTemplates=Web-Vorlage
+FileTypeScripts=Skript
+FileTypeOtherLanguages=Quelldatei
+FileTypeOtherExtensions=Text- oder Codedatei
 ; Setup's message when PATH is too long or unreadable; it doesn't stop Setup
 PathFailed=Der Befehl „stilion“ konnte nicht zu PATH hinzugefügt werden. Alles andere ist installiert.
 ; The uninstaller's question, answered with Yes or No; No is the default

@@ -34,6 +34,12 @@ internal static class App {
     public const string AppUserModelId = $"{ManufacturerNameShort}.{Name}";
 
     /// <summary>
+    /// What the ProgID of each kind of file begins with, under which Windows knows the kinds Stilion opens
+    /// (<see cref="Services.Associations.FileKindCatalog"/>). It never changes, as the user's associations name it.
+    /// </summary>
+    public const string ProgIdPrefix = $"{ManufacturerNameShort}.{Name}.";
+
+    /// <summary>
     /// The Start menu shortcut the installer makes, which Windows notifications need, relative to the Start
     /// menu's Programs folder.
     /// </summary>

@@ -12,6 +12,10 @@
 $uninstallKey = "Software\Microsoft\Windows\CurrentVersion\Uninstall\${appId}_is1"
 $menuKeys = "*", "Directory", "Directory\Background", "Drive" | ForEach-Object { "Software\Classes\$_\shell\Stilion" }
 $openWithKey = "Software\Classes\Applications\stilion.exe"
+# The ProgID of each kind of file Stilion can be made to open.
+$kindKeys = "PlainText", "Markup", "Data", "Xml", "SqlAndPatches", "CSharp", "FSharpAndVisualBasic", "CAndCpp",
+    "JavaKotlinAndScala", "RustAndGo", "Php", "WebStylesAndScripts", "WebTemplates", "Scripts", "OtherLanguages",
+    "OtherExtensions" | ForEach-Object { "Software\Classes\Oire.Stilion.$_" }
 
 # Windows' own answer: the user can give the environment variable another value.
 $programFiles = [Environment]::GetFolderPath("ProgramFiles")
@@ -52,6 +56,13 @@ function Get-RegistryValue($Scope, [string]$Key, [string]$Name) {
     $opened = $Scope.Hive.OpenSubKey($Key)
     if ($opened) {
         try { $opened.GetValue($Name) } finally { $opened.Dispose() }
+    }
+}
+
+function Get-RegistryValueNames($Scope, [string]$Key) {
+    $opened = $Scope.Hive.OpenSubKey($Key)
+    if ($opened) {
+        try { $opened.GetValueNames() } finally { $opened.Dispose() }
     }
 }
 
@@ -106,9 +117,9 @@ function Get-Traces($Scope) {
         $location = Get-RegistryValue $Scope $uninstallKey "InstallLocation"
         [pscustomobject]@{ Kind = "key"; Place = $uninstallKey; Owner = $location }
     }
-    foreach ($key in $menuKeys + $openWithKey) {
+    foreach ($key in $menuKeys + $openWithKey + $kindKeys) {
         if (Test-RegistryKey $Scope $key) {
-            $commandKey = $key -eq $openWithKey ? "$key\shell\open\command" : "$key\command"
+            $commandKey = $key -in $menuKeys ? "$key\command" : "$key\shell\open\command"
             $command = "$(Get-RegistryValue $Scope $commandKey '')".TrimStart('"')
             [pscustomobject]@{ Kind = "key"; Place = $key; Owner = $command }
         }
@@ -117,6 +128,19 @@ function Get-Traces($Scope) {
     if (Test-Path $shortcut) {
         [pscustomobject]@{ Kind = "shortcut"; Place = $shortcut; Owner = (Get-ShortcutProperty $shortcut "System.Link.TargetParsingPath") }
     }
+}
+
+# What a scope has registered for each extension, its default program and the others that open it, and the programs that
+# tell Windows of extensions in their Capabilities: an install changes none of it, or Windows would ask about files that
+# opened without a question before. No step needs it, but it's tested with them.
+function Get-Associations($Scope, [string[]]$Extensions) {
+    $lines = foreach ($extension in $Extensions) {
+        $key = "Software\Classes\$extension"
+        $others = @(Get-RegistryValueNames $Scope "$key\OpenWithProgids" | Sort-Object) -join ","
+        "$extension $(Test-RegistryKey $Scope $key) $(Get-RegistryValue $Scope $key '') [$others]"
+    }
+    $programs = @(Get-RegistryValueNames $Scope "Software\RegisteredApplications" | Sort-Object) -join ","
+    (@($lines) + "capabilities: $programs") -join "`n"
 }
 
 function Get-ShortcutProperty([string]$Path, [string]$Property) {

@@ -9,6 +9,23 @@ AddToPath=Добавить команду stilion в PATH, для командн
 AddToExplorerMenu=Добавить «Открыть с помощью Stilion» в меню Проводника Windows для файлов и папок
 ; That command. The name Windows' own "Open with" has in each language, where there is one
 OpenWithStilion=Открыть с помощью Stilion
+; What File Explorer's Type column calls one file of each kind Stilion is made to open; screen readers read it
+FileTypePlainText=Текстовый файл
+FileTypeMarkup=Файл разметки
+FileTypeData=Файл настроек или данных
+FileTypeXml=Файл XML
+FileTypeSqlAndPatches=Файл SQL или патч
+FileTypeCSharp=Исходный файл C#
+FileTypeFSharpAndVisualBasic=Исходный файл F# или Visual Basic
+FileTypeCAndCpp=Исходный файл C или C++
+FileTypeJavaKotlinAndScala=Исходный файл Java, Kotlin или Scala
+FileTypeRustAndGo=Исходный файл Rust или Go
+FileTypePhp=Исходный файл PHP
+FileTypeWebStylesAndScripts=Таблица стилей или скрипт для веба
+FileTypeWebTemplates=Веб-шаблон
+FileTypeScripts=Скрипт
+FileTypeOtherLanguages=Исходный файл
+FileTypeOtherExtensions=Файл с текстом или кодом
 ; Setup's message when PATH is too long or unreadable; it doesn't stop Setup
 PathFailed=Не удалось добавить команду stilion в PATH. Всё остальное установлено.
 ; The uninstaller's question, answered with Yes or No; No is the default

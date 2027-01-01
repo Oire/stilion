@@ -854,6 +854,39 @@
       ],
       "context": "The computer's memory a program needs or that is free",
       "notes": "Windows' word, in Task Manager and Settings; „Speicher“ alone is also a disk's"
+    },
+    {
+      "term": "kind of file",
+      "translation": "Dateiart",
+      "context": "A group of files Stilion can be made to open, such as C#; File Explorer's Type column names one file of it"
+    },
+    {
+      "term": "source file",
+      "translation": "Quelldatei",
+      "context": "A file of code in a programming language, in File Explorer's Type column"
+    },
+    {
+      "term": "markup",
+      "translation": "Auszeichnungssprache",
+      "context": "Text with marks for its structure, such as Markdown",
+      "notes": "Feminine; „Markup-Datei“ for a file"
+    },
+    {
+      "term": "patch",
+      "translation": "Patch",
+      "context": "A file with the changes between two versions of some code, .patch or .diff",
+      "notes": "Masculine, plural „Patches“"
+    },
+    {
+      "term": "web template",
+      "translation": "Web-Vorlage",
+      "context": "A file a website makes its pages from, such as .twig or .razor"
+    },
+    {
+      "term": "script, scripting language",
+      "translation": "Skript, Skriptsprache",
+      "context": "A program its language runs as it is, such as .sh or .rb",
+      "notes": "Plural „Skripte“"
     }
   ]
 }

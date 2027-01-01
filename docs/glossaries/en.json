@@ -672,6 +672,30 @@
         "RAM"
       ],
       "context": "The computer's memory, RAM, a program needs or that is free; never a disk's"
+    },
+    {
+      "term": "kind of file",
+      "context": "A group of files Stilion can be made to open, such as C#; File Explorer's Type column names one file of it"
+    },
+    {
+      "term": "source file",
+      "context": "A file of code in a programming language, in File Explorer's Type column"
+    },
+    {
+      "term": "markup",
+      "context": "Text with marks for its structure, such as Markdown"
+    },
+    {
+      "term": "patch",
+      "context": "A file with the changes between two versions of some code, .patch or .diff"
+    },
+    {
+      "term": "web template",
+      "context": "A file a website makes its pages from, such as .twig or .razor"
+    },
+    {
+      "term": "script, scripting language",
+      "context": "A program its language runs as it is, such as .sh or .rb"
     }
   ]
 }

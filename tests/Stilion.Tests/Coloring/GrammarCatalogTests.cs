@@ -27,6 +27,9 @@ public sealed class GrammarCatalogTests {
     [InlineData(".scss", "source.css.scss")]
     [InlineData(".xml", "text.xml")]
     [InlineData(".csproj", "text.xml")]
+    // VS Code's XML doesn't claim these two.
+    [InlineData("web.config", "text.xml")]
+    [InlineData(".resx", "text.xml")]
     [InlineData(".yaml", "source.yaml")]
     [InlineData(".py", "source.python")]
     [InlineData(".sh", "source.shell")]

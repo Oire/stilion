@@ -31,6 +31,15 @@ internal sealed class GrammarCatalog {
     };
 
     /// <summary>
+    /// Extensions of files in a bundled language that VS Code's extension doesn't claim, by language id: .NET's
+    /// settings and resources are XML.
+    /// </summary>
+    private static readonly (string Extension, string LanguageId)[] MoreExtensions = [
+        (".config", "xml"),
+        (".resx", "xml"),
+    ];
+
+    /// <summary>
     /// The bundled languages' files known by their name, as VS Code's extensions declare them
     /// (<c>filenames</c>, which TextMateSharp doesn't read), by language id. Windows' file names
     /// ignore case, and so does VS Code here.
@@ -143,7 +152,11 @@ internal sealed class GrammarCatalog {
 
             var name = language.Aliases is [var alias, ..] && !String.IsNullOrEmpty(alias) ? alias : language.Id;
             List<string> fileNames = [.. BundledFileNames.Where(entry => entry.LanguageId == language.Id).Select(entry => entry.FileName)];
-            bundledLanguages.Add(new BundledLanguage(language.Id, name, scope, [.. language.Extensions ?? []], fileNames));
+            List<string> extensions = [
+                .. language.Extensions ?? [],
+                .. MoreExtensions.Where(entry => entry.LanguageId == language.Id).Select(entry => entry.Extension),
+            ];
+            bundledLanguages.Add(new BundledLanguage(language.Id, name, scope, extensions, fileNames));
         }
 
         foreach (var language in ExtraGrammars.Languages) {

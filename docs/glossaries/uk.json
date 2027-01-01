@@ -644,6 +644,39 @@
       "translation": "пам'ять",
       "context": "The computer's memory a program needs or that is free",
       "notes": "Windows' word; «оперативна пам'ять» only where a disk could be meant"
+    },
+    {
+      "term": "kind of file",
+      "translation": "тип файлів",
+      "context": "A group of files Stilion can be made to open, such as C#; File Explorer's Type column names one file of it"
+    },
+    {
+      "term": "source file",
+      "translation": "файл вихідного коду",
+      "context": "A file of code in a programming language, in File Explorer's Type column",
+      "notes": "Never «вихідний файл» alone, which is also an output file"
+    },
+    {
+      "term": "markup",
+      "translation": "мова розмітки",
+      "context": "Text with marks for its structure, such as Markdown",
+      "notes": "«Файл розмітки» for a file"
+    },
+    {
+      "term": "patch",
+      "translation": "патч",
+      "context": "A file with the changes between two versions of some code, .patch or .diff"
+    },
+    {
+      "term": "web template",
+      "translation": "вебшаблон",
+      "context": "A file a website makes its pages from, such as .twig or .razor",
+      "notes": "One word, by the spelling of 2019"
+    },
+    {
+      "term": "script, scripting language",
+      "translation": "скрипт, скриптова мова",
+      "context": "A program its language runs as it is, such as .sh or .rb"
     }
   ]
 }

@@ -51,6 +51,15 @@
   ".csproj .fsproj .vbproj .vcxproj " + \
   ".ts "
 
+; The kinds of files the user can have Stilion open, in its Settings: FileKindCatalog has the same, with their extensions
+; (InstallerScriptTests compares them). The last is for the extensions the user types, which no kind has.
+#define FileKinds \
+  "PlainText Markup Data Xml SqlAndPatches CSharp FSharpAndVisualBasic CAndCpp JavaKotlinAndScala RustAndGo Php " + \
+  "WebStylesAndScripts WebTemplates Scripts OtherLanguages " + \
+  "OtherExtensions "
+; App.ProgIdPrefix
+#define ProgIdPrefix "Oire.Stilion."
+
 [Setup]
 ; What Windows knows Stilion by across every version: never change it.
 AppId={{5090A553-DEF5-4B00-BD5F-7CF38FBB7D8F}
@@ -142,6 +151,16 @@ Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueName: "{#Copy(Rest, 1, Pos(" ", Rest) - 1)}"; ValueData: ""
 #endsub
 #for {Rest = OpenWithTypes; Rest != ""; Rest = Copy(Rest, Pos(" ", Rest) + 1)} OpenWithType
+; Each kind's ProgID: its name in File Explorer's Type column, its icon and what opens it. Nothing here names an
+; extension, neither in its OpenWithProgids nor in Capabilities: Windows would then ask about files that opened without a
+; question before. Stilion registers the user's choices itself.
+#sub RegisterFileKind
+#define FileKind Copy(Rest, 1, Pos(" ", Rest) - 1)
+Root: HKA; Subkey: "Software\Classes\{#ProgIdPrefix}{#FileKind}"; ValueType: string; ValueName: ""; ValueData: "{cm:FileType{#FileKind}}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\{#ProgIdPrefix}{#FileKind}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKA; Subkey: "Software\Classes\{#ProgIdPrefix}{#FileKind}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
+#endsub
+#for {Rest = FileKinds; Rest != ""; Rest = Copy(Rest, Pos(" ", Rest) + 1)} RegisterFileKind
 ; A command in File Explorer's menu for files, folders, the inside of the open folder and drives. The keys above it
 ; come first, since they are uninstalled last: a per-user install may have made them, and they go once empty.
 Root: HKA; Subkey: "Software\Classes\*"; Flags: uninsdeletekeyifempty; Tasks: explorermenu
