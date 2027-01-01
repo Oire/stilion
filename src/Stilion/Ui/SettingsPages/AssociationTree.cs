@@ -79,24 +79,17 @@ internal sealed class AssociationTree {
     public IEnumerable<FileTypeNode> Types => kinds.SelectMany(static kind => kind.Types);
 
     /// <summary>
-    /// What an item of a type says: its extension, then the program that has it, when that isn't Stilion, and that Windows
-    /// will ask, when <paramref name="isChecked"/> all the same.
+    /// What an item of a type says: its extension, then the program that has it, when that isn't Stilion, whether its box is
+    /// checked or not. That Windows will ask is the page's to say, once for all of them.
     /// </summary>
     /// <remarks>The tree reads left to right, so no name needs a mark in Hebrew, which would stop type-ahead.</remarks>
-    public static string TextOf(FileAssociation association, bool isChecked) {
+    public static string TextOf(FileAssociation association) {
         ArgumentNullException.ThrowIfNull(association);
 
-        if (association.State is not (AssociationState.OtherProgram or AssociationState.ChosenOther)) {
-            return association.Extension;
-        }
-
-        // TRANSLATORS: In place of a program's name that isn't known, after a type of file: ".cs, another program".
-        var program = association.Program ?? _("another program");
-        return RightToLeftText.Remove(isChecked
-            // TRANSLATORS: A type of file the user wants Stilion to open. {0} is the type, such as .cs, {1} another program that
-            // opens it too. So Windows will ask the user which of the two to use.
-            ? _("{0}, {1}, Windows will ask", association.Extension, program)
-            : $"{association.Extension}, {program}");
+        return association.State is AssociationState.OtherProgram or AssociationState.ChosenOther
+            // TRANSLATORS: In place of a program's name that isn't known, after a type of file: ".cs, another program".
+            ? $"{association.Extension}, {association.Program ?? _("another program")}"
+            : association.Extension;
     }
 
     /// <summary>Puts the kinds in the tree, collapsed, with what Windows opens each of their types with.</summary>
@@ -113,7 +106,7 @@ internal sealed class AssociationTree {
                 kind.Item = Control.AppendItem(root, file.Name, data: kind);
                 foreach (var _ in file.Extensions) {
                     FileTypeNode type = new(kind, associations[next++]);
-                    type.Item = Control.AppendItem(kind.Item, TextOf(type.Association, type.IsChecked), data: type);
+                    type.Item = Control.AppendItem(kind.Item, TextOf(type.Association), data: type);
                     Control.SetItemState(type.Item, (int)StateOf(type));
                     kind.Types.Add(type);
                 }
@@ -200,7 +193,7 @@ internal sealed class AssociationTree {
         ShowState(kind.Item, kind.State);
         foreach (var type in kind.Types) {
             ShowState(type.Item, StateOf(type));
-            var text = TextOf(type.Association, type.IsChecked);
+            var text = TextOf(type.Association);
             if (Control.GetItemText(type.Item) != text) {
                 Control.SetItemText(type.Item, text);
             }

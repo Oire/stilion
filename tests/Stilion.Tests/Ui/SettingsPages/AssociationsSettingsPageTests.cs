@@ -210,7 +210,7 @@ public sealed class AssociationsSettingsPageTests {
     }, isChosen: false);
 
     [Fact]
-    public Task ATypeSaysWhichProgramHasItAndThatWindowsWillAsk() {
+    public Task ATypeSaysWhichProgramHasItCheckedOrNot() {
         registry.Registered[".cs"] = [VisualStudio];
         registry.Registered[".csx"] = [VisualStudio, $"{App.ProgIdPrefix}CSharp"];
         registry.Registered[".fs"] = ["Nameless"];
@@ -220,7 +220,7 @@ public sealed class AssociationsSettingsPageTests {
         registry.Choices[".log"] = @"Applications\stilion.exe";
         return WithPage((_, page) => {
             TextOf(page, ".cs").Should().Be(".cs, Visual Studio");
-            TextOf(page, ".csx").Should().Be(".csx, Visual Studio, Windows will ask");
+            TextOf(page, ".csx").Should().Be(".csx, Visual Studio");
             TextOf(page, ".fs").Should().Be(".fs, another program");
             TextOf(page, ".vb").Should().Be(".vb");
             TextOf(page, ".fsx").Should().Be(".fsx");
@@ -357,9 +357,8 @@ public sealed class AssociationsSettingsPageTests {
             announcer.Messages.Should().BeEmpty("no other program opens it");
 
             PressSpace(page, Type(page, ".cs").Item);
-            TextOf(page, ".cs").Should().Be(".cs, Visual Studio, Windows will ask");
+            TextOf(page, ".cs").Should().Be(".cs, Visual Studio", "the sentence under the tree says it for every item");
             PressSpace(page, Type(page, ".cs").Item);
-            TextOf(page, ".cs").Should().Be(".cs, Visual Studio");
             PressSpace(page, Kind(page, "FSharpAndVisualBasic").Item);
 
             announcer.Messages.Should().Equal(Asking);
@@ -517,7 +516,7 @@ public sealed class AssociationsSettingsPageTests {
 
             registry.Writes.Should().Equal("+.cs CSharp", "+.csx CSharp", "-.go", "told");
             announcer.Messages.Should().Equal("Settings applied.");
-            TextOf(page, ".cs").Should().Be(".cs, Visual Studio, Windows will ask");
+            TextOf(page, ".cs").Should().Be(".cs, Visual Studio");
             page.Tree.Types.Should().AllSatisfy(static type => type.IsChanged.Should().BeFalse());
 
             registry.Writes.Clear();
@@ -658,7 +657,7 @@ public sealed class AssociationsSettingsPageTests {
             (InteropMethods.GetWindowLongPtr(page.Tree.Control.NativeHandle, NativeWindowStyle.GwlStyle) & TreeView.RtlReading)
                 .Should().NotBe(0);
             PressSpace(page, Type(page, ".cs").Item);
-            TextOf(page, ".cs").Should().StartWith(".cs, Visual Studio").And.NotContain("\u200E");
+            TextOf(page, ".cs").Should().Be(".cs, Visual Studio", "with no mark");
         }, language: "he");
     }
 }

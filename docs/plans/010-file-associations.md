@@ -355,7 +355,7 @@ Whether Stilion shows twice in Open with, by its `Applications` entry and by a P
 #### Steps
 - [x] a tree labeled "Files Stilion opens", its `AccessibleName` the same words, collapsed at first, the first kind selected. A
   kind's text is its name alone, such as "C and C++"; an extension's is the extension with the program that has it now, if
-  that isn't Stilion, such as ".cs, Visual Studio", and when it's checked all the same, that Windows will ask. Extensions read left to right in Hebrew
+  that isn't Stilion, such as ".cs, Visual Studio", checked or not. Extensions read left to right in Hebrew
 - [x] Space changes the selected item, as does a click on its box; arrows, letters and Enter do what they do in any tree.
 - [x] a kind's state follows its extensions at once, and nothing but the item the user is on is announced
 - [x] the field "Other file types", after the tree, left to right in Hebrew, with `ClipboardHandler.AttachToField`; what can't be
@@ -386,7 +386,8 @@ Whether Stilion shows twice in Open with, by its `Applications` entry and by a P
   partly checked for ever, and the kind could never be unchecked as a whole.
 - **That Windows asks** is a sentence under the tree, always there, and announced the first time a type is checked that
   another program is registered for, once for as long as the dialog is open. So there's no question, and `QuestionButtons`
-  has nothing new. Why a type stays as it is takes that sentence's place until the next change, and is announced each time.
+  has nothing new. No item says it too: the user finds such words in items awkward (2027-01-02). Why a type stays as it is
+  takes that sentence's place until the next change, and is announced each time.
 - **A type of a kind typed in the field** is checked in the tree as it's applied, and leaves the field.
 - **What applying left out**, a typed type the user chose a program for, or one Windows refused, is told in one message box
   after the settings are saved, for OK as for Apply. The boxes then show what Windows has.

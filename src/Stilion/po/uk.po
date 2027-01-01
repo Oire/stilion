@@ -2605,16 +2605,9 @@ msgid "Files Stilion opens"
 msgstr "Файли, які відкриває Stilion"
 
 #. TRANSLATORS: In place of a program's name that isn't known, after a type of file: ".cs, another program".
-#: Ui/SettingsPages/AssociationTree.cs:94
+#: Ui/SettingsPages/AssociationTree.cs:91
 msgid "another program"
 msgstr "інша програма"
-
-#. TRANSLATORS: A type of file the user wants Stilion to open. {0} is the type, such as .cs, {1} another program that
-#. opens it too. So Windows will ask the user which of the two to use.
-#: Ui/SettingsPages/AssociationTree.cs:98
-#, csharp-format
-msgid "{0}, {1}, Windows will ask"
-msgstr "{0}, {1}, Windows запитає"
 
 #: Ui/SettingsPages/AssociationsSettingsPage.cs:64
 msgid "&Files Stilion opens:"
