@@ -18,6 +18,12 @@ internal static class HResult {
     public const int AccessDenied = unchecked((int)0x80070005);
 
     /// <summary>
+    /// <c>HRESULT_FROM_WIN32(ERROR_NO_ASSOCIATION)</c> (<c>winerror.h</c>): no program opens this type of file, or Windows
+    /// would ask which.
+    /// </summary>
+    public const int NoAssociation = unchecked((int)0x80070483);
+
+    /// <summary>
     /// <c>COPYENGINE_E_REQUIRES_ELEVATION</c> (<c>sherrors.h</c>): the shell's file operation needs
     /// administrator rights.
     /// </summary>

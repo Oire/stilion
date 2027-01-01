@@ -16,6 +16,9 @@ $openWithKey = "Software\Classes\Applications\stilion.exe"
 $kindKeys = "PlainText", "Markup", "Data", "Xml", "SqlAndPatches", "CSharp", "FSharpAndVisualBasic", "CAndCpp",
     "JavaKotlinAndScala", "RustAndGo", "Php", "WebStylesAndScripts", "WebTemplates", "Scripts", "OtherLanguages",
     "OtherExtensions" | ForEach-Object { "Software\Classes\Oire.Stilion.$_" }
+# Where Stilion lists the types of files the user had it registered for, and types made up for the test.
+$capabilitiesKey = "Software\Oire\Stilion\Capabilities"
+$testExtensions = ".stilion-installer-test", ".stilion-installer-test-shared"
 
 # Windows' own answer: the user can give the environment variable another value.
 $programFiles = [Environment]::GetFolderPath("ProgramFiles")
@@ -143,6 +146,64 @@ function Get-Associations($Scope, [string[]]$Extensions) {
     (@($lines) + "capabilities: $programs") -join "`n"
 }
 
+# Opens a key, or makes it when it isn't there, and sets a value. It's never New-Item, which empties a key that is there,
+# with whatever other programs have in it.
+function Set-RegistryValue($Scope, [string]$Key, [string]$Name, [string]$Value) {
+    $opened = $Scope.Hive.CreateSubKey($Key)
+    try { $opened.SetValue($Name, $Value) } finally { $opened.Dispose() }
+}
+
+# Registers Stilion for the test's types, as Stilion does for those the user chose (WindowsAssociationRegistry), the second
+# beside another program. They are always the user's, whoever Stilion is installed for, so $Scope is this user's.
+function Add-TestAssociations($Scope) {
+    Set-RegistryValue $Scope "Software\Classes\$($testExtensions[1])\OpenWithProgids" "Other.File" ""
+    foreach ($extension in $testExtensions) {
+        Set-RegistryValue $Scope "$capabilitiesKey\FileAssociations" $extension "Oire.Stilion.OtherExtensions"
+        Set-RegistryValue $Scope "Software\Classes\$extension\OpenWithProgids" "Oire.Stilion.OtherExtensions" ""
+    }
+    Set-RegistryValue $Scope $capabilitiesKey "ApplicationDescription" "A light, fast, accessible code editor."
+    Set-RegistryValue $Scope "Software\RegisteredApplications" "Stilion" $capabilitiesKey
+}
+
+# What is there of them, and of Stilion's list: a line for each key.
+function Get-TestAssociations($Scope) {
+    foreach ($extension in $testExtensions) {
+        if (Test-RegistryKey $Scope "Software\Classes\$extension") {
+            "$extension [$(@(Get-RegistryValueNames $Scope "Software\Classes\$extension\OpenWithProgids" | Sort-Object) -join ",")]"
+        }
+    }
+    if (Test-RegistryKey $Scope $capabilitiesKey) {
+        "list [$(@(Get-RegistryValueNames $Scope "$capabilitiesKey\FileAssociations" | Sort-Object) -join ",")]"
+    }
+    if (Get-RegistryValue $Scope "Software\RegisteredApplications" "Stilion") { "registered" }
+}
+
+# Takes the test's types away, and Stilion's list with them when it has no others. Gives a line for each that was there.
+function Remove-TestAssociations($Scope, [switch]$ListOnly) {
+    $listed = @(Get-RegistryValueNames $Scope "$capabilitiesKey\FileAssociations")
+    $left = @($testExtensions | Where-Object { $_ -in $listed -or (Test-RegistryKey $Scope "Software\Classes\$_") })
+    $left | ForEach-Object { "Deleted what was left of the test's type of file: $_" }
+    if ($ListOnly -or $left.Count -eq 0) { return }
+
+    foreach ($extension in $left) { $Scope.Hive.DeleteSubKeyTree("Software\Classes\$extension", $false) }
+    if (-not $listed) { return }
+    if ($listed | Where-Object { $_ -notin $testExtensions }) {
+        $list = $Scope.Hive.OpenSubKey("$capabilitiesKey\FileAssociations", $true)
+        try { $left | ForEach-Object { $list.DeleteValue($_, $false) } } finally { $list.Dispose() }
+        return
+    }
+    $Scope.Hive.DeleteSubKeyTree($capabilitiesKey, $false)
+    $programs = $Scope.Hive.OpenSubKey("Software\RegisteredApplications", $true)
+    if ($programs) {
+        try { $programs.DeleteValue("Stilion", $false) } finally { $programs.Dispose() }
+    }
+    $parent = Split-Path $capabilitiesKey -Parent
+    $opened = $Scope.Hive.OpenSubKey($parent)
+    $isEmpty = $opened -and $opened.SubKeyCount -eq 0 -and $opened.ValueCount -eq 0
+    if ($opened) { $opened.Dispose() }
+    if ($isEmpty) { $Scope.Hive.DeleteSubKey($parent) }
+}
+
 function Get-ShortcutProperty([string]$Path, [string]$Property) {
     $folder = (New-Object -ComObject Shell.Application).NameSpace((Split-Path $Path -Parent))
     $folder.ParseName((Split-Path $Path -Leaf)).ExtendedProperty($Property)
@@ -165,6 +226,7 @@ function Restore-Scope($Scope, $State, [switch]$ListOnly) {
         }
         "Deleted what was left of the test's install: $($trace.Place)"
     }
+    Remove-TestAssociations $Scope -ListOnly:$ListOnly
     $saved = $State.($Scope.Name)
     $now = Read-Path $Scope
     if (-not (Test-SameValue $saved $now)) {

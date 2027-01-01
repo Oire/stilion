@@ -295,21 +295,47 @@ Whether Stilion shows twice in Open with, by its `Applications` entry and by a P
   `AssociationState.cs`, `src/Stilion/Services/InstalledCopy.cs`
 - Modify: `src/Stilion/Services/InstallerStarter.cs`, `installer/stilion.iss`, `installer/tests/TestSteps.ps1`
 - Create: `tests/Stilion.Tests/Services/Associations/AssociationServiceTests.cs`, `WindowsAssociationRegistryTests.cs`
+- Create too: `FileAssociation.cs`, `AssociationChanges.cs`, `IApplicationAssociationRegistration.cs` and `NativeMethods.cs`
+  beside them, `src/Stilion/Services/InstallationScope.cs`, `src/Stilion/Utils/Constants/AssociationQuery.cs` and
+  `ShellChange.cs`; in the tests `FakeAssociationRegistry.cs` and `InstalledCopyTests.cs`
+- Modify too: `App.cs`, `HResult.cs`, `src/Stilion/Smoke.cs`, `installer/Test-Installer.ps1`, `installer/README.md`,
+  `docs/architecture/releasing.md`, the catalogs, and the tests of the installer, its script and the smoke check
 
 #### Steps
-- [ ] the five states, with the other program's name
-- [ ] registering Stilion for a type and taking that away, by the Decisions' rules, with Stilion's list and its value in
+- [x] the five states, with the other program's name
+- [x] registering Stilion for a type and taking that away, by the Decisions' rules, with Stilion's list and its value in
   `RegisteredApplications`, which goes with the last type; the shell is told once after all changes; a refused write is
   logged and reported for its types, and the others go on
-- [ ] `InstalledCopy`: whether this copy is the one installed, for one user or for everyone, from what `InstallerStarter` reads
+- [x] `InstalledCopy`: whether this copy is the one installed, for one user or for everyone, from what `InstallerStarter` reads
   now; any other copy, such as a build, changes nothing
-- [ ] the uninstaller takes away what Stilion's list names, so types a later version drops are covered: the value
+- [x] the uninstaller takes away what Stilion's list names, so types a later version drops are covered: the value
   (`OpenWithProgids` belongs to other programs too), and a key only if it's empty. When another installation of Stilion still
   registers the ProgIDs, it leaves them. It runs as whoever gave the administrator's password, which may be another user:
   `installer/README.md` says what then stays
-- [ ] tests: each state, registering and taking away; another program's entries for the same extension untouched; access denied;
+- [x] tests: each state, registering and taking away; another program's entries for the same extension untouched; access denied;
   not installed; the installer's test proves the uninstaller's part with a made-up extension
-- [ ] validation commands pass
+- [x] validation commands pass (`Test-Installer.ps1` has the new checks, but wasn't run: it really installs, and waits for the
+  user's agreement)
+
+#### Results
+- **The page's service** is `AssociationService(IAssociationRegistry, InstallationScope)`. `Read(extensions)` gives a
+  `FileAssociation` for each: its `State`, `IsRegistered`, `Program` (the other program's name, null when Windows has none),
+  `IsChecked` and `IsChosen`. `Apply(added, removed)` gives `AssociationChanges`: `Done`, `LeftToWindows` and `Failed`.
+  `ReadOtherExtensions()` is what the field shows, and `CanChange` is false for a copy that isn't installed. `Apply` must be
+  called on the GUI thread, since it translates Stilion's description. Tests use `FakeAssociationRegistry`.
+- **The user's choice** is in `UserChoiceLatest\ProgId` on this Windows, often with the older `UserChoice` beside it. On
+  the user's computer 20 types had only the newer one, and where the two differed, for 7, `QueryCurrentDefault` gave the
+  newer one each time. So it's read first.
+- **`QueryCurrentDefault` alone doesn't say whether Windows asks**, so the programs registered are read too: the extension's
+  default value and `OpenWithProgids`, for the user and for everyone, and every program's `Capabilities`. ProgIDs that
+  don't exist are left out.
+- **Once the user chose another program**, as they may when Windows asks about a type Stilion was registered for, the type is
+  still checked, by the Decisions, since Stilion is registered for it. Taking it away then works; registering it is left to
+  Windows. One the user chose Stilion for isn't taken away.
+- A type that can't be read is taken for another program's without a name, and a change of it fails and is reported.
+- Asked about a type it has no key for, Windows makes an empty one in the user's `FileExts`. It's Windows' own, and stays.
+- The uninstaller's code is compiled, but has never run: `Test-Installer.ps1` checks it, for one user with the made-up
+  types, and for everyone that another installation's types stay.
 
 ### Task 4: The File Associations page
 

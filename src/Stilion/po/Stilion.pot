@@ -612,6 +612,13 @@ msgid_plural "{0} results in {1} so far."
 msgstr[0] ""
 msgstr[1] ""
 
+#. TRANSLATORS: Also shown by Windows' settings, on Stilion's page of Default apps.
+#. TRANSLATORS: In the About box.
+#: Services/Associations/AssociationService.cs:86
+#: Ui/MainWindow.cs:1441
+msgid "A light, fast, accessible code editor."
+msgstr ""
+
 #. TRANSLATORS: A kind of file, in the list of those Stilion can open: .txt and .log.
 #: Services/Associations/FileKindCatalog.cs:23
 msgid "Plain text and logs"
@@ -1712,11 +1719,6 @@ msgstr ""
 #: Ui/MainWindow.cs:1429
 #, csharp-format
 msgid "{0} - {1} - {2}"
-msgstr ""
-
-#. TRANSLATORS: In the About box.
-#: Ui/MainWindow.cs:1441
-msgid "A light, fast, accessible code editor."
 msgstr ""
 
 #. TRANSLATORS: In the About box. The license's name stays in English.

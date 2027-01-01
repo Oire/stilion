@@ -54,6 +54,13 @@ before version 1. The steps of a release are in `docs/architecture/releasing.md`
 - The `stilion` command on `PATH`, unless you uncheck it, and "Open with Stilion" in File Explorer's menu, if you
   check it.
 
+The uninstaller also takes away what Stilion registered for the types of files you had it open, from Stilion's own list
+in the registry, `HKEY_CURRENT_USER\Software\Oire\Stilion\Capabilities`. Other programs' registrations stay, and so do
+Stilion's when another installation of Stilion still opens the files. It does so for the account it runs as: when Windows
+asked for another account's password to uninstall, or other people on the computer chose files for Stilion too, their
+registrations stay. They do nothing, since Windows ignores a program that isn't there; installing Stilion again brings
+them back. What you chose in Windows itself stays too, since only Windows changes it.
+
 The uninstaller asks whether to remove your settings too, with everything Stilion keeps for you, such as a ripgrep it
 downloaded, and keeps them unless you say Yes.
 
@@ -74,12 +81,15 @@ about a minute. Run it when you can spare that, and don't install other programs
 ./installer/Test-Installer.ps1
 ```
 
-Start it from an ordinary PowerShell: it doesn't run as administrator, nor when Stilion is installed or running.
+Start it from an ordinary PowerShell: it doesn't run as administrator, nor when Stilion is installed, running or
+still registered for files of yours.
 While it runs:
 
 - Your own `PATH`, and then the one for every user, get a folder at their end for a few seconds each.
 - The Start menu has a Stilion shortcut, File Explorer's menu has "Open with Stilion", Open with has Stilion Code Editor,
   Windows knows Stilion's kinds of files, and its list of installed apps has Stilion.
+- Stilion is registered for two types of files made up for the test, `.stilion-installer-test` and
+  `.stilion-installer-test-shared`.
 - Windows may ask for administrator rights, twice or more, for PowerShell.
 - A folder, `Program Files\Stilion.InstallerTest`, holds the copy installed for every user. The test doesn't start when
   that folder is there already.

@@ -50,6 +50,11 @@ own, and `installer/README.md` tells users. A file added goes into all three.
   `$kindKeys` in `installer/tests/TestSteps.ps1`, and tests compare the three. **The installer registers nothing for an
   extension**, neither in `OpenWithProgids` nor in `Capabilities`: either makes Windows ask about files that opened without
   a question before. A ProgID never changes its name, since what the user chose refers to it.
+- What the user had Stilion open is registered by Stilion, not by the installer, and always under `HKEY_CURRENT_USER`
+  (`WindowsAssociationRegistry`). The uninstaller takes it away by Stilion's own list there, `App.CapabilitiesKey`
+  (`RemoveAssociations` in `installer/stilion.iss`): the values, never a key with anything left in it, and nothing another
+  installation of Stilion still opens. It reaches only the account it runs as. **Neither the code nor a script ever makes a
+  registry key again that is there**, as PowerShell's `New-Item -Force` does: other programs' entries would be gone.
 - **Stilion never writes beside `stilion.exe`**, where a user has no right to. What it downloads goes under
   `%LOCALAPPDATA%\Oire\Stilion`, and the installer replaces only what it installed.
 - The uninstaller asks whether the settings go too: the `Oire\Stilion` folder in `%APPDATA%` and in

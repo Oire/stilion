@@ -27,15 +27,6 @@ public sealed class InstallerStarterTests {
         InstallerStarter.ArgumentsFor(needsAdministrator: true, @"C:\Users\Ada L\logs\update-1.0.0.250.log")[^1]
             .Should().Be(@"/LOG=C:\Users\Ada L\logs\update-1.0.0.250.log");
 
-    [Theory]
-    [InlineData(@"C:\Users\Ada\Programs\Oire\Stilion\", true)]
-    [InlineData(@"c:\users\ada\programs\oire\stilion", true)]
-    [InlineData(@"C:\Users\Ada\Programs\Oire", false)]
-    [InlineData("", false)]
-    [InlineData(null, false)]
-    public void ItsForTheUserAloneOnlyWhereItWasInstalledSo(string? userFolder, bool expected) =>
-        InstallerStarter.IsInstalledForUser(@"C:\Users\Ada\Programs\Oire\Stilion\", userFolder).Should().Be(expected);
-
     [Fact]
     public async Task AnInstallerIsReadyOnceItSaysSo() {
         var asked = 0;

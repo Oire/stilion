@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Security.AccessControl;
 using System.Security.Principal;
-using Microsoft.Win32;
 using Serilog;
 using App = Oire.Stilion.Utils.Constants.App;
 
@@ -40,7 +39,7 @@ internal sealed class InstallerStarter: IInstallerStarter {
 
     // Read when it's asked for, not as Stilion starts.
     private readonly Lazy<bool> needsAdministrator =
-        new(static () => !IsInstalledForUser(AppContext.BaseDirectory, ReadUserFolder()));
+        new(static () => InstalledCopy.Find() != InstallationScope.User);
 
     /// <summary>Starts the installer, null when Windows started no process; tests replace it.</summary>
     internal Func<ProcessStartInfo, Process?> StartProcess { get; init; } = Process.Start;
@@ -67,21 +66,6 @@ internal sealed class InstallerStarter: IInstallerStarter {
         App.UpdateParameter,
         .. logPath is null ? (string[])[] : [$"/LOG={logPath}"],
     ];
-
-    /// <summary>
-    /// Whether <paramref name="folder"/>, the running copy's, is where Stilion was installed for this user alone,
-    /// <paramref name="userFolder"/>, null when it wasn't.
-    /// </summary>
-    internal static bool IsInstalledForUser(string folder, string? userFolder) {
-        ArgumentNullException.ThrowIfNull(folder);
-
-        return !String.IsNullOrWhiteSpace(userFolder)
-            && String.Equals(
-                Path.TrimEndingDirectorySeparator(folder),
-                Path.TrimEndingDirectorySeparator(userFolder),
-                StringComparison.OrdinalIgnoreCase
-            );
-    }
 
     /// <summary>
     /// Waits until the installer <paramref name="isReady"/>, or <paramref name="hasEnded"/> without having been,
@@ -184,19 +168,6 @@ internal sealed class InstallerStarter: IInstallerStarter {
             return true;
         } catch (UnauthorizedAccessException) {
             return true;
-        }
-    }
-
-    /// <summary>Where Stilion was installed for this user alone, as Inno Setup wrote it; null when it wasn't.</summary>
-    private static string? ReadUserFolder() {
-        try {
-            using var key = Registry.CurrentUser.OpenSubKey(
-                $@"Software\Microsoft\Windows\CurrentVersion\Uninstall\{App.InstallerId}_is1"
-            );
-            return key?.GetValue("InstallLocation") as string;
-        } catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) {
-            Log.ForContext<InstallerStarter>().Warning(error, "Couldn't read where Stilion is installed");
-            return null;
         }
     }
 

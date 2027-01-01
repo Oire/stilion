@@ -4,7 +4,8 @@
 #
 #   PathCode     the code that edits PATH, on registry keys made for the test, before it touches the real PATH
 #   CurrentUser  a whole install for this user alone: files, PATH, shortcut, File Explorer's menu, Open with, the
-#                kinds of files, the installed program's smoke check and --version, installing again, uninstalling
+#                kinds of files, the installed program's smoke check and --version, installing again, uninstalling, with
+#                what Stilion registered for types of files
 #   AllUsers     the same for every user, which needs administrator rights: Windows may ask for them several times
 #   Settings     "Remove your settings too?", with a second installer that knows only folders made for the test
 #
@@ -406,11 +407,28 @@ function Test-Scope($Scope) {
         Confirm-That ($exitCode -ne 0 -and (Test-Path $executable) -and (Test-IsOnPath $before (Read-Path $Scope) "$folder\bin")) "the uninstaller changes nothing while Stilion is running"
     }
 
+    # What the user had Stilion open, as Stilion registers it. Installed for everyone, it stays when another installation
+    # opens it, which is pretended here: a ProgID for this user alone.
+    $user = $scopes.CurrentUser
+    if ($Scope.Name -eq "AllUsers") {
+        Set-RegistryValue $user "$($kindKeys[-1])\shell\open\command" "" "`"$($user.TestFolder)\stilion.exe`" `"%1`""
+    }
+    Add-TestAssociations $user
+    $registered = @(Get-TestAssociations $user) -join "; "
+
     $exitCode = Uninstall-Stilion $Scope $folder
     Confirm-That ($exitCode -eq 0) "the uninstaller ends with success"
     Confirm-That (-not (Test-Path $folder)) "the installed folder is gone"
     Confirm-That (Test-SameValue $before (Read-Path $Scope)) "PATH is byte for byte as before"
     Confirm-That (-not (Get-Traces $Scope)) "the shortcut, the menu's commands, Open with's, the kinds of files and the entry among the installed apps are gone"
+    $left = @(Get-TestAssociations $user) -join "; "
+    if ($Scope.Name -eq "AllUsers") {
+        Confirm-That ($left -ceq $registered) "what another installation of Stilion opens stays registered"
+        $user.Hive.DeleteSubKeyTree($kindKeys[-1])
+    } else {
+        Confirm-That ($left -ceq "$($testExtensions[1]) [Other.File]") "what Stilion registered for types of files is gone, and another program's is still there"
+    }
+    $null = Remove-TestAssociations $user
     Confirm-That ((Get-Associations $Scope $openWithTypes) -ceq $associations) "files open in the programs they did before"
 }
 
@@ -474,6 +492,10 @@ $obstacles = @(
         $isNamed = [bool](Get-RegistryValue $scope $openWithKey "FriendlyAppName")
         Get-Traces $scope | Where-Object { $_.Place -ne $openWithKey -or $isNamed } | ForEach-Object { "Stilion is installed ($($scope.Name)): $($_.Place)" }
         if (Test-Path $scope.DefaultFolder) { "Stilion is installed ($($scope.Name)): $($scope.DefaultFolder)" }
+    }
+    # The uninstaller would take them away.
+    if (Test-RegistryKey $scopes.CurrentUser $capabilitiesKey) {
+        "Stilion is registered for some of your files: HKEY_CURRENT_USER\$capabilitiesKey. Its uninstaller takes that away, when it isn't run with another account's password."
     }
     if (Get-Process stilion -ErrorAction Ignore) { "Stilion is running." }
     if (Test-Path $machineFolder) { "An earlier test was cut short and left $machineFolder. Run -Restore with the folder it named." }

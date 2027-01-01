@@ -7,6 +7,7 @@ using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Services;
+using Oire.Stilion.Services.Associations;
 using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Tools;
 using Oire.Stilion.Ui;
@@ -35,12 +36,14 @@ namespace Oire.Stilion;
 /// guessed and read, that the grammars Stilion carries load and color Kotlin,
 /// that VS Code themes and languages import, that a session with an unsaved tab is kept and
 /// restored, that a copy started later hands its command line to the running one, that an update's
-/// signature and appcast are read, with no server asked, that the list of tools is read, and that the installed copy
-/// finds the ripgrep beside it and searches with it, in whatever build runs it. The published build (Native AOT, if it's kept) is checked
+/// signature and appcast are read, with no server asked, that the list of tools is read, that the installed copy
+/// finds the ripgrep beside it and searches with it, and that Windows says what opens a type of file, in whatever build
+/// runs it. The published build (Native AOT, if it's kept) is checked
 /// this way, from a folder holding only the executable: it's what proves WxKit's native shim and its
 /// styling, the settings' and the session's generated serializers, prism, the legacy code pages and
 /// UTF.Unknown, the grammars embedded in the executable, the theme and zip readers, and grammars read
-/// from files, property lists among them, and WxKit's single instance and its named pipe, work there.
+/// from files, property lists among them, WxKit's single instance and its named pipe, and the shell's associations, work
+/// there.
 /// </summary>
 internal static class Smoke {
     /// <summary>
@@ -310,6 +313,14 @@ internal static class Smoke {
             toolFailure = $"The tool check threw an exception: {ex}";
         }
 
+        string? associationFailure;
+        try {
+            associationFailure = CheckAssociations();
+        } catch (Exception ex) {
+            // The shell's COM object, or the slot of its method, going wrong there throws here.
+            associationFailure = $"The association check threw an exception: {ex}";
+        }
+
         string?[] failures = [
             failure,
             windowFailure,
@@ -322,6 +333,7 @@ internal static class Smoke {
             handOverFailure,
             updateFailure,
             toolFailure,
+            associationFailure,
         ];
         if (failures.All(text => text is null)) {
             return ExitCode.Success;
@@ -403,6 +415,23 @@ internal static class Smoke {
         } finally {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    /// <summary>
+    /// Checks what Windows says it opens a program with, the same on every computer, and that it names no program for a
+    /// ProgID that isn't there: what proves that the shell's COM object and its functions work in the published build.
+    /// Nothing is written.
+    /// </summary>
+    /// <returns>What failed, or null.</returns>
+    internal static string? CheckAssociations() {
+        WindowsAssociationRegistry registry = new();
+        var opener = registry.ReadCurrentDefault(".exe");
+        if (!String.Equals(opener, "exefile", StringComparison.OrdinalIgnoreCase)) {
+            return $"The association check read {opener ?? "nothing"} as what opens a program.";
+        }
+
+        var name = registry.ReadProgramName($"{App.ProgIdPrefix}Smoke");
+        return name is null ? null : $"The association check read the name {name} for a ProgID that isn't there.";
     }
 
     /// <summary>

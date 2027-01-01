@@ -40,6 +40,13 @@ internal static class App {
     public const string ProgIdPrefix = $"{ManufacturerNameShort}.{Name}.";
 
     /// <summary>
+    /// Stilion's <c>Capabilities</c>, a key under <c>HKEY_CURRENT_USER</c> with the types the user had it registered for
+    /// (<see cref="Services.Associations.WindowsAssociationRegistry"/>), which the uninstaller takes away. The user's
+    /// <c>Software\RegisteredApplications</c> names it under <see cref="Name"/>.
+    /// </summary>
+    public const string CapabilitiesKey = $@"Software\{ManufacturerNameShort}\{Name}\Capabilities";
+
+    /// <summary>
     /// The Start menu shortcut the installer makes, which Windows notifications need, relative to the Start
     /// menu's Programs folder.
     /// </summary>

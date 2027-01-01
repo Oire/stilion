@@ -105,6 +105,10 @@ public sealed class SmokeTests: IDisposable {
     [Fact]
     public void UpdateCheckPasses() => Smoke.CheckUpdates().Should().BeNull();
 
+    // The published build proves the shell's COM object there.
+    [Fact]
+    public void AssociationCheckPasses() => Smoke.CheckAssociations().Should().BeNull();
+
     [Fact]
     public async Task ToolCheckPassesWithNoRipgrepBesideTheProgram() =>
         (await Smoke.CheckToolsAsync(new RipgrepLocator(null, folder, static _ => null), folder)).Should().BeNull();

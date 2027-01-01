@@ -190,6 +190,59 @@ public sealed class InstallerTestStepsTests: IDisposable {
         );
     }
 
+    // What the uninstaller's check goes by: types made up for the test, registered as Stilion registers the user's, and
+    // everything else in the same keys kept.
+    [Fact]
+    public async Task ItRegistersTypesOfItsOwnAndTakesThemAwayAgain() {
+        var output = await RunAsync(Setting + """
+            function Get-Everything($Key, [string]$Path) {
+                foreach ($name in $Key.GetValueNames() | Sort-Object) { "$Path|$name=$($Key.GetValue($name))" }
+                foreach ($name in $Key.GetSubKeyNames() | Sort-Object) { Get-Everything $Key.OpenSubKey($name) "$Path\$name" }
+            }
+            Set-RegistryValue $scope "Software\RegisteredApplications" "Other" "Software\Other\Capabilities"
+            Set-RegistryValue $scope "Software\Oire\PlanCake" "Theme" "dark"
+            $before = (Get-Everything $scope.Hive "") -join "`n"
+            "nothing: $(@(Get-TestAssociations $scope).Count), $(@(Remove-TestAssociations $scope).Count)"
+            Add-TestAssociations $scope
+            Add-TestAssociations $scope
+            Get-TestAssociations $scope
+            (Get-Everything $scope.Hive "").Where({ $_ -in $before.Split("`n") }).Count -eq $before.Split("`n").Count
+            Remove-TestAssociations $scope -ListOnly
+            @(Get-TestAssociations $scope).Count
+            (Remove-TestAssociations $scope).Count
+            (Get-Everything $scope.Hive "") -join "`n" -ceq $before
+            """);
+
+        output.Should().Equal(
+            "nothing: 0, 0",
+            ".stilion-installer-test [Oire.Stilion.OtherExtensions]",
+            ".stilion-installer-test-shared [Oire.Stilion.OtherExtensions,Other.File]",
+            "list [.stilion-installer-test,.stilion-installer-test-shared]",
+            "registered",
+            "True",
+            "Deleted what was left of the test's type of file: .stilion-installer-test",
+            "Deleted what was left of the test's type of file: .stilion-installer-test-shared",
+            "4",
+            "2",
+            "True"
+        );
+    }
+
+    // After a run cut short, when the user has installed Stilion meanwhile.
+    [Fact]
+    public async Task PuttingBackTakesItsOwnTypesOutOfAListThatHasOthers() {
+        var output = await RunAsync(Setting + """
+            Set-RegistryValue $scope "$capabilitiesKey\FileAssociations" ".cs" "Oire.Stilion.CSharp"
+            Set-RegistryValue $scope "Software\Classes\.cs\OpenWithProgids" "Oire.Stilion.CSharp" ""
+            Add-TestAssociations $scope
+            (Restore-Scope $scope @{ AllUsers = $original }).Count
+            Get-TestAssociations $scope
+            Get-RegistryValueNames $scope "Software\Classes\.cs\OpenWithProgids"
+            """);
+
+        output.Should().Equal("2", "list [.cs]", "registered", "Oire.Stilion.CSharp");
+    }
+
     [Fact]
     public async Task ItInstallsFromACopyAndUninstallingLeavesNothing() {
         var output = await RunAsync(Setting + """

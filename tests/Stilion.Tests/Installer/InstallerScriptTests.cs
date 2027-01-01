@@ -145,6 +145,28 @@ public sealed class InstallerScriptTests {
             || line.Contains("RegisteredApplications"));
     }
 
+    // What Stilion registered is in this list alone, which the uninstaller goes by.
+    [Fact]
+    public void TheUninstallerLooksWhereStilionListsWhatItRegistered() {
+        Script.Should().Contain($"#define CapabilitiesKey \"{App.CapabilitiesKey}\"\n");
+        Script.Split("procedure CurUninstallStepChanged(")[1].Split("usPostUninstall")[0]
+            .Should().Contain("RemoveAssociations;", "the shell is told of it once Windows' own part is done");
+    }
+
+    // PowerShell's New-Item -Force makes a key again that is there, without what other programs had in it.
+    [Fact]
+    public void NoScriptReachesTheRegistryThroughPowerShellsOwnDrives() {
+        string[] drives = ["HKCU:", "HKLM:", "HKCR:", "Registry::"];
+        string[] scripts = [
+            .. Directory.GetFiles(Folder, "*.ps*1", SearchOption.AllDirectories),
+            .. Directory.GetFiles(RepositoryFolder.Combine("scripts"), "*.ps*1", SearchOption.AllDirectories),
+        ];
+
+        scripts.Should().HaveCountGreaterThan(6);
+        scripts.Where(script => drives.Any(drive => File.ReadAllText(script).Contains(drive, StringComparison.OrdinalIgnoreCase)))
+            .Should().BeEmpty();
+    }
+
     [Fact]
     public void FileExplorerReadsTheAssociationsAgainAfterwards() =>
         Script.Should().Contain("\nChangesAssociations=yes\n");
