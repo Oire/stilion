@@ -185,21 +185,21 @@ change the rest of the plan.
 - Modify: this plan
 
 #### Steps
-- [ ] with made-up extensions and ProgIDs, under `HKEY_CURRENT_USER` unless said otherwise, find out what opens the file, and
+- [x] with made-up extensions and ProgIDs, under `HKEY_CURRENT_USER` unless said otherwise, find out what opens the file, and
   what `QueryCurrentDefault` answers:
   - Stilion alone in `OpenWithProgids`, with no default: does registering alone change anything?
   - the default value alone; the same with another program in `OpenWithProgids`; does Windows ask the first time?
   - a default for the user over another for everyone
   - a default for the user whose ProgID is missing, over a good one for everyone: which opens?
-- [ ] how to tell a choice of the user's from a registered default (`Explorer\FileExts\.<extension>\UserChoice`, and what newer
+- [x] how to tell a choice of the user's from a registered default (`Explorer\FileExts\.<extension>\UserChoice`, and what newer
   versions of Windows add), by reading alone
-- [ ] whether a new registration makes Windows say that a new program can open a type the user has already chosen one for, and
+- [x] whether a new registration makes Windows say that a new program can open a type the user has already chosen one for, and
   whether Stilion shows in Open with twice
-- [ ] what the `ms-settings` addresses do on this version of Windows
+- [x] what the `ms-settings` addresses do on this version of Windows
 - [x] **a trial of the tree, by ear**, on 2027-01-01, with JAWS 2027 and NVDA: three trees of three kinds, with Space
 - [x] the trial also records what MSAA gives for the three states, which Task 4's tests then hold
-- [ ] everything made for the trial is removed, and the results are written here
-- [ ] if the default value doesn't make Stilion the default, **stop**: the page would then only show what Stilion opens, with a
+- [x] everything made for the trial is removed, and the results are written here
+- [x] if the default value doesn't make Stilion the default, **stop**: the page would then only show what Stilion opens, with a
   button for Windows' settings, and the user decides whether that's worth having before Task 2
 
 #### Results: what opens a file
@@ -235,8 +235,9 @@ types without a question, and a free type asks as it did before.
 interface that is supported is QueryCurrentDefault" (`IApplicationAssociationRegistration`), and since Windows 10 "the Open
 With dialog box can no longer be used to change the default program used to open a file extension" (`SHOpenWithDialog`).
 
-Not tried yet: a registration for everyone (`HKEY_LOCAL_MACHINE`), and a new registration for a type the user has already
-chosen a program for.
+Not tried, and not needed by the Decisions: a registration for everyone (`HKEY_LOCAL_MACHINE`), which the installer doesn't make
+for any extension, and a new registration for a type the user has already chosen a program for, which Stilion leaves alone.
+How Windows' question sounds wasn't tried by ear either: it's Windows' own window.
 
 #### Results: the tree
 
