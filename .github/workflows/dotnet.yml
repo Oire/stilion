@@ -1,5 +1,9 @@
-# Check the format of, build and test the solution.
-# See https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-net
+# Checks the format and the translations, builds the solution and runs its tests.
+#
+# The jobs run side by side, and "passed" says whether every one of them was green: it's the check to require of a pull
+# request, since it reports for a change to documents alone too, which the others skip.
+#
+# A pull request from a fork runs all of it: nothing here needs a secret, or more than reading.
 
 name: .NET
 
@@ -12,12 +16,52 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request stops the run of the one before. On master, every run goes to its end.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
+  # Whether anything but documents changed.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+
+    steps:
+      - name: Look at the files changed
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # GitHub lists 3,000 files of a pull request at most, and 300 of a push. Whatever isn't sure counts as code.
+          names='.filename, (.previous_filename // empty)'
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files?per_page=100" --jq ".[] | $names") || files=unknown
+            most=3000
+          else
+            files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq ".files[] | $names") || files=unknown
+            most=300
+          fi
+          # A test reads THIRD-PARTY-NOTICES.md, the only document one does.
+          code=false
+          if [ "$(wc -l <<< "$files")" -ge "$most" ] || grep -qx 'THIRD-PARTY-NOTICES\.md' <<< "$files" \
+              || grep -qvE '^(docs/.+|[^/]+\.md)$' <<< "$files"; then
+            code=true
+          fi
+          echo "$files"
+          echo "Anything but documents: $code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  app:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
     # A hung step would otherwise hold the runner for six hours.
     timeout-minutes: 20
@@ -34,16 +78,6 @@ jobs:
           # The SDK band global.json pins, so CI builds with the SDK a release is built with.
           global-json-file: global.json
 
-      # Restore downloads every package afresh otherwise. The key changes with any project file
-      # (a package added or bumped) or the SDK; a miss falls back to the newest cache and restore
-      # fetches only what changed.
-      - name: Cache NuGet packages
-        uses: actions/cache@v6
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
-
       # The build compiles the catalogs in src/Stilion/po with msgfmt, and fails without it once there
       # is one.
       - name: Install gettext
@@ -59,37 +93,47 @@ jobs:
           }
           # GITHUB_PATH puts it on PATH for the steps after this one.
           $bin | Out-File $env:GITHUB_PATH -Append -Encoding utf8
+          # The packages go to the disk the repository is on, which is the quicker one.
+          "NUGET_PACKAGES=$(Join-Path $env:RUNNER_TEMP "packages")" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
+      # With no cache of the packages: 2 GB in thousands of files take longer to restore, and three minutes to save, than
+      # to download.
       - name: Restore dependencies
-        run: dotnet restore Stilion.slnx
-
-      # Before the build, which leaves fuzzy and empty entries out without a word.
-      - name: Check translations
-        shell: pwsh
-        run: ./scripts/Check-Catalogs.ps1
-
-      - name: Check format
-        run: dotnet format Stilion.slnx --verify-no-changes --no-restore
+        run: dotnet restore tests/Stilion.Tests
 
       - name: Build
-        run: dotnet build Stilion.slnx --no-restore
+        run: dotnet build tests/Stilion.Tests --no-restore
 
       # For the tests that search with it.
       - name: Get ripgrep
         shell: pwsh
         run: ./scripts/Get-Ripgrep.ps1
 
+      # As on a developer's computer, in parts on hidden desktops: as many at once as the runner has processors. Each part's
+      # result has a line, and a test that failed its message and its stack.
       - name: Test
-        run: dotnet test --project tests/Stilion.Tests --no-build
+        shell: pwsh
+        run: ./scripts/Test-App.ps1 -NoBuild -AtOnce 4
 
-      - name: Test the Engine
-        run: dotnet test --project tests/Stilion.Engine.Tests --no-build
+      - name: Keep the logs of a failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-tests
+          path: TestResults/app
+          if-no-files-found: ignore
+          retention-days: 7
 
-  # The Engine is what the Agent will share on Linux (docs/plans/000-master-plan.md), so its tests run
-  # there too. Only the Engine's test project: the app and its tests need Windows.
-  engine-linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+  # The Engine is what the Agent will share on Linux (docs/plans/000-master-plan.md), so its tests run there too.
+  engine:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ windows-latest, ubuntu-latest ]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@v7
@@ -102,18 +146,8 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Cache NuGet packages
-        uses: actions/cache@v6
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
-
-      - name: Restore dependencies
-        run: dotnet restore tests/Stilion.Engine.Tests
-
       - name: Build
-        run: dotnet build tests/Stilion.Engine.Tests --no-restore
+        run: dotnet build tests/Stilion.Engine.Tests
 
       # For the tests that search with it.
       - name: Get ripgrep
@@ -122,3 +156,55 @@ jobs:
 
       - name: Test
         run: dotnet test --project tests/Stilion.Engine.Tests --no-build
+
+  # Neither needs Windows, where the format alone takes two and a half minutes.
+  format:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # The app is for Windows alone: the SDK refuses to look at it elsewhere otherwise.
+      EnableWindowsTargeting: true
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # GitVersion derives the version from the tag history; a shallow clone has none.
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # msgcmp, for the translations.
+      - name: Install gettext
+        run: sudo apt-get update --quiet && sudo apt-get install --quiet --yes gettext
+
+      - name: Restore dependencies
+        run: dotnet restore Stilion.slnx
+
+      # The build leaves fuzzy and empty entries out without a word.
+      - name: Check translations
+        shell: pwsh
+        run: ./scripts/Check-Catalogs.ps1
+
+      - name: Check format
+        run: dotnet format Stilion.slnx --verify-no-changes --no-restore
+
+  passed:
+    needs: [ changes, app, engine, format ]
+    # Also when one of them failed or was skipped.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Look at the other jobs
+        env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          CODE: ${{ needs.changes.outputs.code }}
+        run: |
+          if [ "$FAILED" = true ]; then echo "Not every check passed."; exit 1; fi
+          if [ "$CODE" = false ]; then echo "Documents alone changed: nothing to build or to test."; fi

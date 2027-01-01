@@ -16,9 +16,6 @@ public static class DesktopRunner {
     /// <summary>UOI_NAME: an object's name.</summary>
     private const int ObjectName = 2;
 
-    /// <summary>The user's window station, whose desktops share the clipboard.</summary>
-    private const string UserStation = "WinSta0";
-
     /// <summary>
     /// The memory for a desktop's windows, in kilobytes: what the user's desktops have. Outside the user's window
     /// station a desktop would get 768, which a test run could fill.
@@ -81,6 +78,14 @@ public static class DesktopRunner {
     [DllImport("kernel32")]
     private static extern bool CloseHandle(IntPtr handle);
 
+    /// <summary>
+    /// The name of the process's window station, whose desktops share the clipboard: WinSta0, the only one with a screen,
+    /// for a program the user started.
+    /// </summary>
+    public static string Station {
+        get { return NameOf(GetProcessWindowStation()); }
+    }
+
     /// <summary>Runs a command on a new desktop, or on the current one when desktopName is empty. Either way it has
     /// the user's clipboard. Returns its exit code, or null when it had to be stopped.</summary>
     public static int? Run(string desktopName, string command, string folder, uint milliseconds) {
@@ -90,7 +95,7 @@ public static class DesktopRunner {
 
         var desktop = CreateDesktop(desktopName);
         try {
-            return Start(UserStation + "\\" + desktopName, command, folder, milliseconds);
+            return Start(Station + "\\" + desktopName, command, folder, milliseconds);
         } finally {
             CloseDesktop(desktop);
         }
