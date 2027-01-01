@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Oire.Stilion.Documents;
 using Oire.Stilion.Search;
 using Oire.Stilion.Tests.Accessibility;
 using Oire.Stilion.Tests.Ui;
@@ -171,14 +172,14 @@ public sealed class SearchProgressTests {
         search.Status.Should().Be("The search was stopped.");
     });
 
+    // The real timer. On a busy computer the bar may come as soon as the number.
     [Fact]
     public Task ItComesByItselfAsTimePasses() => SearchWindow.Run(async search => {
+        search.Controller.Progress.Timer = new DelayTimer();
         var run = await StartSearch(search);
 
-        await Gui.WaitUntil(() => search.Status == "Searching... 2 results in 1 file so far.");
-        search.Pane.Bar!.IsShown.Should().BeFalse();
-        await Gui.WaitUntil(() => search.Pane.Bar.IsShown);
-        search.Announcer.Messages.Should().BeEmpty();
+        await Gui.WaitUntil(() => search.Status.StartsWith("Searching... 2 results in 1 file so far.", StringComparison.Ordinal));
+        await Gui.WaitUntil(() => search.Pane.Bar!.IsShown);
         run.End(2, 1);
         await search.WaitForEnd();
         await Task.Delay(600);

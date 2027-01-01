@@ -296,7 +296,7 @@ public sealed class FilterListDialogTests {
         return Task.CompletedTask;
     });
 
-    // The real timer.
+    // The real timer, which can't end before the last key: they all come in one turn of the GUI thread.
     [Fact]
     public Task SaysTheNumberOnceAfterABurstOfTyping() => Gui.Run(static async () => {
         Frame frame = new(null, nameof(FilterListDialogTests));
@@ -307,7 +307,6 @@ public sealed class FilterListDialogTests {
             dialog.ShowWithoutActivating();
             foreach (var character in "main") {
                 KeyPresser.PressKey(dialog.Filter.NativeHandle, Char.ToUpperInvariant(character), character);
-                await Task.Delay(20);
             }
 
             await Gui.WaitUntil(() => announcer.Messages.Count > 0);

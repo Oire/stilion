@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Oire.Stilion.Documents;
 using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Search;
@@ -12,25 +13,50 @@ namespace Oire.Stilion.Tests.Search;
 
 /// <summary>
 /// A search that starts by itself once the user stops typing for a moment: when it does, that it never comes twice, and that
-/// nothing of an older one talks over the keys. Some tests wait for the pause, and others say that it's over
-/// (<see cref="SearchController.SearchTypedAsync"/>).
+/// nothing of an older one talks over the keys.
 /// </summary>
+/// <remarks>The pause is over when the test says so (<see cref="SearchWindow.Typing"/>), never by a clock, but in the first test.</remarks>
 public sealed class SearchAsYouTypeTests {
     private const string Cleared = "Search cleared.";
     private const string NoText = "Type what to search for.";
 
-    /// <summary>Long enough for a search to have started by itself, if it were to.</summary>
-    private static readonly TimeSpan Longer = SearchController.TypingPause + TimeSpan.FromMilliseconds(300);
-
     /// <summary>Puts <paramref name="text"/> in the field as typing does, which tells of the change.</summary>
     private static void Type(SearchWindow search, string text) => search.Pane.QueryField!.Value = text;
+
+    /// <summary>The user has stopped typing for a moment.</summary>
+    private static void StopTyping(SearchWindow search) {
+        search.Typing.Fire().Should().BeTrue("a change of a field starts the pause");
+        search.Typing.LastDelay.Should().Be(SearchController.TypingPause);
+    }
 
     /// <summary>The user stops typing: waits for the search that starts.</summary>
     private static async Task<SearchRun> Pause(SearchWindow search) {
         var before = search.Workspace.Runs.Count;
+        StopTyping(search);
         await Gui.WaitUntil(() => search.Workspace.Runs.Count > before);
         return search.Workspace.Runs[^1];
     }
+
+    /// <summary>
+    /// The user does nothing for a while: the pause ends, if there still is one, and no search starts. One that did would be
+    /// under way at once, and the one before it stopped.
+    /// </summary>
+    private static void PauseInVain(SearchWindow search) {
+        var (runs, isRunning) = (search.Workspace.Runs, search.Controller.IsRunning);
+
+        search.Typing.Fire();
+
+        search.Typing.IsRunning.Should().BeFalse("nothing is to come");
+        search.Controller.IsRunning.Should().Be(isRunning);
+        if (isRunning) {
+            runs[^1].IsCanceled.Should().BeFalse();
+        }
+
+        search.Workspace.Runs.Should().HaveCount(runs.Count);
+    }
+
+    /// <summary>Gives what a search that was stopped still finds the time to come to the page, where nothing of it may.</summary>
+    private static Task LetItCome() => Task.Delay(100);
 
     /// <summary>A search for "red", typed, that found a match in each of <paramref name="files"/> files and ended.</summary>
     private static async Task Find(SearchWindow search, int files = 2) {
@@ -69,15 +95,20 @@ public sealed class SearchAsYouTypeTests {
         return settings;
     }
 
+    // The real timer.
     [Fact]
     public Task ItStartsOnceTypingPausesAndSaysItsEnd() => SearchWindow.Run(async search => {
+        search.Controller.TypingTimer = new DelayTimer();
         search.Open(String.Empty);
         var field = search.Pane.QueryField!;
         KeyPresser.Type(field.NativeHandle, 'r');
         KeyPresser.Type(field.NativeHandle, 'e');
         KeyPresser.Type(field.NativeHandle, 'd');
+        search.Controller.TypingTimer.IsRunning.Should().BeTrue();
+        search.Controller.IsRunning.Should().BeFalse("the user may go on typing");
 
-        var run = await Pause(search);
+        await Gui.WaitUntil(() => search.Workspace.Runs.Count > 0);
+        var run = search.Workspace.Runs[0];
 
         run.Query.Text.Should().Be("red", "not each letter starts one");
         search.Workspace.Runs.Should().ContainSingle();
@@ -118,7 +149,7 @@ public sealed class SearchAsYouTypeTests {
         search.Pane.ShowProblem("It was about what was there before.");
 
         Type(search, "r");
-        await Task.Delay(Longer);
+        PauseInVain(search);
 
         search.Workspace.Runs.Should().ContainSingle();
         search.Announcer.Messages.Should().BeEmpty();
@@ -142,12 +173,13 @@ public sealed class SearchAsYouTypeTests {
 
         Type(search, "r");
         run.IsCanceled.Should().BeFalse("they may go on typing");
-        await search.WaitForEnd();
+        StopTyping(search);
 
+        search.Controller.IsRunning.Should().BeFalse();
         run.IsCanceled.Should().BeTrue();
         run.Find("b.cs", 1);
         run.End(2, 2);
-        await Task.Delay(Longer);
+        await LetItCome();
         search.FileTexts.Should().Equal("a.cs, 1 result");
         search.Status.Should().Be("The search was stopped.");
         search.Workspace.Runs.Should().ContainSingle();
@@ -168,8 +200,10 @@ public sealed class SearchAsYouTypeTests {
 
         Type(search, String.Empty);
         search.FileTexts.Should().HaveCount(files, "they may go on typing");
-        await Gui.WaitUntil(() => search.Announcer.Messages.Count > 0);
-        await Task.Delay(Longer);
+        StopTyping(search);
+        search.Announcer.Messages.Should().Equal(Cleared);
+        PauseInVain(search);
+        await LetItCome();
 
         search.Announcer.Messages.Should().Equal(Cleared);
         field.HasFocus.Should().BeTrue();
@@ -177,11 +211,11 @@ public sealed class SearchAsYouTypeTests {
 
         // There's nothing to clear anymore, whatever changes.
         search.Pane.IncludeField!.Value = "*.cs";
-        await Task.Delay(Longer);
+        PauseInVain(search);
         search.Pane.IncludeField.Value = String.Empty;
         Type(search, "r");
         Type(search, String.Empty);
-        await Task.Delay(Longer);
+        PauseInVain(search);
         search.Announcer.Messages.Should().BeEmpty();
 
         // The page has none of its results.
@@ -209,12 +243,13 @@ public sealed class SearchAsYouTypeTests {
 
         Type(search, String.Empty);
         run.IsCanceled.Should().BeFalse("they may go on typing");
-        await search.WaitForEnd();
+        StopTyping(search);
 
+        search.Controller.IsRunning.Should().BeFalse();
         run.IsCanceled.Should().BeTrue();
         run.Find("b.cs", 1);
         run.End(2, 2);
-        await Task.Delay(Longer);
+        await LetItCome();
         search.Announcer.Messages.Should().Equal(Cleared);
         search.Workspace.Runs.Should().ContainSingle();
         ShouldBeClear(search);
@@ -246,7 +281,7 @@ public sealed class SearchAsYouTypeTests {
         search.Announcer.Clear();
 
         Type(search, String.Empty);
-        await Gui.WaitUntil(() => search.Announcer.Messages.Count > 0);
+        StopTyping(search);
 
         search.Announcer.Messages.Should().Equal(Cleared);
         ShouldBeClear(search);
@@ -262,11 +297,12 @@ public sealed class SearchAsYouTypeTests {
         if (!hasFolder) {
             search.Controller.FindWorkspace = static () => null;
             Type(search, "blue");
-            await Gui.WaitUntil(() => search.Problem.Length > 0);
+            StopTyping(search);
+            search.Problem.Should().NotBeEmpty();
         }
 
         Type(search, String.Empty);
-        await Task.Delay(Longer);
+        PauseInVain(search);
 
         search.Announcer.Messages.Should().BeEmpty();
         ShouldBeClear(search);
@@ -280,10 +316,11 @@ public sealed class SearchAsYouTypeTests {
         (await Pause(search)).Fail(new SearchException("unclosed group"));
         await search.WaitForEnd();
         Type(search, "(");
-        await Gui.WaitUntil(() => search.Problem.Length == 0);
+        StopTyping(search);
+        search.Problem.Should().BeEmpty();
 
         Type(search, String.Empty);
-        await Task.Delay(Longer);
+        PauseInVain(search);
 
         search.Announcer.Messages.Should().BeEmpty();
     });
@@ -294,7 +331,7 @@ public sealed class SearchAsYouTypeTests {
 
         Type(search, String.Empty);
         Type(search, "red");
-        await Task.Delay(Longer);
+        PauseInVain(search);
         search.FileTexts.Should().HaveCount(2);
         search.Workspace.Runs.Should().ContainSingle("the results are there");
         search.Announcer.Messages.Should().BeEmpty();
@@ -317,7 +354,7 @@ public sealed class SearchAsYouTypeTests {
         search.Tree.SetFocus();
         KeyPresser.PressKey(search.Tree.NativeHandle, KeyPresser.DownArrow);
         search.Pane.Results.Selected.Should().NotBeNull();
-        await Gui.WaitUntil(() => search.Announcer.Messages.Count > 0);
+        StopTyping(search);
 
         search.Announcer.Messages.Should().Equal(Cleared);
         search.Tree.HasFocus.Should().BeTrue();
@@ -332,7 +369,7 @@ public sealed class SearchAsYouTypeTests {
 
         Type(search, String.Empty);
         search.Controller.Forget();
-        await Task.Delay(Longer);
+        PauseInVain(search);
 
         search.Announcer.Messages.Should().BeEmpty();
         ShouldBeClear(search);
@@ -361,7 +398,7 @@ public sealed class SearchAsYouTypeTests {
         string[] said = [hasEnded ? "The panel is hidden. Search cleared." : "The panel is hidden. The search was stopped. Search cleared."];
         search.Announcer.Messages.Should().Equal(said);
         search.Window.Editor.HasFocus.Should().BeTrue();
-        await Task.Delay(Longer);
+        PauseInVain(search);
         search.Announcer.Messages.Should().Equal(said, "it's said once");
         ShouldBeClear(search);
 
@@ -389,7 +426,7 @@ public sealed class SearchAsYouTypeTests {
         run.IsCanceled.Should().BeTrue();
         search.Announcer.Messages.Should().Equal("The search was stopped. Search cleared.");
         search.Pane.SearchButton.HasFocus.Should().BeTrue();
-        await Task.Delay(Longer);
+        PauseInVain(search);
         search.Announcer.Messages.Should().ContainSingle();
         ShouldBeClear(search);
     });
@@ -431,7 +468,7 @@ public sealed class SearchAsYouTypeTests {
 
         Type(search, String.Empty);
         await search.Controller.SearchAsync();
-        await Task.Delay(Longer);
+        PauseInVain(search);
 
         run.IsCanceled.Should().Be(!hasEnded);
         search.Announcer.Messages.Should().Equal(NoText);
@@ -441,7 +478,8 @@ public sealed class SearchAsYouTypeTests {
         // That goes as they type, and wasn't of a search.
         Type(search, "r");
         Type(search, String.Empty);
-        await Gui.WaitUntil(() => search.Problem.Length == 0);
+        StopTyping(search);
+        search.Problem.Should().BeEmpty();
         search.Announcer.Messages.Should().ContainSingle();
         ShouldBeClear(search);
     });
@@ -454,7 +492,7 @@ public sealed class SearchAsYouTypeTests {
 
         Type(search, "re");
         Type(search, "r");
-        await Task.Delay(Longer);
+        PauseInVain(search);
 
         run.IsCanceled.Should().BeFalse();
         run.End(0, 0);
@@ -476,7 +514,7 @@ public sealed class SearchAsYouTypeTests {
             await Gui.WaitUntil(() => search.Workspace.Runs.Count == 1);
         }
 
-        await Task.Delay(Longer);
+        PauseInVain(search);
         search.Workspace.Runs.Should().ContainSingle();
         search.Workspace.Runs[0].IsCanceled.Should().BeFalse();
     });
@@ -573,7 +611,7 @@ public sealed class SearchAsYouTypeTests {
         run.End(1, 1);
         await search.WaitForEnd();
         Type(search, "red");
-        await Gui.WaitUntil(() => search.Announcer.Messages.Count > 0);
+        StopTyping(search);
 
         search.Announcer.Messages.Should().Equal("1 result in 1 file.");
         search.Workspace.Runs.Should().ContainSingle("the results are there");
@@ -581,7 +619,7 @@ public sealed class SearchAsYouTypeTests {
         // Said once.
         Type(search, "redd");
         Type(search, "red");
-        await Task.Delay(Longer);
+        PauseInVain(search);
         search.Announcer.Messages.Should().ContainSingle();
         search.Workspace.Runs.Should().ContainSingle();
     });
@@ -600,7 +638,7 @@ public sealed class SearchAsYouTypeTests {
         // The same again is there already.
         search.Window.Tabs.FocusCurrent();
         search.Window.Commands.Run(CommandId.Search);
-        await Task.Delay(Longer);
+        PauseInVain(search);
         search.Workspace.Runs.Should().ContainSingle();
     });
 
@@ -693,7 +731,7 @@ public sealed class SearchAsYouTypeTests {
         }
 
         stopped.IsCanceled.Should().BeTrue();
-        await Task.Delay(Longer);
+        PauseInVain(search);
         search.Workspace.Runs.Should().ContainSingle("none starts until the user types again");
         search.Announcer.Clear();
 
@@ -773,7 +811,7 @@ public sealed class SearchAsYouTypeTests {
         Type(search, "red");
 
         search.Window.Commands.Run(CommandId.Panel);
-        await Task.Delay(Longer);
+        PauseInVain(search);
 
         search.Workspace.Runs.Should().BeEmpty();
         search.Announcer.Messages.Should().Equal("The panel is hidden.");
@@ -785,8 +823,10 @@ public sealed class SearchAsYouTypeTests {
         Type(search, "red");
 
         search.Window.Destroy();
-        await Task.Delay(Longer);
+        await Gui.WaitUntil(() => search.Window.IsDisposed);
 
+        search.Typing.IsDisposed.Should().BeTrue();
+        PauseInVain(search);
         search.Workspace.Runs.Should().BeEmpty();
     });
 
@@ -795,7 +835,7 @@ public sealed class SearchAsYouTypeTests {
         search.Open(String.Empty);
         Type(search, "red");
         search.Pane.WholeWordBox!.IsChecked = true;
-        await Task.Delay(Longer);
+        PauseInVain(search);
         search.Workspace.Runs.Should().BeEmpty();
 
         // They asked for it, and no other comes: its end is said whatever they type.
@@ -816,7 +856,7 @@ public sealed class SearchAsYouTypeTests {
         search.Announcer.Clear();
 
         Type(search, String.Empty);
-        await Task.Delay(Longer);
+        PauseInVain(search);
         search.Announcer.Messages.Should().BeEmpty();
         search.FileTexts.Should().ContainSingle();
         search.Status.Should().Be("1 result in 1 file.");
@@ -835,7 +875,7 @@ public sealed class SearchAsYouTypeTests {
         var settings = search.Window.Settings;
 
         settings.Update(settings.Current with { Files = settings.Current.Files with { SearchAsYouType = false } });
-        await Task.Delay(Longer);
+        PauseInVain(search);
 
         search.Workspace.Runs.Should().BeEmpty();
     });
@@ -845,7 +885,7 @@ public sealed class SearchAsYouTypeTests {
     public Task TheFieldsOfTheSessionStartNothing() => SearchWindow.Run(async search => {
         search.Pane.State = new() { Text = "red", MatchCase = true, Include = "*.cs" };
         search.Window.Commands.Run(CommandId.Search);
-        await Task.Delay(Longer);
+        PauseInVain(search);
 
         search.Pane.QueryField!.Value.Should().Be("red");
         search.Workspace.Runs.Should().BeEmpty();

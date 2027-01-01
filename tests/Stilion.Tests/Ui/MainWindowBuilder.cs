@@ -24,6 +24,7 @@ internal static class MainWindowBuilder {
     /// with the ripgrep <paramref name="ripgrep"/> finds (the one the repository pins when null). Must be called on the
     /// GUI thread.
     /// </summary>
+    /// <remarks>The dialog of a file that opens slowly never shows, unless the test gives it a time (<see cref="Oire.Stilion.Documents.FileOpenings.Delay"/>).</remarks>
     public static MainWindow Build(
         CapturingAnnouncer? announcer = null,
         AppFolders? folders = null,
@@ -41,10 +42,13 @@ internal static class MainWindowBuilder {
             center,
             ripgrep ?? TestRipgrep.Locator
         );
-        return new MainWindow(shown, settings ?? new SettingsService(shown), _ => captured, grammars, center, ripgrep: controller) {
+        MainWindow window = new(shown, settings ?? new SettingsService(shown), _ => captured, grammars, center, ripgrep: controller) {
             // Never the foreground.
             BringForward = static () => { },
         };
+        // However long a busy computer takes to read a file, the dialog that says so comes only in a test that asks for it.
+        window.Documents.Openings.Delay = Timeout.InfiniteTimeSpan;
+        return window;
     }
 
     /// <summary>
