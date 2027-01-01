@@ -21,6 +21,11 @@ internal static class Gui {
     public static uint ThreadId { get; private set; }
 
     /// <summary>
+    /// The test whose body ran last, or runs: for what ends the run from a thread that belongs to no test. Null before one.
+    /// </summary>
+    public static string? LastTest { get; private set; }
+
+    /// <summary>
     /// How long a GUI body may take before the test fails: many times what the longest takes here, for a computer that does
     /// much else.
     /// </summary>
@@ -119,6 +124,7 @@ internal static class Gui {
         var test = TestContext.Current.Test?.TestDisplayName;
         TaskCompletionSource<T> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Application.Post(async () => {
+            LastTest = test;
             var leftUnhandled = TakeUnhandled();
             var leftAssertions = TakeAssertions();
             Task<T>? running = null;

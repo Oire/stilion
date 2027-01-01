@@ -69,8 +69,8 @@ internal sealed class ProgressReader: IDisposable {
             if (read.Role == MsaaReader.RoleProgressBar) {
                 readings.Enqueue((read.Name, read.Value, Stopwatch.GetElapsedTime(started)));
             }
-        } catch (Exception error) when (error is InvalidOperationException or COMException) {
-            // The bar went with its dialog.
+        } catch (Exception error) when (error is InvalidOperationException or COMException or ArgumentException) {
+            // The bar went with its dialog, before it was asked or between two questions, which are then invalid arguments.
         }
     }
 }
