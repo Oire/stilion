@@ -55,6 +55,13 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
   logs are kept with the run, as `app-tests`. The Engine's tests, the format and the translations have jobs of their own.
   A change to documents alone (`docs/`, and the `.md` files beside `README.md`) skips them all; a test that reads another
   document than `THIRD-PARTY-NOTICES.md` adds it to the workflow's `changes` job.
+  - **What `passed` promises.** It's green only when `changes` said what changed and the other jobs then all passed, or were
+    all skipped. What a pull request names, such as its files, its branch and its title, is never printed there nor put into
+    a script: GitHub's runner takes some lines of a log for commands.
+  - **What it can't promise of a fork.** GitHub runs the workflow as the pull request has it, so a fork can change this file,
+    `passed` included, or a script or a test, and be green. The runs of a fork have a read-only token and no secret, but
+    their result is worth what was reviewed: read its changes to `.github`, `scripts` and the project files before approving
+    its runs, and again before merging.
 - **GUI tests.** Show frames at a fixed size,
   use a few hundred lines rather than 5,000, scroll with `ShowPosition` or `EM_LINESCROLL`, and
   wait with `Gui.WaitUntil`: scrolling this way raises no `SizeChanged`, so the coloring comes

@@ -22,13 +22,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Whether anything but documents changed.
+  # Whether anything but documents changed. Nothing of the pull request runs here, and nothing it names is printed: a file's
+  # name may hold a line break, and a line that begins with "::", or holds "##[", is a command to the runner.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
     outputs:
       code: ${{ steps.files.outputs.code }}
 
@@ -37,25 +35,18 @@ jobs:
         id: files
         env:
           GH_TOKEN: ${{ github.token }}
-          NUMBER: ${{ github.event.pull_request.number }}
-          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Names are compared whole, as GitHub's answer has them, never split into lines. A file that moved counts under both of
+          # its names. GitHub lists 300 files at most. A test reads THIRD-PARTY-NOTICES.md, the only document one does.
+          IS_CODE: >-
+            (.files | length) as $count
+            | $count == 0 or $count >= 300 or any(.files[] | .filename, (.previous_filename // empty);
+            (startswith("docs/") or (endswith(".md") and (contains("/") | not) and . != "THIRD-PARTY-NOTICES.md")) | not)
         run: |
-          # GitHub lists 3,000 files of a pull request at most, and 300 of a push. Whatever isn't sure counts as code.
-          names='.filename, (.previous_filename // empty)'
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files?per_page=100" --jq ".[] | $names") || files=unknown
-            most=3000
-          else
-            files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq ".files[] | $names") || files=unknown
-            most=300
-          fi
-          # A test reads THIRD-PARTY-NOTICES.md, the only document one does.
-          code=false
-          if [ "$(wc -l <<< "$files")" -ge "$most" ] || grep -qx 'THIRD-PARTY-NOTICES\.md' <<< "$files" \
-              || grep -qvE '^(docs/.+|[^/]+\.md)$' <<< "$files"; then
-            code=true
-          fi
-          echo "$files"
+          # Whatever isn't a plain "false", such as an answer that didn't come, counts as code.
+          code=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --jq "$IS_CODE") || code=true
+          if [ "$code" != false ]; then code=true; fi
           echo "Anything but documents: $code"
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
@@ -193,6 +184,8 @@ jobs:
       - name: Check format
         run: dotnet format Stilion.slnx --verify-no-changes --no-restore
 
+  # Green only when it's sure: the files were looked at, and the other jobs all passed, or were all skipped for a change to
+  # documents. An output GitHub dropped, or a job that didn't run though it should have, fails it.
   passed:
     needs: [ changes, app, engine, format ]
     # Also when one of them failed or was skipped.
@@ -203,8 +196,17 @@ jobs:
     steps:
       - name: Look at the other jobs
         env:
-          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          CHANGES: ${{ needs.changes.result }}
           CODE: ${{ needs.changes.outputs.code }}
+          APP: ${{ needs.app.result }}
+          ENGINE: ${{ needs.engine.result }}
+          FORMAT: ${{ needs.format.result }}
         run: |
-          if [ "$FAILED" = true ]; then echo "Not every check passed."; exit 1; fi
-          if [ "$CODE" = false ]; then echo "Documents alone changed: nothing to build or to test."; fi
+          case "$CHANGES/$CODE" in
+            success/true) expected=success ;;
+            success/false) expected=skipped; echo "Documents alone changed: nothing to build or to test." ;;
+            *) echo "What changed isn't known."; exit 1 ;;
+          esac
+          for job in "app $APP" "engine $ENGINE" "format $FORMAT"; do
+            if [ "${job#* }" != "$expected" ]; then echo "${job% *} should be $expected, and is ${job#* }."; exit 1; fi
+          done
