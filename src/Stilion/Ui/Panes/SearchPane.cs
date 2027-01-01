@@ -29,6 +29,9 @@ internal sealed class SearchPane: Panel {
     /// <summary>The width of the field for what to search for, in device-independent pixels.</summary>
     private const int QueryWidth = 200;
 
+    /// <summary>The width of the bar that moves during a search, in device-independent pixels.</summary>
+    private const int BarWidth = 120;
+
     /// <summary>The width of a field for file patterns, in device-independent pixels.</summary>
     private const int PatternsWidth = 120;
 
@@ -47,6 +50,9 @@ internal sealed class SearchPane: Panel {
     /// <summary>The user asked for a search: the Search button, or Enter in a field.</summary>
     internal event EventHandler? SearchRequested;
 
+    /// <summary>The user asked for the search under way to stop: the Search button, which is Stop then.</summary>
+    internal event EventHandler? StopRequested;
+
     /// <summary>What the page's tab says.</summary>
     internal static string PageTitle =>
         // TRANSLATORS: A page of the panel, where all the files of the open folder are searched: a noun.
@@ -63,6 +69,7 @@ internal sealed class SearchPane: Panel {
         nameof(IncludeField),
         nameof(ExcludeField),
         nameof(SearchButton),
+        nameof(Bar),
         nameof(Status),
         nameof(Tree)
     )]
@@ -89,8 +96,16 @@ internal sealed class SearchPane: Panel {
     /// <summary>The patterns of the files not to search, with commas between them.</summary>
     internal TextCtrl? ExcludeField { get; private set; }
 
-    /// <summary>Search.</summary>
+    /// <summary>Search, or Stop while a search takes long (<see cref="ShowSearching"/>).</summary>
     internal Button? SearchButton { get; private set; }
+
+    /// <summary>
+    /// The bar that moves while a search takes long, without numbers: nobody knows how much is left. Hidden otherwise.
+    /// </summary>
+    internal Gauge? Bar { get; private set; }
+
+    /// <summary>Whether a search takes long: the bar moves, and the button is Stop.</summary>
+    internal bool IsSearchingShown { get; private set; }
 
     /// <summary>
     /// What the last search found, or that it's under way, and what to know about the results' places; hidden before the
@@ -136,6 +151,7 @@ internal sealed class SearchPane: Panel {
         nameof(IncludeField),
         nameof(ExcludeField),
         nameof(SearchButton),
+        nameof(Bar),
         nameof(Status)
     )]
     internal void Build() {
@@ -160,11 +176,14 @@ internal sealed class SearchPane: Panel {
         // TRANSLATORS: The field for the patterns of the files not to search, with commas between them.
         StaticText excludeLabel = new(this, _p("search page", "Files to exclu&de:"));
         ExcludeField = MakeField(PatternsWidth);
-        // TRANSLATORS: The button that starts the search: a verb.
-        SearchButton = new Button(this, _p("search page", "Sea&rch"));
-        SearchButton.Click += (_, _) => SearchRequested?.Invoke(this, EventArgs.Empty);
+        SearchButton = new Button(this, SearchLabel);
+        SearchButton.Click += (_, _) => PressButton();
         Status = new StaticText(this, String.Empty, style: StaticTextStyle.Wrap);
         Status.Hide();
+        // Never in Tab's order: it takes no focus.
+        // TRANSLATORS: What a screen reader calls the bar that moves while a search goes on.
+        Bar = new Gauge(this, 100) { AccessibleName = _("Search progress"), MinSize = new Size(FromDip(BarWidth), -1) };
+        Bar.Hide();
         StaticText resultsLabel = new(this, SearchResultTree.Title);
         Results.Build();
 
@@ -184,6 +203,7 @@ internal sealed class SearchPane: Panel {
         // How the search goes is beside the label, though made and read before it, which leaves the results more room.
         BoxSizer heading = new(Orientation.Horizontal);
         heading.Add(resultsLabel, new SizerFlags().Border(Direction.Right, 2 * gap));
+        heading.Add(Bar, new SizerFlags().CenterVertical().Border(Direction.Right, 2 * gap));
         heading.Add(Status, new SizerFlags(1));
         column.Add(heading, new SizerFlags().Expand().Border(Direction.Left | Direction.Right, gap));
         column.Add(Results.Tree, new SizerFlags(1).Expand().Border(Direction.Left | Direction.Right | Direction.Bottom, gap));
@@ -228,8 +248,37 @@ internal sealed class SearchPane: Panel {
             return false;
         }
 
-        SearchRequested?.Invoke(this, EventArgs.Empty);
+        if (SearchButton.HasFocus) {
+            PressButton();
+        } else {
+            SearchRequested?.Invoke(this, EventArgs.Empty);
+        }
+
         return true;
+    }
+
+    /// <summary>
+    /// Shows that a search takes long, or no longer: the bar moves, and the button becomes Stop. The focus stays where it is,
+    /// so the screen reader says the button's new name only to a user who is on it.
+    /// </summary>
+    internal void ShowSearching(bool isLong) {
+        if (!IsBuilt || isLong == IsSearchingShown) {
+            return;
+        }
+
+        IsSearchingShown = isLong;
+        if (isLong) {
+            // Once: Windows moves it from then on. Its value changes as it starts and stops, which a screen reader could read
+            // or beep for, so only while it's hidden.
+            Bar.Pulse();
+            Bar.Show();
+        } else {
+            Bar.Hide();
+            Bar.Value = 0;
+        }
+
+        SearchButton.Label = isLong ? StopLabel : SearchLabel;
+        Layout();
     }
 
     /// <summary>Shows <paramref name="message"/> beside the field for what to search for; an empty one hides it.</summary>
@@ -256,6 +305,15 @@ internal sealed class SearchPane: Panel {
     internal string StatusText => status.Length == 0 ? note
         : note.Length == 0 ? status
         : Sentences.Join(status, note);
+
+    // TRANSLATORS: The button that starts the search: a verb.
+    private static string SearchLabel => _p("search page", "Sea&rch");
+
+    // TRANSLATORS: The button that stops the search under way, in the place of the one that starts it: a verb.
+    private static string StopLabel => _p("search page", "S&top");
+
+    /// <summary>What the button does, pressed in any way.</summary>
+    private void PressButton() => (IsSearchingShown ? StopRequested : SearchRequested)?.Invoke(this, EventArgs.Empty);
 
     private void ShowText(StaticText text, string message) {
         ArgumentNullException.ThrowIfNull(message);

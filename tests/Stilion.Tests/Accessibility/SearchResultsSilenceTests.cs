@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using AwesomeAssertions.Execution;
 using Oire.Stilion.Engine.Search;
+using Oire.Stilion.Search;
 using Oire.Stilion.Tests.Search;
 using Oire.Stilion.Tests.Ui;
 using Oire.Stilion.Ui.Panes;
@@ -29,16 +30,16 @@ public sealed class SearchResultsSilenceTests {
     /// <param name="prepare">What the window is like before.</param>
     /// <param name="act">What is listened to.</param>
     /// <param name="folder">The folder searched, whose files open; one that isn't there when null.</param>
-    /// <param name="isTreeReplaced">
-    /// Whether another tree takes the place of the first, so MSAA is listened to in every window. UI Automation tells of
-    /// the focus wherever it goes.
+    /// <param name="inEveryWindow">
+    /// Whether MSAA is listened to in every window rather than in the tree alone, as another may take its place. UI
+    /// Automation tells of the focus wherever it goes.
     /// </param>
     /// <returns>The events of the focus, the selection and names on each.</returns>
     private static async Task<(IReadOnlyList<RecordedWinEvent> Msaa, IReadOnlyList<string> Uia)> Record(
         Func<SearchWindow, Task> prepare,
         Func<SearchWindow, Task> act,
         string? folder = null,
-        bool isTreeReplaced = false
+        bool inEveryWindow = false
     ) {
         await UiaTreeEventRecorder.PrepareClient();
         TaskCompletionSource<nint> prepared = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -56,7 +57,7 @@ public sealed class SearchResultsSilenceTests {
                 throw;
             }
 
-            using WinEventRecorder recorder = new(isTreeReplaced ? 0 : search.Tree.NativeHandle);
+            using WinEventRecorder recorder = new(inEveryWindow ? 0 : search.Tree.NativeHandle);
             await listening.Task;
             recorder.Clear();
             await act(search);
@@ -383,7 +384,7 @@ public sealed class SearchResultsSilenceTests {
                 (isInTree ? search.Tree : (Window)search.Pane.QueryField!).HasFocus.Should().BeTrue();
                 search.Tree.Selection.Should().BeNull();
             },
-            isTreeReplaced: true
+            inEveryWindow: true
         );
 
         using AssertionScope scope = new();
@@ -391,6 +392,39 @@ public sealed class SearchResultsSilenceTests {
         // above the results its text. The tree is named again only for a user who is in it.
         msaa.Should().OnlyContain(static recorded => recorded.ChildId == 0 && recorded.EventType != WinEvent.ObjectSelection);
         uia.Should().OnlyContain(static recorded => recorded == "focus: Results").And.HaveCountLessThan(isInTree ? 2 : 1);
+    }
+
+    // The bar moves, the number grows and the button is Stop for a while: nothing of it is where the user is.
+    [Fact]
+    public async Task ALongSearchShowsThatItGoesOnWithoutAWord() {
+        List<uint> bar = [];
+        var (msaa, uia) = await Record(
+            static _ => Task.CompletedTask,
+            async search => {
+                var run = await StartSearch(search);
+                using WinEventRecorder recorder = new(search.Pane.Bar!.NativeHandle);
+                search.Controller.Progress.Show(SearchProgress.LongAfter);
+                await Task.Delay(QuietPeriod);
+                run.Find("a.cs", 3, line: 10);
+                await Gui.WaitUntil(() => search.Pane.Results.MatchCount == 5);
+                search.Controller.Progress.Show(2 * SearchProgress.LongAfter);
+                await Task.Delay(QuietPeriod);
+                run.End(5, 1);
+                await search.WaitForEnd();
+                search.Pane.QueryField!.HasFocus.Should().BeTrue();
+                await Task.Delay(QuietPeriod);
+                bar.AddRange(recorder.Events.Select(static recorded => recorded.EventType));
+            },
+            inEveryWindow: true
+        );
+
+        using AssertionScope scope = new();
+        // The file's new count, which the user isn't on.
+        msaa.Should().OnlyContain(static recorded => recorded.EventType == WinEvent.ObjectNameChange && recorded.ChildId != 0);
+        uia.Should().OnlyContain(static recorded => recorded == "name: a.cs, 5 results");
+        // A screen reader reads, or beeps for, each value a bar tells of while it shows.
+        bar.Should().ContainInOrder(WinEvent.ObjectShow, WinEvent.ObjectHide);
+        bar[bar.IndexOf(WinEvent.ObjectShow)..bar.IndexOf(WinEvent.ObjectHide)].Should().NotContain(WinEvent.ObjectValueChange);
     }
 
     // Windows tells of a selected item as if it had the focus, wherever the focus is, so the match is only highlighted

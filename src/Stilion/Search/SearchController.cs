@@ -57,8 +57,15 @@ internal sealed class SearchController {
 
         this.window = window;
         this.pane = pane;
+        Progress = new SearchProgress(window, pane);
+        window.Disposed += (_, _) => Progress.Dispose();
         FindWorkspace = () => window.Workspace;
         pane.SearchRequested += async (_, _) => await SearchAsync();
+        pane.StopRequested += (_, _) => {
+            if (Stop()) {
+                window.Announcer.Announce(StoppedText, AnnouncementPriority.Medium);
+            }
+        };
         pane.Results.OpenRequested += async (_, match) => await OpenAsync(match);
     }
 
@@ -67,9 +74,12 @@ internal sealed class SearchController {
 
     /// <summary>What the user is told of a search stopped before its end.</summary>
     internal static string StoppedText =>
-        // TRANSLATORS: Shown on the search page when the user hid it before the search had ended, and said after "The panel
-        // is hidden."
+        // TRANSLATORS: Shown on the search page, and said, when the user stopped the search or hid the page before the search
+        // had ended. It's said after "The panel is hidden." then.
         _("The search was stopped.");
+
+    /// <summary>How the search under way goes, on the page and for the ear.</summary>
+    internal SearchProgress Progress { get; }
 
     /// <summary>Whether a search is under way.</summary>
     internal bool IsRunning => running is not null;
@@ -98,14 +108,22 @@ internal sealed class SearchController {
         searched = workspace;
         ForgetPlace();
         pane.ShowProblem(String.Empty);
-        // TRANSLATORS: Shown on the search page until the search has ended.
-        pane.ShowStatus(_("Searching..."));
         try {
             pane.Results.Clear();
+            Progress.Start();
             ShowNote();
             // A copy: the settings may change meanwhile.
             string[] excludes = [.. window.Settings.Current.Files.Excludes];
-            var summary = await Task.Run(() => RunAsync(workspace, query, excludes, source.Token), source.Token);
+            SearchSummary summary;
+            try {
+                summary = await Task.Run(() => RunAsync(workspace, query, excludes, source.Token), source.Token);
+            } finally {
+                // Before the end is said: a user on the button hears its name first. Another search goes on with its own.
+                if (ReferenceEquals(running, source)) {
+                    Progress.End();
+                }
+            }
+
             source.Token.ThrowIfCancellationRequested();
             window.RipgrepController.NoteFound();
             End(Describe(summary));
@@ -134,8 +152,8 @@ internal sealed class SearchController {
     }
 
     /// <summary>
-    /// Stops the search under way, if there is one, as the page is hidden or the window closes. What it found stays, and
-    /// the page says that it was stopped. Nothing is announced.
+    /// Stops the search under way, if there is one, as the user asks for it, the page is hidden or the window closes. What it
+    /// found stays, and the page says that it was stopped. Nothing is announced.
     /// </summary>
     /// <returns>Whether there was one.</returns>
     internal bool Stop() {
@@ -146,6 +164,7 @@ internal sealed class SearchController {
         running = null;
         source.Cancel();
         if (window.IsOpen) {
+            Progress.End();
             pane.ShowStatus(StoppedText);
         }
 
@@ -443,15 +462,7 @@ internal sealed class SearchController {
         }
 
         var results = Shown(summary.ResultCount);
-        // TRANSLATORS: Takes the place of {1} in "{0} results in {1}." and "Stopped at {0} results in {1}.": write it in the
-        // form it has there, with a preposition that is joined to the number. {0} is how many files.
-        var files = _pn(
-            "search results",
-            "{0} file",
-            "{0} files",
-            summary.FileCount,
-            Shown(summary.FileCount)
-        );
+        var files = DescribeFiles(summary.FileCount);
         return summary.IsLimitReached
             // TRANSLATORS: Said once a search found the most results it gives, so there may be more: {0} is that number,
             // 20,000, and {1} is "{0} files", translated with its own plurals.
@@ -460,6 +471,12 @@ internal sealed class SearchController {
             // translated with its own plurals.
             : _n("{0} result in {1}.", "{0} results in {1}.", summary.ResultCount, results, files);
     }
+
+    /// <summary>"3 files", as it stands after "in" in the sentences on a search's results.</summary>
+    internal static string DescribeFiles(int count) =>
+        // TRANSLATORS: Takes the place of {1} in "{0} results in {1}.", "{0} results in {1} so far." and "Stopped at {0} results
+        // in {1}.": write it in the form it has there, with a preposition that is joined to the number. {0} is how many files.
+        _pn("search results", "{0} file", "{0} files", count, Shown(count));
 
     private static string Shown(int count) => count.ToString("N0", CultureInfo.CurrentCulture);
 

@@ -617,6 +617,12 @@
       "notes": "Neuter, plural „Ergebnisse“. VS Code's. In the open file, it's a „Treffer“"
     },
     {
+      "term": "Stop",
+      "translation": "Abbrechen",
+      "context": "The button that ends a search while it runs, in the place of the one that starts it",
+      "notes": "As in „Die Suche wurde abgebrochen.“"
+    },
+    {
       "term": "files to include, files to exclude",
       "translation": "einzuschließende Dateien, auszuschließende Dateien",
       "context": "The search page's fields for the patterns of the only files to search, and of those not to",

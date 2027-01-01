@@ -527,31 +527,26 @@ msgstr[1] "{0} טאבים"
 msgid "blank text"
 msgstr "טקסט ריק"
 
-#. TRANSLATORS: Shown on the search page when the user hid it before the search had ended, and said after "The panel
-#. is hidden."
-#: Search/SearchController.cs:72
+#. TRANSLATORS: Shown on the search page, and said, when the user stopped the search or hid the page before the search
+#. had ended. It's said after "The panel is hidden." then.
+#: Search/SearchController.cs:82
 msgid "The search was stopped."
 msgstr "החיפוש הופסק."
 
 #. TRANSLATORS: Name the menu and the command, "Open &Folder...", as you translated them.
-#: Search/SearchController.cs:84 Ui/MainWindow.cs:1765
+#: Search/SearchController.cs:94 Ui/MainWindow.cs:1765
 msgid "No folder is open. To open one, use Open Folder on the File menu."
 msgstr ""
 "אין תיקייה פתוחה. כדי לפתוח תיקייה, אפשר להשתמש בפקודה \"פתיחת תיקייה\" "
 "בתפריט \"קובץ\"."
 
 #. TRANSLATORS: Said, and shown on the search page, when the field for what to search for is empty.
-#: Search/SearchController.cs:91
+#: Search/SearchController.cs:101
 msgid "Type what to search for."
 msgstr "יש להקליד טקסט לחיפוש."
 
-#. TRANSLATORS: Shown on the search page until the search has ended.
-#: Search/SearchController.cs:102
-msgid "Searching..."
-msgstr "מתבצע חיפוש..."
-
 #. TRANSLATORS: {0} is what the search program says is wrong, in English, such as "unclosed group".
-#: Search/SearchController.cs:121
+#: Search/SearchController.cs:138
 #, csharp-format
 msgid ""
 "There's a mistake in the regular expression or in a file pattern. Ripgrep "
@@ -559,51 +554,67 @@ msgid ""
 msgstr "יש שגיאה בביטוי הרגולרי או בתבנית של קבצים. הודעת ripgrep: {0}"
 
 #. TRANSLATORS: Next Search Result passed the last result and went on from the first.
-#: Search/SearchController.cs:195
+#: Search/SearchController.cs:211
 msgid "Wrapped to the first result."
 msgstr "המעבר המשיך מהתוצאה הראשונה."
 
 #. TRANSLATORS: Previous Search Result passed the first result and went on from the last.
-#: Search/SearchController.cs:197
+#: Search/SearchController.cs:213
 msgid "Wrapped to the last result."
 msgstr "המעבר המשיך מהתוצאה האחרונה."
 
 #. TRANSLATORS: Said for Next Search Result or Previous Search Result.
-#: Search/SearchController.cs:203
+#: Search/SearchController.cs:219
 msgid "No search results."
 msgstr "אין תוצאות חיפוש."
 
 #. TRANSLATORS: {0} is the number of a line, {1} a file's name. Said when a line found by a search was to
 #. be copied, and the file has another one there now.
-#: Search/SearchController.cs:356
+#: Search/SearchController.cs:372
 #, csharp-format
 msgid "Line {0} of {1} has changed since the search."
 msgstr "שורה {0} בקובץ {1} השתנתה מאז החיפוש."
 
 #. TRANSLATORS: Said once a line that a search found is on the clipboard: {0} is its number.
-#: Search/SearchController.cs:362
+#: Search/SearchController.cs:378
 #, csharp-format
 msgid "Copied line {0}."
 msgstr "שורה {0} הועתקה."
 
 #. TRANSLATORS: Said for Copy in the results of a search: result is a match found, or a file it's in.
-#: Search/SearchController.cs:371
+#: Search/SearchController.cs:387
 msgid "No result is selected."
 msgstr "לא נבחרה תוצאה."
 
 #. TRANSLATORS: Shown and said after "{0} results in {1}.", of a search in the open folder's files: the
 #. search read the files as they are on disk.
-#: Search/SearchController.cs:429
+#: Search/SearchController.cs:445
 msgid "Unsaved changes may have moved results."
 msgstr "ייתכן ששינויים שלא נשמרו הזיזו תוצאות."
 
-#: Search/SearchController.cs:445
+#: Search/SearchController.cs:461
 msgid "No results."
 msgstr "אין תוצאות."
 
-#. TRANSLATORS: Takes the place of {1} in "{0} results in {1}." and "Stopped at {0} results in {1}.": write it in the
-#. form it has there, with a preposition that is joined to the number. {0} is how many files.
-#: Search/SearchController.cs:451
+#. TRANSLATORS: Said once a search found the most results it gives, so there may be more: {0} is that number,
+#. 20,000, and {1} is "{0} files", translated with its own plurals.
+#: Search/SearchController.cs:469
+#, csharp-format
+msgid "Stopped at {0} results in {1}."
+msgstr "החיפוש נעצר אחרי {0} תוצאות {1}."
+
+#. TRANSLATORS: Said once a search has ended: {0} is how many matches it found, and {1} is "{0} files",
+#. translated with its own plurals.
+#: Search/SearchController.cs:472
+#, csharp-format
+msgid "{0} result in {1}."
+msgid_plural "{0} results in {1}."
+msgstr[0] "תוצאה {0} {1}."
+msgstr[1] "{0} תוצאות {1}."
+
+#. TRANSLATORS: Takes the place of {1} in "{0} results in {1}.", "{0} results in {1} so far." and "Stopped at {0} results
+#. in {1}.": write it in the form it has there, with a preposition that is joined to the number. {0} is how many files.
+#: Search/SearchController.cs:479
 #, csharp-format
 msgctxt "search results"
 msgid "{0} file"
@@ -611,21 +622,30 @@ msgid_plural "{0} files"
 msgstr[0] "בקובץ {0}"
 msgstr[1] "ב-{0} קבצים"
 
-#. TRANSLATORS: Said once a search found the most results it gives, so there may be more: {0} is that number,
-#. 20,000, and {1} is "{0} files", translated with its own plurals.
-#: Search/SearchController.cs:461
-#, csharp-format
-msgid "Stopped at {0} results in {1}."
-msgstr "החיפוש נעצר אחרי {0} תוצאות {1}."
+#. TRANSLATORS: Shown on the search page until the search has ended.
+#: Search/SearchProgress.cs:60 Search/SearchProgress.cs:76
+msgid "Searching..."
+msgstr "מתבצע חיפוש..."
 
-#. TRANSLATORS: Said once a search has ended: {0} is how many matches it found, and {1} is "{0} files",
-#. translated with its own plurals.
-#: Search/SearchController.cs:464
+#. TRANSLATORS: Shown on the search page while a search takes long, after "Searching..." and the number of results
+#. so far. Stop is the button there: name it as you translated it.
+#: Search/SearchProgress.cs:85
+msgid "Press Stop to end the search."
+msgstr "לחיצה על \"עצירה\" מפסיקה את החיפוש."
+
+#. TRANSLATORS: Said while a search goes on that has found nothing yet.
+#: Search/SearchProgress.cs:109
+msgid "No results so far."
+msgstr "אין תוצאות עד כה."
+
+#. TRANSLATORS: Shown, and said now and then, while a search goes on: {0} is how many matches it has found, and {1} is
+#. "{0} files", translated with its own plurals, as in "{0} results in {1}."
+#: Search/SearchProgress.cs:114
 #, csharp-format
-msgid "{0} result in {1}."
-msgid_plural "{0} results in {1}."
-msgstr[0] "תוצאה {0} {1}."
-msgstr[1] "{0} תוצאות {1}."
+msgid "{0} result in {1} so far."
+msgid_plural "{0} results in {1} so far."
+msgstr[0] "תוצאה {0} {1} עד כה."
+msgstr[1] "{0} תוצאות {1} עד כה."
 
 #. TRANSLATORS: {0} is a folder's name, in answer to a command line that asked to open it.
 #: Services/CommandLineRouter.cs:223
@@ -2256,58 +2276,69 @@ msgid "There are no notifications."
 msgstr "אין הודעות."
 
 #. TRANSLATORS: A page of the panel, where all the files of the open folder are searched: a noun.
-#: Ui/Panes/SearchPane.cs:91
+#: Ui/Panes/SearchPane.cs:59
 msgid "Search"
 msgstr "חיפוש"
 
-#. TRANSLATORS: The tree of what a search in the open folder's files found.
-#: Ui/Panes/SearchPane.cs:96
-msgctxt "search page"
-msgid "Results"
-msgstr "תוצאות"
-
 #. TRANSLATORS: The field for the text to search all the files of the open folder for.
-#: Ui/Panes/SearchPane.cs:200
+#: Ui/Panes/SearchPane.cs:165
 msgctxt "search page"
 msgid "&Search for:"
 msgstr "מה לח&פש:"
 
-#: Ui/Panes/SearchPane.cs:204
+#: Ui/Panes/SearchPane.cs:169
 msgctxt "search page"
 msgid "Match &case"
 msgstr "התאמת &רישיות"
 
 #. TRANSLATORS: Check box: finds the text only where it isn't a part of a longer word.
-#: Ui/Panes/SearchPane.cs:206
+#: Ui/Panes/SearchPane.cs:171
 msgctxt "search page"
 msgid "Wh&ole word"
 msgstr "מילים &שלמות בלבד"
 
-#: Ui/Panes/SearchPane.cs:207
+#: Ui/Panes/SearchPane.cs:172
 msgctxt "search page"
 msgid "Regular e&xpression"
 msgstr "ביטוי ר&גולרי"
 
 #. TRANSLATORS: The field for the patterns of the only files to search, such as *.cs, with commas between them.
-#: Ui/Panes/SearchPane.cs:209
+#: Ui/Panes/SearchPane.cs:174
 msgctxt "search page"
 msgid "Files to &include:"
 msgstr "קבצים לה&כללה:"
 
 #. TRANSLATORS: The field for the patterns of the files not to search, with commas between them.
-#: Ui/Panes/SearchPane.cs:212
+#: Ui/Panes/SearchPane.cs:177
 msgctxt "search page"
 msgid "Files to exclu&de:"
 msgstr "קבצים ל&החרגה:"
 
+#. TRANSLATORS: What a screen reader calls the bar that moves while a search goes on.
+#: Ui/Panes/SearchPane.cs:185
+msgid "Search progress"
+msgstr "התקדמות החיפוש"
+
 #. TRANSLATORS: The button that starts the search: a verb.
-#: Ui/Panes/SearchPane.cs:215
+#: Ui/Panes/SearchPane.cs:309
 msgctxt "search page"
 msgid "Sea&rch"
 msgstr "ח&יפוש"
 
+#. TRANSLATORS: The button that stops the search under way, in the place of the one that starts it: a verb.
+#: Ui/Panes/SearchPane.cs:312
+msgctxt "search page"
+msgid "S&top"
+msgstr "ע&צירה"
+
+#. TRANSLATORS: The tree of what a search in the open folder's files found.
+#: Ui/Panes/SearchResultTree.cs:90
+msgctxt "search page"
+msgid "Results"
+msgstr "תוצאות"
+
 #. TRANSLATORS: A file in the results of a search: {0} is its name, {1} how many matches it has.
-#: Ui/Panes/SearchPane.cs:489
+#: Ui/Panes/SearchResultTree.cs:287
 #, csharp-format
 msgid "{0}, {1} result"
 msgid_plural "{0}, {1} results"
@@ -2316,7 +2347,7 @@ msgstr[1] "{0}, {1} תוצאות"
 
 #. TRANSLATORS: A file in the results of a search: {0} is its name, {1} the folder it's in, {2} how many
 #. matches it has.
-#: Ui/Panes/SearchPane.cs:492
+#: Ui/Panes/SearchResultTree.cs:290
 #, csharp-format
 msgid "{0}, {1}, {2} result"
 msgid_plural "{0}, {1}, {2} results"

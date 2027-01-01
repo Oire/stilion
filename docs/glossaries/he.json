@@ -435,6 +435,12 @@
       "notes": "Feminine; plural תוצאות. In the open file, it's התאמה"
     },
     {
+      "term": "Stop",
+      "translation": "עצירה",
+      "context": "The button that ends a search while it runs, in the place of the one that starts it",
+      "notes": "A verbal noun, as every button"
+    },
+    {
       "term": "files to include, files to exclude",
       "translation": "קבצים להכללה, קבצים להחרגה",
       "context": "The search page's fields for the patterns of the only files to search, and of those not to",

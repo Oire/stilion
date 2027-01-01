@@ -95,6 +95,9 @@ internal sealed class SearchResultTree {
     /// <summary>The files found, in the order the tree shows them, each with its matches: the results' order.</summary>
     internal IReadOnlyList<SearchResultNode> Files => files;
 
+    /// <summary>How many matches there are, in all the files.</summary>
+    internal int MatchCount { get; private set; }
+
     /// <summary>Whether the tree has all it should for now, and nothing of earlier searches is left.</summary>
     internal bool IsSettled => !turns.IsRunning;
 
@@ -190,6 +193,7 @@ internal sealed class SearchResultTree {
                 file.Add(match);
             }
 
+            MatchCount += result.Matches.Count;
             coming.Enqueue(file);
         }
 
@@ -219,6 +223,7 @@ internal sealed class SearchResultTree {
         SearchResultNode[] old = [.. files];
         files.Clear();
         filesByPath.Clear();
+        MatchCount = 0;
         EndShowing();
         if (Tree.IsEmpty) {
             return;

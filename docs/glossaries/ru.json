@@ -436,6 +436,12 @@
       "notes": "VS Code's. In the open file, it's «совпадение»"
     },
     {
+      "term": "Stop",
+      "translation": "Остановить",
+      "context": "The button that ends a search while it runs, in the place of the one that starts it",
+      "notes": "As in «Поиск остановлен.»"
+    },
+    {
       "term": "files to include, files to exclude",
       "translation": "включаемые файлы, исключаемые файлы",
       "context": "The search page's fields for the patterns of the only files to search, and of those not to",

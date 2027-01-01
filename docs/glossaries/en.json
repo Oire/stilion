@@ -487,6 +487,11 @@
       "notes": "In the open file, it's a match"
     },
     {
+      "term": "Stop",
+      "context": "The button that ends a search while it runs, in the place of the one that starts it",
+      "notes": "The results found stay, so it isn't Cancel"
+    },
+    {
       "term": "files to include, files to exclude",
       "avoid": [
         "filter"

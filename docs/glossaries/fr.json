@@ -639,6 +639,12 @@
       "notes": "Masculine; from VS Code. In the open file, it's an occurrence"
     },
     {
+      "term": "Stop",
+      "translation": "Interrompre",
+      "context": "The button that ends a search while it runs, in the place of the one that starts it",
+      "notes": "Arrêter has no letter left on the page; what is said is « La recherche a été arrêtée. »"
+    },
+    {
       "term": "files to include, files to exclude",
       "translation": "fichiers à inclure, fichiers à exclure",
       "context": "The search page's fields for the patterns of the only files to search, and of those not to",

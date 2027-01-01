@@ -219,8 +219,12 @@ Open a folder, then press Ctrl+Shift+F. The Search page of the panel opens, with
 - Files to exclude: the files to leave out, besides those your settings leave out.
 
 Press Enter in any field to start. Results come into the Results list as they are found, and nothing moves while you
-read them. Your screen reader says how many there are at the end, such as "12 results in 3 files." Searching for
-something else, or hiding the panel, stops the search under way, and a search stops at 20,000 results.
+read them. Your screen reader says how many there are at the end, such as "12 results in 3 files." A search stops at
+20,000 results.
+
+While a search takes long, a bar moves and the page shows how many results there are so far. Your screen reader says that
+number after three seconds, then now and then. To stop the search, press Stop, which takes the place of the Search button
+after the first second. Searching for something else, or hiding the panel, stops it too.
 
 The results are a tree: a file, with its folder and its number of results, then the lines found in it. Files are in the
 same order as in the explorer.

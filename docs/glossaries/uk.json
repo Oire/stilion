@@ -526,6 +526,12 @@
       "notes": "5 результатів. In the open file, it's «збіг»"
     },
     {
+      "term": "Stop",
+      "translation": "Зупинити",
+      "context": "The button that ends a search while it runs, in the place of the one that starts it",
+      "notes": "As in «Пошук зупинено.»"
+    },
+    {
       "term": "files to include, files to exclude",
       "translation": "файли для включення, файли для виключення",
       "context": "The search page's fields for the patterns of the only files to search, and of those not to",

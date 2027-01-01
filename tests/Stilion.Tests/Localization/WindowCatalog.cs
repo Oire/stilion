@@ -166,6 +166,13 @@ internal static class WindowCatalog {
             var controls = ReadControls("Search page", window);
             levels.Add(new LabelLevel("Search page", [.. titles, .. controls.Labels], [.. titles, .. controls.Required]));
         });
+        WithSearchPage(window => {
+            window.SearchPane.ShowSearching(true);
+            var bar = window.MenuBar!;
+            string[] titles = [.. Enumerable.Range(0, bar.Menus.Count).Select(bar.GetMenuLabel)];
+            var controls = ReadControls("Search page, searching", window);
+            levels.Add(new LabelLevel("Search page, searching", [.. titles, .. controls.Labels], [.. titles, .. controls.Required]));
+        });
         WithDialogs((name, dialog) => levels.Add(ReadControls(name, dialog)));
         levels.AddRange(Questions.Select(static question => new LabelLevel(
             $"Question {question.Name}",

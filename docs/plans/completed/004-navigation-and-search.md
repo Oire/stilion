@@ -753,6 +753,9 @@ one counts.
   as JAWS, 20,000 results in one file take under 0.1 seconds, and those in 2,000 files under one.
 - [x] ➕ 2027-01-01: files are in the order of their paths, as the explorer sorts, each put in its place as it comes, silently;
   F4 follows that order. Not through ripgrep's `--sort`, which searches on one thread.
+- [x] ➕ 2027-01-01: a search that takes long shows it, without a dialog: the number of results so far, and from the first second
+  on a moving bar, named and out of Tab's order, and Stop in the place of Search, with a line that says so. The number is said
+  after three seconds, then at most every ten. Escape in the page still goes back to the editor.
 
 ## Technical details
 

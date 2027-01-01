@@ -24,6 +24,12 @@ internal static class WinEvent {
     /// <summary><c>EVENT_OBJECT_DESTROY</c> (<c>WinUser.h</c>): an object is gone.</summary>
     public const uint ObjectDestroy = 0x8001;
 
+    /// <summary><c>EVENT_OBJECT_SHOW</c> (<c>WinUser.h</c>): a hidden object shows.</summary>
+    public const uint ObjectShow = 0x8002;
+
+    /// <summary><c>EVENT_OBJECT_HIDE</c> (<c>WinUser.h</c>): an object is hidden.</summary>
+    public const uint ObjectHide = 0x8003;
+
     /// <summary><c>EVENT_OBJECT_FOCUS</c> (<c>WinUser.h</c>): an object, such as a list's item, took the focus.</summary>
     public const uint ObjectFocus = 0x8005;
 

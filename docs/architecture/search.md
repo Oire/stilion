@@ -102,7 +102,12 @@ how it ended, once. It's a page of the panel; `notifications.md` has the rules f
     `SearchResultTree.MakeTree`.
   - `SearchResultTreeTests` run with a `SlowListener`, which takes as long as JAWS over each item. Without one, what is slow
     for the user is quick in a test.
-- Another search, another folder, hiding the panel and closing the window stop the search under way. Hiding the panel says
+- **How a search goes on** is `SearchProgress`'s. The line above the results counts them from the start. From the first
+  second on, a bar moves beside it and the Search button is Stop, which has a letter of its own: a quick search changes
+  neither, so the button never says two new names to a user who pressed it. The bar has no numbers, for nobody knows how
+  much is left, and tells of no value while it shows. So the number is said, in one short sentence after three seconds and
+  then at most every ten, only when it changed and only while Stilion is in use.
+- Another search, another folder, Stop, hiding the panel and closing the window stop the search under way. Hiding the panel says
   so, since the page that shows it is hidden too.
 - Edit's commands work on the field with the focus, and on nothing from the tree, a check box or the button
   (`MainWindow.EditedText`): a match opened from the tree is the editor's selection, which Ctrl+X there would cut unseen.
