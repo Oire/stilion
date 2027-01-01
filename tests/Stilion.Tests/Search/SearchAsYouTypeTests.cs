@@ -315,6 +315,102 @@ public sealed class SearchAsYouTypeTests {
         search.Window.Notifications.For(search.Window).Should().ContainSingle();
     });
 
+    // The page has only what it had found by then, or nothing.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task TheSameTextAfterAStoppedSearchSearchesAgain(bool withButton) => SearchWindow.Run(async search => {
+        search.Window.Page.SetText("var red = 1;");
+        search.Window.Editor.Select(4..7);
+        search.Window.Commands.Run(CommandId.Search);
+        var stopped = await Pause(search);
+        stopped.Find("a.cs", 1);
+        await search.WaitForFiles(1);
+
+        if (withButton) {
+            // The button is Stop once the search has taken long.
+            search.Controller.Progress.Show(SearchProgress.LongAfter);
+            search.Pane.SearchButton!.SetFocus();
+            search.Pane.HandleKey(KeyCode.Return, KeyModifiers.None).Should().BeTrue();
+        } else {
+            search.Window.Commands.Run(CommandId.Panel);
+        }
+
+        stopped.IsCanceled.Should().BeTrue();
+        await Task.Delay(Longer);
+        search.Workspace.Runs.Should().ContainSingle("none starts until the user types again");
+        search.Announcer.Clear();
+
+        if (withButton) {
+            Type(search, String.Empty);
+            Type(search, "red");
+        } else {
+            search.Window.Tabs.FocusCurrent();
+            search.Window.Commands.Run(CommandId.Search);
+        }
+
+        var run = await Pause(search);
+        run.Query.Text.Should().Be("red");
+        run.Find("a.cs", 1);
+        run.Find("b.cs", 1);
+        run.End(2, 2);
+        await search.WaitForEnd();
+        search.FileTexts.Should().HaveCount(2);
+        search.Announcer.Messages.Should().Equal("2 results in 2 files.");
+    });
+
+    // "Ripgrep is ready. Search again.", with the same word selected still.
+    [Theory]
+    [InlineData(WorkspaceError.ToolMissing)]
+    [InlineData(WorkspaceError.Other)]
+    public Task TheSameSelectionAfterAToldFailureSearchesAgain(WorkspaceError error) => SearchWindow.Run(async search => {
+        WorkspaceException failure = new(error, @"C:\project", "looked");
+        search.Window.Page.SetText("var red = 1;");
+        search.Window.Editor.Select(4..7);
+        search.Window.Commands.Run(CommandId.Search);
+        (await Pause(search)).Fail(failure);
+        await search.WaitForEnd();
+        search.Announcer.Messages.Should().ContainSingle();
+        var told = search.Status;
+        search.Announcer.Clear();
+
+        // It still fails: shown, and not said again.
+        search.Window.Tabs.FocusCurrent();
+        search.Window.Commands.Run(CommandId.Search);
+        (await Pause(search)).Fail(failure);
+        await search.WaitForEnd();
+        search.Status.Should().Be(told);
+        search.Announcer.Messages.Should().BeEmpty();
+
+        search.Window.Tabs.FocusCurrent();
+        search.Window.Commands.Run(CommandId.Search);
+        (await Pause(search)).End(0, 0);
+        await search.WaitForEnd();
+        search.Status.Should().Be("No results.");
+        search.Announcer.Messages.Should().Equal("No results.");
+    });
+
+    [Fact]
+    public Task AWrongPatternTypedAgainShowsItsMistakeAgain() => SearchWindow.Run(async search => {
+        search.Open(String.Empty);
+        search.Pane.RegularExpressionBox!.IsChecked = true;
+        Type(search, "[a");
+        (await Pause(search)).Fail(new SearchException("unclosed character class"));
+        await search.WaitForEnd();
+        var problem = search.Problem;
+        problem.Should().EndWith("unclosed character class");
+
+        Type(search, "[");
+        await search.Controller.SearchTypedAsync();
+        search.Problem.Should().BeEmpty();
+        Type(search, "[a");
+        (await Pause(search)).Fail(new SearchException("unclosed character class"));
+        await search.WaitForEnd();
+
+        search.Problem.Should().Be(problem);
+        search.Announcer.Messages.Should().BeEmpty("they may not have finished");
+    });
+
     [Fact]
     public Task HidingThePanelWhileTypingStartsNothing() => SearchWindow.Run(async search => {
         search.Open(String.Empty);

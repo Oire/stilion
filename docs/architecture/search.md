@@ -114,7 +114,9 @@ how it ended, once. It's a page of the panel; `notifications.md` has the rules f
   - What may only be unfinished, a regular expression or a pattern, is shown, and said when Enter or the button asks. A
     failure, as with ripgrep missing, is told once.
   - No search comes twice for the same: Enter takes over the one under way, and typing something and taking it back starts
-    none. Enter after the end searches again, since the files may have changed.
+    none once the page has the results. Enter after the end searches again, since the files may have changed. A search
+    that was stopped or failed left none, or not all, so the same text typed again, or the same selection with
+    Ctrl+Shift+F, starts another (`SearchController.last` is only ever a search that ended well).
   - Only what the user changes counts (`SearchPane.FieldsChanged`), and the selection Ctrl+Shift+F puts in the field, never
     what the session brings back. So give a field its text with `ChangeValue`, which tells of no change.
 - **How a search goes on** is `SearchProgress`'s. The line above the results counts them from the start. From the first

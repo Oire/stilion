@@ -43,7 +43,10 @@ internal sealed class SearchController: IDisposable {
     /// <summary>The search under way; null while there is none.</summary>
     private SearchAttempt? running;
 
-    /// <summary>The search started last, whose results the page has; null before the first one, and in another folder.</summary>
+    /// <summary>
+    /// The search that got to its end, whose results the page has; null when the last one started is under way,
+    /// was stopped or failed, before the first one, and in another folder.
+    /// </summary>
     private SearchAttempt? last;
 
     /// <summary>
@@ -139,8 +142,9 @@ internal sealed class SearchController: IDisposable {
 
     /// <summary>
     /// The user stopped typing for a moment: searches as <see cref="SearchAsync"/> does, unless there's too little to search
-    /// for, or the page has the results of the same search already. What is missing or wrong is shown and not said, since
-    /// they may not have finished.
+    /// for, or the same search is under way or has given the page its results. One that was stopped or failed gave it
+    /// none, or not all, so the same starts again. What is missing or wrong is shown and not said, since they may not
+    /// have finished.
     /// </summary>
     internal async Task SearchTypedAsync() {
         typing.Stop();
@@ -160,7 +164,7 @@ internal sealed class SearchController: IDisposable {
             return;
         }
 
-        if (last is { } attempt && attempt.IsFor(workspace, state)) {
+        if ((running ?? last) is { } attempt && attempt.IsFor(workspace, state)) {
             // They typed something and took it back, and the end came meanwhile.
             if (attempt.Unsaid is { } message) {
                 attempt.Unsaid = null;
@@ -192,7 +196,7 @@ internal sealed class SearchController: IDisposable {
         using CancellationTokenSource source = new();
         SearchAttempt attempt = new(workspace, state, isAsked, source);
         running = attempt;
-        last = attempt;
+        last = null;
         searched = workspace;
         var query = ReadQuery(workspace, state);
         ForgetPlace();
@@ -214,6 +218,7 @@ internal sealed class SearchController: IDisposable {
             }
 
             source.Token.ThrowIfCancellationRequested();
+            last = attempt;
             failure = null;
             window.RipgrepController.NoteFound();
             End(attempt, Describe(summary));
@@ -257,8 +262,8 @@ internal sealed class SearchController: IDisposable {
 
     /// <summary>
     /// Stops the search under way, if there is one, as the user asks for it, the page is hidden or the window closes. What it
-    /// found stays, and the page says that it was stopped. None starts by itself either until the user types again. Nothing
-    /// is announced.
+    /// found stays, and the page says that it was stopped. None starts by itself either until the user types again,
+    /// be it the same text. Nothing is announced.
     /// </summary>
     /// <returns>Whether there was one.</returns>
     internal bool Stop() {
@@ -658,7 +663,6 @@ internal sealed class SearchController: IDisposable {
     /// </summary>
     private bool IsNews(SearchAttempt attempt, string message) {
         if (!CanSay(attempt)) {
-            last = null;
             return false;
         }
 
