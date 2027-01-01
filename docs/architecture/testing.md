@@ -35,7 +35,10 @@ The two test projects, and what every change's tests cover, are in `CLAUDE.md`, 
     do nothing else take three times as long as one, and four thirteen times. So the tests that do little else are in
     `windows`, twice as long as the others, and those that mostly wait, or start other programs, run beside it.
   - Four parts at once is the fastest here, about 80 seconds in all on a computer with 16 GB, and leaves over 4 GB of
-    memory free. With more, tests that wait for the disk began to fail. `-AtOnce` changes it.
+    memory free. With more, tests that wait for the disk began to fail, and with little memory left, Windows makes no more
+    windows, which fails whatever opens one. `-AtOnce` changes it.
+  - On CI, `windows` takes 144 seconds, and the others, three beside it, as long all together. So splitting it gains
+    nothing there with four at once, which was tried on 2027-01-01.
   - When a part grows, look at the times in its `.xml` file and move its longest classes: those that open main windows into
     `windows`, the others into a shorter part. Compare times from a part that ran alone, since the others slow it down.
 - **Away from the user's clipboard.** Those desktops are in a window station apart

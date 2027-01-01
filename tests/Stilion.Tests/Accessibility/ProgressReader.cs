@@ -39,7 +39,12 @@ internal sealed class ProgressReader: IDisposable {
                 Dispatcher.Run();
                 NativeMethods.UnhookWinEvent(hook);
             }
-        }) { IsBackground = true, Name = nameof(ProgressReader) };
+        }) {
+            IsBackground = true,
+            Name = nameof(ProgressReader),
+            // What it misses must be the GUI thread's doing, not that of whatever else the computer is busy with.
+            Priority = ThreadPriority.Highest,
+        };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         isReady.Wait();
