@@ -195,6 +195,27 @@ change the rest of the plan.
 - [ ] if the default value doesn't make Stilion the default, **stop**: the page would then only show what Stilion opens, with a
   button for Windows' settings, and the user decides whether that's worth having before Task 2
 
+#### Results: what opens a file
+
+⚠️ **This may change the plan; the user decides before Task 2.** Tried on 2027-01-01 on Windows 11, build 26300.9974, with
+made-up extensions and two made-up programs, A and B, under `HKEY_CURRENT_USER` alone, with no choice of the user's. "Asks" means
+that Windows shows its question which program to use, and `QueryCurrentDefault` answers 0x80070483, no association.
+
+- A in `OpenWithProgids`, no default: A opens it. Registering alone is enough when nobody else has.
+- default A, with nothing or only A in `OpenWithProgids`: A opens it.
+- default A, with B in `OpenWithProgids`, whether A is there too or not: **asks**. The default counts for nothing.
+- A and B in `OpenWithProgids`, no default: asks.
+- a default whose ProgID is missing, with A in `OpenWithProgids`: A opens it.
+- default A, which had opened the file before, then B registered: asks. So **registering Stilion for a type that one other
+  program opens, without the user's choice, makes Windows ask at the next file**, though no default was changed.
+- No case made Windows write a `UserChoice` key. Opening a file left `<ProgID>_<extension>` in
+  `Software\Microsoft\Windows\CurrentVersion\ApplicationAssociationToasts`, which the tests remove too.
+
+On the user's computer, of the 80 extensions of the kinds: 29 have a choice of the user's, 37 have other programs registered, and 14
+have none, so a default of Stilion's would work for those 14 alone.
+
+Not tried yet: a registration for everyone (`HKEY_LOCAL_MACHINE`), `Capabilities` alone, and the `ms-settings` addresses.
+
 #### Results: the tree
 
 - **Windows' check boxes** (chosen): MSAA gives each item the role `ROLE_SYSTEM_CHECKBUTTON` (0x2C), and the state
