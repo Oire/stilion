@@ -83,7 +83,11 @@ public static class DesktopRunner {
     /// for a program the user started.
     /// </summary>
     public static string Station {
-        get { return NameOf(GetProcessWindowStation()); }
+        get {
+            lock (StationLock) {
+                return NameOf(GetProcessWindowStation());
+            }
+        }
     }
 
     /// <summary>Runs a command on a new desktop, or on the current one when desktopName is empty. Either way it has
@@ -93,9 +97,16 @@ public static class DesktopRunner {
             return Start(null, command, folder, milliseconds);
         }
 
-        var desktop = CreateDesktop(desktopName);
+        string station;
+        IntPtr desktop;
+        // Together: a command that runs apart beside this one makes another station the process's for a moment.
+        lock (StationLock) {
+            station = NameOf(GetProcessWindowStation());
+            desktop = CreateDesktop(desktopName);
+        }
+
         try {
-            return Start(Station + "\\" + desktopName, command, folder, milliseconds);
+            return Start(station + "\\" + desktopName, command, folder, milliseconds);
         } finally {
             CloseDesktop(desktop);
         }
@@ -133,7 +144,7 @@ public static class DesktopRunner {
         }
     }
 
-    /// <summary>Creates a desktop in the window station that is the process's.</summary>
+    /// <summary>Creates a desktop in the window station that is the process's, with <see cref="StationLock"/> held.</summary>
     private static IntPtr CreateDesktop(string name) {
         var desktop = CreateDesktopExW(
             name, IntPtr.Zero, IntPtr.Zero, 0, GenericAll, IntPtr.Zero, HeapKilobytes, IntPtr.Zero);
