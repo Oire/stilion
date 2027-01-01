@@ -138,7 +138,7 @@ msgstr ""
 
 #. TRANSLATORS: {0} is a file's name. The buttons are Reload and Keep My Changes.
 #: Documents/DiskChangeWatcher.cs:258
-#: Documents/DocumentService.cs:1294
+#: Documents/DocumentService.cs:1295
 #, csharp-format
 msgid "{0} changed on disk. Reload it and lose your changes?"
 msgstr ""
@@ -176,113 +176,113 @@ msgid "Plain Text"
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name. The buttons are Open and Don't Open.
-#: Documents/DocumentService.cs:263
+#: Documents/DocumentService.cs:264
 #, csharp-format
 msgid "{0} looks like a binary file. Open it anyway?"
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name, {1} an encoding's, such as Windows-1251. Name the menu and the
 #. command, "Reopen with Encoding...", as you translated them.
-#: Documents/DocumentService.cs:350
+#: Documents/DocumentService.cs:351
 #, csharp-format
 msgid "{0} isn't UTF-8, so Stilion opened it as {1}. To choose another encoding, use Reopen with Encoding on the File menu."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name. LF is a kind of line ending, and stays as it is.
-#: Documents/DocumentService.cs:359
-#: Documents/DocumentService.cs:1195
+#: Documents/DocumentService.cs:360
+#: Documents/DocumentService.cs:1196
 #, csharp-format
 msgid "{0} had mixed line endings. They're all LF now."
 msgstr ""
 
 #. TRANSLATORS: {0} is the name of the file the user wants to save this tab's text as.
-#: Documents/DocumentService.cs:747
+#: Documents/DocumentService.cs:748
 #, csharp-format
 msgid "{0} is open in another tab, with unsaved changes. Save or close it first."
 msgstr ""
 
 #. TRANSLATORS: Said once the text of this tab is saved as a file that was open in another tab, too; {0}
 #. is the file's name.
-#: Documents/DocumentService.cs:756
+#: Documents/DocumentService.cs:757
 #, csharp-format
 msgid "{0} is in this tab now. Its other tab was closed."
 msgstr ""
 
 #. TRANSLATORS: The title of the dialog the command of the same name opens.
-#: Documents/DocumentService.cs:817
+#: Documents/DocumentService.cs:818
 msgid "Reopen with Encoding"
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name. Reopening reads the file again in another encoding. The buttons are
 #. Reopen and Don't Reopen.
-#: Documents/DocumentService.cs:826
+#: Documents/DocumentService.cs:827
 #, csharp-format
 msgid "Reopen {0} and lose your changes?"
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:904
-#: Documents/DocumentService.cs:1270
+#: Documents/DocumentService.cs:905
+#: Documents/DocumentService.cs:1271
 #, csharp-format
 msgid "{0} changed while it was read, so it wasn't reopened. Try again."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name, {1} an encoding's, such as UTF-8.
-#: Documents/DocumentService.cs:950
+#: Documents/DocumentService.cs:951
 #, csharp-format
 msgid "{0} has bytes that aren't valid in {1}. Saving will change them."
 msgstr ""
 
 #. TRANSLATORS: The title of the dialog the command of the same name opens.
-#: Documents/DocumentService.cs:976
+#: Documents/DocumentService.cs:977
 msgid "Save with Encoding"
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1348
+#: Documents/DocumentService.cs:1349
 #, csharp-format
 msgid "Stilion couldn't save {0}: its folder isn't there."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1350
+#: Documents/DocumentService.cs:1351
 #, csharp-format
 msgid "Stilion couldn't save {0}: you don't have permission to write there."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1353
+#: Documents/DocumentService.cs:1354
 #, csharp-format
 msgid "Stilion couldn't save {0}. The log has the details."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1359
+#: Documents/DocumentService.cs:1360
 #, csharp-format
 msgid "Stilion couldn't open {0}: the file isn't there."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1361
+#: Documents/DocumentService.cs:1362
 #, csharp-format
 msgid "Stilion couldn't open {0}: you don't have permission to read it."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1364
+#: Documents/DocumentService.cs:1365
 #, csharp-format
 msgid "Stilion couldn't open {0}. The log has the details."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name, {1} its size, {2} the largest size, both in megabytes.
-#: Documents/DocumentService.cs:1481
+#: Documents/DocumentService.cs:1482
 #, csharp-format
 msgid "{0} is {1} MB. Stilion opens files up to {2} MB."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name, {1} its size in megabytes, {2} a number of seconds, which the plural counts, {3}
 #. the memory it needs and {4} the memory free, both in gigabytes, such as 1.5. The buttons are Open and Cancel.
-#: Documents/DocumentService.cs:1499
+#: Documents/DocumentService.cs:1500
 #, csharp-format
 msgid "{0} is {1} MB. Opening it takes about {2} second and {3} GB of memory. Only {4} GB is free, so the computer may run out of memory. Open it anyway?"
 msgid_plural "{0} is {1} MB. Opening it takes about {2} seconds and {3} GB of memory. Only {4} GB is free, so the computer may run out of memory. Open it anyway?"
@@ -291,7 +291,7 @@ msgstr[1] ""
 
 #. TRANSLATORS: {0} is a file's name, {1} its size in megabytes, {2} a number of seconds, which the plural counts, {3}
 #. the memory it needs in gigabytes, such as 1.5. The buttons are Open and Cancel.
-#: Documents/DocumentService.cs:1513
+#: Documents/DocumentService.cs:1514
 #, csharp-format
 msgid "{0} is {1} MB. Opening it takes about {2} second and {3} GB of memory. Open it?"
 msgid_plural "{0} is {1} MB. Opening it takes about {2} seconds and {3} GB of memory. Open it?"
@@ -299,62 +299,62 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1553
+#: Documents/DocumentService.cs:1554
 #, csharp-format
 msgid "Stilion couldn't open {0}: there isn't enough memory free."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name, {1} an encoding's, such as UTF-8.
-#: Documents/DocumentService.cs:1794
+#: Documents/DocumentService.cs:1795
 #, csharp-format
 msgid "Saving {0} as {1} will change characters that couldn't be read. Save anyway?"
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name, {1} an encoding's, such as Windows-1251.
-#: Documents/DocumentService.cs:1827
+#: Documents/DocumentService.cs:1828
 #, csharp-format
 msgid "{0} has characters that {1} can't store. Saving will change them. Save anyway?"
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name. The buttons are Save As and Cancel.
-#: Documents/DocumentService.cs:1865
+#: Documents/DocumentService.cs:1866
 #, csharp-format
 msgid "Stilion couldn't save {0}: you don't have permission to write there. Save it somewhere else?"
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1877
+#: Documents/DocumentService.cs:1878
 #, csharp-format
 msgid "Stilion couldn't save {0}: there isn't enough memory free."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1894
+#: Documents/DocumentService.cs:1895
 #, csharp-format
 msgid "{0} was moved or renamed while it was saved. Save it again."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name.
-#: Documents/DocumentService.cs:1981
+#: Documents/DocumentService.cs:1982
 #, csharp-format
 msgid "{0} has characters the editor can't keep as they are, such as line separators. Saving will change them."
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name. Another program has the file open, or its disk doesn't answer.
 #. The buttons are Save and Don't Save.
-#: Documents/DocumentService.cs:2025
+#: Documents/DocumentService.cs:2026
 #, csharp-format
 msgid "Stilion couldn't check whether {0} changed on disk. Save over it?"
 msgstr ""
 
 #. TRANSLATORS: {0} is a file's name. The buttons are Save and Don't Save.
-#: Documents/DocumentService.cs:2027
+#: Documents/DocumentService.cs:2028
 #, csharp-format
 msgid "{0} changed on disk since Stilion read it. Save over it?"
 msgstr ""
 
 #. TRANSLATORS: The title of Windows' dialog for saving a file.
-#: Documents/DocumentService.cs:2122
+#: Documents/DocumentService.cs:2123
 msgid "Save As"
 msgstr ""
 
@@ -1084,20 +1084,14 @@ msgid "&Name:"
 msgstr ""
 
 #. TRANSLATORS: The title of the window shown while a large file opens. {0} is its name.
-#: Ui/Dialogs/OpeningDialog.cs:44
+#: Ui/Dialogs/OpeningDialog.cs:30
 #, csharp-format
 msgid "Opening {0}"
 msgstr ""
 
 #. TRANSLATORS: The label of a progress bar: how far the opening of a file has come.
-#: Ui/Dialogs/OpeningDialog.cs:51
+#: Ui/Dialogs/OpeningDialog.cs:35
 msgid "Progress:"
-msgstr ""
-
-#. TRANSLATORS: Said while a file opens. {0} is how much of it is open, a percentage such as 50%.
-#: Ui/Dialogs/OpeningDialog.cs:99
-#, csharp-format
-msgid "{0} done."
 msgstr ""
 
 #. TRANSLATORS: Button: reads the file from the disk again.
@@ -1248,80 +1242,74 @@ msgstr ""
 msgid "Stilion couldn't save the settings, so they last only until it closes."
 msgstr ""
 
-#: Ui/Dialogs/UpdateDialog.cs:61
+#: Ui/Dialogs/UpdateDialog.cs:55
 msgid "Update Available"
 msgstr ""
 
 #. TRANSLATORS: {0} is the new version's number, {1} the number of the version in use.
-#: Ui/Dialogs/UpdateDialog.cs:78
+#: Ui/Dialogs/UpdateDialog.cs:72
 #, csharp-format
 msgid "Stilion {0} is available. You have {1}."
 msgstr ""
 
 #. TRANSLATORS: What changed in the new version.
-#: Ui/Dialogs/UpdateDialog.cs:81
+#: Ui/Dialogs/UpdateDialog.cs:75
 msgid "&Release notes:"
 msgstr ""
 
-#: Ui/Dialogs/UpdateDialog.cs:84
+#: Ui/Dialogs/UpdateDialog.cs:78
 msgid "This version has no release notes."
 msgstr ""
 
 #. TRANSLATORS: "It" is the update: Windows asks whether the installer may change the computer.
-#: Ui/Dialogs/UpdateDialog.cs:99
+#: Ui/Dialogs/UpdateDialog.cs:93
 msgid "Windows will ask for permission to install it."
 msgstr ""
 
 #. TRANSLATORS: A button: installs the new version of Stilion.
-#: Ui/Dialogs/UpdateDialog.cs:102
+#: Ui/Dialogs/UpdateDialog.cs:96
 #: Ui/UpdateController.cs:282
 msgid "&Install"
 msgstr ""
 
 #. TRANSLATORS: A button: Stilion doesn't tell of this version again.
-#: Ui/Dialogs/UpdateDialog.cs:105
+#: Ui/Dialogs/UpdateDialog.cs:99
 #: Ui/UpdateController.cs:283
 msgid "S&kip This Version"
 msgstr ""
 
-#: Ui/Dialogs/UpdateDialog.cs:205
-msgid "Downloading the update."
-msgstr ""
-
-#: Ui/Dialogs/UpdateDialog.cs:216
+#: Ui/Dialogs/UpdateDialog.cs:210
 msgid "Stilion couldn't download the update, or it wasn't signed by Oire. Nothing was installed."
 msgstr ""
 
 #. TRANSLATORS: A button: does nothing now, and Stilion tells of the new version again another day.
-#: Ui/Dialogs/UpdateDialog.cs:244
+#: Ui/Dialogs/UpdateDialog.cs:238
 msgid "Remind Me &Later"
 msgstr ""
 
 #. TRANSLATORS: A button, in place of Remind Me Later while the update downloads: stops it and closes the window.
-#: Ui/Dialogs/UpdateDialog.cs:248
+#: Ui/Dialogs/UpdateDialog.cs:242
 msgid "&Cancel Download"
 msgstr ""
 
-#: Ui/Dialogs/UpdateDialog.cs:250
+#: Ui/Dialogs/UpdateDialog.cs:244
 msgid "Download progress:"
 msgstr ""
 
 #. TRANSLATORS: Said and shown while Windows starts the installer of the new version.
-#: Ui/Dialogs/UpdateDialog.cs:254
+#: Ui/Dialogs/UpdateDialog.cs:248
 msgid "Starting the installer. Stilion will close, then open again."
 msgstr ""
 
-#: Ui/Dialogs/UpdateDialog.cs:256
+#: Ui/Dialogs/UpdateDialog.cs:250
 msgid "The installer didn't start, so Stilion stays open. Nothing was installed."
 msgstr ""
 
-#. TRANSLATORS: Said while the update downloads; {0} is a percentage, such as 50%.
-#: Ui/Dialogs/UpdateDialog.cs:260
-#, csharp-format
-msgid "{0} downloaded."
+#: Ui/Dialogs/UpdateDialog.cs:252
+msgid "Downloading the update."
 msgstr ""
 
-#: Ui/Dialogs/UpdateDialog.cs:274
+#: Ui/Dialogs/UpdateDialog.cs:266
 msgid "Stilion couldn't keep your unsaved changes for its next start, so it didn't install the update. Save your files, start Stilion again, and try once more."
 msgstr ""
 

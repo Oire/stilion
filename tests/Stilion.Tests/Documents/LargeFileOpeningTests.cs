@@ -6,6 +6,7 @@ using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
 using Oire.Stilion.Services.Configuration;
+using Oire.Stilion.Tests.Accessibility;
 using Oire.Stilion.Tests.Ui;
 using Oire.Stilion.Tests.Ui.Dialogs;
 using Oire.Stilion.Ui;
@@ -109,7 +110,7 @@ public sealed class LargeFileOpeningTests: IDisposable {
         dialog.Progress.Value.Should().BeInRange(29, 30);
         workspace.ReadProgress.Report(800);
         await Gui.WaitUntil(() => dialog.Progress.Value >= 79);
-        announcer.Messages.Should().HaveCount(2).And.OnlyContain(static message => message.EndsWith("% done.", StringComparison.Ordinal));
+        announcer.Messages.Should().BeEmpty("the screen reader reads the title, and the bar");
 
         workspace.Release();
         var page = await opening;
@@ -121,6 +122,27 @@ public sealed class LargeFileOpeningTests: IDisposable {
         page.Document.Path.Should().Be(path);
         errors.Should().BeEmpty();
     });
+
+    // The text goes in on the GUI thread, which the screen reader's question waits for. Too seldom free, it would leave the bar
+    // standing, then closed.
+    [Fact]
+    public async Task AScreenReaderCanFollowTheBarWhileALargeTextGoesIn() {
+        using ProgressReader reader = new();
+        await WithWindow(async (window, workspace) => {
+            workspace.Release();
+            // 12 MB, which take over a second.
+            var path = WriteFile("dump.sql", String.Concat(Enumerable.Repeat(LongText, 21)));
+
+            (await window.Documents.OpenAsync(workspace, path)).Should().NotBeNull();
+        });
+
+        var read = reader.Readings.Select(static reading => Int32.Parse(reading.Value!.TrimEnd('%'), CultureInfo.InvariantCulture)).ToList();
+        read.Should().BeInAscendingOrder();
+        read.Distinct().Should().HaveCountGreaterThanOrEqualTo(8, "it isn't read by halves");
+        read[^1].Should().BeGreaterThan(80, "it was followed to the end");
+        reader.Readings.Should().OnlyContain(static reading => reading.Name == "Progress:");
+        announcer.Messages.Should().BeEmpty("the bar is the screen reader's to read");
+    }
 
     // A large text goes into a page of its own, which nobody sees before it's whole.
     [Theory]

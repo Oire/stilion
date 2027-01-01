@@ -21,7 +21,7 @@ JAWS or NVDA, and just as well by sight.
 - Files keep their encoding and their line endings, and you can choose others. A file with mixed line endings gets one
   kind, and Stilion tells you.
 - Files of up to 120 MB open. For one over 100 MB, Stilion first tells you how long it takes and how much memory it needs.
-  When a file takes a while, you hear how far it has come, and Escape cancels.
+  When a file takes a while, a progress bar shows how far it has come, which your screen reader reads, and Escape cancels.
 - Long lines wrap if you want them to. Line numbers still count the file's own lines.
 
 ### Files and folders

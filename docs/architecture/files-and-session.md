@@ -31,7 +31,7 @@ these files.
   - **Slow files.** Once it takes over a second, a dialog shows how far it has come (`FileOpenings`, `FileOpening`,
     `OpeningDialog`), with Cancel, which works at every stage and leaves no tab. One percentage stands for reading and
     showing, by how long each takes; while the file is decoded, and before anything arrives, there's none. Its title names the
-    file, so nothing else says it, and it says each quarter.
+    file, and its bar tells how far it has come, which the screen reader reads by itself, so nothing else says either.
   - **The dialog comes by itself, so nothing may take it for something the user did.** Auto save waits while it's shown, and
     saves the document left only if the focus isn't back in it. Close it (`CloseAsync`) before any question, message or
     change of focus: what awaits that goes on in the same turn as the window comes back. Ask `isWanted` before that,

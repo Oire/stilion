@@ -1,4 +1,3 @@
-using System.Globalization;
 using WxKit;
 using static Oire.Stilion.Utils.Translation;
 
@@ -10,42 +9,27 @@ namespace Oire.Stilion.Ui.Dialogs;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Its title names the file, which a screen reader reads as the dialog opens, so nothing else says it. By itself it then
-/// says each quarter, as <see cref="UpdateDialog"/> does. While nobody can know how far the opening has come, as before the
-/// first byte arrives, the bar moves without a percentage, and nothing is said.
+/// Its title names the file, which a screen reader reads as the dialog opens, so nothing else says it. Nor does Stilion say
+/// how far the opening has come: a screen reader reads the bar by itself, as any program's in the window that has the focus,
+/// and words of Stilion's own would talk over it. Before the first byte arrives nobody can know how far it is, and the bar
+/// moves without a percentage. Once there was one, it stays while there's none, as for the moment a file is decoded: going
+/// back to moving, the bar would tell of 0%.
 /// </para>
 /// <para>Every member must be called on the GUI thread.</para>
 /// </remarks>
 internal sealed class OpeningDialog: Dialog {
-    /// <summary>How far apart the percentages said by themselves are.</summary>
-    internal const int AnnouncedStep = 25;
-
     /// <summary>The bar's smallest width, in device-independent pixels.</summary>
     private const int BarWidth = 320;
-
-    /// <summary>How often the bar moves while it has no percentage.</summary>
-    private static readonly TimeSpan PulseInterval = TimeSpan.FromMilliseconds(100);
-
-    /// <summary>How many times the bar stays as it is before it goes from a percentage to none, which may last a moment only.</summary>
-    private const int PulsesHeld = 5;
-
-    private readonly IAnnouncer announcer;
-    private readonly Timer pulse = new();
-    private int pulsesToHold;
-    private int announced;
 
     /// <summary>Creates the dialog over <paramref name="parent"/>.</summary>
     /// <param name="parent">The window it's shown over.</param>
     /// <param name="name">The file's name.</param>
     /// <param name="percent">How far the opening has come, in percent; null when nobody can know.</param>
-    /// <param name="announcer">Says each quarter.</param>
-    public OpeningDialog(Window parent, string name, int? percent, IAnnouncer announcer)
+    public OpeningDialog(Window parent, string name, int? percent)
         // TRANSLATORS: The title of the window shown while a large file opens. {0} is its name.
         : base(parent, _("Opening {0}", name)) {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        ArgumentNullException.ThrowIfNull(announcer);
 
-        this.announcer = announcer;
         // Just before the bar, which takes its name from it.
         // TRANSLATORS: The label of a progress bar: how far the opening of a file has come.
         ProgressLabel = new StaticText(this, _("Progress:"));
@@ -60,11 +44,15 @@ internal sealed class OpeningDialog: Dialog {
         sizer.Add(buttons, new SizerFlags().Expand().Border(Direction.All, border));
         Sizer = sizer;
         CancelButton = buttons.CancelButton ?? throw new InvalidOperationException("The dialog has no Cancel button.");
-        pulse.Tick += (_, _) => Pulse();
-        Disposed += (_, _) => pulse.Dispose();
-        // It opens where the opening is by now, with nothing to say of it.
-        announced = percent ?? 0;
-        Show(percent, isAtOnce: true);
+        // It opens where the opening is by now.
+        if (percent is { } known) {
+            Progress.Value = known;
+        } else {
+            IsIndeterminate = true;
+            // Once: Windows moves it from then on.
+            Progress.Pulse();
+        }
+
         Fit();
         CenterOnParent();
         CancelButton.SetFocus();
@@ -79,29 +67,15 @@ internal sealed class OpeningDialog: Dialog {
     /// <summary>Cancel, which has the focus.</summary>
     internal Button CancelButton { get; }
 
-    /// <summary>Whether the bar moves without a percentage, or is about to.</summary>
-    internal bool IsIndeterminate => pulse.IsRunning;
+    /// <summary>Whether the bar moves without a percentage, as it does until there's one.</summary>
+    internal bool IsIndeterminate { get; private set; }
 
-    /// <summary>Shows how far the opening has come, and says it at each quarter; null while nobody can know.</summary>
+    /// <summary>Shows how far the opening has come; null, while nobody can know, leaves the bar as it is.</summary>
     internal void Report(int? percent) {
-        if (IsDisposed || IsBeingDeleted) {
-            return;
+        if (percent is { } known && !IsDisposed && !IsBeingDeleted) {
+            IsIndeterminate = false;
+            Progress.Value = known;
         }
-
-        Show(percent, isAtOnce: false);
-        if (percent is not { } known) {
-            return;
-        }
-
-        if (known < 100 && known / AnnouncedStep > announced / AnnouncedStep) {
-            announcer.Announce(
-                // TRANSLATORS: Said while a file opens. {0} is how much of it is open, a percentage such as 50%.
-                _("{0} done.", (known / 100.0).ToString("P0", CultureInfo.CurrentCulture)),
-                AnnouncementPriority.Medium
-            );
-        }
-
-        announced = Math.Max(announced, known);
     }
 
     /// <summary>Closes the dialog: the opening ended.</summary>
@@ -115,32 +89,6 @@ internal sealed class OpeningDialog: Dialog {
             EndModal(StandardId.Ok);
         } else {
             Hide();
-        }
-    }
-
-    private void Show(int? percent, bool isAtOnce) {
-        if (percent is { } known) {
-            if (pulse.IsRunning) {
-                pulse.Stop();
-                // Moving without a percentage, the bar forgets where it was, and setting it there again would do nothing.
-                Progress.Value = known == 0 ? 1 : 0;
-            }
-
-            Progress.Value = known;
-        } else if (!pulse.IsRunning) {
-            pulsesToHold = isAtOnce ? 0 : PulsesHeld;
-            pulse.Start(PulseInterval, oneShot: false);
-            if (isAtOnce) {
-                Pulse();
-            }
-        }
-    }
-
-    private void Pulse() {
-        if (pulsesToHold > 0) {
-            pulsesToHold--;
-        } else {
-            Progress.Pulse();
         }
     }
 }

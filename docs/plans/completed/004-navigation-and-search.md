@@ -706,7 +706,7 @@ after it, for every slow file.
   memory free.
 - [x] opening that takes over a second shows a dialog with a labeled progress bar, percentages where they can be known, else
   an indeterminate bar, and Cancel (Escape too), which stops the opening and leaves no tab. It's said once as it
-  opens, then at each quarter; the focus is on Cancel, and goes to the file or back where it was
+  opens, then at each quarter (➕ until Task 14); the focus is on Cancel, and goes to the file or back where it was
   ➕ Its title says it as it opens ("Opening dump.sql"), which screen readers read by themselves. There's no percentage
   before the first bytes come and while the file is decoded. Reopen with Encoding has the dialog too.
 - [x] what accepts a file's size agrees: saving, reloading, the session, project search
@@ -763,6 +763,11 @@ one counts.
 - [x] ➕ 2027-01-01: search and Quick Open follow `.gitignore` outside a Git repository too, as the explorer does: the files
   of the open folder and of those in it, none above (`--no-require-git`, `--no-ignore-parent`, `--no-ignore-global`). In a
   repository ripgrep's own rules stay, which end at its top.
+- [x] ➕ 2027-01-01: Stilion no longer says the progress that a bar in the focused window shows: neither the quarters of a
+  file being opened (Task 12a) nor those of an update being downloaded. JAWS reads such a bar by itself, and as the
+  user heard, Stilion's words got in its way. The text of a large file now goes in in turns of 100 ms rather than 200, in the same
+  time, so the bar answers a screen reader sooner; and the bar keeps its percentage while the file is decoded, where it told
+  of 0%.
 
 ## Technical details
 

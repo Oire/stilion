@@ -117,7 +117,7 @@ internal sealed class DocumentService {
         this.tabs = tabs;
         this.announcer = announcer;
         this.settings = settings;
-        Openings = new FileOpenings(parent, announcer);
+        Openings = new FileOpenings(parent);
         ShowError = message => MessageBox.Show(
             message,
             App.Name,
@@ -201,10 +201,11 @@ internal sealed class DocumentService {
     internal int PiecewiseLength { get; set; } = DefaultPiecewiseLength;
 
     /// <summary>
-    /// How long the GUI thread puts pieces in at once while the user waits for the file: Cancel works after it. Tests
-    /// shorten it.
+    /// How long the GUI thread puts pieces in at once while the user waits for the file: after it Cancel works, and a screen
+    /// reader gets the answer when it asks how far the dialog's bar is. A file takes no longer with this than with turns of
+    /// 200 ms, and a tenth longer with 50. Tests shorten it.
     /// </summary>
-    internal TimeSpan WaitingTurn { get; set; } = TimeSpan.FromMilliseconds(200);
+    internal TimeSpan WaitingTurn { get; set; } = TimeSpan.FromMilliseconds(100);
 
     /// <summary>The memory free now, in bytes, null when nobody knows; tests replace it.</summary>
     internal Func<long?> ReadFreeMemory { get; set; } = MemoryStatus.ReadFree;

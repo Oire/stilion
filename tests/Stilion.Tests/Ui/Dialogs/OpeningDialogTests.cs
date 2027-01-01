@@ -9,21 +9,20 @@ using InteropMethods = Oire.Stilion.Interop.NativeMethods;
 namespace Oire.Stilion.Tests.Ui.Dialogs;
 
 /// <summary>
-/// The dialog shown while a large file opens: what a screen reader finds in it, what is said by itself, the bar with and
-/// without a percentage, and Escape, which is Cancel.
+/// The dialog shown while a large file opens: what a screen reader finds in it, that the bar, whose progress is its to read,
+/// tells of each step as any program's does, with and without a percentage, and Escape, which is Cancel. That Stilion says
+/// nothing of it is <see cref="Documents.LargeFileOpeningTests"/>'s.
 /// </summary>
 public sealed class OpeningDialogTests {
     /// <summary>How long a modal dialog is waited for before its test fails, well within <see cref="Gui.Timeout"/>.</summary>
     private static readonly TimeSpan DialogTimeout = TimeSpan.FromSeconds(5);
-
-    private readonly CapturingAnnouncer announcer = new();
 
     /// <summary>Runs <paramref name="body"/> with the dialog shown over a frame, both destroyed after it.</summary>
     private Task WithDialog(int? percent, Func<OpeningDialog, Task> body) => Gui.Run(async () => {
         Frame frame = new(null, nameof(OpeningDialogTests));
         try {
             frame.ShowWithoutActivating();
-            using OpeningDialog dialog = new(frame, "dump.sql", percent, announcer);
+            using OpeningDialog dialog = new(frame, "dump.sql", percent);
             dialog.ShowWithoutActivating();
             await body(dialog);
         } finally {
@@ -49,58 +48,68 @@ public sealed class OpeningDialogTests {
         bar.Value.Should().Be("30%");
         MsaaChecker.ShouldBe(dialog.CancelButton, MsaaReader.RolePushButton, "Cancel");
         dialog.CancelButton.HasFocus.Should().BeTrue();
-        announcer.Messages.Should().BeEmpty("the screen reader reads the title as the dialog opens");
         return Task.CompletedTask;
     });
 
+    /// <summary>The values a screen reader was told of, for the bar of <paramref name="dialog"/> while <paramref name="act"/> runs.</summary>
+    private static async Task<int> CountValueChanges(OpeningDialog dialog, Action act) {
+        using WinEventRecorder recorder = new(dialog.Progress.NativeHandle);
+        act();
+        await Task.Delay(50);
+        return recorder.Events.Count(static recorded => recorded.EventType == WinEvent.ObjectValueChange);
+    }
+
     [Fact]
-    public Task EachQuarterIsSaidOnceAndTheFocusStays() => WithDialog(10, dialog => {
-        for (var percent = 10; percent <= 100; percent++) {
-            dialog.Report(percent);
-        }
+    public Task EachStepIsToldOnceAndTheFocusStays() => WithDialog(10, async dialog => {
+        var changes = await CountValueChanges(dialog, () => {
+            for (var percent = 10; percent <= 100; percent++) {
+                // As the pieces of a file come, several to a percent.
+                dialog.Report(percent);
+                dialog.Report(percent);
+            }
+        });
 
-        dialog.Report(100);
-
-        announcer.Messages.Should().Equal("25% done.", "50% done.", "75% done.");
+        changes.Should().Be(90, "10% was there already");
+        Bar(dialog).Value.Should().Be("100%");
         dialog.CancelButton.HasFocus.Should().BeTrue();
-        return Task.CompletedTask;
     });
 
-    // Opened at 60%, it has nothing to say of the half before it.
+    // From another thread, which the GUI thread answers in between, as it answers another program.
     [Fact]
-    public Task WhatWasPastAsItOpenedIsntSaid() => WithDialog(60, dialog => {
-        dialog.Report(61);
-        announcer.Messages.Should().BeEmpty();
+    public async Task AScreenReaderReadsEachStep() {
+        using ProgressReader reader = new();
+        await WithDialog(null, async dialog => {
+            await Task.Delay(50);
+            foreach (var percent in (int?[])[20, 40, 60, null, 80, 90]) {
+                dialog.Report(percent);
+                await Task.Delay(50);
+            }
+        });
 
-        dialog.Report(80);
-        announcer.Messages.Should().Equal("80% done.");
-        return Task.CompletedTask;
-    });
+        // Windows tells twice as the bar begins to have a percentage.
+        var read = reader.Readings.SkipWhile(static reading => reading.Value != "20%").ToList();
+        read.Select(static reading => reading.Value).Distinct().Should().Equal("20%", "40%", "60%", "80%", "90%");
+        read.Count.Should().BeLessThanOrEqualTo(6);
+        read.Should().OnlyContain(static reading => reading.Name == "Progress:");
+    }
 
     [Fact]
-    public Task WithNoPercentageTheBarMovesAndNothingIsSaid() => WithDialog(null, async dialog => {
+    public Task WithoutAPercentageTheBarMovesUntilThereIsOne() => WithDialog(null, async dialog => {
         dialog.IsIndeterminate.Should().BeTrue();
         IsMarquee(dialog).Should().BeTrue();
         Bar(dialog).Role.Should().Be(MsaaReader.RoleProgressBar);
         Bar(dialog).Name.Should().Be("Progress:");
+        (await CountValueChanges(dialog, static () => { })).Should().Be(0, "there's no value to read");
 
         dialog.Report(40);
         dialog.IsIndeterminate.Should().BeFalse();
         IsMarquee(dialog).Should().BeFalse();
         Bar(dialog).Value.Should().Be("40%");
-        announcer.Messages.Should().Equal("40% done.");
 
-        // For a moment only, it stays as it is: decoding most files takes no longer.
-        dialog.Report(null);
-        dialog.IsIndeterminate.Should().BeTrue();
-        IsMarquee(dialog).Should().BeFalse();
-        await Gui.WaitUntil(() => IsMarquee(dialog));
-
-        // Where it was before.
-        dialog.Report(40);
+        // While the file is decoded: the bar would tell of 0% if it moved again.
+        (await CountValueChanges(dialog, () => dialog.Report(null))).Should().Be(0);
         IsMarquee(dialog).Should().BeFalse();
         Bar(dialog).Value.Should().Be("40%");
-        announcer.Messages.Should().ContainSingle();
     });
 
     [Theory]
@@ -114,7 +123,7 @@ public sealed class OpeningDialogTests {
             var press = isEscape
                 ? DialogCloser.PressWhenShown(KeyPresser.Escape, DialogTimeout, "Opening dump.sql", null)
                 : Task.FromResult(true);
-            using OpeningDialog dialog = new(frame, "dump.sql", null, announcer);
+            using OpeningDialog dialog = new(frame, "dump.sql", null);
             if (!isEscape) {
                 Application.Post(dialog.Finish);
             }

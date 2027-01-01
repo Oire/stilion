@@ -1,4 +1,3 @@
-using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Dialogs;
 using WxKit;
 
@@ -15,13 +14,10 @@ internal sealed class FileOpenings {
 
     /// <summary>Files open in <paramref name="parent"/>, which the dialog is shown over.</summary>
     /// <param name="parent">The window.</param>
-    /// <param name="announcer">Says how far an opening has come.</param>
-    public FileOpenings(Window parent, IAnnouncer announcer) {
+    public FileOpenings(Window parent) {
         ArgumentNullException.ThrowIfNull(parent);
-        ArgumentNullException.ThrowIfNull(announcer);
 
         Parent = parent;
-        Announcer = announcer;
     }
 
     /// <summary>
@@ -32,9 +28,6 @@ internal sealed class FileOpenings {
 
     /// <summary>The window the files open in.</summary>
     internal Window Parent { get; }
-
-    /// <summary>Says how far an opening has come.</summary>
-    internal IAnnouncer Announcer { get; }
 
     /// <summary>How long a file may take to open before the dialog shows; tests change it.</summary>
     internal TimeSpan Delay { get; set; } = DefaultDelay;

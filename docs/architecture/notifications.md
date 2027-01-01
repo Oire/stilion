@@ -16,6 +16,14 @@ A notification is what the user may act on later rather than at once. The app ha
   couldn't be loaded again.
 - **An announcement alone** (`IAnnouncer`) for the result of what the user just did, or why it can't be done. They
   are there to hear it, and it has nothing to come back to.
+- **A progress bar alone** for how far something has come, in the window that has the focus: it's the screen reader's to
+  read, as it does in any program, and words of Stilion's own would talk over it. Stilion says only the progress that no bar
+  in the focused window shows, as the number of results of a long search. So a bar:
+  - is Windows' own (`Gauge`), named by its label or its `AccessibleName`, and gets each percentage as it comes;
+  - moves without a percentage only until there is one: as it begins or ends that, it tells of 0%, so one shown in a window
+    that isn't about it starts and stops while it's hidden (`SearchPane.ShowSearching`);
+  - can be asked for its value: work on the GUI thread leaves it free after 100 ms at the most (`ProgressReader` asks, in
+    `LargeFileOpeningTests`).
 - **The log alone** for what went wrong in the background and needs nothing from the user, such as a daily update check
   that failed.
 

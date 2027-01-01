@@ -168,7 +168,7 @@ internal sealed class FileOpening: IDisposable {
     /// <returns>Whether <see cref="CloseAsync"/> closed it, rather than the user, or the window as it went.</returns>
     private bool ShowUntilClosed() {
         try {
-            using OpeningDialog shown = new(openings.Parent, Name, Percent, openings.Announcer);
+            using OpeningDialog shown = new(openings.Parent, Name, Percent);
             dialog = shown;
             return openings.ShowDialog(shown) == StandardId.Ok;
         } finally {
