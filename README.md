@@ -1,5 +1,13 @@
 # Stilion
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="src/Stilion/Icon/stilion-logo-on-dark.svg">
+  <img src="src/Stilion/Icon/stilion-logo.svg" width="240" alt="Stilion's logo: a white stylus leaning on a blue square, with a yellow dot where it touches">
+</picture>
+
+[![.NET build](https://github.com/Oire/stilion/actions/workflows/dotnet.yml/badge.svg)](https://github.com/Oire/stilion/actions/workflows/dotnet.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+
 Stilion is a light, fast code editor for Windows. It is built for everyone who writes code, and it is
 designed from the start to work well with a screen reader such as JAWS or NVDA. Everything can be done
 from the keyboard, and your screen reader tells you what matters. Sighted people get syntax coloring, a
