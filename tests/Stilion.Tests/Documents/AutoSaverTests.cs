@@ -200,6 +200,53 @@ public sealed class AutoSaverTests: IDisposable {
         page.Document.IsModified.Should().BeFalse();
     });
 
+    // As when a dialog closes: what the loss asks for runs once the focus is back.
+    [Fact]
+    public Task SavesNothingWhenTheFocusIsBackAtOnce() => WithWindow(AutoSaveMode.OnFocusChange, async context => {
+        var path = Write("notes.txt", "first\n");
+        var page = await OpenAsync(context.Window, path);
+        Type(page, "more\n");
+        context.Window.Splitter.ShowPane();
+
+        context.Window.Explorer.Tree.SetFocus();
+        page.Editor.SetFocus();
+        await FlushPosted();
+        await context.Saver.Saving.WaitAsync(Gui.Timeout);
+
+        context.Saver.SavesTried.Should().Be(0, "the user hasn't left it");
+        File.ReadAllText(path).Should().Be("first\n");
+    });
+
+    // One dialog may come over another: only once the last is gone is it known whether the user left the document.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task SavesAfterTheDialogsThatCameByThemselvesOnlyWhatTheUserLeft(bool isBack) =>
+        WithWindow(AutoSaveMode.OnFocusChange, async context => {
+            var path = Write("notes.txt", "first\n");
+            var page = await OpenAsync(context.Window, path);
+            Type(page, "more\n");
+            context.Window.Splitter.ShowPane();
+
+            context.Saver.BeginInterruption();
+            context.Window.Explorer.Tree.SetFocus();
+            await FlushPosted();
+            context.Saver.BeginInterruption();
+            context.Saver.EndInterruption();
+            await context.Saver.Saving.WaitAsync(Gui.Timeout);
+            context.Saver.SavesTried.Should().Be(0);
+            if (isBack) {
+                page.Editor.SetFocus();
+            }
+
+            context.Saver.EndInterruption();
+            await FlushPosted();
+            await context.Saver.Saving.WaitAsync(Gui.Timeout);
+
+            context.Saver.SavesTried.Should().Be(isBack ? 0 : 1);
+            File.ReadAllText(path).Should().Be(isBack ? "first\n" : "first\nmore\n");
+        });
+
     [Fact]
     public Task SavesNothingWhenItsOff() => WithWindow(AutoSaveMode.Off, async context => {
         var path = Write("notes.txt", "first\n");

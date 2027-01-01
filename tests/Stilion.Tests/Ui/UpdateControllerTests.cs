@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
+using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Tests.Documents;
 using Oire.Stilion.Tests.Services;
 using Oire.Stilion.Ui;
@@ -8,6 +9,7 @@ using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Dialogs;
 using Oire.Stilion.Utils;
 using WxKit;
+using App = Oire.Stilion.Utils.Constants.App;
 using InteropMethods = Oire.Stilion.Interop.NativeMethods;
 
 namespace Oire.Stilion.Tests.Ui;
@@ -252,6 +254,48 @@ public sealed class UpdateControllerTests: IDisposable {
         announcer.Messages.Should().Equal(told);
         notifications.For(windows[1]).Should().HaveCount(isBack ? 0 : 1);
         windows[0].GetStatusText(StatusBarField.Message).Should().BeEmpty();
+    });
+
+    // The user went on typing until the server's answer came: they haven't left the document for the dialog.
+    [Fact]
+    public Task TheDialogDoesntSaveTheDocumentTheFocusLeavesForIt() => WithWindow(async window => {
+        Find();
+        settings.Update(settings.Current with { Files = settings.Current.Files with { AutoSave = AutoSaveMode.OnFocusChange } });
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "mine.txt");
+        await File.WriteAllTextAsync(path, "on disk\n");
+        await window.OpenAsync(path);
+        var page = window.Page;
+        Task<bool>? closing = null;
+        controller.ShowDialog = _ => {
+            // A real one, which runs what was posted while it's open.
+            closing = DialogCloser.PressWhenShown(KeyPresser.Return, TimeSpan.FromSeconds(5));
+            MessageBox.Show("An update", App.Name, MessageDialogStyle.Ok, window);
+        };
+        TaskCompletionSource answer = new();
+        updates.CheckBlocker = answer.Task;
+        var checking = controller.CheckAsync(window);
+        page.Editor.WriteText("changed ");
+        var losses = 0;
+        page.Editor.LostFocus += (_, e) => {
+            e.Skip();
+            losses++;
+        };
+
+        answer.SetResult();
+        await checking;
+
+        (await closing!).Should().BeTrue();
+        losses.Should().BePositive("or this test shows nothing");
+        page.Editor.HasFocus.Should().BeTrue();
+        window.AutoSaver.SavesTried.Should().Be(0);
+
+        // Leaving it does.
+        window.Splitter.ShowPane();
+        window.Explorer.Tree.SetFocus();
+        await Gui.WaitUntil(() => window.AutoSaver.SavesTried == 1);
+        await window.AutoSaver.Saving;
+        (await File.ReadAllTextAsync(path)).Should().Be("changed on disk\n");
     });
 
     [Fact]

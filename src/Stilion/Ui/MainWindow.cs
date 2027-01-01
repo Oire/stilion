@@ -305,17 +305,18 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         };
         // Files save themselves as the settings say, never while a question about one waits, nor while
         // the explorer moves files about, nor before a tab restored from its backup has had its file
-        // checked on disk, nor while the window asks whether to save its tabs before it closes, nor because the dialog
-        // of a file being opened, which came by itself, took the focus from the editor.
+        // checked on disk, nor while the window asks whether to save its tabs before it closes, nor while the dialog of a
+        // file being opened is shown.
         AutoSaver = new AutoSaver(Tabs, Documents, settings, Notifications, this) {
             ShowMessage = ShowMessage,
             IsOnHold = page => isHoldingForClose || DiskWatcher.HasQuestion(page) || Explorer.IsMovingItems
                 || notCheckedYet.Contains(page) || Documents.Openings.Shown is not null,
         };
-        // The save held back while that dialog had the focus, unless the user is back in the document.
-        Documents.Openings.DialogClosed += (_, focused) => {
-            if (IsOpen && Tabs.Pages.FirstOrDefault(page => ReferenceEquals(page.Editor, focused)) is { } left && !left.Editor.HasFocus) {
-                _ = AutoSaver.SaveOnFocusChangeAsync(left);
+        // That dialog comes by itself: the user hasn't left the document the focus goes from.
+        Documents.Openings.DialogShowing += (_, _) => AutoSaver.BeginInterruption();
+        Documents.Openings.DialogClosed += (_, _) => {
+            if (IsOpen) {
+                AutoSaver.EndInterruption();
             }
         };
         BoxSizer sizer = new(Orientation.Horizontal);
@@ -2286,11 +2287,18 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         }
     }
 
-    /// <summary>Whether <paramref name="window"/> is this window or inside it.</summary>
+    /// <summary>
+    /// Whether <paramref name="window"/> is this window or inside it, an open dialog over it included. One just closed is
+    /// still there until the next idle time, and may still have the focus.
+    /// </summary>
     private bool IsOwn(Window window) {
         for (Window? at = window; at is not null; at = at.Parent) {
             if (ReferenceEquals(at, this)) {
                 return true;
+            }
+
+            if (at.IsTopLevel && !at.IsShown) {
+                return false;
             }
         }
 

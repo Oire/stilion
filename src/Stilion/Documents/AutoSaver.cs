@@ -31,6 +31,12 @@ namespace Oire.Stilion.Documents;
 /// is tried again after another delay; one on focus change waits for the next focus change.
 /// </para>
 /// <para>
+/// The user has left a document only when the focus is gone from it for good, and because of something they did. As a dialog
+/// closes, the focus may come back, go and come back again in one step; and a dialog that came by itself, such as the one of
+/// a file that opens slowly, takes the focus from a user who went nowhere. So each loss is looked at once the focus has
+/// settled, and one while such a dialog is open, once that is gone (<see cref="BeginInterruption"/>).
+/// </para>
+/// <para>
 /// A save that works says nothing: the <c>*</c> leaves the tab and the title. One that fails opens no
 /// dialog: the status bar says why, and so does a notification, posted once, which tells the user and
 /// stays on the Notifications page until a save of that document works or its tab closes; the text stays,
@@ -51,6 +57,12 @@ internal sealed class AutoSaver: IDisposable {
 
     /// <summary>The pages whose save failed, each with the notification that says so, until one of their saves works.</summary>
     private readonly Dictionary<EditorPage, Notification> failed = [];
+
+    /// <summary>The pages the focus left that wait for the dialogs that came by themselves to go.</summary>
+    private readonly HashSet<EditorPage> left = [];
+
+    /// <summary>How many dialogs that came by themselves are open.</summary>
+    private int interruptions;
 
     private IDelayTimer timer;
     private readonly SerialTasks saving = new();
@@ -191,14 +203,19 @@ internal sealed class AutoSaver: IDisposable {
     }
 
     /// <summary>
-    /// The focus left <paramref name="page"/>'s editor: saves it, tidied as Save does, unless it's held.
-    /// The editor's focus event posts it, so it runs once the focus has moved.
+    /// The focus left <paramref name="page"/>'s editor: saves it, tidied as Save does, unless it's held. While a dialog
+    /// that came by itself is open, it waits for that to go (<see cref="EndInterruption"/>).
     /// </summary>
     /// <returns>A task that completes once the save is done.</returns>
     internal Task SaveOnFocusChangeAsync(EditorPage page) {
         ArgumentNullException.ThrowIfNull(page);
 
         if (isDisposed || Mode != AutoSaveMode.OnFocusChange || page.IsDisposed || !tabs.Pages.Contains(page)) {
+            return saving.Current;
+        }
+
+        if (interruptions > 0) {
+            left.Add(page);
             return saving.Current;
         }
 
@@ -209,6 +226,28 @@ internal sealed class AutoSaver: IDisposable {
 
         Run(page, tidies: true);
         return saving.Current;
+    }
+
+    /// <summary>
+    /// A dialog is about to come by itself, not as the answer to something the user just did. Until
+    /// <see cref="EndInterruption"/>, no document is saved because the focus left it. Call it before the dialog is made,
+    /// which may take the focus.
+    /// </summary>
+    internal void BeginInterruption() => interruptions++;
+
+    /// <summary>
+    /// The dialog <see cref="BeginInterruption"/> told of is gone, and the focus is where it goes on: saves the documents the
+    /// focus left meanwhile, or just before, but not one that has it again.
+    /// </summary>
+    internal void EndInterruption() {
+        interruptions--;
+        if (interruptions > 0) {
+            return;
+        }
+
+        List<EditorPage> waiting = [.. left];
+        left.Clear();
+        waiting.ForEach(SaveIfLeft);
     }
 
     /// <summary>Stops the timer and follows nothing more.</summary>
@@ -227,6 +266,7 @@ internal sealed class AutoSaver: IDisposable {
         timer.Elapsed -= OnElapsed;
         timer.Dispose();
         due.Clear();
+        left.Clear();
         failed.Clear();
     }
 
@@ -251,6 +291,11 @@ internal sealed class AutoSaver: IDisposable {
     /// </summary>
     private async Task SaveAsync(EditorPage page, bool tidies) {
         if (isDisposed || page.IsDisposed || !tabs.Pages.Contains(page) || !documents.CanSaveAutomatically(page)) {
+            return;
+        }
+
+        if (tidies && interruptions > 0) {
+            left.Add(page);
             return;
         }
 
@@ -304,8 +349,15 @@ internal sealed class AutoSaver: IDisposable {
 
             // Once the focus has gone where it's going, a dialog over the window included; not at all
             // when the application is exiting.
-            Application.TryPost(() => _ = SaveOnFocusChangeAsync(page));
+            Application.TryPost(() => SaveIfLeft(page));
         };
+    }
+
+    /// <summary>Saves <paramref name="page"/>, which the focus left (<see cref="SaveOnFocusChangeAsync"/>), unless it's back.</summary>
+    private void SaveIfLeft(EditorPage page) {
+        if (!page.IsDisposed && !page.Editor.HasFocus) {
+            _ = SaveOnFocusChangeAsync(page);
+        }
     }
 
     private void OnPageAdded(object? sender, EditorPage page) => Follow(page);

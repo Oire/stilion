@@ -149,6 +149,7 @@ internal sealed class FileOpening: IDisposable {
         TaskCompletionSource closed = new();
         closing = closed;
         openings.Shown = this;
+        openings.NoteShowing();
         try {
             if (ShowUntilClosed() || openings.Parent.IsDisposed) {
                 return;
@@ -160,7 +161,7 @@ internal sealed class FileOpening: IDisposable {
         } finally {
             // What waits for it goes on now, in this turn.
             closed.SetResult();
-            openings.NoteClosed(focused);
+            openings.NoteClosed();
         }
     }
 

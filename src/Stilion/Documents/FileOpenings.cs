@@ -42,13 +42,21 @@ internal sealed class FileOpenings {
     internal Action<Window?> GiveFocusBack { get; set; } = static focused => focused?.SetFocus();
 
     /// <summary>
-    /// Raised once the dialog is gone, and what the file's opening went on with is done, with what had the focus before the
-    /// dialog, null for nothing: it may have it again, or not.
+    /// Raised before the dialog is made, which takes the focus, each time one is to show. <see cref="DialogClosed"/> follows.
     /// </summary>
-    public event EventHandler<Window?>? DialogClosed;
+    public event EventHandler? DialogShowing;
+
+    /// <summary>
+    /// Raised once the dialog is gone, and what the file's opening went on with is done, such as a question: what had the
+    /// focus before the dialog may have it again, or not.
+    /// </summary>
+    public event EventHandler? DialogClosed;
+
+    /// <summary>Raises <see cref="DialogShowing"/>.</summary>
+    internal void NoteShowing() => DialogShowing?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Raises <see cref="DialogClosed"/>.</summary>
-    internal void NoteClosed(Window? focused) => DialogClosed?.Invoke(this, focused);
+    internal void NoteClosed() => DialogClosed?.Invoke(this, EventArgs.Empty);
 
     /// <summary>
     /// Begins opening the file named <paramref name="name"/>, whose dialog shows once it takes longer than

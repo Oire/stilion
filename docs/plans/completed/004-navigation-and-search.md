@@ -716,6 +716,8 @@ after it, for every slow file.
   question, last, after every window's other tabs, and nothing waits for them, nor the command line; with too little
   memory free, one without unsaved changes stays closed, which is said.
 - [x] the dialog doesn't trigger auto save on focus change, nor change what F4 and Quick Open say and do
+  ➕ 2027-01-01: nor as it closes, when the focus comes back in two steps, nor through the question or the message that may
+  follow it. The update's dialog, which comes once a server answers, doesn't either.
 - [x] tests: under and over a second, percentages and the indeterminate bar, canceling at each stage, a failure while it
   shows, the warning's words and choices, MSAA names and values, announcements; the size refused
 - [x] validation commands pass

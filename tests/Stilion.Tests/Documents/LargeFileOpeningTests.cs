@@ -12,6 +12,7 @@ using Oire.Stilion.Tests.Ui.Dialogs;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Dialogs;
 using WxKit;
+using App = Oire.Stilion.Utils.Constants.App;
 
 namespace Oire.Stilion.Tests.Documents;
 
@@ -67,6 +68,22 @@ public sealed class LargeFileOpeningTests: IDisposable {
     private static async Task<OpeningDialog> WaitForDialog(MainWindow window) {
         await Gui.WaitUntil(() => window.Documents.Openings.Shown?.Dialog is { IsModal: true });
         return window.Documents.Openings.Shown!.Dialog!;
+    }
+
+    /// <summary>Opens <paramref name="path"/> without the dialog, however long the computer takes to read it.</summary>
+    private static async Task OpenAtOnce(MainWindow window, string path) {
+        var delay = window.Documents.Openings.Delay;
+        window.Documents.Openings.Delay = TimeSpan.FromSeconds(30);
+        await window.OpenAsync(path);
+        window.Documents.Openings.Delay = delay;
+    }
+
+    /// <summary>Lets everything posted before it run, what follows from a lost focus above all, and the saves it began end.</summary>
+    private static async Task FinishSaves(MainWindow window) {
+        TaskCompletionSource posted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Application.Post(posted.SetResult);
+        await posted.Task;
+        await window.AutoSaver.Saving;
     }
 
     /// <summary>Answers each question with <paramref name="answer"/>, keeping its words.</summary>
@@ -414,26 +431,124 @@ public sealed class LargeFileOpeningTests: IDisposable {
         settings.Update(settings.Current with { Files = settings.Current.Files with { AutoSave = AutoSaveMode.OnFocusChange } });
         return WithWindow(async (window, workspace) => {
             var mine = WriteFile("mine.txt", "on disk\n");
-            await window.OpenAsync(mine);
+            await OpenAtOnce(window, mine);
             var page = window.Page;
             page.Editor.WriteText("changed ");
             var opening = window.Documents.OpenAsync(workspace, WriteFile("slow.txt", "slow\n"));
             var dialog = await WaitForDialog(window);
             page.Editor.HasFocus.Should().BeFalse();
-            await Task.Delay(100, TestContext.Current.CancellationToken);
 
-            await window.AutoSaver.Saving;
+            await FinishSaves(window);
             window.AutoSaver.SavesTried.Should().Be(0);
             File.ReadAllText(mine).Should().Be("on disk\n");
 
             ButtonClicker.Click(dialog, dialog.CancelButton);
             await opening;
             page.Editor.HasFocus.Should().BeTrue();
+            await FinishSaves(window);
             window.AutoSaver.SavesTried.Should().Be(0, "the user is back in it");
 
             // Leaving it does.
             window.Splitter.ShowPane();
             window.Explorer.Tree.SetFocus();
+            await Gui.WaitUntil(() => window.AutoSaver.SavesTried == 1);
+            await window.AutoSaver.Saving;
+            File.ReadAllText(mine).Should().Be("changed on disk\n");
+        }, settings);
+    }
+
+    // As its dialog closes, the focus comes back to the editor, goes and comes back again. What the last loss asks for runs
+    // after that, when the user may have typed already.
+    [Fact]
+    public Task TheDialogDoesntSaveTheDocumentItOpened() {
+        SettingsService settings = new(TestFolders.ForRun());
+        settings.Update(settings.Current with { Files = settings.Current.Files with { AutoSave = AutoSaveMode.OnFocusChange } });
+        return WithWindow(async (window, workspace) => {
+            var path = WriteFile("slow.txt", "on disk\n");
+            var opening = window.Documents.OpenAsync(workspace, path);
+            await WaitForDialog(window);
+            workspace.Release();
+            await opening;
+
+            window.Page.Editor.WriteText("changed ");
+            window.Page.Editor.HasFocus.Should().BeTrue();
+            await FinishSaves(window);
+
+            window.AutoSaver.SavesTried.Should().Be(0);
+            File.ReadAllText(path).Should().Be("on disk\n");
+        }, settings);
+    }
+
+    // It comes by itself too: the file took long to read.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task WhatFollowsTheDialogDoesntSaveTheDocumentEither(bool isMessage) {
+        SettingsService settings = new(TestFolders.ForRun());
+        settings.Update(settings.Current with { Files = settings.Current.Files with { AutoSave = AutoSaveMode.OnFocusChange } });
+        return WithWindow(async (window, workspace) => {
+            var mine = WriteFile("mine.txt", "on disk\n");
+            await OpenAtOnce(window, mine);
+            var page = window.Page;
+            page.Editor.WriteText("changed ");
+            Task<bool>? closing = null;
+            if (isMessage) {
+                workspace.ReadFailure = new WorkspaceException(WorkspaceError.Other, mine, "Reading fails in this test.");
+                window.ShowError = message => {
+                    errors.Add(message);
+                    ShowUntilEscape(message);
+                };
+            } else {
+                window.Documents.Ask = question => {
+                    asked.Add(question.Text);
+                    ShowUntilEscape(question.Text);
+                    return false;
+                };
+            }
+
+            // A real one, which runs what was posted while it's open.
+            void ShowUntilEscape(string text) {
+                closing = DialogCloser.PressWhenShown(KeyPresser.Return, TimeSpan.FromSeconds(5));
+                MessageBox.Show(text, App.Name, MessageDialogStyle.Ok, window);
+            }
+
+            var opening = window.Documents.OpenAsync(workspace, WriteFile("a.bin", "this is text \0 and there is more of it\n"));
+            await WaitForDialog(window);
+            workspace.Release();
+            (await opening).Should().BeNull();
+
+            (isMessage ? errors : asked).Should().ContainSingle();
+            (await closing!).Should().BeTrue();
+            page.Editor.HasFocus.Should().BeTrue();
+            await FinishSaves(window);
+            window.AutoSaver.SavesTried.Should().Be(0);
+            File.ReadAllText(mine).Should().Be("on disk\n");
+        }, settings);
+    }
+
+    // The user went to the explorer just as the dialog came: what leaving the document asked for runs once it's shown.
+    [Fact]
+    public Task ADocumentLeftJustBeforeTheDialogIsSavedAfterIt() {
+        SettingsService settings = new(TestFolders.ForRun());
+        settings.Update(settings.Current with { Files = settings.Current.Files with { AutoSave = AutoSaveMode.OnFocusChange } });
+        return WithWindow(async (window, workspace) => {
+            var mine = WriteFile("mine.txt", "on disk\n");
+            await OpenAtOnce(window, mine);
+            window.Page.Editor.WriteText("changed ");
+            window.Splitter.ShowPane();
+            var opening = window.Documents.OpenAsync(workspace, WriteFile("slow.txt", "slow\n"), () => {
+                // Asked just before the dialog is made, in the same turn.
+                window.Explorer.Tree.SetFocus();
+                return true;
+            });
+            var dialog = await WaitForDialog(window);
+            await FinishSaves(window);
+            window.AutoSaver.SavesTried.Should().Be(0);
+
+            ButtonClicker.Click(dialog, dialog.CancelButton);
+            await opening;
+            window.Explorer.Tree.HasFocus.Should().BeTrue();
+
             await Gui.WaitUntil(() => window.AutoSaver.SavesTried == 1);
             await window.AutoSaver.Saving;
             File.ReadAllText(mine).Should().Be("changed on disk\n");
@@ -447,7 +562,7 @@ public sealed class LargeFileOpeningTests: IDisposable {
         settings.Update(settings.Current with { Files = settings.Current.Files with { AutoSave = AutoSaveMode.OnFocusChange } });
         return WithWindow(async (window, workspace) => {
             var mine = WriteFile("mine.txt", "on disk\n");
-            await window.OpenAsync(mine);
+            await OpenAtOnce(window, mine);
             window.Page.Editor.WriteText("changed ");
             var opening = window.Documents.OpenAsync(workspace, WriteFile("slow.txt", "slow\n"));
             await WaitForDialog(window);

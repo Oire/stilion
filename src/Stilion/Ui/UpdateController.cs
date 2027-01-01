@@ -208,6 +208,8 @@ internal sealed class UpdateController {
         }
 
         isShowing = true;
+        // The answer of a server may take long, and the user goes on typing meanwhile.
+        window.AutoSaver.BeginInterruption();
         try {
             using UpdateDialog dialog = new(
                 window,
@@ -226,6 +228,9 @@ internal sealed class UpdateController {
             }
         } finally {
             isShowing = false;
+            if (window.IsOpen) {
+                window.AutoSaver.EndInterruption();
+            }
         }
     }
 

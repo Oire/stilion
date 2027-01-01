@@ -33,10 +33,11 @@ these files.
     showing, by how long each takes; while the file is decoded, and before anything arrives, there's none. Its title names the
     file, and its bar tells how far it has come, which the screen reader reads by itself, so nothing else says either.
   - **The dialog comes by itself, so nothing may take it for something the user did.** Auto save waits while it's shown, and
-    saves the document left only if the focus isn't back in it. Close it (`CloseAsync`) before any question, message or
-    change of focus: what awaits that goes on in the same turn as the window comes back. Ask `isWanted` before that,
-    while the dialog still has the focus: `SearchController` notes there whether the editor has it, and the screen reader
-    reads an editor the focus comes back to by itself.
+    the save on leaving a document also for a question or a message that follows it: then it's saved only if the focus
+    isn't back in it ("Auto save", below). Close it (`CloseAsync`) before any question, message or change of focus: what
+    awaits that goes on in the same turn as the window comes back. Ask `isWanted` before that, while the dialog still has
+    the focus: `SearchController` notes there whether the editor has it, and the screen reader reads an editor the focus
+    comes back to by itself.
   - **What a document knows of its file never runs ahead of the text shown.** A save writes without asking over a file that
     still holds `Document.DiskContent`, so that is set only once the text is in, for a file opened, reopened, restored or
     loaded again. Until then it's null, or for a file loaded again what the text shown was read from. Whatever fails in
@@ -120,7 +121,11 @@ these files.
   and a failure is told once, on the status bar and in a notification (`NotificationCenter`), which goes once
   the file is saved or its tab closes. It reads the file first
   and never writes over one changed or gone since the app read or wrote it (the disk check then
-  asks), nor saves a tab restored from its backup before that tab's file is checked.
+  asks), nor saves a tab restored from its backup before that tab's file is checked. **A lost focus isn't a document left**:
+  as a dialog closes, its window gives the focus back, takes it and gives it again in one step, so each loss is looked at
+  once the focus has settled, and nothing is saved when it's back. Whatever shows a dialog that comes by itself, rather than
+  at once after a command, calls `BeginInterruption` before making it and `EndInterruption` once it's gone, as the update's
+  and the one of a file that opens slowly do. The question about a file changed on disk holds that file's document by itself.
 - **Changes on disk.** The explorer (`ExplorerPane`) loads a folder on its first expansion
   (`IWorkspace.ListAsync`) and follows its watch item by item: never rebuilding the tree nor moving
   the expansion, the selection or the focus, except a selected item gone, whose neighbor is said.
