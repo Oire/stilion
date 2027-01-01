@@ -17,7 +17,7 @@ The app is called Stilion, after *stilus*, the Roman writing tool that wrote wit
 the wax out with the other; a stylus also makes braille dots by hand. The word itself is coined. Its
 only command is `stilion`, on Windows and on the remote side alike, with no short form. Plume, Tengwa,
 Levitas, Ogma and Scriptum were considered and dropped for clashes with existing products or Tolkien's
-estate, and Punctum, the first name, after a trademark search (see Phase 2 below).
+estate, and Punctum, the first name, in Phase 2 (see below).
 
 ## Overview
 
@@ -63,9 +63,8 @@ v1 does five things:
   repository ready to go public, the bottom pane with notifications, the catalogs and the interface in
   French, German, Russian, Ukrainian and Hebrew (right to left), the `stilion` command, the installer
   (Inno Setup, as Ondine), NetSparkle updates, installers built by hand as 1.0.0.N and not distributed.
-  Note: the app was called Punctum until 2026-12-23. The trademark search (`docs/release/trademark-search.md`)
-  found close marks in software, so the user chose the new name, Stilion, and everything was renamed. The
-  repository is now `github.com/Oire/stilion`. The completed plans keep the old name, as they do the old
+  Note: the app was called Punctum until 2026-12-23, when the user chose the new name, Stilion, and everything was
+  renamed. The repository is now `github.com/Oire/stilion`. The completed plans keep the old name, as they do the old
   phase numbers.
   Done, and checked with an installed copy on 2026-12-23: the installer, a real update and a Windows notification.
   What is left to check by hand is in the plan's Post-completion.
