@@ -36,6 +36,9 @@ internal sealed class SearchResultNode {
     /// <summary>The path of the folder the file is in, from the folder searched; empty for that one itself.</summary>
     public string Folder { get; }
 
+    /// <summary>The names of the folders the file is in, from the folder searched down, which put it in its place.</summary>
+    public IReadOnlyList<string> Folders { get; init; } = [];
+
     /// <summary>The match; null for a file.</summary>
     public SearchMatch? Match { get; }
 
@@ -61,6 +64,27 @@ internal sealed class SearchResultNode {
         SearchResultNode node = new(this, match);
         matches.Add(node);
         return node;
+    }
+
+    /// <summary>
+    /// The order of two files, as the explorer shows them, all its folders open (<see cref="ExplorerNode.Compare"/>): what is
+    /// in a folder's folders comes before its files. 0 only for the same path.
+    /// </summary>
+    public static int Compare(SearchResultNode first, SearchResultNode second) {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+
+        var shared = Math.Min(first.Folders.Count, second.Folders.Count);
+        for (var level = 0; level < shared; level++) {
+            if (ExplorerNode.CompareNames(first.Folders[level], second.Folders[level]) is not 0 and var byFolder) {
+                return byFolder;
+            }
+        }
+
+        // The deeper one is in a folder beside the other.
+        return first.Folders.Count == second.Folders.Count
+            ? ExplorerNode.CompareNames(first.Name, second.Name)
+            : second.Folders.Count - first.Folders.Count;
     }
 
     /// <summary>Which of the file's matches <paramref name="match"/> is, counted from 0; -1 for none of them.</summary>

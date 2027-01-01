@@ -255,14 +255,17 @@ public sealed class SearchResultsSilenceTests {
                 var file = search.Pane.Results.Files[0];
                 var selected = search.Tree.Selection;
                 run!.Find("b.cs", 1);
-                await search.WaitForFiles(2);
+                // Its place is just before the user's file.
+                run.Find("0.cs", 1);
+                await search.WaitForFiles(3);
+                search.FileTexts.Should().Equal("0.cs, 1 result", "a.cs, 2 results", "b.cs, 1 result");
                 if (!isOnMatch) {
                     // More of the file the user is on.
                     run.Find("a.cs", 3, line: 10);
                     await Gui.WaitUntil(() => file.Matches.Count == 5);
                 }
 
-                run.End(6, 2);
+                run.End(7, 3);
                 await search.WaitForEnd();
                 search.Tree.HasFocus.Should().BeTrue();
                 search.Tree.Selection.Should().Be(selected);

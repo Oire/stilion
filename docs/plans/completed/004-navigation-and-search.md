@@ -433,7 +433,7 @@ The bottom pane this task used to add came with Phase 2.
   the preview trimmed of its leading whitespace), file roots collapsed. Filling the tree never moves
   the focus or the tree's selection (insert with `AppendItem`, never select, `Freeze` and `Thaw` per
   batch).
-  ➕ Files stay in the order ripgrep found them, which is the results' order. The next batch is asked for only once one is
+  ➕ (Until Task 14) Files stay in the order ripgrep found them, which is the results' order. The next batch is asked for only once one is
   shown, so the window takes keys in between. The count of the file the user is on waits until they leave it, since a
   screen reader reads its new name. As a new search clears the tree, the selection goes first: wxWidgets would select the
   neighbors of the deleted item, and give the tree the focus. More than 500 files go in parts.
@@ -751,6 +751,8 @@ one counts.
   items as the file is opened, work on the tree goes in turns of 15 ms, and an empty tree takes the place of one with many
   results, which goes out of sight. `SearchResultTree` has the tree, out of `SearchPane`. In a test with a listener as slow
   as JAWS, 20,000 results in one file take under 0.1 seconds, and those in 2,000 files under one.
+- [x] ➕ 2027-01-01: files are in the order of their paths, as the explorer sorts, each put in its place as it comes, silently;
+  F4 follows that order. Not through ripgrep's `--sort`, which searches on one thread.
 
 ## Technical details
 

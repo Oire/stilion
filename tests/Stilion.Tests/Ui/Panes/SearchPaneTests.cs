@@ -274,15 +274,15 @@ public sealed class SearchPaneTests {
         search.Open();
         var run = await search.PressEnter();
         run.Find([
+            new SearchFileResult(".gitignore", [new SearchMatch(".gitignore", 1, 1, 3, "red")]),
             new SearchFileResult(@"src\App\Program.cs", [
                 new SearchMatch(@"src\App\Program.cs", 12, 9, 3, "        var red = 1;  "),
                 new SearchMatch(@"src\App\Program.cs", 30, 1, 0, "  "),
             ]),
-            new SearchFileResult(".gitignore", [new SearchMatch(".gitignore", 1, 1, 3, "red")]),
         ]);
         await search.WaitForFiles(2);
 
-        // In the order found, not by name: they stay where the user found them.
+        // By path: what is in a folder comes before the files beside it.
         search.FileTexts.Should().Equal(@"Program.cs, src\App, 2 results", ".gitignore, 1 result");
         var program = search.Pane.Results.Files[0];
         search.Tree.IsExpanded(program.Item!.Value).Should().BeFalse();

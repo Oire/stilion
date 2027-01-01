@@ -2,8 +2,10 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Workspaces;
+using Oire.Stilion.Utils.Constants;
 using WxKit;
 using static Oire.Stilion.Utils.Translation;
+using InteropMethods = Oire.Stilion.Interop.NativeMethods;
 using RightToLeftText = Oire.Stilion.Utils.RightToLeftText;
 
 namespace Oire.Stilion.Ui.Panes;
@@ -15,9 +17,10 @@ namespace Oire.Stilion.Ui.Panes;
 /// <remarks>
 /// <para>
 /// The tree fills while the user is anywhere, the tree itself included, so results move neither the focus nor the
-/// selection, and nothing of them is said. Files come in the order ripgrep found them, and stay where they are. A file's
-/// text has the count of its matches, which may still grow: while the user is on that file, the text waits until they
-/// leave it (<see cref="ShowCount"/>), since a screen reader says the new name of what has the focus.
+/// selection, and nothing of them is said. ripgrep finds the files in no particular order, so each goes into its place as
+/// it comes, by its path as the explorer sorts (<see cref="SearchResultNode.Compare"/>). A file's text has the count of its
+/// matches, which may still grow: while the user is on that file, the text waits until they leave it
+/// (<see cref="ShowCount"/>), since a screen reader says the new name of what has the focus.
 /// </para>
 /// <para>
 /// A screen reader hears of every item made or removed, each of which then takes up to half a millisecond. So a file's
@@ -39,6 +42,9 @@ internal sealed class SearchResultTree {
     /// tree takes its place.
     /// </summary>
     internal const int RemovedAtOnce = 50;
+
+    /// <summary>Compares two files by their places.</summary>
+    private static readonly Comparer<SearchResultNode> PathOrder = Comparer<SearchResultNode>.Create(SearchResultNode.Compare);
 
     private readonly Window parent;
 
@@ -161,8 +167,8 @@ internal sealed class SearchResultTree {
     }
 
     /// <summary>
-    /// Adds what a search found since its last results: each new file after the others, and the new matches of a file there
-    /// already after its others. <see cref="Files"/> has them at once.
+    /// Adds what a search found since its last results: each new file in its place among the others, and the new matches of a
+    /// file there already after its others. <see cref="Files"/> has them at once.
     /// </summary>
     /// <param name="workspace">The workspace searched, which splits the paths.</param>
     /// <param name="found">The files and their new matches.</param>
@@ -174,8 +180,9 @@ internal sealed class SearchResultTree {
         Build();
         foreach (var result in found) {
             if (!filesByPath.TryGetValue(result.Path, out var file)) {
-                file = new SearchResultNode(result.Path, workspace.GetName(result.Path), workspace.GetParent(result.Path) ?? String.Empty);
-                files.Add(file);
+                var folder = workspace.GetParent(result.Path) ?? String.Empty;
+                file = new SearchResultNode(result.Path, workspace.GetName(result.Path), folder) { Folders = Split(workspace, folder) };
+                files.Insert(~files.BinarySearch(file, PathOrder), file);
                 filesByPath.Add(result.Path, file);
             }
 
@@ -254,14 +261,7 @@ internal sealed class SearchResultTree {
             return there;
         }
 
-        if (node.File is not { } file) {
-            // Those found before it come first.
-            while (node.Item is null && ShowNextFile()) { }
-
-            return node.Item ?? throw new ArgumentException("The file isn't among the results.", nameof(node));
-        }
-
-        return ShowMatch(file, file.IndexOf(node));
+        return node.File is { } file ? ShowMatch(file, file.IndexOf(node)) : ShowFile(node);
     }
 
     /// <summary>
@@ -283,6 +283,17 @@ internal sealed class SearchResultTree {
             // TRANSLATORS: A file in the results of a search: {0} is its name, {1} the folder it's in, {2} how many
             // matches it has.
             : _n("{0}, {1}, {2} result", "{0}, {1}, {2} results", count, node.Name, node.Folder, text));
+    }
+
+    /// <summary>The names of the folders on the way to <paramref name="folder"/>, from the folder searched down.</summary>
+    private static List<string> Split(IWorkspace workspace, string folder) {
+        List<string> names = [];
+        for (var rest = folder; !String.IsNullOrEmpty(rest); rest = workspace.GetParent(rest)) {
+            names.Add(workspace.GetName(rest));
+        }
+
+        names.Reverse();
+        return names;
     }
 
     private TreeCtrl MakeTree() {
@@ -352,12 +363,21 @@ internal sealed class SearchResultTree {
             return TurnRunner.RunFor(RemoveNext);
         }
 
-        // The user's item, or the match they opened last, stays in sight as others come above it.
+        // What is shown stays where it is as others come above it, but for the first one, whose place is theirs. The user's item,
+        // or the match they opened last, stays in sight even then.
+        var window = Tree.NativeHandle;
+        var first = InteropMethods.SendMessage(window, TreeView.GetNextItem, TreeView.FirstVisible, 0);
+        var isAtTop = first == InteropMethods.SendMessage(window, TreeView.GetNextItem, TreeView.Root, 0);
         var place = highlighted?.Item ?? Tree.Selection;
         var wasVisible = place is { } before && Tree.IsVisible(before);
         bool isMore;
         using (Tree.Freeze()) {
             isMore = TurnRunner.RunFor(ShowNext);
+        }
+
+        // Windows itself may be some rows off.
+        if (!isAtTop && first != InteropMethods.SendMessage(window, TreeView.GetNextItem, TreeView.FirstVisible, 0)) {
+            InteropMethods.SendMessage(window, TreeView.SelectItem, TreeView.FirstVisible, first);
         }
 
         if (wasVisible && place is { } after && !Tree.IsVisible(after)) {
@@ -405,9 +425,7 @@ internal sealed class SearchResultTree {
         }
 
         if (file.Item is null) {
-            var item = Tree!.AppendItem(Tree.RootItem ?? Tree.AddRoot(String.Empty), TextOf(file), data: file);
-            file.Item = item;
-            Tree.SetItemHasChildren(item, true);
+            ShowFile(file);
         } else {
             ShowCount(file);
             if (file.IsOpened && !filling.Contains(file)) {
@@ -420,6 +438,27 @@ internal sealed class SearchResultTree {
         }
 
         return true;
+    }
+
+    /// <summary>Gives <paramref name="file"/> its item, after the nearest file before it that has one.</summary>
+    private TreeItemId ShowFile(SearchResultNode file) {
+        var previous = files.BinarySearch(file, PathOrder) - 1;
+        if (previous < -1) {
+            throw new ArgumentException("The file isn't among the results.", nameof(file));
+        }
+
+        while (previous >= 0 && files[previous].Item is null) {
+            previous--;
+        }
+
+        var root = Tree!.RootItem ?? Tree.AddRoot(String.Empty);
+        var item = previous < 0
+            ? Tree.PrependItem(root, TextOf(file), data: file)
+            : Tree.InsertItem(root, files[previous].Item!.Value, TextOf(file), data: file);
+        file.Item = item;
+        // Opened, it gets them.
+        Tree.SetItemHasChildren(item, true);
+        return item;
     }
 
     /// <summary>The item of <paramref name="file"/>'s match at <paramref name="index"/>, made after those before it that have one.</summary>
@@ -533,7 +572,10 @@ internal sealed class SearchResultTree {
             return;
         }
 
-        Tree.SetItemText(file.Item!.Value, TextOf(file));
+        var (item, text) = (file.Item!.Value, TextOf(file));
+        if (!String.Equals(Tree.GetItemText(item), text, StringComparison.Ordinal)) {
+            Tree.SetItemText(item, text);
+        }
     }
 
     /// <summary>The user left the item they were on, or the tree: the count that waited for that is shown.</summary>

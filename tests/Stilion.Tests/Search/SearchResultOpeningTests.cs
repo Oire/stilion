@@ -26,16 +26,18 @@ public sealed class SearchResultOpeningTests {
 
     /// <summary>The files searched, by name.</summary>
     private static readonly Dictionary<string, string> Files = new() {
-        ["a.cs"] = "one\n  red and red\n",
+        [@"src\a.cs"] = "one\n  red and red\n",
         ["b.cs"] = "red\n",
-        [@"src\c.cs"] = "// none\n// none\nvar red = 1;\n",
+        ["c.cs"] = "// none\n// none\nvar red = 1;\n",
     };
 
     /// <summary>What the search finds in <see cref="Files"/>, in the tree's order.</summary>
     private static readonly SearchFileResult[] Found = [
-        new("a.cs", [new SearchMatch("a.cs", 2, 3, 3, "  red and red"), new SearchMatch("a.cs", 2, 11, 3, "  red and red")]),
+        new(@"src\a.cs", [
+            new SearchMatch(@"src\a.cs", 2, 3, 3, "  red and red"), new SearchMatch(@"src\a.cs", 2, 11, 3, "  red and red"),
+        ]),
         new("b.cs", [new SearchMatch("b.cs", 1, 1, 3, "red")]),
-        new(@"src\c.cs", [new SearchMatch(@"src\c.cs", 3, 5, 3, "var red = 1;")]),
+        new("c.cs", [new SearchMatch("c.cs", 3, 5, 3, "var red = 1;")]),
     ];
 
     /// <summary>Runs <paramref name="body"/> with a window whose search page searches a folder of <paramref name="files"/>.</summary>
@@ -90,7 +92,7 @@ public sealed class SearchResultOpeningTests {
 
         await KeyPresser.Post(search.Tree.NativeHandle, KeyPresser.Return, () => search.Window.Editor.SelectionLength > 0);
 
-        Shown(search).Should().Be(("c.cs", "red", Files[@"src\c.cs"].IndexOf("red", StringComparison.Ordinal)));
+        Shown(search).Should().Be(("c.cs", "red", Files["c.cs"].IndexOf("red", StringComparison.Ordinal)));
         search.Window.Editor.HasFocus.Should().BeTrue();
         search.Pane.Results.Selected.Should().BeSameAs(match);
         search.Announcer.Messages.Should().BeEmpty("the screen reader reads the selection by itself");
@@ -426,7 +428,7 @@ public sealed class SearchResultOpeningTests {
         search.Pane.Results.Selected!.Name.Should().Be("b.cs");
 
         // Nor does what went wrong with it.
-        File.Delete(Path.Combine(search.Workspace.Root, "a.cs"));
+        File.Delete(Path.Combine(search.Workspace.Root, "src", "a.cs"));
         reading = Hold(search, "a.cs");
         slow = Previous(search);
         await Next(search);

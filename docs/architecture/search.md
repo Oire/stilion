@@ -80,9 +80,11 @@ SHA-256 of each platform's archive. `scripts/Tools.psm1` explains its fields. `s
 `SearchPane` has the fields, `SearchResultTree` the results and their tree, and `SearchController` runs the search and says
 how it ended, once. It's a page of the panel; `notifications.md` has the rules for those.
 
-- **Results never move the focus or the selection.** Filling the tree is silent, wherever the focus is: items are only
-  added at the end, in the order ripgrep found them, and stay where they are. `SearchResultsSilenceTests` listen on MSAA
-  and UI Automation.
+- **Results never move the focus or the selection.** Filling the tree is silent, wherever the focus is, and the item the
+  user is on stays in sight as others come above it. `SearchResultsSilenceTests` listen on MSAA and UI Automation.
+- **Files are in the order of their paths, as the explorer sorts** (`SearchResultNode.Compare`), which F4 follows. ripgrep
+  finds them in any order, several at a time, so each goes into its place as it comes. Not with ripgrep's `--sort`, which
+  makes it search on one thread.
 - **Take the selection off before emptying a tree** (`TreeCtrl.Unselect`). As the selected item goes, wxWidgets selects its
   neighbors one after the other, which a screen reader reads, and `DeleteAllItems` gives the tree the focus, wherever that
   was (wxWidgets/wxWidgets#15556).

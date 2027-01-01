@@ -222,7 +222,8 @@ Press Enter in any field to start. Results come into the Results list as they ar
 read them. Your screen reader says how many there are at the end, such as "12 results in 3 files." Searching for
 something else, or hiding the panel, stops the search under way, and a search stops at 20,000 results.
 
-The results are a tree: a file, with its folder and its number of results, then the lines found in it.
+The results are a tree: a file, with its folder and its number of results, then the lines found in it. Files are in the
+same order as in the explorer.
 
 - On a file, Enter or Right Arrow opens its list of lines.
 - On a line, Enter goes to that place in the editor, with the text found selected.

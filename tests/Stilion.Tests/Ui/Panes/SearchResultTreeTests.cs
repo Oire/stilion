@@ -173,6 +173,70 @@ public sealed class SearchResultTreeTests {
         search.Tree.GetChildrenCount(search.Pane.Results.Files[2].Item!.Value).Should().Be(0);
     });
 
+    /// <summary>A file with a match on its first line.</summary>
+    private static SearchFileResult FileOf(string path) => new(path, [new SearchMatch(path, 1, 1, 3, "red")]);
+
+    // As the explorer would show them with every folder open: a folder before the files beside it, names without letter case,
+    // their numbers as numbers.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(100)]
+    public Task EachFileGoesIntoItsPlaceByPath(int batchSize) => SearchWindow.Run(async search => {
+        string[] paths = [
+            @".github\workflows\ci.yml", @"Docs\guide.md", @"src\App\Ui\a.cs", @"src\App\B.cs", @"src\App\program.cs",
+            @"src\App.Tests\a.cs", @"src\a.cs", @"src\file2.cs", @"src\File10.cs", ".gitignore", "a.txt", "README.md", "z.txt",
+        ];
+        search.Open();
+        var results = search.Pane.Results;
+        // Always the same, so a failure comes again.
+        Random random = new(7);
+
+        foreach (var batch in paths.OrderBy(_ => random.Next()).Chunk(batchSize)) {
+            await results.AppendAsync(search.Workspace, [.. batch.Select(FileOf)]);
+        }
+
+        results.Files.Select(static file => file.Path).Should().Equal(paths);
+        search.FileTexts.Should().Equal(results.Files.Select(SearchResultTree.TextOf));
+        // F4's order is the tree's.
+        var match = results.FindMatch(null, forward: true).Match;
+        foreach (var path in paths) {
+            match!.Path.Should().Be(path);
+            match = results.FindMatch(match, forward: true).Match;
+        }
+
+        match!.Path.Should().Be(paths[0]);
+    });
+
+    [Fact]
+    public Task FilesThatComeBeforeTheUsersLeaveItWhereItIs() => SearchWindow.Run(async search => {
+        search.Open();
+        var results = search.Pane.Results;
+        await results.AppendAsync(search.Workspace, [.. Enumerable.Range(0, 50).Select(static file => FileOf($"m{file}.cs"))]);
+        var tree = search.Tree;
+        tree.SetFocus();
+        // Scrolled down, as by the user's keys.
+        tree.SelectItem(results.Files[30].Item!.Value);
+        tree.SelectItem(results.Files[28].Item!.Value);
+        var selected = tree.Selection!.Value;
+        var bounds = tree.GetBoundingRect(selected, true);
+
+        await results.AppendAsync(search.Workspace, [.. Enumerable.Range(0, 60).Select(static file => FileOf($"a{file}.cs"))]);
+
+        tree.Selection.Should().Be(selected);
+        tree.GetItemText(selected).Should().Be("m28.cs, 1 result");
+        tree.GetBoundingRect(selected, true).Should().Be(bounds);
+        results.Selected!.Name.Should().Be("m28.cs");
+        tree.HasFocus.Should().BeTrue();
+
+        // At the top, where Windows shows what comes first.
+        tree.SelectItem(results.Files[0].Item!.Value);
+        selected = tree.Selection!.Value;
+        await results.AppendAsync(search.Workspace, [.. Enumerable.Range(0, 60).Select(static file => FileOf($"0-{file}.txt"))]);
+        tree.Selection.Should().Be(selected);
+        tree.IsVisible(selected).Should().BeTrue();
+    });
+
     [Fact]
     public Task MoreMatchesOfAnOpenedFileComeAfterItsOthers() => SearchWindow.Run(async search => {
         search.Open();
