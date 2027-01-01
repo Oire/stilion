@@ -95,7 +95,7 @@ public sealed class SearchControllerTests {
     );
 
     [Fact]
-    public Task NothingToSearchForIsSaidAndTheResultsStay() => SearchWindow.Run(async search => {
+    public Task NothingToSearchForIsSaidAndTheResultsGo() => SearchWindow.Run(async search => {
         search.Open();
         var run = await search.PressEnter();
         run.Find("a.cs", 1);
@@ -109,7 +109,8 @@ public sealed class SearchControllerTests {
         search.Announcer.Messages.Should().Equal("Type what to search for.");
         search.Problem.Should().Be("Type what to search for.");
         search.Workspace.Runs.Should().ContainSingle();
-        search.FileTexts.Should().ContainSingle();
+        search.FileTexts.Should().BeEmpty();
+        search.Status.Should().BeEmpty();
         search.Pane.QueryField.HasFocus.Should().BeTrue();
 
         // It goes with the next search.

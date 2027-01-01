@@ -70,6 +70,14 @@ internal sealed class SearchController: IDisposable {
     /// <summary>How many matches were asked for, so a file that took its time knows that the user went on.</summary>
     private int openings;
 
+    /// <summary>
+    /// <see cref="openings"/> as the user last changed a field of the page: a match asked for since then is the newer wish.
+    /// </summary>
+    private int openingsAsTyped;
+
+    /// <summary>Whether what is shown beside the field is a mistake the last search found in what was typed.</summary>
+    private bool isMistakeShown;
+
     /// <summary>How many times a result was copied, so a line that took its time doesn't replace the one copied after it.</summary>
     private int copies;
 
@@ -84,6 +92,7 @@ internal sealed class SearchController: IDisposable {
         FindWorkspace = () => window.Workspace;
         typing.Elapsed += async (_, _) => await SearchTypedAsync();
         pane.FieldsChanged += (_, _) => {
+            openingsAsTyped = openings;
             if (SearchesAsTyped) {
                 typing.Start(TypingPause);
             }
@@ -106,6 +115,11 @@ internal sealed class SearchController: IDisposable {
         // had ended. It's said after "The panel is hidden." then.
         _("The search was stopped.");
 
+    private static string ClearedText =>
+        // TRANSLATORS: Said once the user has emptied the field for what to search for: the search page's results, and what it
+        // said of them, are gone, as if nothing had been searched for. Search is a noun.
+        _("Search cleared.");
+
     /// <summary>How the search under way goes, on the page and for the ear.</summary>
     internal SearchProgress Progress { get; }
 
@@ -114,8 +128,8 @@ internal sealed class SearchController: IDisposable {
 
     /// <summary>
     /// The user asks for a search: searches for what the page's fields say, in place of the search under way, and completes
-    /// once this one has ended or was stopped. One under way for the same is the one they get. With nothing to search for, or
-    /// no folder open, it says so, and the results there stay; with nothing to search for, the search under way stops.
+    /// once this one has ended or was stopped. One under way for the same is the one they get. With no folder open, it says so.
+    /// With nothing to search for, it says that, and the page is cleared, as it is once the field is left empty.
     /// </summary>
     internal async Task SearchAsync() {
         typing.Stop();
@@ -126,8 +140,8 @@ internal sealed class SearchController: IDisposable {
 
         var state = pane.State;
         if (state.Text.Length == 0) {
-            // With its text gone, nobody wants the one under way, and no typing pause comes now that would stop it.
-            Stop();
+            // No typing pause comes now that would do it, or none at all with the setting off. The message says enough.
+            Clear();
             // TRANSLATORS: Said, and shown on the search page, when the field for what to search for is empty.
             Refuse(_("Type what to search for."), canSay: true);
             return;
@@ -145,8 +159,9 @@ internal sealed class SearchController: IDisposable {
     /// <summary>
     /// The user stopped typing for a moment: searches as <see cref="SearchAsync"/> does, unless there's too little to search
     /// for, or the same search is under way or has given the page its results. One that was stopped or failed gave it
-    /// none, or not all, so the same starts again. With too little, the search under way, for a text that is gone, stops,
-    /// whoever asked for it. That, and what is missing or wrong, is shown and not said, since they may not have finished.
+    /// none, or not all, so the same starts again. With the field empty, the page is as before the first search, and the user
+    /// is told if anything went. With a single character, the search under way, for a text that is gone, stops, whoever
+    /// asked for it. That, and what is missing or wrong, is shown and not said, since they may not have finished.
     /// </summary>
     internal async Task SearchTypedAsync() {
         typing.Stop();
@@ -158,8 +173,6 @@ internal sealed class SearchController: IDisposable {
         var workspace = FindWorkspace();
         // First, since Enter searches for a single character too.
         if (workspace is not null && (running ?? last) is { } attempt && attempt.IsFor(workspace, state)) {
-            // It was about what was there meanwhile.
-            pane.ShowProblem(String.Empty);
             // They typed something and took it back, and the end came meanwhile.
             if (attempt.Unsaid is { } message) {
                 attempt.Unsaid = null;
@@ -169,10 +182,21 @@ internal sealed class SearchController: IDisposable {
             return;
         }
 
+        if (state.Text.Length == 0) {
+            // Every search has its line above the results, but for one that found a mistake.
+            var isAnythingShown = pane.StatusText.Length > 0 || isMistakeShown;
+            Clear(isOpeningWanted: openings != openingsAsTyped);
+            if (isAnythingShown) {
+                window.Announcer.Announce(ClearedText, AnnouncementPriority.Medium);
+            }
+
+            return;
+        }
+
         if (state.Text.Length < MinimumTyped) {
             Stop();
             // It was about what was there before.
-            pane.ShowProblem(String.Empty);
+            ShowProblem(String.Empty);
             return;
         }
 
@@ -207,7 +231,7 @@ internal sealed class SearchController: IDisposable {
         searched = workspace;
         var query = ReadQuery(workspace, state);
         ForgetPlace();
-        pane.ShowProblem(String.Empty);
+        ShowProblem(String.Empty);
         try {
             pane.Results.Clear();
             Progress.Start();
@@ -241,7 +265,8 @@ internal sealed class SearchController: IDisposable {
                 // TRANSLATORS: {0} is what the search program says is wrong, in English, such as "unclosed group".
                 _("There's a mistake in the regular expression or in a file pattern. Ripgrep says: {0}", error.Message),
                 // As the user types, the group may only not be closed yet.
-                canSay: attempt.IsAsked && CanSay(attempt)
+                canSay: attempt.IsAsked && CanSay(attempt),
+                isMistake: true
             );
         } catch (WorkspaceException error) when (error.Error == WorkspaceError.ToolMissing) {
             logger.Warning(error, "Unable to search {Folder}", workspace.Root);
@@ -268,9 +293,9 @@ internal sealed class SearchController: IDisposable {
     }
 
     /// <summary>
-    /// Stops the search under way, if there is one, as the user asks for it or takes its text away, the page is hidden or the
-    /// window closes. What the tree shows of it stays, nothing more comes, and the page says that it was stopped. None starts
-    /// by itself either until the user types again, be it the same text. Nothing is announced.
+    /// Stops the search under way, if there is one, as the user asks for it or leaves a single character of its text, the page
+    /// is hidden or the window closes. What the tree shows of it stays, nothing more comes, and the page says that it was
+    /// stopped. None starts by itself either until the user types again, be it the same text. Nothing is announced.
     /// </summary>
     /// <returns>Whether there was one.</returns>
     internal bool Stop() {
@@ -299,15 +324,22 @@ internal sealed class SearchController: IDisposable {
     }
 
     /// <summary>The window shows another folder: stops the search under way, and takes the results of the last one away.</summary>
-    internal void Forget() {
+    internal void Forget() => Clear();
+
+    /// <summary>
+    /// Stops the search under way, and leaves the page as before the first one: no results, and nothing said of any. The focus
+    /// stays where it is, in the tree too. Nothing is announced.
+    /// </summary>
+    /// <param name="isOpeningWanted">Whether a match whose file is still being read opens all the same.</param>
+    private void Clear(bool isOpeningWanted = false) {
         Stop();
         if (!pane.IsBuilt) {
             return;
         }
 
         last = null;
-        ForgetPlace();
-        pane.ShowProblem(String.Empty);
+        ForgetPlace(isOpeningWanted);
+        ShowProblem(String.Empty);
         pane.ShowStatus(String.Empty);
         pane.Results.Clear();
         ShowNote();
@@ -394,15 +426,18 @@ internal sealed class SearchController: IDisposable {
         }
 
         if (page is null && !IsWanted()) {
-            // The user went elsewhere: the next one asked for is this one again.
-            (current, settled) = before;
+            // The user went elsewhere: the next one asked for is this one again, unless the results have gone.
+            if (ReferenceEquals(current, node)) {
+                (current, settled) = before;
+            }
+
             return;
         }
 
         // Only now that the focus has left the tree, if it was there, or a screen reader would read the item first; and
         // before the match is selected in the editor, whose events then come last. A file that didn't open is selected
-        // too: the user sees which one it is.
-        if (ReferenceEquals(pane.Results.Selected, settled)) {
+        // too: the user sees which one it is. The results may have gone meanwhile.
+        if (ReferenceEquals(current, node) && ReferenceEquals(pane.Results.Selected, settled)) {
             pane.Results.Select(node);
             settled = node;
         }
@@ -576,9 +611,15 @@ internal sealed class SearchController: IDisposable {
             : String.Empty);
     }
 
-    /// <summary>The results go: no match of theirs is the current one, and none being opened is waited for.</summary>
-    private void ForgetPlace() {
-        openings++;
+    /// <summary>
+    /// The results go: no match of theirs is the current one, and none being opened is waited for, unless
+    /// <paramref name="isOpeningWanted"/>.
+    /// </summary>
+    private void ForgetPlace(bool isOpeningWanted = false) {
+        if (!isOpeningWanted) {
+            openings++;
+        }
+
         current = null;
         settled = null;
     }
@@ -700,14 +741,23 @@ internal sealed class SearchController: IDisposable {
     }
 
     /// <summary>The search didn't run: shows why beside the field, and says it if <paramref name="canSay"/>.</summary>
-    private void Refuse(string message, bool canSay) {
+    private void Refuse(string message, bool canSay, bool isMistake = false) {
         if (!window.IsOpen) {
             return;
         }
 
-        pane.ShowProblem(message);
+        ShowProblem(message, isMistake);
         if (canSay) {
             window.Announcer.Announce(message, AnnouncementPriority.Medium);
         }
+    }
+
+    /// <summary>
+    /// Shows <paramref name="message"/> beside the field, or takes away what is there if it's empty;
+    /// <paramref name="isMistake"/> if a search found it in what was typed.
+    /// </summary>
+    private void ShowProblem(string message, bool isMistake = false) {
+        isMistakeShown = isMistake;
+        pane.ShowProblem(message);
     }
 }

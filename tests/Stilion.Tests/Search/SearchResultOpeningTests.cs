@@ -484,6 +484,55 @@ public sealed class SearchResultOpeningTests {
         search.FileTexts.Should().HaveCount(results.Files.Count).And.HaveCountLessThan(1_001).And.EndWith("c.cs, 1 result");
     });
 
+    // They went on to a result within the typing pause, and its file takes longer than that.
+    [Fact]
+    public Task AMatchAskedForSinceTheFieldWasEmptiedOpensThoughTheResultsGo() => WithResults(async search => {
+        var match = search.Pane.Results.Files[2].Matches[0];
+        var reading = Hold(search, "c.cs");
+        search.Pane.QueryField!.SetFocus();
+        search.Pane.QueryField.Value = String.Empty;
+        search.Tree.SetFocus();
+        search.Tree.SelectItem(search.ItemOf(match));
+
+        var opening = Next(search);
+        await Gui.WaitUntil(() => search.Announcer.Messages.Count > 0);
+        opening.IsCompleted.Should().BeFalse();
+        search.FileTexts.Should().BeEmpty();
+        reading.SetResult();
+        await opening;
+
+        Shown(search).Should().Be(("c.cs", "red", Files["c.cs"].IndexOf("red", StringComparison.Ordinal)));
+        search.Window.Editor.HasFocus.Should().BeTrue();
+        search.Pane.Results.Selected.Should().BeNull();
+        search.Announcer.Messages.Should().Equal("Search cleared.");
+        await Next(search);
+        search.Announcer.Messages.Should().Equal("Search cleared.", None);
+    });
+
+    // It would take the focus from the field they came back to.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task AMatchAskedForBeforeTheFieldWasEmptiedDoesntOpen(bool withEnter) => WithResults(async search => {
+        var reading = Hold(search, "a.cs");
+
+        var opening = Next(search);
+        search.Pane.QueryField!.SetFocus();
+        search.Pane.QueryField.Value = String.Empty;
+        if (withEnter) {
+            await search.Controller.SearchAsync();
+        } else {
+            await search.Controller.SearchTypedAsync();
+        }
+
+        reading.SetResult();
+        await opening;
+
+        search.Window.Page.DocumentName.Should().NotBe("a.cs");
+        search.Pane.QueryField.HasFocus.Should().BeTrue();
+        search.Announcer.Messages.Should().Equal(withEnter ? "Type what to search for." : "Search cleared.");
+    });
+
     // In the tab that is current all along.
     [Fact]
     public Task ALineChosenMeanwhileInTheCurrentFileKeepsItAndTheMatchComesNextTime() => WithResults(async search => {

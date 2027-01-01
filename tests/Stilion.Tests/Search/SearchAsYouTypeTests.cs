@@ -5,6 +5,7 @@ using Oire.Stilion.Search;
 using Oire.Stilion.Services;
 using Oire.Stilion.Tests.Ui;
 using Oire.Stilion.Ui.Commands;
+using Oire.Stilion.Ui.Panes;
 using WxKit;
 
 namespace Oire.Stilion.Tests.Search;
@@ -15,6 +16,9 @@ namespace Oire.Stilion.Tests.Search;
 /// (<see cref="SearchController.SearchTypedAsync"/>).
 /// </summary>
 public sealed class SearchAsYouTypeTests {
+    private const string Cleared = "Search cleared.";
+    private const string NoText = "Type what to search for.";
+
     /// <summary>Long enough for a search to have started by itself, if it were to.</summary>
     private static readonly TimeSpan Longer = SearchController.TypingPause + TimeSpan.FromMilliseconds(300);
 
@@ -26,6 +30,37 @@ public sealed class SearchAsYouTypeTests {
         var before = search.Workspace.Runs.Count;
         await Gui.WaitUntil(() => search.Workspace.Runs.Count > before);
         return search.Workspace.Runs[^1];
+    }
+
+    /// <summary>A search for "red", typed, that found a match in each of <paramref name="files"/> files and ended.</summary>
+    private static async Task Find(SearchWindow search, int files = 2) {
+        search.Open(String.Empty);
+        Type(search, "red");
+        var run = await Pause(search);
+        run.Find([.. Enumerable.Range(0, files).Select(static file => $"a{file}.cs").Select(static path =>
+            new SearchFileResult(path, [new SearchMatch(path, 1, 1, 3, "red")]))]);
+        run.End(files, files);
+        await search.WaitForEnd();
+        search.FileTexts.Should().HaveCount(files);
+        search.Announcer.Clear();
+    }
+
+    /// <summary>The page is as before the first search, and F4 says so.</summary>
+    private static void ShouldBeClear(SearchWindow search) {
+        search.Controller.IsRunning.Should().BeFalse();
+        search.Pane.Results.Files.Should().BeEmpty();
+        search.Pane.Results.MatchCount.Should().Be(0);
+        search.FileTexts.Should().BeEmpty();
+        search.Status.Should().BeEmpty();
+        search.Problem.Should().BeEmpty();
+        search.Pane.IsSearchingShown.Should().BeFalse();
+        search.Announcer.Clear();
+        foreach (var command in (CommandId[])[CommandId.NextSearchResult, CommandId.PreviousSearchResult]) {
+            search.Window.Commands.Run(command);
+        }
+
+        search.Announcer.Messages.Should().Equal("No search results.", "No search results.");
+        search.Announcer.Clear();
     }
 
     private static SettingsService Off() {
@@ -77,48 +112,35 @@ public sealed class SearchAsYouTypeTests {
         search.Announcer.Messages.Should().BeEmpty();
     });
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("r")]
-    public Task TooLittleStartsNothingAndSaysNothing(string text) => SearchWindow.Run(async search => {
-        search.Open();
-        var run = await search.PressEnter();
-        run.Find("a.cs", 1);
-        run.End(1, 1);
-        await search.WaitForEnd();
+    [Fact]
+    public Task ASingleCharacterStartsNothingAndSaysNothing() => SearchWindow.Run(async search => {
+        await Find(search);
         search.Pane.ShowProblem("It was about what was there before.");
-        search.Announcer.Clear();
 
-        Type(search, text);
+        Type(search, "r");
         await Task.Delay(Longer);
 
         search.Workspace.Runs.Should().ContainSingle();
         search.Announcer.Messages.Should().BeEmpty();
         search.Problem.Should().BeEmpty();
-        search.FileTexts.Should().ContainSingle("the results stay");
+        search.FileTexts.Should().HaveCount(2, "the results stay");
 
         // Enter asks for it all the same.
-        if (text.Length > 0) {
-            (await search.PressEnter()).Query.Text.Should().Be(text);
-        } else {
-            await search.Controller.SearchAsync();
-            search.Announcer.Messages.Should().Equal("Type what to search for.");
-        }
+        (await search.PressEnter()).Query.Text.Should().Be("r");
     });
 
     // Its results would go on coming for a text that's no longer there. Whoever asked for it doesn't want it anymore.
     [Theory]
-    [InlineData("", false)]
-    [InlineData("r", false)]
-    [InlineData("", true)]
-    public Task TakingTheTextAwayStopsTheSearchAndSaysNothing(string text, bool isAsked) => SearchWindow.Run(async search => {
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task ASingleCharacterLeftStopsTheSearchAndSaysNothing(bool isAsked) => SearchWindow.Run(async search => {
         search.Open(String.Empty);
         Type(search, "red");
         var run = isAsked ? await search.PressEnter() : await Pause(search);
         run.Find("a.cs", 1);
         await search.WaitForFiles(1);
 
-        Type(search, text);
+        Type(search, "r");
         run.IsCanceled.Should().BeFalse("they may go on typing");
         await search.WaitForEnd();
 
@@ -136,20 +158,217 @@ public sealed class SearchAsYouTypeTests {
         (await Pause(search)).Query.Text.Should().Be("red");
     });
 
-    // Enter comes before the typing pause would have stopped it.
+    // The tree of many results is another one after.
+    [Theory]
+    [InlineData(2)]
+    [InlineData(SearchResultTree.RemovedAtOnce + 10)]
+    public Task EmptyingTheFieldClearsTheSearchAndSaysSoOnce(int files) => SearchWindow.Run(async search => {
+        await Find(search, files);
+        var field = search.Pane.QueryField!;
+
+        Type(search, String.Empty);
+        search.FileTexts.Should().HaveCount(files, "they may go on typing");
+        await Gui.WaitUntil(() => search.Announcer.Messages.Count > 0);
+        await Task.Delay(Longer);
+
+        search.Announcer.Messages.Should().Equal(Cleared);
+        field.HasFocus.Should().BeTrue();
+        ShouldBeClear(search);
+
+        // There's nothing to clear anymore, whatever changes.
+        search.Pane.IncludeField!.Value = "*.cs";
+        await Task.Delay(Longer);
+        search.Pane.IncludeField.Value = String.Empty;
+        Type(search, "r");
+        Type(search, String.Empty);
+        await Task.Delay(Longer);
+        search.Announcer.Messages.Should().BeEmpty();
+
+        // The page has none of its results.
+        Type(search, "red");
+        var run = await Pause(search);
+        run.Query.Text.Should().Be("red");
+        run.Find("b.cs", 1);
+        run.End(1, 1);
+        await search.WaitForEnd();
+        search.FileTexts.Should().Equal("b.cs, 1 result");
+        search.Announcer.Messages.Should().Equal("1 result in 1 file.");
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task EmptyingTheFieldStopsTheSearchUnderWayAndTakesItAway(bool isAsked) => SearchWindow.Run(async search => {
+        search.Open(String.Empty);
+        Type(search, "red");
+        var run = isAsked ? await search.PressEnter() : await Pause(search);
+        run.Find("a.cs", 1);
+        await search.WaitForFiles(1);
+        search.Controller.Progress.Show(SearchProgress.LongAfter);
+        search.Pane.IsSearchingShown.Should().BeTrue();
+
+        Type(search, String.Empty);
+        run.IsCanceled.Should().BeFalse("they may go on typing");
+        await search.WaitForEnd();
+
+        run.IsCanceled.Should().BeTrue();
+        run.Find("b.cs", 1);
+        run.End(2, 2);
+        await Task.Delay(Longer);
+        search.Announcer.Messages.Should().Equal(Cleared);
+        search.Workspace.Runs.Should().ContainSingle();
+        ShouldBeClear(search);
+    });
+
+    // With no result to take away, what the page says of the search goes.
+    [Theory]
+    [InlineData("none")]
+    [InlineData("mistake")]
+    [InlineData("failure")]
+    public Task EmptyingTheFieldTakesAwayWhatTheSearchSaid(string end) => SearchWindow.Run(async search => {
+        search.Open(String.Empty);
+        Type(search, "(red");
+        var run = await Pause(search);
+        switch (end) {
+            case "none":
+                run.End(0, 0);
+                break;
+            case "mistake":
+                run.Fail(new SearchException("unclosed group"));
+                break;
+            default:
+                run.Fail(new WorkspaceException(WorkspaceError.Other, @"C:\project", "The pipe broke."));
+                break;
+        }
+
+        await search.WaitForEnd();
+        (search.Status + search.Problem).Should().NotBeEmpty();
+        search.Announcer.Clear();
+
+        Type(search, String.Empty);
+        await Gui.WaitUntil(() => search.Announcer.Messages.Count > 0);
+
+        search.Announcer.Messages.Should().Equal(Cleared);
+        ShouldBeClear(search);
+    });
+
+    // What the session brought back was never searched for, nor was anything without a folder.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task EmptyingTheFieldWithNothingSearchedForSaysNothing(bool hasFolder) => SearchWindow.Run(async search => {
+        search.Pane.State = new() { Text = "red" };
+        search.Window.Commands.Run(CommandId.Search);
+        if (!hasFolder) {
+            search.Controller.FindWorkspace = static () => null;
+            Type(search, "blue");
+            await Gui.WaitUntil(() => search.Problem.Length > 0);
+        }
+
+        Type(search, String.Empty);
+        await Task.Delay(Longer);
+
+        search.Announcer.Messages.Should().BeEmpty();
+        ShouldBeClear(search);
+    });
+
+    // A mistake that a single character took away already leaves nothing to clear.
     [Fact]
-    public Task EnterWithTheTextGoneStopsTheSearchToo() => SearchWindow.Run(async search => {
+    public Task AMistakeGoneAlreadyIsNotClearedAgain() => SearchWindow.Run(async search => {
+        search.Open(String.Empty);
+        Type(search, "(r");
+        (await Pause(search)).Fail(new SearchException("unclosed group"));
+        await search.WaitForEnd();
+        Type(search, "(");
+        await Gui.WaitUntil(() => search.Problem.Length == 0);
+
+        Type(search, String.Empty);
+        await Task.Delay(Longer);
+
+        search.Announcer.Messages.Should().BeEmpty();
+    });
+
+    [Fact]
+    public Task EmptyingTheFieldAndTypingOnClearsNothingOfItsOwn() => SearchWindow.Run(async search => {
+        await Find(search);
+
+        Type(search, String.Empty);
+        Type(search, "red");
+        await Task.Delay(Longer);
+        search.FileTexts.Should().HaveCount(2);
+        search.Workspace.Runs.Should().ContainSingle("the results are there");
+        search.Announcer.Messages.Should().BeEmpty();
+
+        Type(search, String.Empty);
+        Type(search, "blue");
+        (await Pause(search)).End(0, 0);
+        await search.WaitForEnd();
+        search.Announcer.Messages.Should().Equal("No results.");
+    });
+
+    // They went to the results before the pause had passed: told, and still in the tree, be it another one.
+    [Theory]
+    [InlineData(2)]
+    [InlineData(SearchResultTree.RemovedAtOnce + 10)]
+    public Task AUserInTheResultsIsToldAsTheyGoAndStaysInTheTree(int files) => SearchWindow.Run(async search => {
+        await Find(search, files);
+
+        Type(search, String.Empty);
+        search.Tree.SetFocus();
+        KeyPresser.PressKey(search.Tree.NativeHandle, KeyPresser.DownArrow);
+        search.Pane.Results.Selected.Should().NotBeNull();
+        await Gui.WaitUntil(() => search.Announcer.Messages.Count > 0);
+
+        search.Announcer.Messages.Should().Equal(Cleared);
+        search.Tree.HasFocus.Should().BeTrue();
+        search.Pane.Results.Selected.Should().BeNull();
+        ShouldBeClear(search);
+        search.Tree.HasFocus.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task AnotherFolderTakesTheResultsBeforeThePauseAndNothingIsSaid() => SearchWindow.Run(async search => {
+        await Find(search);
+
+        Type(search, String.Empty);
+        search.Controller.Forget();
+        await Task.Delay(Longer);
+
+        search.Announcer.Messages.Should().BeEmpty();
+        ShouldBeClear(search);
+    });
+
+    // Enter comes before the typing pause, and what it says is enough.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task EnterWithTheFieldEmptyClearsTheSearchAndAsksForText(bool hasEnded) => SearchWindow.Run(async search => {
         search.Open(String.Empty);
         Type(search, "red");
         var run = await Pause(search);
+        run.Find("a.cs", 1);
+        await search.WaitForFiles(1);
+        if (hasEnded) {
+            run.End(1, 1);
+            await search.WaitForEnd();
+            search.Announcer.Clear();
+        }
+
         Type(search, String.Empty);
-
         await search.Controller.SearchAsync();
+        await Task.Delay(Longer);
 
-        run.IsCanceled.Should().BeTrue();
-        search.Controller.IsRunning.Should().BeFalse();
-        search.Announcer.Messages.Should().Equal("Type what to search for.");
-        search.Status.Should().Be("The search was stopped.");
+        run.IsCanceled.Should().Be(!hasEnded);
+        search.Announcer.Messages.Should().Equal(NoText);
+        search.Problem.Should().Be(NoText);
+        search.Pane.QueryField!.HasFocus.Should().BeTrue();
+
+        // That goes as they type, and wasn't of a search.
+        Type(search, "r");
+        Type(search, String.Empty);
+        await Gui.WaitUntil(() => search.Problem.Length == 0);
+        search.Announcer.Messages.Should().ContainSingle();
+        ShouldBeClear(search);
     });
 
     // Only Enter searches for a single character.
@@ -166,22 +385,6 @@ public sealed class SearchAsYouTypeTests {
         run.End(0, 0);
         await search.WaitForEnd();
         search.Announcer.Messages.Should().Equal("No results.");
-    });
-
-    [Fact]
-    public Task WhatToTypeGoesAsTheTextOfTheResultsComesBack() => SearchWindow.Run(async search => {
-        search.Open();
-        (await search.PressEnter()).End(0, 0);
-        await search.WaitForEnd();
-        Type(search, String.Empty);
-        await search.Controller.SearchAsync();
-        search.Problem.Should().Be("Type what to search for.");
-
-        Type(search, "red");
-        await Gui.WaitUntil(() => search.Problem.Length == 0);
-
-        search.Workspace.Runs.Should().ContainSingle("the page has its results");
-        search.Status.Should().Be("No results.");
     });
 
     [Theory]
@@ -526,6 +729,28 @@ public sealed class SearchAsYouTypeTests {
         run.End(0, 0);
         await search.WaitForEnd();
         search.Announcer.Messages.Should().Equal("No results.");
+    }, Off());
+
+    [Fact]
+    public Task WithTheSettingOffAnEmptyFieldClearsNothingUntilEnter() => SearchWindow.Run(async search => {
+        search.Open();
+        var run = await search.PressEnter();
+        run.Find("a.cs", 1);
+        run.End(1, 1);
+        await search.WaitForEnd();
+        search.Announcer.Clear();
+
+        Type(search, String.Empty);
+        await Task.Delay(Longer);
+        search.Announcer.Messages.Should().BeEmpty();
+        search.FileTexts.Should().ContainSingle();
+        search.Status.Should().Be("1 result in 1 file.");
+
+        await search.Controller.SearchAsync();
+        search.Announcer.Messages.Should().Equal(NoText);
+        search.Problem.Should().Be(NoText);
+        search.FileTexts.Should().BeEmpty();
+        search.Status.Should().BeEmpty();
     }, Off());
 
     [Fact]

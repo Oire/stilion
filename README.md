@@ -230,6 +230,10 @@ While a search takes long, a bar moves and the page shows how many results there
 number after three seconds, then now and then. To stop the search, press Stop, which takes the place of the Search button
 after the first second. Searching for something else, clearing the text to search for, or hiding the panel stops it too.
 
+To clear the search, empty the "Search for" field. Half a second later the results are gone, and your screen reader says
+"Search cleared." If searches don't start as you type, press Enter in the empty field: the results go, and your screen
+reader asks you to type what to search for.
+
 The results are a tree: a file, with its folder and its number of results, then the lines found in it. Files are in the
 same order as in the explorer.
 

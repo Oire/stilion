@@ -394,6 +394,46 @@ public sealed class SearchResultsSilenceTests {
         uia.Should().OnlyContain(static recorded => recorded == "focus: Results").And.HaveCountLessThan(isInTree ? 2 : 1);
     }
 
+    // "Search cleared." is all there is to hear: no result on its way out, and no focus but the new tree's, for a user in it.
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    [InlineData(SearchResultTree.RemovedAtOnce + 10, false)]
+    [InlineData(SearchResultTree.RemovedAtOnce + 10, true)]
+    public async Task ResultsGoWithTheTextWithoutAWordOfTheTrees(int files, bool isInTree) {
+        var (msaa, uia) = await Record(
+            async search => {
+                var run = await search.PressEnter();
+                run.Find([
+                    .. Enumerable.Range(0, files).Select(static file => $"a{file}.cs").Select(static path =>
+                        new SearchFileResult(path, [new SearchMatch(path, 1, 5, 3, "    red;")])),
+                ]);
+                await search.WaitForFiles(files);
+                run.End(files, files);
+                await search.WaitForEnd();
+                SelectFirst(search);
+                if (!isInTree) {
+                    search.Pane.QueryField!.SetFocus();
+                }
+
+                search.Pane.QueryField!.ChangeValue(String.Empty);
+                search.Announcer.Clear();
+            },
+            async search => {
+                await search.Controller.SearchTypedAsync();
+                await Gui.WaitUntil(() => search.Pane.Results.IsSettled);
+                search.Announcer.Messages.Should().Equal("Search cleared.");
+                search.Tree.IsEmpty.Should().BeTrue();
+                (isInTree ? search.Tree : (Window)search.Pane.QueryField!).HasFocus.Should().BeTrue();
+            },
+            inEveryWindow: true
+        );
+
+        using AssertionScope scope = new();
+        msaa.Should().OnlyContain(static recorded => recorded.ChildId == 0 && recorded.EventType != WinEvent.ObjectSelection);
+        uia.Should().OnlyContain(static recorded => recorded == "focus: Results").And.HaveCountLessThan(isInTree ? 2 : 1);
+    }
+
     // The bar moves, the number grows and the button is Stop for a while: nothing of it is where the user is.
     [Fact]
     public async Task ALongSearchShowsThatItGoesOnWithoutAWord() {

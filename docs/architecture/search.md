@@ -126,9 +126,16 @@ how it ended, once. It's a page of the panel; `notifications.md` has the rules f
   then at most every ten, only when it changed and only while Stilion is in use.
 - Another search, another folder, Stop, hiding the panel and closing the window stop the search under way. Hiding the panel says
   so, since the page that shows it is hidden too.
-- So does taking its text away, whoever asked for it: Enter with nothing to search for at once, and, when searches start as
-  the user types, a pause in typing with fewer than two characters left. The page shows that it was stopped, and nothing says
-  so. The results of a search that had ended stay.
+- **An empty field clears the search** (`SearchController.Clear`), as if there had been none: the search under way stops, and
+  the results, the line above them and what is said beside the field go (the user's decision).
+  - When searches start as the user types, that comes after the pause in typing, and "Search cleared." is said once, only if
+    the page showed something of a search. Enter in the empty field does it at once, with the setting on or off, and says
+    only "Type what to search for."
+  - The focus stays where it is. A user who has gone to the tree by then hears the same sentence, and is in the empty tree.
+  - A match asked for since the last change of a field still opens once its file is read, though its result has gone; one
+    asked for before that doesn't (`openingsAsTyped`).
+- With a single character left, on its way to another text, a pause in typing only stops the search under way, whoever asked
+  for it. The page shows that it was stopped, and nothing says so. The results of a search that had ended stay.
 - **A stopped search leaves what the tree shows**, and no item comes after (`SearchResultTree.DropComing`). Files of the last
   batch without an item yet, 200 at most, go out of `Files` too, so F4 and the counts agree with the tree. A match being
   opened gets its file's item first (`SearchController.OpenAsync`), so its file stays.
