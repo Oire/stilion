@@ -12,6 +12,18 @@ internal static class WinEvent {
     /// </summary>
     public const uint OutOfContext = 0x0000;
 
+    /// <summary>
+    /// <c>WINEVENT_INCONTEXT</c> (<c>WinUser.h</c>): <c>SetWinEventHook</c> calls back at once, in the process and on the
+    /// thread that raised the event, which waits for it, as it does for JAWS.
+    /// </summary>
+    public const uint InContext = 0x0004;
+
+    /// <summary><c>EVENT_OBJECT_CREATE</c> (<c>WinUser.h</c>): an object was made, such as a window or a tree's item.</summary>
+    public const uint ObjectCreate = 0x8000;
+
+    /// <summary><c>EVENT_OBJECT_DESTROY</c> (<c>WinUser.h</c>): an object is gone.</summary>
+    public const uint ObjectDestroy = 0x8001;
+
     /// <summary><c>EVENT_OBJECT_FOCUS</c> (<c>WinUser.h</c>): an object, such as a list's item, took the focus.</summary>
     public const uint ObjectFocus = 0x8005;
 

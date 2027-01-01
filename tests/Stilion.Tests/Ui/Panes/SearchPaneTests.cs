@@ -284,14 +284,15 @@ public sealed class SearchPaneTests {
 
         // In the order found, not by name: they stay where the user found them.
         search.FileTexts.Should().Equal(@"Program.cs, src\App, 2 results", ".gitignore, 1 result");
-        var program = search.Pane.Files[0];
+        var program = search.Pane.Results.Files[0];
         search.Tree.IsExpanded(program.Item!.Value).Should().BeFalse();
+        search.Tree.Expand(program.Item.Value);
         search.Tree.GetChildren(program.Item.Value).Select(search.Tree.GetItemText).Should().Equal("Line 12: var red = 1;", "Line 30, blank.");
-        search.Tree.GetItemData(program.Matches[0].Item!.Value).Should().BeSameAs(program.Matches[0]);
+        search.Tree.GetItemData(search.ItemOf(program.Matches[0])).Should().BeSameAs(program.Matches[0]);
 
         // The rest of a file comes later.
         run.Find(@"src\App\Program.cs", 1, line: 40);
-        await Gui.WaitUntil(() => program.Matches.Count == 3);
+        await Gui.WaitUntil(() => program.ShownMatches == 3);
         search.FileTexts.Should().Equal(@"Program.cs, src\App, 3 results", ".gitignore, 1 result");
         search.Tree.GetItemText(search.Tree.GetLastChild(program.Item.Value)!.Value).Should().Be("Line 40: var x40 = red;");
         run.End(4, 2);
@@ -305,8 +306,8 @@ public sealed class SearchPaneTests {
         SearchResultNode file = new(@".github\.gitignore", ".gitignore", ".github");
         var match = file.Add(new SearchMatch(file.Path, 3, 1, 3, "red;"));
 
-        SearchPane.TextOf(file).Should().StartWith(".gitignore, .github, ").And.NotContain("\u200E");
-        SearchPane.TextOf(match).Should().EndWith(": red;").And.NotContain("\u200E");
+        SearchResultTree.TextOf(file).Should().StartWith(".gitignore, .github, ").And.NotContain("\u200E");
+        SearchResultTree.TextOf(match).Should().EndWith(": red;").And.NotContain("\u200E");
     });
 
     [Fact]
@@ -360,14 +361,16 @@ public sealed class SearchPaneTests {
 
         run.End(batches * filesInBatch * perFile, batches * filesInBatch);
         var filling = await LongestWait(() => !search.Controller.IsRunning);
-        search.Pane.Files.Should().HaveCount(batches * filesInBatch).And.HaveCountGreaterThan(SearchPane.RemovedAtOnce);
+        search.Pane.Results.Files.Should().HaveCount(batches * filesInBatch).And.HaveCountGreaterThan(SearchResultTree.RemovedAtOnce);
 
-        // The next search starts at once, and what it finds waits for the old results to go.
+        // What the next search finds doesn't wait for the old results to go: they do so with their tree, out of sight.
+        var old = search.Tree;
         var next = await search.PressEnter();
-        search.Tree.IsEmpty.Should().BeFalse();
+        search.Tree.Should().NotBeSameAs(old);
+        search.Tree.IsEmpty.Should().BeTrue();
         next.Find("new.cs", 1);
         next.End(1, 1);
-        var emptying = await LongestWait(() => !search.Controller.IsRunning);
+        var emptying = await LongestWait(() => !search.Controller.IsRunning && old.IsDisposed);
 
         search.FileTexts.Should().Equal("new.cs, 1 result");
         TestContext.Current.TestOutputHelper?.WriteLine(String.Create(

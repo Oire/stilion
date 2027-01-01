@@ -155,7 +155,7 @@ workaround, and what goes when the fix lands.
 - **A tree takes the focus as it's emptied**, wxWidgets/wxWidgets#15556 (open since 2013), with a fix proposed in
   wxWidgets/wxWidgets#27624 (posted 2026-12-24). `DeleteAllItems` on a tree with a hidden root, with an item after the
   selected one, gives the tree the focus while another control has it. Until a release of WxKit carries the fix,
-  `SearchPane.ClearAsync` takes the selection off first (`Unselect`). That goes then before `DeleteAllItems`; the
+  `SearchResultTree.Clear` (➕ 2027-01-01, before `SearchPane.ClearAsync`) takes the selection off first (`Unselect`). That goes then before `DeleteAllItems`; the
   neighbors `DeleteItem` selects, which a screen reader reads, are another matter. The explorer's tree, whose root shows,
   doesn't take the focus (tried on 2026-12-24 with the root, a folder, and a file in the middle and at the end selected).
 - **The character typed, in a key event**, trypsynth/wxkit#71 (posted 2026-12-24): `KeyEventArgs` gives no character.
@@ -741,6 +741,17 @@ user says so.
   itself and heard nothing for 20 seconds. A client in another process heard the item at once, so only the test's recorder
   changed (`UiaTreeEventRecorder`).
 
+### ➕ Task 14: What the JAWS checks asked for
+
+The user's decisions of 2027-01-01, after walking through this phase with JAWS. Where an earlier task says otherwise, this
+one counts.
+
+- [x] ➕ 2027-01-01: the results' tree is quick with JAWS running. On the desktop, 20,000 results took 9 seconds to come, 86 ms at
+  a time, and the window froze for 4 seconds as they went, since JAWS hears of every item. Now a file's matches get their
+  items as the file is opened, work on the tree goes in turns of 15 ms, and an empty tree takes the place of one with many
+  results, which goes out of sight. `SearchResultTree` has the tree, out of `SearchPane`. In a test with a listener as slow
+  as JAWS, 20,000 results in one file take under 0.1 seconds, and those in 2,000 files under one.
+
 ## Technical details
 
 ### ripgrep JSON, abridged
@@ -764,7 +775,8 @@ version's output, which the samples in Task 2 record.
    starts `IWorkspace.SearchAsync` on a background task.
 2. `RipgrepSearcher` starts `rg`, parses its output, and yields a batch every 50 ms or 200 matches,
    ➕ but the first one as soon as it has a match.
-3. Each batch is posted to the GUI thread and appended to the tree inside one `Freeze` and `Thaw`.
+3. Each batch is posted to the GUI thread and appended to the tree inside one `Freeze` and `Thaw`. ➕ 2027-01-01: in turns, a
+   `Freeze` and `Thaw` each.
 4. The summary ends it: one announcement, the "Searching..." line replaced by the result.
 
 ### The pane's layout

@@ -281,9 +281,9 @@ public sealed class SearchControllerTests {
             await window.Search.SearchAsync();
 
             announcer.Messages.Should().Equal("3 results in 1 file.");
-            var file = window.SearchPane.Files.Should().ContainSingle().Subject;
+            var file = window.SearchPane.Results.Files.Should().ContainSingle().Subject;
             window.SearchPane.Tree!.GetItemText(file.Item!.Value).Should().Be("a.cs, src, 3 results");
-            file.Matches.Select(match => window.SearchPane.Tree.GetItemText(match.Item!.Value)).Should().Equal(
+            file.Matches.Select(match => window.SearchPane.Tree.GetItemText(window.SearchPane.Results.GetItem(match))).Should().Equal(
                 "Line 2: var red = 1; // red",
                 "Line 2: var red = 1; // red",
                 "Line 3: red"
@@ -298,7 +298,7 @@ public sealed class SearchControllerTests {
             // Another folder: these results are of a folder no longer open.
             Directory.CreateDirectory(Path.Combine(folder, "other"));
             (await window.OpenFolderAsync(Path.Combine(folder, "other"))).Should().BeTrue();
-            window.SearchPane.Files.Should().BeEmpty();
+            window.SearchPane.Results.Files.Should().BeEmpty();
             window.SearchPane.Tree.IsEmpty.Should().BeTrue();
             window.SearchPane.Problem!.IsShown.Should().BeFalse();
         } finally {

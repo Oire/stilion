@@ -59,7 +59,7 @@ internal sealed class SearchController {
         this.pane = pane;
         FindWorkspace = () => window.Workspace;
         pane.SearchRequested += async (_, _) => await SearchAsync();
-        pane.OpenRequested += async (_, match) => await OpenAsync(match);
+        pane.Results.OpenRequested += async (_, match) => await OpenAsync(match);
     }
 
     /// <summary>The folder to search, the window's, null when none is open; tests replace it, to give the results.</summary>
@@ -101,12 +101,11 @@ internal sealed class SearchController {
         // TRANSLATORS: Shown on the search page until the search has ended.
         pane.ShowStatus(_("Searching..."));
         try {
-            // The search starts meanwhile: many results take a while to go.
-            var clearing = pane.ClearAsync();
+            pane.Results.Clear();
             ShowNote();
             // A copy: the settings may change meanwhile.
             string[] excludes = [.. window.Settings.Current.Files.Excludes];
-            var summary = await Task.Run(() => RunAsync(workspace, query, excludes, clearing, source.Token), source.Token);
+            var summary = await Task.Run(() => RunAsync(workspace, query, excludes, source.Token), source.Token);
             source.Token.ThrowIfCancellationRequested();
             window.RipgrepController.NoteFound();
             End(Describe(summary));
@@ -154,8 +153,7 @@ internal sealed class SearchController {
     }
 
     /// <summary>The window shows another folder: stops the search under way, and takes the results of the last one away.</summary>
-    /// <remarks>The last of many results may go after it returns: nothing depends on when.</remarks>
-    internal async void Forget() {
+    internal void Forget() {
         Stop();
         if (!pane.IsBuilt) {
             return;
@@ -164,9 +162,8 @@ internal sealed class SearchController {
         ForgetPlace();
         pane.ShowProblem(String.Empty);
         pane.ShowStatus(String.Empty);
-        var clearing = pane.ClearAsync();
+        pane.Results.Clear();
         ShowNote();
-        await clearing;
     }
 
     /// <summary>
@@ -176,14 +173,14 @@ internal sealed class SearchController {
     /// none of these, it starts from the first result, or the last.
     /// </summary>
     internal async Task GoAsync(bool forward) {
-        var selected = pane.Selected;
+        var selected = pane.Results.Selected;
         var isChosen = selected is not null && !ReferenceEquals(selected, settled);
         if (isChosen && selected!.Match is not null) {
             await OpenAsync(selected);
             return;
         }
 
-        var (match, isWrapped) = pane.FindMatch(isChosen ? selected : current, forward);
+        var (match, isWrapped) = pane.Results.FindMatch(isChosen ? selected : current, forward);
         if (match is null) {
             RefuseNoResults();
             return;
@@ -224,7 +221,7 @@ internal sealed class SearchController {
         var place = window.NotePlaceChosen();
         var before = (current, settled);
         current = node;
-        settled = pane.Selected;
+        settled = pane.Results.Selected;
         // It was about the match before.
         window.ShowMessage(String.Empty);
         var tab = window.Tabs.Current;
@@ -256,8 +253,8 @@ internal sealed class SearchController {
         // Only now that the focus has left the tree, if it was there, or a screen reader would read the item first; and
         // before the match is selected in the editor, whose events then come last. A file that didn't open is selected
         // too: the user sees which one it is.
-        if (ReferenceEquals(pane.Selected, settled)) {
-            pane.Select(node);
+        if (ReferenceEquals(pane.Results.Selected, settled)) {
+            pane.Results.Select(node);
             settled = node;
         }
 
@@ -314,7 +311,7 @@ internal sealed class SearchController {
     /// clipboard meanwhile, from here, the editor or another program, is newer, and stays.
     /// </remarks>
     internal async Task CopyAsync() {
-        if (searched is not { } workspace || pane.Selected is not { } node) {
+        if (searched is not { } workspace || pane.Results.Selected is not { } node) {
             return;
         }
 
@@ -364,7 +361,7 @@ internal sealed class SearchController {
 
     /// <summary>Says why there's nothing to copy in the tree.</summary>
     internal void RefuseCopy() {
-        if (pane.Files.Count == 0) {
+        if (pane.Results.Files.Count == 0) {
             RefuseNoResults();
         } else {
             // TRANSLATORS: Said for Copy in the results of a search: result is a match found, or a file it's in.
@@ -418,11 +415,11 @@ internal sealed class SearchController {
             return;
         }
 
-        var isNeeded = searched is { } workspace && pane.Files.Count > 0 && window.Tabs.Pages.Any(page =>
+        var isNeeded = searched is { } workspace && pane.Results.Files.Count > 0 && window.Tabs.Pages.Any(page =>
             page.Document is { IsModified: true, Path: { } path, Workspace: { } own }
             && own.Kind == workspace.Kind
             && workspace.IsUnder(path, workspace.Root)
-            && pane.HasFile(workspace.GetRelativePath(path), workspace.PathComparison));
+            && pane.Results.HasFile(workspace.GetRelativePath(path), workspace.PathComparison));
         pane.ShowNote(isNeeded
             // TRANSLATORS: Shown and said after "{0} results in {1}.", of a search in the open folder's files: the
             // search read the files as they are on disk.
@@ -481,21 +478,17 @@ internal sealed class SearchController {
     }
 
     /// <summary>
-    /// Searches, off the GUI thread, and has each batch shown before it asks for the next, once
-    /// <paramref name="clearing"/> has taken the results before away.
+    /// Searches, off the GUI thread, and has each batch shown before it asks for the next.
     /// </summary>
     private async Task<SearchSummary> RunAsync(
         IWorkspace workspace,
         SearchQuery query,
         IReadOnlyList<string> excludes,
-        Task clearing,
         CancellationToken cancellationToken
     ) {
         SearchSummary? summary = null;
         await foreach (var batch in workspace.SearchAsync(query, excludes, cancellationToken).ConfigureAwait(false)) {
             summary = batch.Summary;
-            // For a search that found nothing too: it ends with the tree empty.
-            await clearing.ConfigureAwait(false);
             if (batch.Files.Count > 0) {
                 await ShowAsync(workspace, batch.Files, cancellationToken).ConfigureAwait(false);
             }
@@ -510,11 +503,12 @@ internal sealed class SearchController {
     /// </summary>
     private async Task ShowAsync(IWorkspace workspace, IReadOnlyList<SearchFileResult> found, CancellationToken cancellationToken) {
         TaskCompletionSource shown = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var isPosted = Application.TryPost(() => {
+        var isPosted = Application.TryPost(async () => {
             try {
                 if (!cancellationToken.IsCancellationRequested && window.IsOpen) {
-                    pane.Append(workspace, found);
+                    var showing = pane.Results.AppendAsync(workspace, found);
                     ShowNote();
+                    await showing;
                 }
 
                 shown.SetResult();

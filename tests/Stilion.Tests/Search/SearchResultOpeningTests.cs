@@ -83,16 +83,16 @@ public sealed class SearchResultOpeningTests {
 
     [Fact]
     public Task EnterOnAMatchOpensItsFileWithTheMatchSelected() => WithResults(async search => {
-        var match = search.Pane.Files[2].Matches[0];
+        var match = search.Pane.Results.Files[2].Matches[0];
         search.Tree.SetFocus();
-        search.Tree.SelectItem(match.Item!.Value);
+        search.Tree.SelectItem(search.ItemOf(match));
         search.Window.Tabs.Count.Should().Be(1);
 
         await KeyPresser.Post(search.Tree.NativeHandle, KeyPresser.Return, () => search.Window.Editor.SelectionLength > 0);
 
         Shown(search).Should().Be(("c.cs", "red", Files[@"src\c.cs"].IndexOf("red", StringComparison.Ordinal)));
         search.Window.Editor.HasFocus.Should().BeTrue();
-        search.Pane.Selected.Should().BeSameAs(match);
+        search.Pane.Results.Selected.Should().BeSameAs(match);
         search.Announcer.Messages.Should().BeEmpty("the screen reader reads the selection by itself");
         search.Window.Tabs.Count.Should().Be(1, "it takes the place of the blank tab");
 
@@ -107,7 +107,7 @@ public sealed class SearchResultOpeningTests {
 
     [Fact]
     public Task EnterOnAFileExpandsAndCollapsesIt() => WithResults(async search => {
-        var item = search.Pane.Files[0].Item!.Value;
+        var item = search.Pane.Results.Files[0].Item!.Value;
         search.Tree.SetFocus();
         search.Tree.SelectItem(item);
 
@@ -120,7 +120,7 @@ public sealed class SearchResultOpeningTests {
 
     [Fact]
     public Task ADoubleClickDoesTheSame() => WithResults(async search => {
-        var file = search.Pane.Files[0];
+        var file = search.Pane.Results.Files[0];
         var item = file.Item!.Value;
         search.Tree.SetFocus();
 
@@ -131,7 +131,7 @@ public sealed class SearchResultOpeningTests {
         search.Tree.IsExpanded(item).Should().BeFalse();
 
         search.Tree.Expand(item);
-        DoubleClick(search, file.Matches[1].Item!.Value);
+        DoubleClick(search, search.ItemOf(file.Matches[1]));
         await Gui.WaitUntil(() => search.Window.Editor.SelectionLength > 0);
         Shown(search).Should().Be(("a.cs", "red", 14));
         search.Window.Editor.HasFocus.Should().BeTrue();
@@ -140,7 +140,7 @@ public sealed class SearchResultOpeningTests {
     [Fact]
     public Task SelectingAMatchOpensNothing() => WithResults(async search => {
         search.Tree.SetFocus();
-        search.Tree.SelectItem(search.Pane.Files[1].Matches[0].Item!.Value);
+        search.Tree.SelectItem(search.ItemOf(search.Pane.Results.Files[1].Matches[0]));
 
         await Task.Delay(100);
 
@@ -155,7 +155,7 @@ public sealed class SearchResultOpeningTests {
 
         foreach (var place in places) {
             await KeyPresser.Post(editor().NativeHandle, KeyPresser.F4, () => IsAt(place));
-            search.Pane.Selected!.Match.Should().NotBeNull();
+            search.Pane.Results.Selected!.Match.Should().NotBeNull();
         }
 
         search.Announcer.Clear();
@@ -177,7 +177,7 @@ public sealed class SearchResultOpeningTests {
         bool IsAt((string Name, int Start) place) =>
             Shown(search) == (place.Name, "red", place.Start)
             && editor().HasFocus
-            && search.Pane.Selected is { Match: not null } selected
+            && search.Pane.Results.Selected is { Match: not null } selected
             && selected.Name == place.Name;
     });
 
@@ -324,9 +324,9 @@ public sealed class SearchResultOpeningTests {
     // What the user chose in the tree since the last one opened.
     [Fact]
     public Task ItStartsAtWhatTheUserSelectedInTheTree() => WithResults(async search => {
-        var (a, b, c) = (search.Pane.Files[0], search.Pane.Files[1], search.Pane.Files[2]);
+        var (a, b, c) = (search.Pane.Results.Files[0], search.Pane.Results.Files[1], search.Pane.Results.Files[2]);
 
-        search.Tree.SelectItem(a.Matches[1].Item!.Value);
+        search.Tree.SelectItem(search.ItemOf(a.Matches[1]));
         await Next(search);
         Shown(search).Should().Be(("a.cs", "red", 14), "the match itself");
         await Next(search);
@@ -335,7 +335,7 @@ public sealed class SearchResultOpeningTests {
         search.Tree.SelectItem(c.Item!.Value);
         await Next(search);
         Shown(search).Name.Should().Be("c.cs", "a file's first match");
-        search.Pane.Selected.Should().BeSameAs(c.Matches[0]);
+        search.Pane.Results.Selected.Should().BeSameAs(c.Matches[0]);
 
         search.Tree.SelectItem(b.Item!.Value);
         await Previous(search);
@@ -384,7 +384,7 @@ public sealed class SearchResultOpeningTests {
         errors.Should().Equal("Stilion couldn't open b.cs: the file isn't there.");
         Shown(search).Name.Should().Be("a.cs");
         search.Window.Editor.HasFocus.Should().BeTrue();
-        search.Pane.Selected!.Name.Should().Be("b.cs");
+        search.Pane.Results.Selected!.Name.Should().Be("b.cs");
 
         await Next(search);
         Shown(search).Name.Should().Be("c.cs");
@@ -398,12 +398,12 @@ public sealed class SearchResultOpeningTests {
         var opening = Next(search);
         await Task.Delay(50);
         opening.IsCompleted.Should().BeFalse();
-        search.Pane.Selected.Should().BeNull("it isn't there yet");
+        search.Pane.Results.Selected.Should().BeNull("it isn't there yet");
         reading.SetResult();
         await opening;
 
         Shown(search).Should().Be(("a.cs", "red", 6));
-        search.Pane.Selected.Should().BeSameAs(search.Pane.Files[0].Matches[0]);
+        search.Pane.Results.Selected.Should().BeSameAs(search.Pane.Results.Files[0].Matches[0]);
     });
 
     // Its own file, read at last, would open over the one the user is in by then.
@@ -411,7 +411,7 @@ public sealed class SearchResultOpeningTests {
     public Task AMatchTheUserWentOnFromDoesntComeOverTheNextOne() => WithResults(async search => {
         List<string> errors = [];
         search.Window.ShowError = errors.Add;
-        search.Tree.SelectItem(search.Pane.Files[0].Matches[1].Item!.Value);
+        search.Tree.SelectItem(search.ItemOf(search.Pane.Results.Files[0].Matches[1]));
         var reading = Hold(search, "a.cs");
 
         var slow = Next(search);
@@ -423,7 +423,7 @@ public sealed class SearchResultOpeningTests {
         Shown(search).Should().Be(("b.cs", "red", 0));
         search.Window.Editor.HasFocus.Should().BeTrue();
         search.Window.Tabs.Count.Should().Be(1);
-        search.Pane.Selected!.Name.Should().Be("b.cs");
+        search.Pane.Results.Selected!.Name.Should().Be("b.cs");
 
         // Nor does what went wrong with it.
         File.Delete(Path.Combine(search.Workspace.Root, "a.cs"));
@@ -496,13 +496,13 @@ public sealed class SearchResultOpeningTests {
         var opening = Next(search);
         await Gui.WaitUntil(() => openings.Shown?.Dialog is { IsModal: true });
         openings.Shown!.Dialog!.CancelButton.HasFocus.Should().BeTrue();
-        search.Pane.Selected.Should().BeNull("the tree stays as it was until the file is open");
+        search.Pane.Results.Selected.Should().BeNull("the tree stays as it was until the file is open");
         reading.SetResult();
         await opening;
 
         Shown(search).Should().Be(("a.cs", "red", 6));
         search.Window.Editor.HasFocus.Should().BeTrue();
-        search.Pane.Selected.Should().BeSameAs(search.Pane.Files[0].Matches[0]);
+        search.Pane.Results.Selected.Should().BeSameAs(search.Pane.Results.Files[0].Matches[0]);
         search.Announcer.Messages.Should().BeEmpty();
 
         // The next match of the same file is announced as ever.
@@ -546,13 +546,13 @@ public sealed class SearchResultOpeningTests {
     public Task AnotherItemSelectedMeanwhileStaysSelected() => WithResults(async search => {
         var reading = Hold(search, "a.cs");
         var opening = Next(search);
-        var chosen = search.Pane.Files[2].Matches[0];
-        search.Tree.SelectItem(chosen.Item!.Value);
+        var chosen = search.Pane.Results.Files[2].Matches[0];
+        search.Tree.SelectItem(search.ItemOf(chosen));
         reading.SetResult();
         await opening;
 
         Shown(search).Should().Be(("a.cs", "red", 6));
-        search.Pane.Selected.Should().BeSameAs(chosen);
+        search.Pane.Results.Selected.Should().BeSameAs(chosen);
         await Next(search);
         Shown(search).Name.Should().Be("c.cs");
     });
@@ -586,7 +586,7 @@ public sealed class SearchResultOpeningTests {
             search.Controller.FindWorkspace = () => search.Window.Workspace;
             search.Open();
             await search.Controller.SearchAsync();
-            search.Pane.Files.Should().ContainSingle().Which.Matches.Should().HaveCount(3);
+            search.Pane.Results.Files.Should().ContainSingle().Which.Matches.Should().HaveCount(3);
 
             List<int> starts = [];
             for (var match = 0; match < 3; match++) {

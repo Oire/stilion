@@ -1664,7 +1664,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                     EditedText?.Copy();
                 }
             },
-            IsEnabled = () => IsInResults ? SearchPane.Selected is not null : EditedText?.CanCopy == true,
+            IsEnabled = () => IsInResults ? SearchPane.Results.Selected is not null : EditedText?.CanCopy == true,
             Refused = () => {
                 // In a text, Copy with nothing selected does nothing, as everywhere in Windows.
                 if (IsInResults) {
@@ -1962,7 +1962,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             // VS Code's.
             Shortcut = "F4",
             Run = async () => await Search.GoAsync(forward: true),
-            IsEnabled = () => SearchPane.Files.Count > 0,
+            IsEnabled = () => SearchPane.Results.Files.Count > 0,
             Refused = Search.RefuseNoResults,
         });
         Commands.Add(new AppCommand {
@@ -1972,7 +1972,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Label = _("&Previous Search Result"),
             Shortcut = "Shift+F4",
             Run = async () => await Search.GoAsync(forward: false),
-            IsEnabled = () => SearchPane.Files.Count > 0,
+            IsEnabled = () => SearchPane.Results.Files.Count > 0,
             Refused = Search.RefuseNoResults,
         });
         Commands.Add(new AppCommand {

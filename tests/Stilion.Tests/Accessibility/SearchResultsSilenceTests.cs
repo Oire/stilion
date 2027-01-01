@@ -1,7 +1,9 @@
 using AwesomeAssertions;
 using AwesomeAssertions.Execution;
+using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Tests.Search;
 using Oire.Stilion.Tests.Ui;
+using Oire.Stilion.Ui.Panes;
 using Oire.Stilion.Utils.Constants;
 using WxKit;
 
@@ -24,11 +26,19 @@ public sealed class SearchResultsSilenceTests {
     /// Runs <paramref name="act"/> on the window <paramref name="prepare"/> left as the test wants it, while both
     /// recorders listen to the tree.
     /// </summary>
+    /// <param name="prepare">What the window is like before.</param>
+    /// <param name="act">What is listened to.</param>
+    /// <param name="folder">The folder searched, whose files open; one that isn't there when null.</param>
+    /// <param name="isTreeReplaced">
+    /// Whether another tree takes the place of the first, so MSAA is listened to in every window. UI Automation tells of
+    /// the focus wherever it goes.
+    /// </param>
     /// <returns>The events of the focus, the selection and names on each.</returns>
     private static async Task<(IReadOnlyList<RecordedWinEvent> Msaa, IReadOnlyList<string> Uia)> Record(
         Func<SearchWindow, Task> prepare,
         Func<SearchWindow, Task> act,
-        string? folder = null
+        string? folder = null,
+        bool isTreeReplaced = false
     ) {
         await UiaTreeEventRecorder.PrepareClient();
         TaskCompletionSource<nint> prepared = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -46,7 +56,7 @@ public sealed class SearchResultsSilenceTests {
                 throw;
             }
 
-            using WinEventRecorder recorder = new(search.Tree.NativeHandle);
+            using WinEventRecorder recorder = new(isTreeReplaced ? 0 : search.Tree.NativeHandle);
             await listening.Task;
             recorder.Clear();
             await act(search);
@@ -103,7 +113,7 @@ public sealed class SearchResultsSilenceTests {
         search.Tree.SetFocus();
         KeyPresser.PressKey(search.Tree.NativeHandle, KeyPresser.DownArrow);
         KeyPresser.PressKey(search.Tree.NativeHandle, KeyPresser.UpArrow);
-        search.Tree.Selection.Should().Be(search.Pane.Files[0].Item);
+        search.Tree.Selection.Should().Be(search.Pane.Results.Files[0].Item);
     }
 
     [Fact]
@@ -133,7 +143,7 @@ public sealed class SearchResultsSilenceTests {
                 SelectFirst(search);
             },
             static search => {
-                search.Tree.SetItemText(search.Pane.Files[0].Item!.Value, "new");
+                search.Tree.SetItemText(search.Pane.Results.Files[0].Item!.Value, "new");
                 return Task.CompletedTask;
             }
         );
@@ -148,11 +158,11 @@ public sealed class SearchResultsSilenceTests {
         var (msaa, uia) = await Record(
             static async search => {
                 await StartSearch(search);
-                search.Tree.Expand(search.Pane.Files[0].Item!.Value);
+                search.Tree.Expand(search.Pane.Results.Files[0].Item!.Value);
                 search.Window.Tabs.FocusCurrent();
             },
             static search => {
-                search.Tree.SelectItem(search.Pane.Files[0].Matches[1].Item!.Value);
+                search.Tree.SelectItem(search.ItemOf(search.Pane.Results.Files[0].Matches[1]));
                 search.Window.Editor.HasFocus.Should().BeTrue();
                 return Task.CompletedTask;
             }
@@ -236,13 +246,13 @@ public sealed class SearchResultsSilenceTests {
                 run = await StartSearch(search);
                 SelectFirst(search);
                 if (isOnMatch) {
-                    var file = search.Pane.Files[0];
+                    var file = search.Pane.Results.Files[0];
                     search.Tree.Expand(file.Item!.Value);
-                    search.Tree.SelectItem(file.Matches[1].Item!.Value);
+                    search.Tree.SelectItem(search.ItemOf(file.Matches[1]));
                 }
             },
             async search => {
-                var file = search.Pane.Files[0];
+                var file = search.Pane.Results.Files[0];
                 var selected = search.Tree.Selection;
                 run!.Find("b.cs", 1);
                 await search.WaitForFiles(2);
@@ -271,7 +281,7 @@ public sealed class SearchResultsSilenceTests {
         await search.WaitForFiles(2);
         SelectFirst(search);
         run.Find("a.cs", 3, line: 10);
-        await Gui.WaitUntil(() => search.Pane.Files[0].Matches.Count == 5);
+        await Gui.WaitUntil(() => search.Pane.Results.Files[0].Matches.Count == 5);
         search.FileTexts[0].Should().Be("a.cs, 2 results");
 
         if (isInTheTree) {
@@ -337,6 +347,49 @@ public sealed class SearchResultsSilenceTests {
         uia.Should().OnlyContain(static recorded => recorded == "focus: Results").And.HaveCountLessThan(2);
     }
 
+    // More results than leave a tree at once: an empty tree takes the place of theirs, which goes out of sight.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnotherTreeTakesThePlaceOfManyResultsWithoutAWord(bool isInTree) {
+        const int files = SearchResultTree.RemovedAtOnce + 10;
+        var (msaa, uia) = await Record(
+            async search => {
+                var run = await search.PressEnter();
+                run.Find([
+                    .. Enumerable.Range(0, files).Select(static file => $"a{file}.cs").Select(static path =>
+                        new SearchFileResult(path, [new SearchMatch(path, 1, 5, 3, "    red;")])),
+                ]);
+                await search.WaitForFiles(files);
+                run.End(files, files);
+                await search.WaitForEnd();
+                SelectFirst(search);
+                if (!isInTree) {
+                    search.Pane.QueryField!.SetFocus();
+                }
+            },
+            async search => {
+                var old = search.Tree;
+                var searching = search.Controller.SearchAsync();
+                await Gui.WaitUntil(() => search.Workspace.Runs.Count == 2);
+                search.Workspace.Runs[1].Find("c.cs", 1);
+                search.Workspace.Runs[1].End(1, 1);
+                await searching;
+                await Gui.WaitUntil(() => old.IsDisposed);
+                search.FileTexts.Should().Equal("c.cs, 1 result");
+                (isInTree ? search.Tree : (Window)search.Pane.QueryField!).HasFocus.Should().BeTrue();
+                search.Tree.Selection.Should().BeNull();
+            },
+            isTreeReplaced: true
+        );
+
+        using AssertionScope scope = new();
+        // No item, old or new: a whole control at most, as the new tree gets its name before it has the focus, and the line
+        // above the results its text. The tree is named again only for a user who is in it.
+        msaa.Should().OnlyContain(static recorded => recorded.ChildId == 0 && recorded.EventType != WinEvent.ObjectSelection);
+        uia.Should().OnlyContain(static recorded => recorded == "focus: Results").And.HaveCountLessThan(isInTree ? 2 : 1);
+    }
+
     // Windows tells of a selected item as if it had the focus, wherever the focus is, so the match is only highlighted
     // until the user comes to the tree. From the tree, the focus leaves it first.
     [Theory]
@@ -379,11 +432,11 @@ public sealed class SearchResultsSilenceTests {
                     for (var match = 0; match < 3; match++) {
                         await search.Controller.GoAsync(forward: true);
                         search.Window.Editor.HasFocus.Should().BeTrue();
-                        search.Pane.Selected!.Match.Should().NotBeNull();
-                        search.Tree.IsVisible(search.Pane.Selected.Item!.Value).Should().BeTrue();
+                        search.Pane.Results.Selected!.Match.Should().NotBeNull();
+                        search.Tree.IsVisible(search.Pane.Results.Selected.Item!.Value).Should().BeTrue();
                     }
 
-                    search.Pane.Selected!.Name.Should().Be("b.cs");
+                    search.Pane.Results.Selected!.Name.Should().Be("b.cs");
                 },
                 folder
             );
@@ -403,21 +456,22 @@ public sealed class SearchResultsSilenceTests {
                 await StartSearch(search);
                 SelectFirst(search);
                 search.Window.Tabs.FocusCurrent();
-                search.Pane.Select(search.Pane.Files[0].Matches[1]);
+                search.Pane.Results.Select(search.Pane.Results.Files[0].Matches[1]);
             },
             static search => {
-                var match = search.Pane.Files[0].Matches[1];
+                var match = search.Pane.Results.Files[0].Matches[1];
+                match.Item.Should().NotBeNull();
                 search.Tree.Selection.Should().NotBe(match.Item);
                 search.Tree.SetFocus();
                 search.Tree.Selection.Should().Be(match.Item);
-                search.Pane.Selected.Should().BeSameAs(match);
+                search.Pane.Results.Selected.Should().BeSameAs(match);
                 return Task.CompletedTask;
             }
         );
 
-        // The tree itself, 0, then the match, the third item made.
+        // The tree itself, 0, then the match, the second item made: its file opened for it alone.
         msaa.Where(static recorded => recorded.EventType == WinEvent.ObjectFocus).Select(static recorded => recorded.ChildId)
-            .Distinct().Should().Equal(0, 3);
+            .Distinct().Should().Equal(0, 2);
         uia.Should().Contain("selected: Line 2: var x2 = red;").And.NotContain(static recorded => recorded.EndsWith("results"));
     }
 }

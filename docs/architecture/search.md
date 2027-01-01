@@ -77,8 +77,8 @@ SHA-256 of each platform's archive. `scripts/Tools.psm1` explains its fields. `s
 
 ## The search page
 
-`SearchPane` has the fields and the tree of results, `SearchController` runs the search and says how it ended, once. It's a
-page of the panel; `notifications.md` has the rules for those.
+`SearchPane` has the fields, `SearchResultTree` the results and their tree, and `SearchController` runs the search and says
+how it ended, once. It's a page of the panel; `notifications.md` has the rules for those.
 
 - **Results never move the focus or the selection.** Filling the tree is silent, wherever the focus is: items are only
   added at the end, in the order ripgrep found them, and stay where they are. `SearchResultsSilenceTests` listen on MSAA
@@ -88,9 +88,18 @@ page of the panel; `notifications.md` has the rules for those.
   was (wxWidgets/wxWidgets#15556).
 - A new name of the item the user is on is read at once, so a file's new count waits until they leave it.
 - **The first match comes at once**, often alone, and the others in batches (`SearchBatcher`), so a file's count may grow.
-- **Many results come and go in parts**, so the window takes keys in between: each batch is shown before the next is
-  asked for, and at most 500 files leave the tree at a time. Windows needs longer for each root of a tree the more there
-  are: 20,000 files with one result each take over two seconds to go, 4,000 a fifth of a second.
+- **Every item costs the user of a screen reader time**: JAWS hears of each one made or removed, about 0.34 ms and 0.19 ms
+  of the GUI thread's, however that's done, `DeleteAllItems` and destroying the tree included. 20,000 items made the window
+  freeze for four seconds as they went. So:
+  - A file's matches get their items only as the file is opened, or as one is needed (`SearchResultTree.GetItem`): read
+    `SearchResultNode.Item` only where it's sure to be there.
+  - What is left goes in turns limited by time (`TurnRunner`, 15 ms), never by a number of items, with keys in between. Each
+    batch is shown before the next is asked for.
+  - With more than a few items, clearing puts an empty tree in the place of the old one, which is emptied out of sight. So
+    `SearchPane.Tree` may be another one after a search: never keep it, and give it its handlers in
+    `SearchResultTree.MakeTree`.
+  - `SearchResultTreeTests` run with a `SlowListener`, which takes as long as JAWS over each item. Without one, what is slow
+    for the user is quick in a test.
 - Another search, another folder, hiding the panel and closing the window stop the search under way. Hiding the panel says
   so, since the page that shows it is hidden too.
 - Edit's commands work on the field with the focus, and on nothing from the tree, a check box or the button

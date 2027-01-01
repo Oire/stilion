@@ -39,7 +39,7 @@ $parts = [ordered]@{
     windows = "Ui.MainWindowTests", "Ui.PaneNavigatorTests", "Ui.EditorTabsTests", "Ui.TabSwitcherTests",
         "Ui.ThemeMenuTests", "Ui.WordWrapTests", "Ui.FindReplaceControllerTests", "Ui.UpdateControllerTests",
         "Ui.RipgrepControllerTests", "Ui.LanguageImportTests", "Ui.Panes.BottomPaneTests",
-        "Ui.Panes.NotificationsPaneTests", "Ui.Panes.SearchPaneTests", "Ui.Dialogs.SettingsDialogTests",
+        "Ui.Panes.NotificationsPaneTests", "Ui.Panes.SearchPaneTests", "Ui.Panes.SearchResultTreeTests", "Ui.Dialogs.SettingsDialogTests",
         "Ui.Dialogs.CommandPaletteDialogTests", "Search.SearchControllerTests", "Search.SearchResultOpeningTests",
         "Documents.DocumentServiceTests", "Documents.LargeFileOpeningTests", "Services.CommandLineRouterTests", "Localization.KeyNamesTests",
         "Localization.LabelFitTests", "Localization.MnemonicTests", "Localization.TextDirectionTests",

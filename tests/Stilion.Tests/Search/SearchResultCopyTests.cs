@@ -43,7 +43,7 @@ public sealed class SearchResultCopyTests: IDisposable {
         run.End(1, 1);
         await search.WaitForEnd();
         search.Tree.SetFocus();
-        search.Tree.SelectItem(search.Pane.Files[0].Matches[0].Item!.Value);
+        search.Tree.SelectItem(search.ItemOf(search.Pane.Results.Files[0].Matches[0]));
         search.Announcer.Clear();
         await TestClipboard.With(
             new ClipboardContent { Text = Held },
@@ -75,7 +75,7 @@ public sealed class SearchResultCopyTests: IDisposable {
 
     [Fact]
     public Task OnAFileItCopiesItsFullPath() => WithMatch(new(@"src\.b.cs", 1, 1, 3, "red"), async (search, _) => {
-        search.Tree.SelectItem(search.Pane.Files[0].Item!.Value);
+        search.Tree.SelectItem(search.Pane.Results.Files[0].Item!.Value);
 
         Copy(search).Should().BeTrue();
 
@@ -93,7 +93,7 @@ public sealed class SearchResultCopyTests: IDisposable {
                 Copy(search).Should().BeTrue();
                 await WaitForClipboard(search, "#red#");
 
-                search.Tree.SelectItem(search.Pane.Files[0].Item!.Value);
+                search.Tree.SelectItem(search.Pane.Results.Files[0].Item!.Value);
                 Copy(search).Should().BeTrue();
                 await WaitForClipboard(search, PathOf(file));
             });
@@ -173,7 +173,7 @@ public sealed class SearchResultCopyTests: IDisposable {
             TaskCompletionSource reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
             search.Workspace.BeforeRead = _ => reading.Task;
             var slow = search.Controller.CopyAsync();
-            search.Tree.SelectItem(search.Pane.Files[0].Item!.Value);
+            search.Tree.SelectItem(search.Pane.Results.Files[0].Item!.Value);
             Copy(search).Should().BeTrue();
 
             reading.SetResult();
@@ -244,7 +244,7 @@ public sealed class SearchResultCopyTests: IDisposable {
         search.Announcer.Messages.Should().Equal("No result is selected.");
 
         search.Announcer.Clear();
-        await search.Pane.ClearAsync();
+        search.Pane.Results.Clear();
         Copy(search).Should().BeFalse();
         search.Announcer.Messages.Should().Equal("No search results.");
         await WaitForClipboard(search, Held);
@@ -255,7 +255,7 @@ public sealed class SearchResultCopyTests: IDisposable {
     public async Task AfterF4ItIsTheMatchTheUserFindsSelectedInTheTree() {
         await Write("one\nred\n");
         await WithMatch(new(Name, 2, 1, 3, "red"), async (search, _) => {
-            search.Tree.SelectItem(search.Pane.Files[0].Item!.Value);
+            search.Tree.SelectItem(search.Pane.Results.Files[0].Item!.Value);
             search.Window.Tabs.FocusCurrent();
             await search.Controller.GoAsync(forward: true);
             search.Announcer.Clear();

@@ -81,6 +81,9 @@ internal sealed class SearchWindow {
         return Workspace.Runs[^1];
     }
 
+    /// <summary>The item of <paramref name="node"/> in the tree, made now if the tree doesn't have it yet.</summary>
+    public TreeItemId ItemOf(SearchResultNode node) => Pane.Results.GetItem(node);
+
     /// <summary>Waits until <paramref name="count"/> files are in the tree.</summary>
     public Task WaitForFiles(int count) => Gui.WaitUntil(() => FileTexts.Count == count);
 

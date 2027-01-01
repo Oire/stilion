@@ -48,6 +48,12 @@ internal sealed class SearchResultNode {
     /// <summary>Its item in the tree, once it has one.</summary>
     public TreeItemId? Item { get; set; }
 
+    /// <summary>Whether a file was opened in the tree, or one of its matches gone to, so its matches have their items there.</summary>
+    public bool IsOpened { get; set; }
+
+    /// <summary>How many of an opened file's matches, from the first on, surely have their items.</summary>
+    public int ShownMatches { get; set; }
+
     /// <summary>Adds <paramref name="match"/> after the file's others, and gives its node.</summary>
     public SearchResultNode Add(SearchMatch match) {
         ArgumentNullException.ThrowIfNull(match);

@@ -51,8 +51,11 @@ internal sealed class UiaTreeEventRecorder: IDisposable {
 
     private static readonly Lazy<Task> Preparation = new(PrepareClientOnce);
 
-    private readonly nint window;
+    /// <summary>The tree nobody sees that <see cref="CatchUp"/> raises its event on: one recorded may be gone by then.</summary>
+    private static nint markedWindow;
+
     private readonly AutomationElement tree;
+    private readonly AutomationElement marked;
     private readonly AutomationFocusChangedEventHandler onFocus;
     private readonly AutomationEventHandler onSelected;
     private readonly AutomationPropertyChangedEventHandler onName;
@@ -68,7 +71,7 @@ internal sealed class UiaTreeEventRecorder: IDisposable {
     private bool disposed;
 
     /// <summary>Starts recording the events of the tree <paramref name="window"/>, its items included.</summary>
-    /// <exception cref="InvalidOperationException">On the GUI thread.</exception>
+    /// <exception cref="InvalidOperationException">On the GUI thread, or before <see cref="PrepareClient"/>.</exception>
     public UiaTreeEventRecorder(nint window) {
         if (Application.IsGuiThread) {
             throw new InvalidOperationException(
@@ -76,7 +79,11 @@ internal sealed class UiaTreeEventRecorder: IDisposable {
             );
         }
 
-        this.window = window;
+        if (markedWindow == 0) {
+            throw new InvalidOperationException("The client isn't prepared: call PrepareClient first.");
+        }
+
+        marked = AutomationElement.FromHandle(markedWindow);
         tree = AutomationElement.FromHandle(window);
         if (tree.TryGetCurrentPattern(SelectionPattern.Pattern, out var pattern)) {
             selected = ((SelectionPattern)pattern).Current.GetSelection().FirstOrDefault();
@@ -97,7 +104,7 @@ internal sealed class UiaTreeEventRecorder: IDisposable {
         Automation.AddAutomationFocusChangedEventHandler(onFocus);
         Automation.AddAutomationEventHandler(SelectionItemPattern.ElementSelectedEvent, tree, TreeScope.Subtree, onSelected);
         Automation.AddAutomationPropertyChangedEventHandler(tree, TreeScope.Subtree, onName, AutomationElement.NameProperty);
-        Automation.AddAutomationEventHandler(SelectionPattern.InvalidatedEvent, tree, TreeScope.Element, onMark);
+        Automation.AddAutomationEventHandler(SelectionPattern.InvalidatedEvent, marked, TreeScope.Element, onMark);
     }
 
     /// <summary>What was recorded, each the kind of event and the name of what it was about.</summary>
@@ -127,7 +134,7 @@ internal sealed class UiaTreeEventRecorder: IDisposable {
             mark = heard;
         }
 
-        NativeMethods.NotifyWinEvent(WinEvent.ObjectSelectionWithin, window, ObjectId.Client, 0);
+        NativeMethods.NotifyWinEvent(WinEvent.ObjectSelectionWithin, markedWindow, ObjectId.Client, 0);
         try {
             await heard.Task.WaitAsync(CatchUpTimeout);
         } catch (TimeoutException error) {
@@ -149,7 +156,7 @@ internal sealed class UiaTreeEventRecorder: IDisposable {
         }
 
         disposed = true;
-        Automation.RemoveAutomationEventHandler(SelectionPattern.InvalidatedEvent, tree, onMark);
+        Automation.RemoveAutomationEventHandler(SelectionPattern.InvalidatedEvent, marked, onMark);
         Automation.RemoveAutomationPropertyChangedEventHandler(tree, onName);
         Automation.RemoveAutomationEventHandler(SelectionItemPattern.ElementSelectedEvent, tree, onSelected);
         Automation.RemoveAutomationFocusChangedEventHandler(onFocus);
@@ -178,6 +185,8 @@ internal sealed class UiaTreeEventRecorder: IDisposable {
             Automation.AddStructureChangedEventHandler(element, TreeScope.Element, static (_, _) => { });
             Automation.AddAutomationPropertyChangedEventHandler(element, TreeScope.Element, static (_, _) => { }, Properties);
         }
+
+        markedWindow = windows[^1];
     }
 
     /// <summary>
