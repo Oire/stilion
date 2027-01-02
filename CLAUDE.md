@@ -46,6 +46,9 @@ full.
 - `docs/architecture/updates.md`: finding, checking and installing a new version, what is refused, and how Stilion
   and its installer wait for each other. Read it before touching `UpdateService` and the types beside it,
   `UpdateController`, `UpdateDialog`, or what `installer/stilion.iss` does for `/UPDATE`.
+- `docs/architecture/associations.md`: what Windows really does with file associations, the five states of a type, what
+  Stilion registers and takes away, what its tests never touch. Read it before touching
+  `src/Stilion/Services/Associations/`, `AssociationsSettingsPage`, or a ProgID or an extension in `installer/stilion.iss`.
 - `docs/architecture/releasing.md`: installers and releases built by hand, what the installer puts where, the update
   key and its backup, the release notes, why there is no `v1.0.0` tag, the steps of a release. Read it before building
   an installer to give to anyone, tagging, adding a file to the installer, or touching

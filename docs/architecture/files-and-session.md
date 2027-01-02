@@ -105,7 +105,7 @@ these files.
   between would be lost, and the copy that sent it would exit with success. `CommandLineRouter` opens `<folder>` or
   `<file>[:line[:column]]` (`StartupOptions.ResolvePath`) in the window that has it, or else as the
   master plan says, only once the session is restored, and brings that window to the front: the
-  user asked for it. `--file-associations` opens Settings on its File Associations page, in the
+  user asked for it. `--file-associations` opens Settings on its File Associations page (`associations.md`), in the
   window active last, after the paths. Its message has a format of its own, so an older copy, which can't read it, only
   comes forward; the format of the others never changes for a new option. The dialog is posted rather than waited for,
   or every command line handed over until it's closed would wait with it. **A window with a dialog open comes forward

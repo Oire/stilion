@@ -54,6 +54,9 @@ before version 1. The steps of a release are in `docs/architecture/releasing.md`
 - The `stilion` command on `PATH`, unless you uncheck it, and "Open with Stilion" in File Explorer's menu, if you
   check it.
 
+The last page offers to launch Stilion, and, unchecked, to "Choose which files Stilion opens", which opens Stilion's
+Settings on File Associations. Both run as you, not as administrator. A silent installation or an update shows neither.
+
 The uninstaller also takes away what Stilion registered for the types of files you had it open, from Stilion's own list
 in the registry, `HKEY_CURRENT_USER\Software\Oire\Stilion\Capabilities`. Other programs' registrations stay, and so do
 Stilion's when another installation of Stilion still opens the files. It does so for the account it runs as: when Windows

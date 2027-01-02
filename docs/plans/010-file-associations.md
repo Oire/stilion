@@ -13,13 +13,13 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 
 ## Done when
 
-- [ ] Settings has a File Associations page that shows, for each kind of file, whether Stilion opens it now, and changes it
+- [x] Settings has a File Associations page that shows, for each kind of file, whether Stilion opens it now, and changes it
 - [ ] a type no other program is registered for opens in Stilion once its box is checked and the dialog applied; for one that
   another program is registered for, Windows asks once, with Stilion in its list; one the user chose a program for stays as
   it is, and the page says so
-- [ ] unchecking takes away what Stilion registered, and nothing else; for a type the user gave Stilion in Windows, the page
+- [x] unchecking takes away what Stilion registered, and nothing else; for a type the user gave Stilion in Windows, the page
   says that only Windows' settings can change it
-- [ ] pressing OK or Apply on a page the user didn't touch changes nothing and asks nothing
+- [x] pressing OK or Apply on a page the user didn't touch changes nothing and asks nothing
 - [ ] the installer's last page offers "Choose which files Stilion opens", which opens that page; a silent installation and an
   update never do, and installing changes no association
 - [ ] uninstalling takes away every registration Stilion made, and nothing of another program's
@@ -438,14 +438,17 @@ Whether Stilion shows twice in Open with, by its `Applications` entry and by a P
 ### Task 6: Update documentation
 
 #### Steps
-- [ ] README and `CHANGELOG.md`; `installer/README.md`
-- [ ] `docs/architecture/associations.md`, new and listed in CLAUDE.md: the five states, Task 1's results, what is registered and
+- [x] README and `CHANGELOG.md`; `installer/README.md`
+- [x] `docs/architecture/associations.md`, new and listed in CLAUDE.md: the five states, Task 1's results, what is registered and
   taken away, what tests must never touch; `releasing.md` and `files-and-session.md` point to it
-- [ ] ticked in `docs/plans/000-master-plan.md`; the manual in `008-release.md`
-- [ ] validation commands pass
+- [x] ticked in `docs/plans/000-master-plan.md`; the manual in `008-release.md`
+- [x] validation commands pass (`Test-Installer.ps1` wasn't run: it really installs, and waits for the user's agreement)
 
 ## Post-completion
 
 - **By the user, with JAWS and NVDA**: the page, with a kind partly checked; the installer's last page; the way to Windows' settings
   and back; one type with no program, and one that Notepad opens.
+- **With a real installation**, once the user agrees: `./installer/Test-Installer.ps1`, whose checks of the associations and of
+  the silent installation have never run; the last page with each box checked, and with both; the same with Stilion open, with
+  and without a dialog.
 - A look at Windows 10, which the installer accepts: until then, the button opens the general Default Apps page there.

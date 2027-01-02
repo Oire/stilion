@@ -93,11 +93,12 @@ catalogs and glossaries (Phase 2); `./scripts/Measure-Performance.ps1`; `docs/la
 
 #### Steps
 - [ ] Write the manual with the `write-manual` skill, in English: getting started, installing and
-  updating, the window and its panes, notifications, editing, files and encodings, Find and Replace,
-  search, Quick Open and the command palette, IntelliSense and the language servers (bundled,
-  downloaded, the user's own), WSL and SSH, the command line, settings, keyboard shortcuts (every command
-  from `CommandCatalog`), troubleshooting (where the logs are, missing language servers, missing
-  ripgrep). Accessible HTML: one `h1`, headings in order, tables with headers, no meaning in color alone.
+  updating, ➕ choosing which files Stilion opens (Settings, File Associations, and the installer's last page; what
+  Windows asks, and what only its own settings change), the window and its panes, notifications, editing, files and
+  encodings, Find and Replace, search, Quick Open and the command palette, IntelliSense and the language servers
+  (bundled, downloaded, the user's own), WSL and SSH, the command line, settings, keyboard shortcuts (every command from
+  `CommandCatalog`), troubleshooting (where the logs are, missing language servers, missing ripgrep). Accessible HTML:
+  one `h1`, headings in order, tables with headers, no meaning in color alone.
 - [ ] Translate it with the same skill into every interface language, following each language's glossary
   (`docs/glossaries/<code>.json`) so the manual names menus and commands exactly as the translated
   interface does; Hebrew right to left (`dir="rtl"`).
