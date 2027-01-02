@@ -406,15 +406,34 @@ Whether Stilion shows twice in Open with, by its `Applications` entry and by a P
 - Modify: `src/Stilion/StartupOptions.cs`, `src/Stilion/Program.cs`, `src/Stilion/Utils/Constants/CommandLine.cs`,
   `src/Stilion/Services/CommandLineRouter.cs`, `src/Stilion/Ui/MainWindow.cs`, `src/Stilion/Ui/Dialogs/SettingsDialog.cs`,
   `installer/stilion.iss`, `installer/Languages/Custom.*.isl`, `installer/Test-Installer.ps1`, and their tests
+- Modify too: `src/Stilion/Ui/NativeMethods.cs`, the catalogs, `docs/architecture/files-and-session.md`
 
 #### Steps
-- [ ] `--file-associations` opens Settings on that page. It reaches a running copy in a new form of the message; an older copy
+- [x] `--file-associations` opens Settings on that page. It reaches a running copy in a new form of the message; an older copy
   that can't read it brings its window forward, as for any other. When a dialog is open there, the window comes forward
   and says why the page didn't open
-- [ ] the installer's last page has "Choose which files Stilion opens", unchecked, beside "Launch Stilion"; both checked open one
+- [x] the installer's last page has "Choose which files Stilion opens", unchecked, beside "Launch Stilion"; both checked open one
   window. It runs as the user who installs, not as administrator, and not after a silent installation or an update
-- [ ] tests: the option alone, with files, handed over, and with a dialog open; the script's entry and its flags
-- [ ] validation commands pass
+- [x] tests: the option alone, with files, handed over, and with a dialog open; the script's entry and its flags
+- [x] validation commands pass (`Test-Installer.ps1` has a new check, but wasn't run: it really installs, and waits for the
+  user's agreement)
+
+#### Results
+- **The message** of a copy with the option starts with `stilion-file-associations-1` in place of `stilion-open-1`, which stays
+  for every other command line. So an older copy still reads those, and brings its window forward for this one.
+- **The dialog holds up nothing**: what another copy hands over while it's open still opens, behind it.
+- **A window with a dialog open** took the focus from the dialog as it came forward, for any command line, and no key did
+  anything there. The dialog comes forward now, and the window with it. This matters when both boxes are checked and the
+  copy with the option is the first to start.
+- **With a dialog open**, Settings included, "The File Associations page can't open while another dialog is open. Close it, then
+  choose Settings on the File menu." is announced, and shown on the status bar.
+- The dialog opens with the focus in the list of pages, on File Associations. The page reads what Windows has once the
+  dialog is shown, so what it announces isn't lost in what the screen reader says of a new dialog.
+- **Auto save leaves the document alone** that the focus leaves for this dialog, as for the update's. Windows sometimes gave
+  the focus back only once wxWidgets deleted the dialog, and the document was saved meanwhile, so the window gives it back itself.
+- The test of a click on a box (Task 4) didn't always wait for the click, and failed once in the whole run; it waits for the
+  button's release now.
+- The installer's last page itself has never been seen nor heard: its entry is compiled, and its flags are compared by a test.
 
 ### Task 6: Update documentation
 

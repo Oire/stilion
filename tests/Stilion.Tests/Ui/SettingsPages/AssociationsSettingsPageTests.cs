@@ -134,12 +134,18 @@ public sealed class AssociationsSettingsPageTests {
             NativeUi.SendMessage(tree.NativeHandle, TreeView.HitTest, 0, ref place);
             return (place.Flags & TreeView.OnItemStateIcon) != 0;
         }) + 2;
+        // The press is taken by then: messages come in the order they were posted, unlike what Application.Post is given.
+        var isReleased = false;
+        void OnReleased(object? sender, MouseEventArgs e) {
+            e.Skip();
+            isReleased = true;
+        }
+
+        tree.LeftUp += OnReleased;
         NativeMethods.PostMessage(tree.NativeHandle, press, 1, (y << 16) | x);
         NativeMethods.PostMessage(tree.NativeHandle, LeftButtonUp, 0, (y << 16) | x);
-        var isDone = false;
-        // Posted after them, so it comes after them.
-        Application.Post(() => isDone = true);
-        await Gui.WaitUntil(() => isDone);
+        await Gui.WaitUntil(() => isReleased);
+        tree.LeftUp -= OnReleased;
     }
 
     // --- What it shows ---
@@ -647,6 +653,17 @@ public sealed class AssociationsSettingsPageTests {
             problems.Should().BeEmpty();
         }, InstallationScope.None);
     }
+
+    // Said before the dialog shows, it would be lost in what the screen reader says of the dialog.
+    [Fact]
+    public Task ADialogThatOpensOnThePageSaysItOnlyOnceShown() => WithPage(async (dialog, page) => {
+        dialog.OpenOn(page);
+
+        dialog.Pages.SelectedIndex.Should().Be(4);
+        announcer.Messages.Should().BeEmpty();
+        await Gui.WaitUntil(() => announcer.Messages.Count > 0);
+        announcer.Messages.Should().ContainSingle().Which.Should().StartWith("This copy of Stilion isn't installed");
+    }, InstallationScope.None, isChosen: false);
 
     // --- Right to left ---
 

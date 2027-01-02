@@ -1603,7 +1603,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Label = _("Settin&gs..."),
             // VS Code's.
             Shortcut = "Ctrl+,",
-            Run = ShowSettings,
+            Run = () => ShowSettings(),
         });
         Commands.Add(new AppCommand {
             Id = CommandId.Exit,
@@ -2219,13 +2219,51 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// open window follows through <see cref="SettingsService.Changed"/>. A theme it imported is listed
     /// on View, Theme. The focus goes back where it was as the dialog closes.
     /// </summary>
-    private void ShowSettings() {
+    /// <param name="isForFileAssociations">Whether it opens on its File Associations page rather than on the first.</param>
+    private void ShowSettings(bool isForFileAssociations = false) {
         using SettingsDialog dialog = new(this, settings, themes, associations, Announcer);
         dialog.Appearance.ChooseThemeFile = ChooseThemeFile;
         dialog.Appearance.ShowError = ShowError;
+        if (isForFileAssociations) {
+            dialog.OpenOn(dialog.Associations);
+        }
+
         ShowSettingsDialog(dialog);
         if (dialog.Appearance.HasImported && !IsDisposed) {
             ThemeMenu.Relist();
+        }
+    }
+
+    /// <summary>
+    /// What <c>--file-associations</c> asks for, as the installer's last page does: Settings on its File Associations page,
+    /// unless a dialog is open already, whose place it can't take; then it says so.
+    /// </summary>
+    internal void ShowFileAssociations() {
+        if (!IsOpen) {
+            return;
+        }
+
+        if (!CanShowDialog) {
+            // TRANSLATORS: The page is one of Settings. "Settings" and "File" are as the menus have them.
+            Say(_("The File Associations page can't open while another dialog is open. Close it, then choose Settings on the File menu."));
+            return;
+        }
+
+        // Nothing the user did in this window brings it, and they may be typing here.
+        var focused = FindFocus();
+        AutoSaver.BeginInterruption();
+        try {
+            ShowSettings(isForFileAssociations: true);
+        } finally {
+            if (IsOpen) {
+                // Windows gives it back as the dialog goes, but sometimes only once wxWidgets deletes the dialog, later: the
+                // document would be taken for left, and saved.
+                if (focused is { IsDisposed: false, HasFocus: false }) {
+                    focused.SetFocus();
+                }
+
+                AutoSaver.EndInterruption();
+            }
         }
     }
 
@@ -2736,6 +2774,9 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <summary>Whether no dialog is open over the window, which would have the focus.</summary>
     internal bool CanShowDialog => NativeMethods.IsWindowEnabled(NativeHandle);
 
+    /// <summary>The native window that has the focus once this one comes forward: the dialog open over it, or else itself.</summary>
+    internal nint Foremost => CanShowDialog ? NativeHandle : NativeMethods.GetLastActivePopup(NativeHandle);
+
     /// <inheritdoc/>
     IAnnouncer INotificationWindow.Announcer => Announcer;
 
@@ -2803,7 +2844,9 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     }
 
     /// <summary>
-    /// Brings the window to the front: shown, restored if it's minimized, and made the foreground window.
+    /// Brings the window to the front: shown, restored if it's minimized, and made the foreground window. With a dialog open
+    /// over it, the dialog is made that, and takes the window along: the window itself would take the focus from the dialog,
+    /// and no key does anything there then.
     /// </summary>
     private void BringToFront() {
         if (!IsOpen) {
@@ -2816,7 +2859,11 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Show();
         }
 
-        Raise();
+        if (CanShowDialog) {
+            Raise();
+        } else {
+            NativeMethods.SetForegroundWindow(Foremost);
+        }
     }
 
     /// <summary>

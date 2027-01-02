@@ -761,19 +761,19 @@ msgid "Other languages"
 msgstr "Andere Sprachen"
 
 #. TRANSLATORS: {0} is a folder's name, in answer to a command line that asked to open it.
-#: Services/CommandLineRouter.cs:223
+#: Services/CommandLineRouter.cs:255
 #, csharp-format
 msgid "{0} is open."
 msgstr "{0} ist geöffnet."
 
 #. TRANSLATORS: Where the insertion point went, said by the screen reader.
-#: Services/CommandLineRouter.cs:270
+#: Services/CommandLineRouter.cs:302
 #, csharp-format
 msgid "Line {0}, column {1}."
 msgstr "Zeile {0}, Spalte {1}."
 
 #. TRANSLATORS: {0} is the path of a file or a folder given on the command line.
-#: Services/CommandLineRouter.cs:287
+#: Services/CommandLineRouter.cs:319
 #, csharp-format
 msgid "Stilion couldn't find {0}."
 msgstr "Stilion konnte {0} nicht finden."
@@ -1378,7 +1378,7 @@ msgid "Pages"
 msgstr "Seiten"
 
 #. TRANSLATORS: "It" is Stilion.
-#: Ui/Dialogs/SettingsDialog.cs:226
+#: Ui/Dialogs/SettingsDialog.cs:240
 msgid "Stilion couldn't save the settings, so they last only until it closes."
 msgstr ""
 "Stilion konnte die Einstellungen nicht speichern. Sie gelten nur, bis "
@@ -1822,7 +1822,7 @@ msgstr ""
 
 #. TRANSLATORS: The window's title: {0} is a file's name, or the folder's when no file is open, {1}
 #. Stilion.
-#: Ui/MainWindow.cs:1435 Ui/MainWindow.cs:2909
+#: Ui/MainWindow.cs:1435 Ui/MainWindow.cs:2956
 #, csharp-format
 msgid "{0} - {1}"
 msgstr "{0} - {1}"
@@ -2126,78 +2126,88 @@ msgstr "Zeilenumbruch eingeschaltet."
 msgid "Word wrap off."
 msgstr "Zeilenumbruch ausgeschaltet."
 
+#. TRANSLATORS: The page is one of Settings. "Settings" and "File" are as the menus have them.
+#: Ui/MainWindow.cs:2248
+msgid ""
+"The File Associations page can't open while another dialog is open. Close "
+"it, then choose Settings on the File menu."
+msgstr ""
+"Die Seite „Dateizuordnungen“ kann nicht geöffnet werden, solange ein anderes "
+"Dialogfeld geöffnet ist. Schließen Sie es und wählen Sie dann "
+"„Einstellungen“ im Menü „Datei“."
+
 #. TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between
 #. them.
 #. TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between them.
-#: Ui/MainWindow.cs:2263 Ui/MainWindow.cs:2343
+#: Ui/MainWindow.cs:2301 Ui/MainWindow.cs:2381
 #: Ui/SettingsPages/AppearanceSettingsPage.cs:161
 #, csharp-format
 msgid "Imported {0}."
 msgstr "{0} importiert."
 
 #. TRANSLATORS: {0} is a sentence that says why.
-#: Ui/MainWindow.cs:2270 Ui/SettingsPages/AppearanceSettingsPage.cs:168
+#: Ui/MainWindow.cs:2308 Ui/SettingsPages/AppearanceSettingsPage.cs:168
 #, csharp-format
 msgid "Stilion couldn't import the theme. {0}"
 msgstr "Stilion konnte das Design nicht importieren. {0}"
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a file.
-#: Ui/MainWindow.cs:2321
+#: Ui/MainWindow.cs:2359
 msgid "Import Theme"
 msgstr "Design importieren"
 
 #. TRANSLATORS: A kind of file, in the dialog that chooses one.
-#: Ui/MainWindow.cs:2323
+#: Ui/MainWindow.cs:2361
 msgid "VS Code themes"
 msgstr "VS Code-Designs"
 
 #. TRANSLATORS: A programming language; {0} is a sentence that says why.
-#: Ui/MainWindow.cs:2350
+#: Ui/MainWindow.cs:2388
 #, csharp-format
 msgid "Stilion couldn't import the language. {0}"
 msgstr "Stilion konnte die Sprache nicht importieren. {0}"
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a file. A programming language.
-#: Ui/MainWindow.cs:2429
+#: Ui/MainWindow.cs:2467
 msgid "Import Language"
 msgstr "Sprache importieren"
 
 #. TRANSLATORS: A kind of file, in the dialog that chooses one.
-#: Ui/MainWindow.cs:2431
+#: Ui/MainWindow.cs:2469
 msgid "VS Code extensions"
 msgstr "VS Code-Erweiterungen"
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a folder.
-#: Ui/MainWindow.cs:2553
+#: Ui/MainWindow.cs:2591
 msgid "Open Folder"
 msgstr "Ordner öffnen"
 
 #. TRANSLATORS: {0} is the file's path.
-#: Ui/MainWindow.cs:2611
+#: Ui/MainWindow.cs:2649
 #, csharp-format
 msgid "The file {0} isn't there anymore."
 msgstr "Die Datei {0} ist nicht mehr vorhanden."
 
-#: Ui/MainWindow.cs:2661
+#: Ui/MainWindow.cs:2699
 msgid "The explorer is hidden."
 msgstr "Der Explorer ist ausgeblendet."
 
 #. TRANSLATORS: {0} is a number, the side bar's share of the window's width.
-#: Ui/MainWindow.cs:2675
+#: Ui/MainWindow.cs:2713
 #, csharp-format
 msgid "The side bar takes {0}% of the window."
 msgstr "Die Seitenleiste nimmt {0} Prozent des Fensters ein."
 
-#: Ui/MainWindow.cs:2681
+#: Ui/MainWindow.cs:2719
 msgid "The side bar is hidden."
 msgstr "Die Seitenleiste ist ausgeblendet."
 
-#: Ui/MainWindow.cs:2697 Ui/MainWindow.cs:2834
+#: Ui/MainWindow.cs:2735 Ui/MainWindow.cs:2881
 msgid "The panel is hidden."
 msgstr "Das Panel ist ausgeblendet."
 
 #. TRANSLATORS: On the status bar; {0} is how many notifications there are.
-#: Ui/MainWindow.cs:2780
+#: Ui/MainWindow.cs:2821
 #, csharp-format
 msgid "{0} notification"
 msgid_plural "{0} notifications"
@@ -2205,30 +2215,30 @@ msgstr[0] "{0} Benachrichtigung"
 msgstr[1] "{0} Benachrichtigungen"
 
 #. TRANSLATORS: {0} is a number, the panel's share of the window's height.
-#: Ui/MainWindow.cs:2828
+#: Ui/MainWindow.cs:2875
 #, csharp-format
 msgid "The panel takes {0}% of the window."
 msgstr "Das Panel nimmt {0} Prozent des Fensters ein."
 
 #. TRANSLATORS: The title of Windows' dialog for opening a file.
-#: Ui/MainWindow.cs:2865
+#: Ui/MainWindow.cs:2912
 msgid "Open"
 msgstr "Öffnen"
 
 #. TRANSLATORS: {0} is a sentence that says why.
-#: Ui/MainWindow.cs:2891
+#: Ui/MainWindow.cs:2938
 #, csharp-format
 msgid "Stilion couldn't create the folder. {0}"
 msgstr "Stilion konnte den Ordner nicht erstellen. {0}"
 
 #. TRANSLATORS: {0} is the folder's path.
-#: Ui/MainWindow.cs:2898
+#: Ui/MainWindow.cs:2945
 #, csharp-format
 msgid "Windows couldn't open the folder {0}."
 msgstr "Windows konnte den Ordner {0} nicht öffnen."
 
 #. TRANSLATORS: On the status bar: where the insertion point is.
-#: Ui/MainWindow.cs:2959
+#: Ui/MainWindow.cs:3006
 #, csharp-format
 msgid "Line {0}, column {1}"
 msgstr "Zeile {0}, Spalte {1}"

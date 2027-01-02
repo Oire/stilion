@@ -31,6 +31,7 @@ internal static class Program {
     /// folder or a file to open, <c>&lt;file&gt;[:line[:column]]</c> (<see cref="StartupOptions.ResolvePath"/>),
     /// in the copy already running if there's one (<see cref="CommandLineRouter"/>): this copy then
     /// hands it the command line and exits with <see cref="ExitCode.Success"/> at once.
+    /// <c>--file-associations</c> opens Settings on its File Associations page, there too.
     /// <c>--version</c> prints the version and exits (<see cref="StandardStreams"/>).
     /// <c>--instance &lt;name&gt;</c> runs a Stilion apart from the one in use, its files in the
     /// temporary folder.
@@ -48,7 +49,11 @@ internal static class Program {
         // Before anything else, so a copy started while another runs hands over its command line, with
         // the current folder its paths resolve against, and exits at once: no log, no settings, no
         // window, no prism. A check run never claims.
-        var commandLine = CommandLineRouter.CreateMessage(Environment.CurrentDirectory, options.Paths);
+        var commandLine = CommandLineRouter.CreateMessage(
+            Environment.CurrentDirectory,
+            options.Paths,
+            options.IsForFileAssociations
+        );
         SingleInstance? instance = null;
         Exception? claimFailure = null;
         if (!options.IsCheckRun) {
@@ -185,7 +190,7 @@ internal static class Program {
                     settings,
                     shared,
                     session,
-                    options.Paths.Count > 0 ? commandLine : null,
+                    options.Paths.Count > 0 || options.IsForFileAssociations ? commandLine : null,
                     instance,
                     () => instance = null
                 );

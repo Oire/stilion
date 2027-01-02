@@ -767,19 +767,19 @@ msgid "Other languages"
 msgstr "Другие языки программирования"
 
 #. TRANSLATORS: {0} is a folder's name, in answer to a command line that asked to open it.
-#: Services/CommandLineRouter.cs:223
+#: Services/CommandLineRouter.cs:255
 #, csharp-format
 msgid "{0} is open."
 msgstr "Папка {0} открыта."
 
 #. TRANSLATORS: Where the insertion point went, said by the screen reader.
-#: Services/CommandLineRouter.cs:270
+#: Services/CommandLineRouter.cs:302
 #, csharp-format
 msgid "Line {0}, column {1}."
 msgstr "Строка {0}, столбец {1}."
 
 #. TRANSLATORS: {0} is the path of a file or a folder given on the command line.
-#: Services/CommandLineRouter.cs:287
+#: Services/CommandLineRouter.cs:319
 #, csharp-format
 msgid "Stilion couldn't find {0}."
 msgstr "Не удалось найти {0}."
@@ -1385,7 +1385,7 @@ msgid "Pages"
 msgstr "Разделы"
 
 #. TRANSLATORS: "It" is Stilion.
-#: Ui/Dialogs/SettingsDialog.cs:226
+#: Ui/Dialogs/SettingsDialog.cs:240
 msgid "Stilion couldn't save the settings, so they last only until it closes."
 msgstr ""
 "Не удалось сохранить настройки, поэтому они действуют только до закрытия "
@@ -1815,7 +1815,7 @@ msgstr ""
 
 #. TRANSLATORS: The window's title: {0} is a file's name, or the folder's when no file is open, {1}
 #. Stilion.
-#: Ui/MainWindow.cs:1435 Ui/MainWindow.cs:2909
+#: Ui/MainWindow.cs:1435 Ui/MainWindow.cs:2956
 #, csharp-format
 msgid "{0} - {1}"
 msgstr "{0} - {1}"
@@ -2119,78 +2119,87 @@ msgstr "Перенос по словам включён."
 msgid "Word wrap off."
 msgstr "Перенос по словам выключен."
 
+#. TRANSLATORS: The page is one of Settings. "Settings" and "File" are as the menus have them.
+#: Ui/MainWindow.cs:2248
+msgid ""
+"The File Associations page can't open while another dialog is open. Close "
+"it, then choose Settings on the File menu."
+msgstr ""
+"Раздел «Сопоставления файлов» нельзя открыть, пока открыто другое диалоговое "
+"окно. Закройте его, затем выберите «Настройки» в меню «Файл»."
+
 #. TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between
 #. them.
 #. TRANSLATORS: {0} is a theme's name or a programming language's, or several with commas between them.
-#: Ui/MainWindow.cs:2263 Ui/MainWindow.cs:2343
+#: Ui/MainWindow.cs:2301 Ui/MainWindow.cs:2381
 #: Ui/SettingsPages/AppearanceSettingsPage.cs:161
 #, csharp-format
 msgid "Imported {0}."
 msgstr "Импортировано: {0}."
 
 #. TRANSLATORS: {0} is a sentence that says why.
-#: Ui/MainWindow.cs:2270 Ui/SettingsPages/AppearanceSettingsPage.cs:168
+#: Ui/MainWindow.cs:2308 Ui/SettingsPages/AppearanceSettingsPage.cs:168
 #, csharp-format
 msgid "Stilion couldn't import the theme. {0}"
 msgstr "Не удалось импортировать тему. {0}"
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a file.
-#: Ui/MainWindow.cs:2321
+#: Ui/MainWindow.cs:2359
 msgid "Import Theme"
 msgstr "Импортировать тему"
 
 #. TRANSLATORS: A kind of file, in the dialog that chooses one.
-#: Ui/MainWindow.cs:2323
+#: Ui/MainWindow.cs:2361
 msgid "VS Code themes"
 msgstr "Темы VS Code"
 
 #. TRANSLATORS: A programming language; {0} is a sentence that says why.
-#: Ui/MainWindow.cs:2350
+#: Ui/MainWindow.cs:2388
 #, csharp-format
 msgid "Stilion couldn't import the language. {0}"
 msgstr "Не удалось импортировать язык программирования. {0}"
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a file. A programming language.
-#: Ui/MainWindow.cs:2429
+#: Ui/MainWindow.cs:2467
 msgid "Import Language"
 msgstr "Импортировать язык программирования"
 
 #. TRANSLATORS: A kind of file, in the dialog that chooses one.
-#: Ui/MainWindow.cs:2431
+#: Ui/MainWindow.cs:2469
 msgid "VS Code extensions"
 msgstr "Расширения VS Code"
 
 #. TRANSLATORS: The title of Windows' dialog for choosing a folder.
-#: Ui/MainWindow.cs:2553
+#: Ui/MainWindow.cs:2591
 msgid "Open Folder"
 msgstr "Открыть папку"
 
 #. TRANSLATORS: {0} is the file's path.
-#: Ui/MainWindow.cs:2611
+#: Ui/MainWindow.cs:2649
 #, csharp-format
 msgid "The file {0} isn't there anymore."
 msgstr "Файл {0} больше не существует."
 
-#: Ui/MainWindow.cs:2661
+#: Ui/MainWindow.cs:2699
 msgid "The explorer is hidden."
 msgstr "Проводник скрыт."
 
 #. TRANSLATORS: {0} is a number, the side bar's share of the window's width.
-#: Ui/MainWindow.cs:2675
+#: Ui/MainWindow.cs:2713
 #, csharp-format
 msgid "The side bar takes {0}% of the window."
 msgstr "Боковая панель занимает {0}% окна."
 
-#: Ui/MainWindow.cs:2681
+#: Ui/MainWindow.cs:2719
 msgid "The side bar is hidden."
 msgstr "Боковая панель скрыта."
 
-#: Ui/MainWindow.cs:2697 Ui/MainWindow.cs:2834
+#: Ui/MainWindow.cs:2735 Ui/MainWindow.cs:2881
 msgid "The panel is hidden."
 msgstr "Панель скрыта."
 
 #. TRANSLATORS: On the status bar; {0} is how many notifications there are.
-#: Ui/MainWindow.cs:2780
+#: Ui/MainWindow.cs:2821
 #, csharp-format
 msgid "{0} notification"
 msgid_plural "{0} notifications"
@@ -2199,30 +2208,30 @@ msgstr[1] "{0} уведомления"
 msgstr[2] "{0} уведомлений"
 
 #. TRANSLATORS: {0} is a number, the panel's share of the window's height.
-#: Ui/MainWindow.cs:2828
+#: Ui/MainWindow.cs:2875
 #, csharp-format
 msgid "The panel takes {0}% of the window."
 msgstr "Панель занимает {0}% окна."
 
 #. TRANSLATORS: The title of Windows' dialog for opening a file.
-#: Ui/MainWindow.cs:2865
+#: Ui/MainWindow.cs:2912
 msgid "Open"
 msgstr "Открыть"
 
 #. TRANSLATORS: {0} is a sentence that says why.
-#: Ui/MainWindow.cs:2891
+#: Ui/MainWindow.cs:2938
 #, csharp-format
 msgid "Stilion couldn't create the folder. {0}"
 msgstr "Не удалось создать папку. {0}"
 
 #. TRANSLATORS: {0} is the folder's path.
-#: Ui/MainWindow.cs:2898
+#: Ui/MainWindow.cs:2945
 #, csharp-format
 msgid "Windows couldn't open the folder {0}."
 msgstr "Windows не удалось открыть папку {0}."
 
 #. TRANSLATORS: On the status bar: where the insertion point is.
-#: Ui/MainWindow.cs:2959
+#: Ui/MainWindow.cs:3006
 #, csharp-format
 msgid "Line {0}, column {1}"
 msgstr "Строка {0}, столбец {1}"

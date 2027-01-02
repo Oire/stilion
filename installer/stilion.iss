@@ -193,6 +193,10 @@ Root: HKA; Subkey: "Software\Classes\Drive\shell\{#MyAppName}"; ValueType: none;
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
+; Settings, File Associations, which alone changes what opens in Stilion. Both run as the user who started Setup, never as
+; administrator, and with both checked the second copy hands over to the first. An update is silent (InstallerStarter), so it
+; never offers this.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--file-associations"; Description: "{cm:ChooseFiles}"; Flags: nowait postinstall skipifsilent runasoriginaluser unchecked
 
 #include "PathEntry.iss"
 

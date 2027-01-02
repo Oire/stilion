@@ -200,6 +200,20 @@ internal sealed class SettingsDialog: Dialog {
     }
 
     /// <summary>
+    /// Has the dialog open on <paramref name="page"/>, rather than on the first one. Call it just before showing the dialog:
+    /// the list of pages has the focus with that page chosen, and the page hears of it once the dialog is shown, since what
+    /// it then says would be lost in what the screen reader says of a new dialog.
+    /// </summary>
+    internal void OpenOn(SettingsPanel page) {
+        Pages.SelectedIndex = Pages.FindPage(page);
+        Application.Post(() => {
+            if (!IsDisposed) {
+                TellChosen();
+            }
+        });
+    }
+
+    /// <summary>
     /// What <see cref="Apply"/> does; says whether no page left anything out, or null when a page can't be saved.
     /// </summary>
     private bool? Save() {

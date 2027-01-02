@@ -35,6 +35,9 @@ internal sealed partial record StartupOptions(
     /// <summary><see cref="CommandLine.Version"/>: print the version and exit.</summary>
     public bool IsVersion { get; init; }
 
+    /// <summary><see cref="CommandLine.FileAssociations"/>: open Settings on its File Associations page.</summary>
+    public bool IsForFileAssociations { get; init; }
+
     /// <summary>Whether the app runs a check and exits with its result, rather than opening the window.</summary>
     public bool IsCheckRun => IsSmoke || IsMeasuringColoring || IsMeasuringSearch;
 
@@ -55,6 +58,7 @@ internal sealed partial record StartupOptions(
         string? outputPath = null;
         string? instanceName = null;
         var isVersion = false;
+        var isForFileAssociations = false;
         for (var index = 0; index < args.Length; index++) {
             var argument = args[index];
             if (!argument.StartsWith(CommandLine.OptionPrefix, StringComparison.Ordinal)) {
@@ -72,6 +76,8 @@ internal sealed partial record StartupOptions(
                 }
             } else if (argument == CommandLine.Version) {
                 isVersion = true;
+            } else if (argument == CommandLine.FileAssociations) {
+                isForFileAssociations = true;
             }
         }
 
@@ -84,6 +90,7 @@ internal sealed partial record StartupOptions(
             Paths = paths,
             InstanceName = instanceName,
             IsVersion = isVersion,
+            IsForFileAssociations = isForFileAssociations,
         };
     }
 

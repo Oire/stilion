@@ -343,6 +343,7 @@ function Test-Scope($Scope) {
     $associations = Get-Associations $Scope $openWithTypes
 
     Install-Stilion $Installer $Scope $folder "path,explorermenu"
+    Confirm-That (-not (Get-Process stilion -ErrorAction Ignore)) "a silent installation starts no Stilion, nor its page for choosing files"
 
     # Later phases add their files here.
     $expected = "bin\stilion", "bin\stilion.cmd", "LICENSE", "rg.exe", "stilion.exe", "THIRD-PARTY-NOTICES.md", "unins000.dat", "unins000.exe"

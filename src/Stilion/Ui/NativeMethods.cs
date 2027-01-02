@@ -30,6 +30,20 @@ internal static partial class NativeMethods {
     internal static partial bool IsWindowEnabled(nint window);
 
     /// <summary>
+    /// <c>GetLastActivePopup</c> (<c>WinUser.h</c>): the dialog open over the window, the one active last when there are
+    /// several, or the window itself when it has none.
+    /// </summary>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial nint GetLastActivePopup(nint window);
+
+    /// <summary><c>SetForegroundWindow</c> (<c>WinUser.h</c>): makes the window the one the user works in, if Windows allows it.</summary>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool SetForegroundWindow(nint window);
+
+    /// <summary>
     /// <c>OpenClipboard</c> (<c>WinUser.h</c>): opens the clipboard for <paramref name="owner"/>; false when
     /// another window has it open.
     /// </summary>

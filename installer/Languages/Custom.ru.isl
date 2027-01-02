@@ -26,6 +26,9 @@ FileTypeWebTemplates=Веб-шаблон
 FileTypeScripts=Скрипт
 FileTypeOtherLanguages=Исходный файл
 FileTypeOtherExtensions=Файл с текстом или кодом
+; On the last page, beside Inno Setup's own "Launch Stilion": opens the page of Stilion's settings where the user chooses
+; them, File Associations
+ChooseFiles=Выбрать, какие файлы открывает Stilion
 ; Setup's message when PATH is too long or unreadable; it doesn't stop Setup
 PathFailed=Не удалось добавить команду stilion в PATH. Всё остальное установлено.
 ; The uninstaller's question, answered with Yes or No; No is the default

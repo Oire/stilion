@@ -57,6 +57,12 @@ internal static class CommandLine {
     public const string Instance = "--instance";
 
     /// <summary>
+    /// Opens Settings on its File Associations page, in the running copy when there's one. The installer's last page
+    /// starts Stilion with it.
+    /// </summary>
+    public const string FileAssociations = "--file-associations";
+
+    /// <summary>
     /// What an argument that is an option starts with; any other argument is a folder or a file to open.
     /// </summary>
     public const string OptionPrefix = "--";
@@ -66,4 +72,10 @@ internal static class CommandLine {
     /// its current folder and the paths: a message without it, from another version, opens nothing.
     /// </summary>
     public const string HandOverFormat = $"{App.CommandName}-open-1";
+
+    /// <summary>
+    /// The first string in place of <see cref="HandOverFormat"/> when the command line has <see cref="FileAssociations"/>
+    /// too. A copy from before that option can't read it, and brings its window forward.
+    /// </summary>
+    public const string HandOverFileAssociationsFormat = $"{App.CommandName}-file-associations-1";
 }

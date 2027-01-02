@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using Oire.Stilion.Services.Associations;
 using Oire.Stilion.Utils;
 using App = Oire.Stilion.Utils.Constants.App;
+using CommandLine = Oire.Stilion.Utils.Constants.CommandLine;
 
 namespace Oire.Stilion.Tests.Installer;
 
@@ -167,6 +168,17 @@ public sealed class InstallerScriptTests {
             .Should().BeEmpty();
     }
 
+    // Both only when the user is there to check the boxes: Stilion updates itself silently.
+    [Fact]
+    public void TheLastPageOffersToLaunchStilionAndToChooseItsFiles() {
+        // The code comes after it, in no section of its own.
+        SectionLines("Run").Where(line => line.StartsWith("Filename: ", StringComparison.Ordinal)).Should().Equal(
+            @"Filename: ""{app}\{#MyAppExeName}""; Description: ""{cm:LaunchProgram,{#MyAppName}}""; Flags: nowait postinstall skipifsilent",
+            $@"Filename: ""{{app}}\{{#MyAppExeName}}""; Parameters: ""{CommandLine.FileAssociations}""; Description: ""{{cm:ChooseFiles}}""; "
+                + "Flags: nowait postinstall skipifsilent runasoriginaluser unchecked"
+        );
+    }
+
     [Fact]
     public void FileExplorerReadsTheAssociationsAgainAfterwards() =>
         Script.Should().Contain("\nChangesAssociations=yes\n");
@@ -201,6 +213,7 @@ public sealed class InstallerScriptTests {
         messages.Values.Should().NotContain(String.Empty);
         messages["OpenWithStilion"].Should().Contain(App.Name);
         messages["AddToExplorerMenu"].Should().Contain(messages["OpenWithStilion"], "the task says the command's name");
+        messages["ChooseFiles"].Should().Contain(App.Name);
         messages["AddToPath"].Should().Contain(App.CommandName).And.Contain("PATH");
         messages["RemoveSettings"].Should().Contain("%n%n", "the question comes first, then what it deletes");
     }

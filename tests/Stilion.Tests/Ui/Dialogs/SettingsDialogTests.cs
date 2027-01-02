@@ -761,6 +761,58 @@ public sealed class SettingsDialogTests: IDisposable {
         return Task.CompletedTask;
     });
 
+    // As the installer's last page asks for it, through --file-associations.
+    [Fact]
+    public Task OpensOnFileAssociationsWithTheFocusInTheListOfPages() => WithWindows(1, async (windows, _, announcer) => {
+        var window = windows[0];
+        SettingsDialog? shown = null;
+        window.ShowSettingsDialog = dialog => {
+            shown = dialog;
+            return dialog.ShowModal();
+        };
+        window.Foremost.Should().Be(window.NativeHandle);
+
+        // Posted, since the dialog stays until it's closed below.
+        Application.Post(window.ShowFileAssociations);
+        await Gui.WaitUntil(() => shown is { Associations.Tree.Kinds.Count: > 0 });
+        try {
+            shown!.IsShown.Should().BeTrue("the page hears of it once the dialog is there");
+            shown.PageList.HasFocus.Should().BeTrue();
+            shown.PageList.GetItemText(shown.Pages.SelectedIndex).Should().Be("File Associations");
+            window.CanShowDialog.Should().BeFalse();
+            window.Foremost.Should().Be(shown.NativeHandle, "the window coming forward must not take the focus from the dialog");
+            announcer.Messages.Should().BeEmpty("the screen reader says the dialog, and the page chosen in the list");
+        } finally {
+            shown!.EndModal(StandardId.Cancel);
+            await Gui.WaitUntil(() => window.CanShowDialog);
+        }
+    });
+
+    // The user asked for the page in the installer, and may be typing here by the time it comes.
+    [Fact]
+    public Task FileAssociationsDontSaveTheDocumentTheFocusLeavesForThem() => WithWindows(1, async (windows, settings, _) => {
+        var window = windows[0];
+        settings.Update(settings.Current with { Files = settings.Current.Files with { AutoSave = AutoSaveMode.OnFocusChange } });
+        var path = Path.Combine(root, "mine.txt");
+        await File.WriteAllTextAsync(path, "on disk\n");
+        await window.OpenAsync(path);
+        var page = window.Page;
+        page.Editor.WriteText("changed ");
+        var losses = 0;
+        page.Editor.LostFocus += (_, e) => {
+            e.Skip();
+            losses++;
+        };
+        var escape = DialogCloser.PressWhenShown(KeyPresser.Escape, DialogTimeout, "Settings", null);
+
+        window.ShowFileAssociations();
+
+        (await escape).Should().BeTrue();
+        losses.Should().BePositive("or this test shows nothing");
+        page.Editor.HasFocus.Should().BeTrue();
+        window.AutoSaver.SavesTried.Should().Be(0);
+    });
+
     /// <summary>
     /// Shows <paramref name="count"/> main windows over the test's settings and folders, in the
     /// background, runs <paramref name="body"/>, and destroys them.
