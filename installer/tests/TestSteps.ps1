@@ -262,6 +262,15 @@ function Invoke-Uninstaller([string]$Folder, [string]$Log, [string[]]$Options = 
     Invoke-Program "$Folder\unins000.exe" (@("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=`"$Log`"") + $Options)
     # A copy of the uninstaller deletes the last files just after the uninstaller itself has ended.
     for ($i = 0; $i -lt 100 -and (Test-Path "$Folder\unins000.exe"); $i++) { Start-Sleep -Milliseconds 100 }
+    # The user's settings go after those, when they go; the last thing it does is to close its log.
+    for ($i = 0; $i -lt 100 -and (Test-Path $Log) -and -not (Test-LogClosed $Log); $i++) { Start-Sleep -Milliseconds 100 }
+}
+
+# Whether the program that writes the log of Inno Setup at $Log is done with it.
+function Test-LogClosed([string]$Log) {
+    $stream = [IO.File]::Open($Log, "Open", "Read", "ReadWrite, Delete")
+    $reader = [IO.StreamReader]::new($stream)
+    try { $reader.ReadToEnd().TrimEnd().EndsWith("Log closed.") } finally { $reader.Dispose() }
 }
 
 # --- The steps that run as administrator; each gives an exit code ---

@@ -22,9 +22,9 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 - [x] pressing OK or Apply on a page the user didn't touch changes nothing and asks nothing
 - [ ] the installer's last page offers "Choose which files Stilion opens", which opens that page; a silent installation and an
   update never do, and installing changes no association
-- [ ] uninstalling takes away every registration Stilion made, and nothing of another program's
+- [x] uninstalling takes away every registration Stilion made, and nothing of another program's
 - [ ] the page works by keyboard alone, and the user has heard it with JAWS and NVDA
-- [ ] all validation commands pass
+- [x] all validation commands pass
 
 ## Validation commands
 
@@ -450,7 +450,7 @@ Whether Stilion shows twice in Open with, by its `Applications` entry and by a P
 
 - **By the user, with JAWS and NVDA**: the page, with a kind partly checked; the installer's last page; the way to Windows' settings
   and back; one type with no program, and one that Notepad opens.
-- **With a real installation**, once the user agrees: `./installer/Test-Installer.ps1`, whose checks of the associations and of
-  the silent installation have never run; the last page with each box checked, and with both; the same with Stilion open, with
-  and without a dialog.
+- **With a real installation**: the last page with each box checked, and with both; the same with Stilion open, with and
+  without a dialog. `./installer/Test-Installer.ps1` passed on 2027-01-02, all 141 checks, with the associations and the
+  silent installation among them.
 - A look at Windows 10, which the installer accepts: until then, the button opens the general Default Apps page there.
