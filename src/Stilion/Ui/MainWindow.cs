@@ -321,11 +321,24 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 || notCheckedYet.Contains(page) || Documents.Openings.Shown is not null,
         };
         // That dialog comes by itself: the user hasn't left the document the focus goes from.
-        Documents.Openings.DialogShowing += (_, _) => AutoSaver.BeginInterruption();
+        Window? focusedBefore = null;
+        Documents.Openings.DialogShowing += (_, _) => {
+            focusedBefore = FindFocusToGiveBack();
+            AutoSaver.BeginInterruption();
+        };
         Documents.Openings.DialogClosed += (_, _) => {
-            if (IsOpen) {
-                AutoSaver.EndInterruption();
+            if (!IsOpen) {
+                return;
             }
+
+            // What opened, or said that it didn't, has the focus by now; but when nothing came of it, Windows gives it back
+            // only once wxWidgets deletes the dialog, later, and the document would be taken for left.
+            if (focusedBefore is not null && IsFocusNowhere()) {
+                FocusAgain(focusedBefore is { IsDisposed: false, IsShownOnScreen: true } ? focusedBefore : null);
+            }
+
+            focusedBefore = null;
+            AutoSaver.EndInterruption();
         };
         BoxSizer sizer = new(Orientation.Horizontal);
         sizer.Add(Splitter, new SizerFlags(1).Expand());
@@ -2249,17 +2262,27 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             return;
         }
 
-        // Nothing the user did in this window brings it, and they may be typing here.
-        var focused = FindFocus();
+        ShowUnasked(() => ShowSettings(isForFileAssociations: true));
+    }
+
+    /// <summary>
+    /// Shows a dialog that comes by itself, not at once after something the user did in this window: they may be typing here,
+    /// and haven't left their document for it, so it isn't saved (<see cref="AutoSaver.BeginInterruption"/>).
+    /// </summary>
+    /// <param name="show">Makes the dialog, shows it until it closes, and destroys it.</param>
+    internal void ShowUnasked(Action show) {
+        ArgumentNullException.ThrowIfNull(show);
+
+        var focused = FindFocusToGiveBack();
         AutoSaver.BeginInterruption();
         try {
-            ShowSettings(isForFileAssociations: true);
+            show();
         } finally {
             if (IsOpen) {
                 // Windows gives it back as the dialog goes, but sometimes only once wxWidgets deletes the dialog, later: the
                 // document would be taken for left, and saved.
-                if (focused is { IsDisposed: false, HasFocus: false }) {
-                    focused.SetFocus();
+                if (focused is { IsDisposed: true } or { HasFocus: false }) {
+                    FocusAgain(focused);
                 }
 
                 AutoSaver.EndInterruption();
@@ -2349,6 +2372,21 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Whether nothing of the app that the user can be in has the focus: no window does, this one does itself, rather than
+    /// something in it, or a dialog that is closed, but still there until the next idle time.
+    /// </summary>
+    private bool IsFocusNowhere() {
+        var focused = FindFocus();
+        for (var at = focused; at is not null; at = at.Parent) {
+            if (at.IsTopLevel) {
+                return ReferenceEquals(focused, this) || !at.IsShown;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Asks for a VS Code theme file or extension package to import.</summary>

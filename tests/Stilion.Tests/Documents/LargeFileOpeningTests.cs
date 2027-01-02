@@ -573,6 +573,35 @@ public sealed class LargeFileOpeningTests: IDisposable {
         }, settings);
     }
 
+    // Nothing gives the focus back then but Windows, once the dialog is deleted, after the opening has ended.
+    [Fact]
+    public Task AFileNoLongerWantedLeavesTheDocumentTheUserIsInUnsaved() {
+        SettingsService settings = new(TestFolders.ForRun());
+        settings.Update(settings.Current with { Files = settings.Current.Files with { AutoSave = AutoSaveMode.OnFocusChange } });
+        return WithWindow(async (window, workspace) => {
+            var mine = WriteFile("mine.txt", "on disk\n");
+            await OpenAtOnce(window, mine);
+            var page = window.Page;
+            page.Editor.WriteText("changed ");
+            var isWanted = true;
+            var opening = window.Documents.OpenAsync(workspace, WriteFile("slow.txt", "slow\n"), () => isWanted);
+            await WaitForDialog(window);
+            // Going on at once, after the window's own, before the event loop deletes the dialog.
+            TaskCompletionSource closed = new();
+            window.Documents.Openings.DialogClosed += (_, _) => closed.SetResult();
+
+            isWanted = false;
+            workspace.Release();
+            (await opening).Should().BeNull();
+            await closed.Task;
+
+            page.Editor.HasFocus.Should().BeTrue();
+            await FinishSaves(window);
+            window.AutoSaver.SavesTried.Should().Be(0);
+            File.ReadAllText(mine).Should().Be("on disk\n");
+        }, settings);
+    }
+
     // The user went to the explorer just as the dialog came: what leaving the document asked for runs once it's shown.
     [Fact]
     public Task ADocumentLeftJustBeforeTheDialogIsSavedAfterIt() {

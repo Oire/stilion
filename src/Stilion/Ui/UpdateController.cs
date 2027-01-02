@@ -208,29 +208,33 @@ internal sealed class UpdateController {
         }
 
         isShowing = true;
-        // The answer of a server may take long, and the user goes on typing meanwhile.
-        window.AutoSaver.BeginInterruption();
+        var isSkipped = false;
+        var isInstallerStarted = false;
         try {
-            using UpdateDialog dialog = new(
-                window,
-                updates,
-                update,
-                AppVersion.Current,
-                downloaded => InstallAsync(window.Session, downloaded),
-                window.Announcer
-            );
-            ShowDialog(dialog);
-            if (dialog.IsSkipped) {
-                Skip(update.Version);
-            } else if (dialog.IsInstallerStarted && window.Session is { } session) {
-                // Once the dialog is gone: every window closes, the session written once more.
-                Application.Post(async () => await session.ExitAllAsync());
-            }
+            // The answer of a server may take long, and the user goes on typing meanwhile.
+            window.ShowUnasked(() => {
+                using UpdateDialog dialog = new(
+                    window,
+                    updates,
+                    update,
+                    AppVersion.Current,
+                    downloaded => InstallAsync(window.Session, downloaded),
+                    window.Announcer
+                );
+                ShowDialog(dialog);
+                isSkipped = dialog.IsSkipped;
+                isInstallerStarted = dialog.IsInstallerStarted;
+            });
         } finally {
             isShowing = false;
-            if (window.IsOpen) {
-                window.AutoSaver.EndInterruption();
-            }
+        }
+
+        // The focus is back by then, perhaps in the notification that goes as the version is skipped.
+        if (isSkipped) {
+            Skip(update.Version);
+        } else if (isInstallerStarted && window.Session is { } session) {
+            // Once the dialog is gone: every window closes, the session written once more.
+            Application.Post(async () => await session.ExitAllAsync());
         }
     }
 

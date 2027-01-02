@@ -10,7 +10,6 @@ using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Dialogs;
 using Oire.Stilion.Utils;
 using WxKit;
-using App = Oire.Stilion.Utils.Constants.App;
 using InteropMethods = Oire.Stilion.Interop.NativeMethods;
 
 namespace Oire.Stilion.Tests.Ui;
@@ -263,12 +262,8 @@ public sealed class UpdateControllerTests: IDisposable {
         await File.WriteAllTextAsync(path, "on disk\n");
         await window.OpenAsync(path);
         var page = window.Page;
-        Task<bool>? closing = null;
-        controller.ShowDialog = _ => {
-            // A real one, which runs what was posted while it's open.
-            closing = DialogCloser.PressWhenShown(KeyPresser.Return, TimeSpan.FromSeconds(5));
-            MessageBox.Show("An update", App.Name, MessageDialogStyle.Ok, window);
-        };
+        // The real dialog: as it goes, the focus comes back later than from a message box.
+        controller.ShowDialog = static dialog => dialog.ShowModal();
         TaskCompletionSource answer = new();
         updates.CheckBlocker = answer.Task;
         var checking = controller.CheckAsync(window);
@@ -279,10 +274,12 @@ public sealed class UpdateControllerTests: IDisposable {
             losses++;
         };
 
+        // Before the dialog is made: only a window that comes after counts.
+        var closing = DialogCloser.PressWhenShown(KeyPresser.Escape, TimeSpan.FromSeconds(5), "Update Available", null);
         answer.SetResult();
         await checking;
 
-        (await closing!).Should().BeTrue();
+        (await closing).Should().BeTrue();
         losses.Should().BePositive("or this test shows nothing");
         page.Editor.HasFocus.Should().BeTrue();
         window.AutoSaver.SavesTried.Should().Be(0);
