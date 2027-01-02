@@ -38,7 +38,7 @@ public sealed class LabelFitTests {
         String.Join('\n', problems).Should().BeEmpty();
     });
 
-    // The longest sentence under the tree: why every type of a kind stays as it is.
+    // The longest text under the tree: why every type of a kind but one stays as it is, and that Windows will ask about that one.
     [Theory]
     [MemberData(nameof(MnemonicTests.Languages), MemberType = typeof(MnemonicTests))]
     public Task TheFileAssociationsPageHasRoomForWhatItSays(string language) => Gui.Run(() => {
@@ -47,7 +47,8 @@ public sealed class LabelFitTests {
             : new InterfaceLanguageScope(language, PoCatalog.For(language));
         FakeAssociationRegistry registry = new();
         var kind = FileKindCatalog.GetKinds().MaxBy(static kind => kind.Extensions.Count)!;
-        foreach (var extension in kind.Extensions) {
+        registry.Registered[kind.Extensions[0]] = ["Other"];
+        foreach (var extension in kind.Extensions.Skip(1)) {
             registry.Choices[extension] = "Other";
         }
 

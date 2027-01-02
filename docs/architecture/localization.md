@@ -68,15 +68,14 @@ names in Russian, Ukrainian and Hebrew (the maintainer's decision).
 In Hebrew, `InterfaceLanguages.Apply` has the windows laid out right to left: the menus, the side bar, the panel,
 the tabs, the status bar and every dialog.
 
-- **The editor, and the fields that hold code, a file's name, a programming language's, patterns or a position, stay left
-  to right.** They
-  are made through `TextDirection.MakeLeftToRight`: an edit control keeps the direction it's made in, whatever
+- **The editor, and the fields that hold code, a file's name, a programming language's, types of file, patterns or a
+  position, stay left to right.** They are made through `TextDirection.MakeLeftToRight`: an edit control keeps the direction it's made in, whatever
   wxWidgets says after.
 - **Names begin and end with punctuation**, and in right-to-left text that punctuation goes to the wrong side:
   `.gitignore` shows as "gitignore." and `C#` as "#C". There are two ways to prevent it:
   - **A control that lists names reads left to right** (`TextDirection.ReadLeftToRight`), its text still at the
     right edge: the explorer's tree, the search results, Quick Open's files, the tabs, the list of languages, the
-    themes in Settings. Nothing is added to the names, so type-ahead, a filter over the list, and a screen reader
+    themes in Settings, the tree of File Associations. Nothing is added to the names, so type-ahead, a filter over the list, and a screen reader
     have the names alone. Prefer this.
   - **Elsewhere, a LEFT-TO-RIGHT MARK** (U+200E, invisible) at the end that needs one (`RightToLeftText`):
     messages, the title, the status bar, menus, notifications. Everything put in a string's placeholder has it

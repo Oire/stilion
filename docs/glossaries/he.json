@@ -663,7 +663,7 @@
       "term": "markup",
       "translation": "שפת סימון",
       "context": "Text with marks for its structure, such as Markdown",
-      "notes": "קובץ סימון for a file"
+      "notes": "קובץ סימון for a file. In the tree of File Associations, which reads left to right, a comma joins it to a Latin name, not ו: Markdown, שפות סימון"
     },
     {
       "term": "patch",

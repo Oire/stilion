@@ -35,10 +35,9 @@ internal abstract class SettingsPanel: Panel {
     public abstract AppSettings WriteTo(AppSettings settings);
 
     /// <summary>
-    /// What the page changes beside the settings, once they're saved; says in short sentences what was left out, or null
-    /// when nothing was.
+    /// What the page changes beside the settings, once they're saved, with what there is to say of it.
     /// </summary>
-    public virtual string? ApplyChanges() => null;
+    public virtual AppliedChanges ApplyChanges() => AppliedChanges.None;
 
     /// <summary>The page was chosen, each time: what takes long to read waits until then.</summary>
     public virtual void OnChosen() { }

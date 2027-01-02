@@ -108,8 +108,10 @@ internal sealed class SettingsDialog: Dialog {
         };
         ApplyButton.Click += (_, _) => {
             // Nothing on the screen changes, so a screen reader user would hear nothing of it.
-            if (Save() == true) {
-                announcer.Announce(_("Settings applied."), AnnouncementPriority.Medium);
+            if (Save(out var note) == true) {
+                // In one announcement: of two, a screen reader may cut off the first.
+                var applied = _("Settings applied.");
+                announcer.Announce(note is null ? applied : Sentences.Join(applied, note), AnnouncementPriority.Medium);
             }
         };
         // Accelerators of the dialog's own, so they reach it before the focused control.
@@ -184,13 +186,24 @@ internal sealed class SettingsDialog: Dialog {
     internal Action<string> ShowError { get; set; }
 
     /// <summary>
-    /// What OK and Apply do: checks every page; when one can't be saved, chooses it, says why
+    /// What OK does, and Apply but for what it says: checks every page; when one can't be saved, chooses it, says why
     /// (<see cref="ShowProblem"/>), gives its field the focus and says false. Otherwise puts the pages'
     /// fields in force and saves them (<see cref="SettingsService.Update"/>), saying when they couldn't
     /// be saved or when a new language waits for the next start, then has the pages change what isn't in the settings
-    /// (<see cref="SettingsPanel.ApplyChanges"/>), saying what they left out, and says true.
+    /// (<see cref="SettingsPanel.ApplyChanges"/>), saying what they left out, and says true. What else a page has to say
+    /// comes once the dialog is gone: a screen reader would cut it off as the focus goes back.
     /// </summary>
-    internal bool Apply() => Save() is not null;
+    internal bool Apply() {
+        if (Save(out var note) is null) {
+            return false;
+        }
+
+        if (note is not null) {
+            Application.Post(() => announcer.Announce(note, AnnouncementPriority.Medium));
+        }
+
+        return true;
+    }
 
     /// <summary>Chooses <paramref name="page"/>, as the user does in the list of pages; the focus stays where it is.</summary>
     internal void ShowPage(SettingsPanel page) {
@@ -216,7 +229,11 @@ internal sealed class SettingsDialog: Dialog {
     /// <summary>
     /// What <see cref="Apply"/> does; says whether no page left anything out, or null when a page can't be saved.
     /// </summary>
-    private bool? Save() {
+    /// <param name="note">
+    /// What the user should still be told of what was done; null when there's nothing, or it was shown with what was left out.
+    /// </param>
+    private bool? Save(out string? note) {
+        note = null;
         foreach (var page in pages) {
             if (page.Check() is not { } error) {
                 continue;
@@ -245,9 +262,18 @@ internal sealed class SettingsDialog: Dialog {
             announcer.Announce(GeneralSettingsPage.RestartNote, AnnouncementPriority.Medium);
         }
 
-        var left = pages.Select(static page => page.ApplyChanges()).OfType<string>().ToList();
-        left.ForEach(ShowProblem);
-        return left.Count == 0;
+        var isWhole = true;
+        foreach (var page in pages) {
+            var changes = page.ApplyChanges();
+            if (changes.LeftOut is { } left) {
+                isWhole = false;
+                ShowProblem(changes.Note is null ? left : Sentences.Join(left, changes.Note));
+            } else if (changes.Note is { } more) {
+                note = note is null ? more : Sentences.Join(note, more);
+            }
+        }
+
+        return isWhole;
     }
 
     /// <summary>

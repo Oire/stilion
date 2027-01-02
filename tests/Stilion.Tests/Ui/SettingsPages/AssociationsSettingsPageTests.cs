@@ -25,7 +25,7 @@ public sealed class AssociationsSettingsPageTests {
     private const string Notepad = "txtfile";
     private const string VisualStudio = "Other.CSharp";
     private const string Asking =
-        "When other programs can open a type too, Windows asks once which one to use, the next time you open such a file.";
+        "When other programs can open a type too, Windows asks which one to use the next time you open such a file.";
 
     /// <summary><c>STATE_SYSTEM_CHECKED</c> (<c>oleacc.h</c>).</summary>
     private const int StateChecked = 0x10;
@@ -155,8 +155,8 @@ public sealed class AssociationsSettingsPageTests {
         page.Title.Should().Be("File Associations");
         page.TreeLabel.Label.Should().Be("&Files Stilion opens:");
         AccessibilityInfo.Of(page.Tree.Control).Name.Should().Be("Files Stilion opens");
-        page.OthersLabel.Label.Should().Be("&Other file types:");
-        MsaaChecker.ShouldBe(page.Others, MsaaReader.RoleText, "Other file types:");
+        page.OthersLabel.Label.Should().Be("&Other file types, with spaces between them:");
+        MsaaChecker.ShouldBe(page.Others, MsaaReader.RoleText, "Other file types, with spaces between them:");
         MsaaChecker.ShouldBe(page.WindowsButton, MsaaReader.RolePushButton, "Windows' Default Apps...");
         page.Reason.Should().BeNull();
         NoteOf(page).Should().Be(Asking);
@@ -373,10 +373,10 @@ public sealed class AssociationsSettingsPageTests {
     }
 
     [Theory]
-    [InlineData(Notepad, "You chose Notepad for .txt files in Windows. Only Windows' settings can change that.")]
-    [InlineData("Nameless", "You chose another program for .txt files in Windows. Only Windows' settings can change that.")]
-    [InlineData(@"Applications\stilion.exe", "You chose Stilion for .txt files in Windows. Only Windows' settings can change that.")]
-    public Task ATypeTheUserChoseAProgramForSaysWhyItStays(string choice, string reason) {
+    [InlineData(Notepad, "Windows is set to open .txt files in Notepad. Only Windows' settings can change that.")]
+    [InlineData("Nameless", "Windows is set to open .txt files in another program. Only Windows' settings can change that.")]
+    [InlineData(@"Applications\stilion.exe", "Windows is set to open .txt files in Stilion. Only Windows' settings can change that.")]
+    public Task ATypeWindowsIsSetToOpenInAProgramSaysWhyItStays(string choice, string reason) {
         registry.Choices[".txt"] = choice;
         return WithPage((dialog, page) => {
             var before = Type(page, ".txt").IsChecked;
@@ -406,13 +406,19 @@ public sealed class AssociationsSettingsPageTests {
 
             StateOf(page, kind.Item).Should().Be(TreeCheckState.Partly);
             kind.Types.Where(static type => !type.IsChecked).Select(static type => type.Association.Extension).Should().Equal(".json", ".ini");
-            announcer.Messages.Should().Equal(
-                $"You chose another program for .json, .ini files in Windows. Only Windows' settings can change that. {Asking}"
-            );
+            const string both =
+                $"Windows is set to open .json, .ini files in another program. Only Windows' settings can change that. {Asking}";
+            announcer.Messages.Should().Equal(both);
+            NoteOf(page).Should().Be(both, "what is said is there to read too");
 
             PressSpace(page, kind.Item);
+            NoteOf(page).Should().Be(Asking);
             StateOf(page, kind.Item).Should().Be(TreeCheckState.Unchecked, "the types left to Windows don't keep it checked");
             announcer.Messages.Should().HaveCount(1, "those are unchecked already");
+
+            PressSpace(page, kind.Item);
+            announcer.Messages.Should().Equal(both, both[..^(Asking.Length + 1)]);
+            NoteOf(page).Should().Be(both, "it's still so, though it was said once");
         });
     }
 
@@ -483,10 +489,86 @@ public sealed class AssociationsSettingsPageTests {
 
             ButtonClicker.Click(dialog, dialog.ApplyButton);
 
-            problems.Should().Equal("You chose another program for .foo, .txt files in Windows. Only Windows' settings can change that.");
+            problems.Should().Equal("Windows is set to open .foo, .txt files in another program. Only Windows' settings can change that.");
             announcer.Messages.Should().BeEmpty("not everything was applied");
             registry.Writes.Should().Equal("+.bar OtherExtensions", "told");
             page.Others.Value.Should().Be(".bar");
+        });
+    }
+
+    // What the box of a type in the tree says as it's checked, a typed one can say only once it's applied.
+    [Fact]
+    public Task ApplyingATypedTypeSaysThatWindowsWillAskOnce() {
+        registry.Registered[".foo"] = [VisualStudio];
+        registry.Registered[".bar"] = [VisualStudio];
+        return WithPage((dialog, page) => {
+            page.Others.ChangeValue(".baz");
+            ButtonClicker.Click(dialog, dialog.ApplyButton);
+            announcer.Messages.Should().Equal("Settings applied.");
+            announcer.Clear();
+
+            page.Others.ChangeValue(".baz .foo");
+            ButtonClicker.Click(dialog, dialog.ApplyButton);
+            announcer.Messages.Should().Equal(
+                [$"Settings applied. {Asking}"],
+                "one announcement can't cut off the other"
+            );
+            announcer.Clear();
+
+            page.Others.ChangeValue(".bar .baz .foo");
+            ButtonClicker.Click(dialog, dialog.ApplyButton);
+            announcer.Messages.Should().Equal("Settings applied.");
+            registry.Writes.Should().Equal("+.baz OtherExtensions", "told", "+.foo OtherExtensions", "told", "+.bar OtherExtensions", "told");
+        });
+    }
+
+    [Fact]
+    public Task ATypedTypeSaysNothingOfWhatTheTreeSaid() {
+        registry.Registered[".cs"] = [VisualStudio];
+        registry.Registered[".foo"] = [VisualStudio];
+        return WithPage((dialog, page) => {
+            PressSpace(page, Type(page, ".cs").Item);
+            announcer.Messages.Should().Equal(Asking);
+            announcer.Clear();
+
+            page.Others.ChangeValue(".foo");
+            ButtonClicker.Click(dialog, dialog.ApplyButton);
+
+            announcer.Messages.Should().Equal("Settings applied.");
+        });
+    }
+
+    // Said before, it would be cut off as the focus goes back to the window.
+    [Fact]
+    public Task OkSaysThatWindowsWillAskOnceTheDialogIsGone() {
+        // Of a kind, which is then checked in the tree: nothing said so there.
+        registry.Registered[".cs"] = [VisualStudio];
+        return WithPage(async (dialog, page) => {
+            page.Others.ChangeValue("cs");
+
+            ButtonClicker.Click(dialog, dialog.OkButton);
+
+            dialog.IsShown.Should().BeFalse();
+            announcer.Messages.Should().BeEmpty();
+            await Gui.WaitUntil(() => announcer.Messages.Count > 0);
+            announcer.Messages.Should().Equal(Asking);
+        });
+    }
+
+    [Fact]
+    public Task WhatWasLeftOutIsShownWithWhatWindowsWillAsk() {
+        registry.Registered[".foo"] = [VisualStudio];
+        registry.Choices[".bar"] = Notepad;
+        return WithPage(async (dialog, page) => {
+            page.Others.ChangeValue(".foo .bar");
+
+            ButtonClicker.Click(dialog, dialog.OkButton);
+
+            problems.Should().Equal(
+                $"Windows is set to open .bar files in Notepad. Only Windows' settings can change that. {Asking}"
+            );
+            await Gui.WaitUntil(() => !dialog.IsShown);
+            announcer.Messages.Should().BeEmpty("the message box had it all");
         });
     }
 
@@ -583,6 +665,45 @@ public sealed class AssociationsSettingsPageTests {
         errors.Should().Equal("Windows couldn't open its settings.");
     });
 
+    // Stilion's own page there has only the types Stilion is registered for.
+    [Fact]
+    public Task TheButtonOpensAPageThatHasTheTypeLastRefused() {
+        const string general = "ms-settings:defaultapps";
+        registry.OwnList[".txt"] = $"{App.ProgIdPrefix}PlainText";
+        registry.Choices[".txt"] = Notepad;
+        registry.Choices[".log"] = Notepad;
+        registry.Choices[".foo"] = Notepad;
+        return WithPage((dialog, page) => {
+            List<string> opened = [];
+            page.OpenAddress = address => {
+                opened.Add(address);
+                return true;
+            };
+            var own = registry.OwnList.Count > 0 && Environment.OSVersion.Version.Build >= 22000
+                ? $"{general}?registeredAppUser=Stilion"
+                : general;
+
+            Open().Should().Be(own, "nothing was refused");
+            PressSpace(page, Type(page, ".log").Item);
+            Open().Should().Be(general);
+            PressSpace(page, Type(page, ".txt").Item);
+            Open().Should().Be(own, "its list has that one");
+            PressSpace(page, Kind(page, "PlainText").Item);
+            Open().Should().Be(general, "one of the two isn't there");
+
+            PressSpace(page, Type(page, ".txt").Item);
+            page.Others.ChangeValue("foo");
+            ButtonClicker.Click(dialog, dialog.ApplyButton);
+            problems.Should().ContainSingle();
+            Open().Should().Be(general);
+
+            string Open() {
+                ButtonClicker.Click(page, page.WindowsButton);
+                return opened[^1];
+            }
+        });
+    }
+
     [Fact]
     public Task ComingBackReadsAgainWhatTheUserDidntChange() {
         registry.Choices[".txt"] = Notepad;
@@ -646,7 +767,7 @@ public sealed class AssociationsSettingsPageTests {
             NoteOf(page).Should().BeEmpty();
             dialog.ShowPage(dialog.General);
             dialog.ShowPage(page);
-            announcer.Messages.Should().Equal(reason);
+            announcer.Messages.Should().Equal([reason, reason], "neither the line nor the tree can have the focus");
 
             dialog.Apply().Should().BeTrue();
             registry.Writes.Should().BeEmpty();

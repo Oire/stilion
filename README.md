@@ -320,12 +320,12 @@ installed with its installer. You can turn that off in Settings, General.
 
 Settings, File Associations has the kinds of files Stilion can open, such as C# or "Settings and data", in a tree, with
 their types under them. Space checks or unchecks a kind with all its types, or one type. A kind is partly checked when
-only some of its types are. Beside a type you hear or see the program that has it now. Type any others in "Other file
+only some of its types are. Beside a type you hear or see a program that can open it now. Type any others in "Other file
 types", with spaces between them. Nothing changes until you press OK or Apply, and then only what you changed.
 
 - If no other program opens a type, Stilion does from then on.
-- If another program can open it too, Windows asks once which one to use, the next time you open such a file.
-- If you already chose a program for it in Windows, only Windows' settings can change that, and Stilion says so. The
+- If another program can open it too, Windows asks which one to use the next time you open such a file.
+- If Windows is already set to open it in another program, only Windows' settings can change that, and Stilion says so. The
   button "Windows' Default Apps..." opens them.
 
 Unchecking a type takes away only what Stilion added, as uninstalling does. This works only in a Stilion installed with

@@ -68,15 +68,21 @@ internal sealed class AssociationService {
     }
 
     /// <summary>
-    /// The address of Stilion's own page under Default apps in Windows' Settings, or of Default apps itself when Windows has
-    /// none for it: before Windows 11, and while Stilion is registered for nothing.
+    /// The address of Stilion's own page under Default apps in Windows' Settings, or of Default apps itself when that page
+    /// isn't there, before Windows 11 and while Stilion is registered for nothing, or lacks one of
+    /// <paramref name="extensions"/>: it lists only the types Stilion is registered for.
     /// </summary>
-    public string GetSettingsAddress() => GetSettingsAddress(Environment.OSVersion.Version.Build);
+    /// <param name="extensions">The types the user wants to change there; none when they may want any.</param>
+    public string GetSettingsAddress(IReadOnlyCollection<string> extensions) =>
+        GetSettingsAddress(extensions, Environment.OSVersion.Version.Build);
 
-    /// <inheritdoc cref="GetSettingsAddress()"/>
+    /// <inheritdoc cref="GetSettingsAddress(IReadOnlyCollection{String})"/>
+    /// <param name="extensions">The types the user wants to change there; none when they may want any.</param>
     /// <param name="build">The build of Windows.</param>
-    internal string GetSettingsAddress(int build) =>
-        build >= FirstWindows11Build && ReadOrNull(registry.ReadOwnList) is { Count: > 0 }
+    internal string GetSettingsAddress(IReadOnlyCollection<string> extensions, int build) =>
+        build >= FirstWindows11Build
+            && ReadOrNull(registry.ReadOwnList) is { Count: > 0 } own
+            && extensions.All(extension => own.Keys.Contains(extension, StringComparer.OrdinalIgnoreCase))
             ? $"{SettingsAddress}?registeredAppUser={App.Name}"
             : SettingsAddress;
 

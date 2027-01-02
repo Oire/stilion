@@ -20,11 +20,15 @@ or its copy in `completed/`, has each case). Microsoft documents little of it.
 - **`Applications\stilion.exe` with `SupportedTypes`**, which puts Stilion in Open with, changes nothing.
 - **Nothing but the user sets a default**: there is no API for it since Windows 8. What they chose is in
   `UserChoiceLatest`, or in the older `UserChoice`, under `Explorer\FileExts`; where the two differ, the newer one
-  holds. Stilion only reads them, and never works around them.
-- **`QueryCurrentDefault` doesn't say whether Windows will ask**, so the programs registered are read too. A ProgID that
-  doesn't exist is ignored, by Windows and by Stilion.
-- **Stilion's own page in Windows' settings** opens only once Stilion has `Capabilities`, and only on Windows 11;
-  before, the button opens Default apps itself. Windows 10 hasn't been tried.
+  holds. Stilion only reads them, and never works around them. Windows writes some of them itself, so no sentence says that
+  the user chose: "Windows is set to open .txt files in Notepad".
+- **`QueryCurrentDefault` doesn't say whether Windows will ask**, so the programs registered are read too. Among those, a
+  ProgID that doesn't exist is ignored, by Windows and by Stilion. In the user's choice it isn't: Stilion takes the type for
+  another program's, without a name.
+- **Stilion's own page in Windows' settings** opens only once Stilion has `Capabilities`, lists only the types in them, and
+  is only on Windows 11. So the button opens Default apps itself before that, and after the page refused to change a type
+  that isn't in Stilion's list. Windows 10 hasn't been tried.
+- **How often Windows asks** isn't known, so nothing says that it asks once.
 
 ## The five states
 
@@ -33,11 +37,12 @@ For each type (`AssociationState`), and what checking its box does:
 - `NoProgram`: Stilion is registered, and opens it from then on.
 - `StilionAlone`: Stilion opens it, the only one registered. Unchecking takes that away.
 - `OtherProgram`: another program is registered and the user chose none. Stilion is registered, and Windows asks at the
-  next such file. The page says so once, under the tree, never in an item.
+  next such file. A sentence under the tree says so, there from the start, never an item. It's announced once for each
+  dialog: as a box is checked, or, for a type typed in the field, with what Apply says, and after OK once the dialog is gone.
 - `ChosenStilion`: the user chose it in Windows, which alone can change that. `Applications\stilion.exe` counts as
   Stilion.
-- `ChosenOther`: the user chose another program. Nothing is registered, and the page says that only Windows can change
-  it.
+- `ChosenOther`: the user chose another program, or Windows did. Nothing is registered, and the page says that only
+  Windows can change it. When a kind has such types and others Windows will ask about, both sentences are shown.
 
 A type is checked when Stilion is registered for it or opens it, so also while Windows has still to ask, but not when
 the user chose another program. The state is Windows', read each time; the settings file has none of it. Only the types
@@ -59,7 +64,8 @@ the user changed are applied.
 ## The tree
 
 The boxes are Windows' own (`TVS_EX_PARTIALCHECKBOXES`), which screen readers know; JAWS didn't say pictures as they
-changed. Left alone, Windows goes through the part state at each Space and click, so `AssociationTree` handles both.
+changed. Left alone, Windows goes through the part state at each Space and click, so `AssociationTree` handles both. Windows
+makes the pictures of the boxes for each tree and never frees them, nor does wxWidgets, so the tree does as it goes.
 JAWS says the state twice as the user moves, by its own scripts.
 
 ## Tests
@@ -69,5 +75,6 @@ JAWS says the state twice as the user moves, by its own scripts.
   (`AssociationsSettingsPage.OpenAddress`).
 - **`WindowsAssociationRegistryTests`** write in a key of their own that stands for both roots. What must be asked of
   Windows itself has a type and programs made up for the test, deleted at the end, with what Windows notes about the
-  type in `FileExts` and `ApplicationAssociationToasts`.
+  type in `FileExts` and `ApplicationAssociationToasts`. The smoke check, which runs on users' computers too, asks about a
+  type made up for it, registers nothing and deletes the key Windows makes in `FileExts`.
 - **The uninstaller's part** is checked by `Test-Installer.ps1` alone, which really installs (`testing.md`).

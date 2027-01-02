@@ -282,6 +282,19 @@ public sealed class AssociationServiceTests {
             service.Apply([".cs"], []);
         }
 
-        service.GetSettingsAddress(build).Should().Be(address);
+        service.GetSettingsAddress([], build).Should().Be(address);
+    }
+
+    [Theory]
+    [InlineData(true, ".cs")]
+    [InlineData(true, ".CS", ".foo")]
+    [InlineData(false, ".txt")]
+    [InlineData(false, ".cs", ".txt")]
+    public void StilionsPageIsOpenedOnlyWhenItHasEveryTypeWanted(bool isOwn, params string[] extensions) {
+        service.Apply([".cs", ".foo"], []);
+
+        service.GetSettingsAddress(extensions, 26100).Should().Be(
+            isOwn ? "ms-settings:defaultapps?registeredAppUser=Stilion" : "ms-settings:defaultapps"
+        );
     }
 }

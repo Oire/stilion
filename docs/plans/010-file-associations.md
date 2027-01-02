@@ -15,7 +15,7 @@ See `docs/plans/000-master-plan.md` for the whole design; its "Decisions already
 
 - [x] Settings has a File Associations page that shows, for each kind of file, whether Stilion opens it now, and changes it
 - [ ] a type no other program is registered for opens in Stilion once its box is checked and the dialog applied; for one that
-  another program is registered for, Windows asks once, with Stilion in its list; one the user chose a program for stays as
+  another program is registered for, Windows asks, with Stilion in its list; one the user chose a program for stays as
   it is, and the page says so
 - [x] unchecking takes away what Stilion registered, and nothing else; for a type the user gave Stilion in Windows, the page
   says that only Windows' settings can change it
@@ -98,8 +98,9 @@ This plan's:
   translate, and Stilion's page is tested with screen readers.
 - **A tree with check boxes** (the user's decision, of 2026-12-31): the kinds are branches, with their extensions under them.
   Checking a kind checks all its extensions, and unchecking it unchecks them all. A kind is **partly checked** when some of
-  its extensions are checked and some aren't, and changes at once as they do. Space on a partly checked kind checks it all; the
-  user can't choose the part state itself. There's no Select All, which would invite taking everything at once.
+  its extensions are checked and some aren't, and changes at once as they do. Space on a partly checked kind checks it all, or
+  unchecks it once every type of it that can be changed here is checked; the user can't choose the part state itself. There's
+  no Select All, which would invite taking everything at once.
 - **The check boxes are Windows' own** (the user's decision, of 2027-01-01, by ear): `TVS_EX_PARTIALCHECKBOXES`, set with
   `TVM_SETEXTENDEDSTYLE` before the tree has any item, and never with `TVS_CHECKBOXES`. The states are 1 for unchecked, 2 for
   checked and 3 for partly checked; wxWidgets' `SetItemState` counts from 0. Pictures of Stilion's own (`SetStateImages`) and
@@ -387,11 +388,12 @@ Whether Stilion shows twice in Open with, by its `Applications` entry and by a P
 - **That Windows asks** is a sentence under the tree, always there, and announced the first time a type is checked that
   another program is registered for, once for as long as the dialog is open. So there's no question, and `QuestionButtons`
   has nothing new. No item says it too: the user finds such words in items awkward (2027-01-02). Why a type stays as it is
-  takes that sentence's place until the next change, and is announced each time.
+  takes that sentence's place until the next change, or comes before it when both are true of a kind, and is announced each
+  time. A type typed in the field has it announced as it's applied.
 - **A type of a kind typed in the field** is checked in the tree as it's applied, and leaves the field.
 - **What applying left out**, a typed type the user chose a program for, or one Windows refused, is told in one message box
   after the settings are saved, for OK as for Apply. The boxes then show what Windows has.
-- **A copy that isn't installed** also announces its line as the page is first chosen, since neither the line nor the disabled
+- **A copy that isn't installed** also announces its line each time the page is chosen, since neither the line nor the disabled
   tree can have the focus. The button for Windows' settings works there too.
 - **Open with shows one Stilion**: with a made-up program, type and ProgID, Windows' own list of the programs for a type
   (`SHAssocEnumHandlers`) had the program once, whether its `Applications` entry, its ProgID or both named it. Seen in that
