@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Microsoft.Win32;
 using Oire.Stilion.Engine.Search;
 using WxKit;
 using App = Oire.Stilion.Utils.Constants.App;
@@ -105,9 +106,16 @@ public sealed class SmokeTests: IDisposable {
     [Fact]
     public void UpdateCheckPasses() => Smoke.CheckUpdates().Should().BeNull();
 
-    // The published build proves the shell's COM object there.
+    // The published build proves the shell's COM object there, on users' computers too.
     [Fact]
-    public void AssociationCheckPasses() => Smoke.CheckAssociations().Should().BeNull();
+    public void AssociationCheckPassesAndLeavesNothing() {
+        Smoke.CheckAssociations().Should().BeNull();
+
+        foreach (var path in new[] { @"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts", @"Software\Classes" }) {
+            using var key = Registry.CurrentUser.OpenSubKey(path)!;
+            key.GetSubKeyNames().Should().NotContain(static name => name.StartsWith(Smoke.SmokeExtension, StringComparison.Ordinal));
+        }
+    }
 
     [Fact]
     public async Task ToolCheckPassesWithNoRipgrepBesideTheProgram() =>

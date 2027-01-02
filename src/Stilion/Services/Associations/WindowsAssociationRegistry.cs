@@ -66,7 +66,26 @@ internal sealed class WindowsAssociationRegistry: IAssociationRegistry {
     /// <inheritdoc/>
     /// <remarks>Windows notes a type it's asked about in the user's <c>FileExts</c>, in a key with nothing in it.</remarks>
     public string? ReadCurrentDefault(string extension) {
+        var result = QueryCurrentDefault(extension, out var progId);
+        if (result >= 0) {
+            return String.IsNullOrEmpty(progId) ? null : progId;
+        }
+
+        if (result != HResult.NoAssociation) {
+            logger.Warning("File associations: Windows didn't say what opens {Extension} ({Result:X8})", extension, result);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Asks Windows what it opens <paramref name="extension"/> with (<see cref="ReadCurrentDefault"/>). Apart, since
+    /// <see cref="ReadCurrentDefault"/> gives null both when nothing opens it and when Windows couldn't be asked.
+    /// </summary>
+    /// <returns>What the shell answered: <see cref="HResult.NoAssociation"/> when nothing opens it.</returns>
+    internal static int QueryCurrentDefault(string extension, out string? progId) {
         Checked(extension);
+        progId = null;
         Guid classId = new(AssociationQuery.ClsidApplicationAssociationRegistration);
         Guid interfaceId = new(AssociationQuery.IidApplicationAssociationRegistration);
         var result = InteropMethods.CoCreateInstance(
@@ -77,8 +96,7 @@ internal sealed class WindowsAssociationRegistry: IAssociationRegistry {
             out var pointer
         );
         if (result < 0) {
-            logger.Warning("File associations: the shell's registration couldn't be created ({Result:X8})", result);
-            return null;
+            return result;
         }
 
         IApplicationAssociationRegistration registration;
@@ -93,25 +111,19 @@ internal sealed class WindowsAssociationRegistry: IAssociationRegistry {
         }
 
         try {
-            result = registration.QueryCurrentDefault(
+            return registration.QueryCurrentDefault(
                 extension,
                 AssociationQuery.FileExtension,
                 AssociationQuery.Effective,
-                out var progId
+                out progId
             );
-            if (result >= 0) {
-                return String.IsNullOrEmpty(progId) ? null : progId;
-            }
-
-            if (result != HResult.NoAssociation) {
-                logger.Warning("File associations: Windows didn't say what opens {Extension} ({Result:X8})", extension, result);
-            }
-
-            return null;
         } finally {
             ((ComObject)(object)registration).FinalRelease();
         }
     }
+
+    /// <summary>Takes away the empty key Windows made for <paramref name="extension"/> as it was asked about it; one with anything in it stays.</summary>
+    internal void DeleteEmptyNote(string extension) => DeleteEmptyKeys(FileExtensions, Checked(extension));
 
     /// <inheritdoc/>
     public IReadOnlyList<string> ReadRegistered(string extension) {

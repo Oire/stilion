@@ -23,6 +23,7 @@ using CodePage = Oire.Stilion.Engine.Utils.Constants.CodePage;
 using ControlText = Oire.Stilion.Engine.Utils.Constants.ControlText;
 using App = Oire.Stilion.Utils.Constants.App;
 using ExitCode = Oire.Stilion.Utils.Constants.ExitCode;
+using HResult = Oire.Stilion.Utils.Constants.HResult;
 using SingleInstance = WxKit.SingleInstance;
 
 namespace Oire.Stilion;
@@ -46,6 +47,9 @@ namespace Oire.Stilion;
 /// there.
 /// </summary>
 internal static class Smoke {
+    /// <summary>What the types of file made up for <see cref="CheckAssociations"/> begin with.</summary>
+    internal const string SmokeExtension = $".{App.CommandName}-smoke-";
+
     /// <summary>
     /// The C# lines the smoke check tokenizes. Line 3 opens a block comment that line 4 is still
     /// inside, so the tokenizer state has to carry from one line to the next.
@@ -418,16 +422,22 @@ internal static class Smoke {
     }
 
     /// <summary>
-    /// Checks what Windows says it opens a program with, the same on every computer, and that it names no program for a
-    /// ProgID that isn't there: what proves that the shell's COM object and its functions work in the published build.
-    /// Nothing is written.
+    /// Checks that Windows says nothing opens a type of file made up for this, and that it names no program for a ProgID
+    /// that isn't there: what proves that the shell's COM object and its functions work in the published build. It runs on
+    /// users' computers too, so it asks about no type of theirs, registers nothing, and takes away the key Windows makes for
+    /// each type it's asked about.
     /// </summary>
     /// <returns>What failed, or null.</returns>
     internal static string? CheckAssociations() {
         WindowsAssociationRegistry registry = new();
-        var opener = registry.ReadCurrentDefault(".exe");
-        if (!String.Equals(opener, "exefile", StringComparison.OrdinalIgnoreCase)) {
-            return $"The association check read {opener ?? "nothing"} as what opens a program.";
+        var extension = $"{SmokeExtension}{Guid.NewGuid():N}";
+        try {
+            var result = WindowsAssociationRegistry.QueryCurrentDefault(extension, out var opener);
+            if (result != HResult.NoAssociation) {
+                return $"The association check got {result:X8}, {opener ?? "nothing"}, for a type of file that isn't there.";
+            }
+        } finally {
+            registry.DeleteEmptyNote(extension);
         }
 
         var name = registry.ReadProgramName($"{App.ProgIdPrefix}Smoke");
