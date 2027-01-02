@@ -186,22 +186,26 @@ internal sealed class SettingsDialog: Dialog {
     internal Action<string> ShowError { get; set; }
 
     /// <summary>
+    /// What a page still has to say of what OK did; null for nothing. Whoever shows the dialog says it once the dialog is gone
+    /// and the focus is back, or a screen reader would cut it off. The dialog can't wait for that by itself: wxWidgets runs
+    /// what was posted before a modal dialog returns.
+    /// </summary>
+    internal string? ClosingNote { get; private set; }
+
+    /// <summary>
     /// What OK does, and Apply but for what it says: checks every page; when one can't be saved, chooses it, says why
     /// (<see cref="ShowProblem"/>), gives its field the focus and says false. Otherwise puts the pages'
     /// fields in force and saves them (<see cref="SettingsService.Update"/>), saying when they couldn't
     /// be saved or when a new language waits for the next start, then has the pages change what isn't in the settings
     /// (<see cref="SettingsPanel.ApplyChanges"/>), saying what they left out, and says true. What else a page has to say
-    /// comes once the dialog is gone: a screen reader would cut it off as the focus goes back.
+    /// is left in <see cref="ClosingNote"/>.
     /// </summary>
     internal bool Apply() {
         if (Save(out var note) is null) {
             return false;
         }
 
-        if (note is not null) {
-            Application.Post(() => announcer.Announce(note, AnnouncementPriority.Medium));
-        }
-
+        ClosingNote = note;
         return true;
     }
 

@@ -2,6 +2,7 @@ using Oire.Stilion.Coloring;
 using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Notifications;
 using Oire.Stilion.Services;
+using Oire.Stilion.Services.Associations;
 using Oire.Stilion.Tests.Services.Associations;
 using Oire.Stilion.Tools;
 using Oire.Stilion.Ui;
@@ -32,7 +33,8 @@ internal static class MainWindowBuilder {
         SettingsService? settings = null,
         GrammarCatalog? grammars = null,
         NotificationCenter? notifications = null,
-        RipgrepLocator? ripgrep = null
+        RipgrepLocator? ripgrep = null,
+        AssociationService? associations = null
     ) {
         var captured = announcer ?? new CapturingAnnouncer();
         var shown = folders ?? TestFolders.ForRun();
@@ -48,7 +50,7 @@ internal static class MainWindowBuilder {
             settings ?? new SettingsService(shown),
             _ => captured,
             // Settings show and change these, never the user's.
-            FakeAssociationRegistry.CreateService(),
+            associations ?? FakeAssociationRegistry.CreateService(),
             grammars,
             center,
             ripgrep: controller

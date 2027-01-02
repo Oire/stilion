@@ -540,18 +540,17 @@ public sealed class AssociationsSettingsPageTests {
 
     // Said before, it would be cut off as the focus goes back to the window.
     [Fact]
-    public Task OkSaysThatWindowsWillAskOnceTheDialogIsGone() {
+    public Task OkLeavesItToTheWindowToSayThatWindowsWillAsk() {
         // Of a kind, which is then checked in the tree: nothing said so there.
         registry.Registered[".cs"] = [VisualStudio];
-        return WithPage(async (dialog, page) => {
+        return WithPage((dialog, page) => {
             page.Others.ChangeValue("cs");
 
             ButtonClicker.Click(dialog, dialog.OkButton);
 
             dialog.IsShown.Should().BeFalse();
             announcer.Messages.Should().BeEmpty();
-            await Gui.WaitUntil(() => announcer.Messages.Count > 0);
-            announcer.Messages.Should().Equal(Asking);
+            dialog.ClosingNote.Should().Be(Asking);
         });
     }
 
@@ -569,6 +568,7 @@ public sealed class AssociationsSettingsPageTests {
             );
             await Gui.WaitUntil(() => !dialog.IsShown);
             announcer.Messages.Should().BeEmpty("the message box had it all");
+            dialog.ClosingNote.Should().BeNull();
         });
     }
 

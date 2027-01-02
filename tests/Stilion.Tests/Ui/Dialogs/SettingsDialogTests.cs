@@ -5,6 +5,7 @@ using Oire.Stilion.Services;
 using Oire.Stilion.Services.Associations;
 using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Tests.Accessibility;
+using Oire.Stilion.Tests.Services.Associations;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Dialogs;
@@ -785,6 +786,45 @@ public sealed class SettingsDialogTests: IDisposable {
         } finally {
             shown!.EndModal(StandardId.Cancel);
             await Gui.WaitUntil(() => window.CanShowDialog);
+        }
+    });
+
+    // wxWidgets runs what was posted before a modal dialog returns, when the focus isn't back yet.
+    [Fact]
+    public Task WhatOkLeavesToSayIsSaidOnceTheDialogIsGoneAndTheFocusBack() => Gui.Run(async () => {
+        FakeAssociationRegistry registry = new();
+        registry.Registered[".zzz"] = ["Other.File"];
+        registry.Names["Other.File"] = "Other";
+        CapturingAnnouncer announcer = new();
+        var window = MainWindowBuilder.Build(
+            announcer,
+            folders,
+            new SettingsService(folders),
+            associations: new AssociationService(registry, InstallationScope.User)
+        );
+        try {
+            MainWindowBuilder.ShowInBackground(window);
+            int? saidByTheDialog = null;
+            window.ShowSettingsDialog = dialog => {
+                Application.Post(() => {
+                    dialog.ShowPage(dialog.Associations);
+                    dialog.Associations.Others.ChangeValue("zzz");
+                    ButtonClicker.Click(dialog, dialog.OkButton);
+                });
+                var answer = dialog.ShowModal();
+                saidByTheDialog = announcer.Messages.Count;
+                return answer;
+            };
+
+            Application.Post(window.ShowFileAssociations);
+            await Gui.WaitUntil(() => announcer.Messages.Count > 0);
+
+            saidByTheDialog.Should().Be(0);
+            window.CanShowDialog.Should().BeTrue();
+            window.Page.Editor.HasFocus.Should().BeTrue();
+            announcer.Messages.Should().ContainSingle().Which.Should().StartWith("When other programs can open a type too");
+        } finally {
+            window.Destroy();
         }
     });
 

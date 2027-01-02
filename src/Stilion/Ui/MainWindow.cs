@@ -2242,8 +2242,21 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         }
 
         ShowSettingsDialog(dialog);
-        if (dialog.Appearance.HasImported && !IsDisposed) {
+        if (IsDisposed) {
+            return;
+        }
+
+        if (dialog.Appearance.HasImported) {
             ThemeMenu.Relist();
+        }
+
+        if (dialog.ClosingNote is { } note) {
+            // Posted, since whoever asked for the dialog may still give the focus back (ShowUnasked).
+            Application.Post(() => {
+                if (IsOpen) {
+                    Announcer.Announce(note, AnnouncementPriority.Medium);
+                }
+            });
         }
     }
 
