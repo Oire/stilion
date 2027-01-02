@@ -4,6 +4,7 @@ using Oire.Stilion.Services;
 using Oire.Stilion.Tests.Documents;
 using Oire.Stilion.Tests.Notifications;
 using Oire.Stilion.Tests.Services;
+using Oire.Stilion.Tests.Services.Associations;
 using Oire.Stilion.Tools;
 using Oire.Stilion.Utils;
 
@@ -38,6 +39,7 @@ public sealed class SharedServicesTests: IDisposable {
             keepsSession,
             () => isSeparateInstance ? throw new InvalidOperationException("Asked for Windows notifications.") : toasts,
             () => isSeparateInstance ? throw new InvalidOperationException("Asked for updates.") : updates,
+            FakeAssociationRegistry.CreateService(),
             timer,
             clock
         );

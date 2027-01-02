@@ -31,6 +31,7 @@ Stilion is in early development. **There is nothing to download before version 1
 - `.editorconfig` files, many text encodings, and Windows, Linux and classic Mac line endings.
 - Tabs and unsaved changes that come back when you start Stilion again.
 - Opening files and folders from the command line, at a line and column if you give them.
+- [Choosing which files open in Stilion](#choosing-which-files-stilion-opens), once it's installed.
 - Notifications you can come back to, in a panel under the editor. While you use another program, they
   come as Windows notifications.
 - An installer you can build, and a check for new versions once a day, which finds none before version 1.
@@ -56,6 +57,8 @@ The installer:
 - installs Stilion for everyone who uses the computer, which needs administrator rights, or for you alone;
 - lets you type `stilion` in a terminal, unless you uncheck that;
 - adds "Open with Stilion" to File Explorer's menu, if you check that;
+- offers on its last page to [choose which files Stilion opens](#choosing-which-files-stilion-opens), and changes none by
+  itself;
 - is in the same languages as Stilion.
 
 You remove Stilion as any other program, in Windows' Settings. The uninstaller asks whether to remove your
@@ -313,18 +316,35 @@ about it, then Dismiss and Clear All.
 While you use another program, a new notification comes as a Windows notification instead, if Stilion was
 installed with its installer. You can turn that off in Settings, General.
 
+### Choosing which files Stilion opens
+
+Settings, File Associations has the kinds of files Stilion can open, such as C# or "Settings and data", in a tree, with
+their types under them. Space checks or unchecks a kind with all its types, or one type. A kind is partly checked when
+only some of its types are. Beside a type you hear or see a program that can open it now. Type any others in "Other file
+types", with spaces between them. Nothing changes until you press OK or Apply, and then only what you changed.
+
+- If no other program opens a type, Stilion does from then on.
+- If another program can open it too, Windows asks which one to use the next time you open such a file.
+- If Windows is already set to open it in another program, only Windows' settings can change that, and Stilion says so. The
+  button "Windows' Default Apps..." opens them.
+
+Unchecking a type takes away only what Stilion added, as uninstalling does. This works only in a Stilion installed with
+its installer.
+
 ### The command line
 
 ```
 stilion <folder>
 stilion <file>[:line[:column]]
+stilion --file-associations
 stilion --version
 ```
 
 A folder brings forward the window that already has it, or opens in an empty window or a new
 one. A file opens in the window that has it open or whose folder holds it, or else in the last
 active window, at the line and column given, counted from 1. Relative paths resolve against the folder
-you typed the command in.
+you typed the command in. `--file-associations` opens Settings where you
+[choose which files Stilion opens](#choosing-which-files-stilion-opens).
 If Stilion is already running, the new copy hands its command line to it and exits. The command doesn't wait
 for you to close the file.
 

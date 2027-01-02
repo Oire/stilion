@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Microsoft.Win32;
 using Oire.Stilion.Engine.Search;
 using WxKit;
 using App = Oire.Stilion.Utils.Constants.App;
@@ -104,6 +105,17 @@ public sealed class SmokeTests: IDisposable {
     // The published build proves imported grammars, JSON and property list, load from their files.
     [Fact]
     public void UpdateCheckPasses() => Smoke.CheckUpdates().Should().BeNull();
+
+    // The published build proves the shell's COM object there, on users' computers too.
+    [Fact]
+    public void AssociationCheckPassesAndLeavesNothing() {
+        Smoke.CheckAssociations().Should().BeNull();
+
+        foreach (var path in new[] { @"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts", @"Software\Classes" }) {
+            using var key = Registry.CurrentUser.OpenSubKey(path)!;
+            key.GetSubKeyNames().Should().NotContain(static name => name.StartsWith(Smoke.SmokeExtension, StringComparison.Ordinal));
+        }
+    }
 
     [Fact]
     public async Task ToolCheckPassesWithNoRipgrepBesideTheProgram() =>

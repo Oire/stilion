@@ -105,9 +105,13 @@ these files.
   between would be lost, and the copy that sent it would exit with success. `CommandLineRouter` opens `<folder>` or
   `<file>[:line[:column]]` (`StartupOptions.ResolvePath`) in the window that has it, or else as the
   master plan says, only once the session is restored, and brings that window to the front: the
-  user asked for it. A check run never claims the instance nor keeps a session. A Debug build is
-  the same instance as the Stilion in use and uses the user's folders; run it with
-  `--instance <name>` while Stilion is open.
+  user asked for it. `--file-associations` opens Settings on its File Associations page (`associations.md`), in the
+  window active last, after the paths. Its message has a format of its own, so an older copy, which can't read it, only
+  comes forward; the format of the others never changes for a new option. The dialog is posted rather than waited for,
+  or every command line handed over until it's closed would wait with it. **A window with a dialog open comes forward
+  through the dialog** (`MainWindow.Foremost`): made the foreground window itself, it would take the focus where no key
+  does anything. A check run never claims the instance nor keeps a session. A Debug build is the same instance as the
+  Stilion in use and uses the user's folders; run it with `--instance <name>` while Stilion is open.
 - **The `stilion` command** (`installer/bin`, which the installer puts on `PATH`): `stilion.cmd` for cmd.exe and
   PowerShell, `stilion` for Git Bash and MSYS2. They start `..\stilion.exe` with the arguments as typed and
   don't wait, except for `--version` as the first argument, which they wait for so that its output comes before
@@ -129,8 +133,11 @@ these files.
   while a slow save of another document is written. So where the focus is counts as the document's own save begins, and one
   the user is in by then stays modified, to be saved as they leave it. A save after a delay comes while they type, and
   leaves the text untidied for that. Whatever shows a dialog that comes by itself, rather than at once after a command,
-  calls `BeginInterruption` before making it and `EndInterruption` once it's gone, as the update's and the one of a file
-  that opens slowly do. The question about a file changed on disk holds that file's document by itself.
+  calls `BeginInterruption` before making it and `EndInterruption` once it's gone, as the update's, the one of a file
+  that opens slowly and the Settings that `--file-associations` opens do. **The focus is given back before
+  `EndInterruption`**: Windows may do it only once wxWidgets deletes the dialog, at the next idle time, and the document would
+  be saved meanwhile. `MainWindow.ShowUnasked` does all of it for a dialog. The question about a file changed on disk
+  holds that file's document by itself.
 - **Changes on disk.** The explorer (`ExplorerPane`) loads a folder on its first expansion
   (`IWorkspace.ListAsync`) and follows its watch item by item: never rebuilding the tree nor moving
   the expansion, the selection or the focus, except a selected item gone, whose neighbor is said.

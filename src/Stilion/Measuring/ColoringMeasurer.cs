@@ -3,6 +3,7 @@ using System.Text.Json;
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Coloring.Tom;
 using Oire.Stilion.Services;
+using Oire.Stilion.Services.Associations;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Utils;
 using TextMateSharp.Grammars;
@@ -189,7 +190,12 @@ internal static class ColoringMeasurer {
         // screen readers would run beside the measurements.
         var folders = AppFolders.ForCheckRun();
         // The defaults: the measurements read no setting, and a check run leaves the user's alone.
-        MainWindow window = new(folders, new SettingsService(folders), static region => new LiveRegionAnnouncer(region));
+        MainWindow window = new(
+            folders,
+            new SettingsService(folders),
+            static region => new LiveRegionAnnouncer(region),
+            AssociationService.ForCheckRun()
+        );
         try {
             window.Show();
             // The grammar loads here, so every language is opened with its grammar loaded, as the

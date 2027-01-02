@@ -10,6 +10,7 @@ using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Notifications;
 using Oire.Stilion.Search;
 using Oire.Stilion.Services;
+using Oire.Stilion.Services.Associations;
 using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Services.Session;
 using Oire.Stilion.Tools;
@@ -76,6 +77,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     private readonly AppFolders folders;
     private readonly SettingsService settings;
     private readonly Func<LiveRegion, IAnnouncer> createAnnouncer;
+    private readonly AssociationService associations;
     private readonly GrammarCatalog catalog;
     private readonly ThemeCatalog themes;
     private readonly UpdateController? updates;
@@ -114,6 +116,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <param name="folders">The app's folders, which Help opens.</param>
     /// <param name="settings">The settings, read as they're needed, such as Ctrl+Tab's order.</param>
     /// <param name="prism">The app's one announcer through prism.</param>
+    /// <param name="associations">Which files open in Stilion, which Settings shows and changes.</param>
     /// <param name="grammars">
     /// The app's one catalog of languages (<see cref="CreateGrammars"/>), which every window shares; a
     /// catalog of the window's own when null.
@@ -130,12 +133,13 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         AppFolders folders,
         SettingsService settings,
         PrismAnnouncer prism,
+        AssociationService associations,
         GrammarCatalog? grammars = null,
         NotificationCenter? notifications = null,
         UpdateController? updates = null,
         RipgrepController? ripgrep = null
     )
-        : this(folders, settings, AnnouncerFor(prism), grammars, notifications, updates, ripgrep) { }
+        : this(folders, settings, AnnouncerFor(prism), associations, grammars, notifications, updates, ripgrep) { }
 
     /// <summary>
     /// The app's announcer for a window, made of its live region: <paramref name="prism"/> first, and
@@ -176,13 +180,15 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <paramref name="createAnnouncer"/> makes of the window's live region, so tests capture the
     /// announcements, and coloring through <paramref name="grammars"/>, which the windows it opens
     /// share, or a catalog of its own when null (<see cref="CreateGrammars"/>), as with
-    /// <paramref name="notifications"/> and <paramref name="ripgrep"/>. It never looks for updates when
+    /// <paramref name="notifications"/> and <paramref name="ripgrep"/>. Settings shows and changes
+    /// <paramref name="associations"/>, which a test makes of its own. It never looks for updates when
     /// <paramref name="updates"/> is null.
     /// </summary>
     internal MainWindow(
         AppFolders folders,
         SettingsService settings,
         Func<LiveRegion, IAnnouncer> createAnnouncer,
+        AssociationService associations,
         GrammarCatalog? grammars = null,
         NotificationCenter? notifications = null,
         UpdateController? updates = null,
@@ -192,10 +198,12 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         ArgumentNullException.ThrowIfNull(folders);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(createAnnouncer);
+        ArgumentNullException.ThrowIfNull(associations);
 
         this.folders = folders;
         this.settings = settings;
         this.createAnnouncer = createAnnouncer;
+        this.associations = associations;
         this.updates = updates;
         BringForward = BringToFront;
         ShowAboutBox = info => AboutBox.Show(info, this);
@@ -313,11 +321,24 @@ internal sealed class MainWindow: Frame, INotificationWindow {
                 || notCheckedYet.Contains(page) || Documents.Openings.Shown is not null,
         };
         // That dialog comes by itself: the user hasn't left the document the focus goes from.
-        Documents.Openings.DialogShowing += (_, _) => AutoSaver.BeginInterruption();
+        Window? focusedBefore = null;
+        Documents.Openings.DialogShowing += (_, _) => {
+            focusedBefore = FindFocusToGiveBack();
+            AutoSaver.BeginInterruption();
+        };
         Documents.Openings.DialogClosed += (_, _) => {
-            if (IsOpen) {
-                AutoSaver.EndInterruption();
+            if (!IsOpen) {
+                return;
             }
+
+            // What opened, or said that it didn't, has the focus by now; but when nothing came of it, Windows gives it back
+            // only once wxWidgets deletes the dialog, later, and the document would be taken for left.
+            if (focusedBefore is not null && IsFocusNowhere()) {
+                FocusAgain(focusedBefore is { IsDisposed: false, IsShownOnScreen: true } ? focusedBefore : null);
+            }
+
+            focusedBefore = null;
+            AutoSaver.EndInterruption();
         };
         BoxSizer sizer = new(Orientation.Horizontal);
         sizer.Add(Splitter, new SizerFlags(1).Expand());
@@ -1595,7 +1616,7 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Label = _("Settin&gs..."),
             // VS Code's.
             Shortcut = "Ctrl+,",
-            Run = ShowSettings,
+            Run = () => ShowSettings(),
         });
         Commands.Add(new AppCommand {
             Id = CommandId.Exit,
@@ -2211,13 +2232,74 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// open window follows through <see cref="SettingsService.Changed"/>. A theme it imported is listed
     /// on View, Theme. The focus goes back where it was as the dialog closes.
     /// </summary>
-    private void ShowSettings() {
-        using SettingsDialog dialog = new(this, settings, themes, Announcer);
+    /// <param name="isForFileAssociations">Whether it opens on its File Associations page rather than on the first.</param>
+    private void ShowSettings(bool isForFileAssociations = false) {
+        using SettingsDialog dialog = new(this, settings, themes, associations, Announcer);
         dialog.Appearance.ChooseThemeFile = ChooseThemeFile;
         dialog.Appearance.ShowError = ShowError;
+        if (isForFileAssociations) {
+            dialog.OpenOn(dialog.Associations);
+        }
+
         ShowSettingsDialog(dialog);
-        if (dialog.Appearance.HasImported && !IsDisposed) {
+        if (IsDisposed) {
+            return;
+        }
+
+        if (dialog.Appearance.HasImported) {
             ThemeMenu.Relist();
+        }
+
+        if (dialog.ClosingNote is { } note) {
+            // Posted, since whoever asked for the dialog may still give the focus back (ShowUnasked).
+            Application.Post(() => {
+                if (IsOpen) {
+                    Announcer.Announce(note, AnnouncementPriority.Medium);
+                }
+            });
+        }
+    }
+
+    /// <summary>
+    /// What <c>--file-associations</c> asks for, as the installer's last page does: Settings on its File Associations page,
+    /// unless a dialog is open already, whose place it can't take; then it says so.
+    /// </summary>
+    internal void ShowFileAssociations() {
+        if (!IsOpen) {
+            return;
+        }
+
+        if (!CanShowDialog) {
+            // TRANSLATORS: The page is one of Settings. "Settings" and "File" are as the menus have them.
+            Say(_("The File Associations page can't open while another dialog is open. Close it, then choose Settings on the File menu."));
+            return;
+        }
+
+        ShowUnasked(() => ShowSettings(isForFileAssociations: true));
+    }
+
+    /// <summary>
+    /// Shows a dialog that comes by itself, not at once after something the user did in this window: they may be typing here,
+    /// and haven't left their document for it, so it isn't saved (<see cref="AutoSaver.BeginInterruption"/>).
+    /// </summary>
+    /// <param name="show">Makes the dialog, shows it until it closes, and destroys it.</param>
+    internal void ShowUnasked(Action show) {
+        ArgumentNullException.ThrowIfNull(show);
+
+        var focused = FindFocusToGiveBack();
+        AutoSaver.BeginInterruption();
+        try {
+            show();
+        } finally {
+            if (IsOpen) {
+                // Windows gives it back as the dialog goes, but sometimes only once wxWidgets deletes the dialog, later: the
+                // document would be taken for left, and saved.
+                if (focused is { IsDisposed: true } or { HasFocus: false }) {
+                    FocusAgain(focused);
+                }
+
+                AutoSaver.EndInterruption();
+            }
         }
     }
 
@@ -2303,6 +2385,21 @@ internal sealed class MainWindow: Frame, INotificationWindow {
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Whether nothing of the app that the user can be in has the focus: no window does, this one does itself, rather than
+    /// something in it, or a dialog that is closed, but still there until the next idle time.
+    /// </summary>
+    private bool IsFocusNowhere() {
+        var focused = FindFocus();
+        for (var at = focused; at is not null; at = at.Parent) {
+            if (at.IsTopLevel) {
+                return ReferenceEquals(focused, this) || !at.IsShown;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Asks for a VS Code theme file or extension package to import.</summary>
@@ -2628,7 +2725,9 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// shown with the focus in its editor.
     /// </summary>
     private void OpenNewWindow() {
-        MainWindow window = new(folders, settings, createAnnouncer, catalog, Notifications, updates, RipgrepController) { ShowNewWindow = ShowNewWindow };
+        MainWindow window = new(folders, settings, createAnnouncer, associations, catalog, Notifications, updates, RipgrepController) {
+            ShowNewWindow = ShowNewWindow,
+        };
         Session?.Attach(window);
         WindowOpened?.Invoke(this, window);
         ShowNewWindow(window);
@@ -2726,6 +2825,9 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     /// <summary>Whether no dialog is open over the window, which would have the focus.</summary>
     internal bool CanShowDialog => NativeMethods.IsWindowEnabled(NativeHandle);
 
+    /// <summary>The native window that has the focus once this one comes forward: the dialog open over it, or else itself.</summary>
+    internal nint Foremost => CanShowDialog ? NativeHandle : NativeMethods.GetLastActivePopup(NativeHandle);
+
     /// <inheritdoc/>
     IAnnouncer INotificationWindow.Announcer => Announcer;
 
@@ -2793,7 +2895,9 @@ internal sealed class MainWindow: Frame, INotificationWindow {
     }
 
     /// <summary>
-    /// Brings the window to the front: shown, restored if it's minimized, and made the foreground window.
+    /// Brings the window to the front: shown, restored if it's minimized, and made the foreground window. With a dialog open
+    /// over it, the dialog is made that, and takes the window along: the window itself would take the focus from the dialog,
+    /// and no key does anything there then.
     /// </summary>
     private void BringToFront() {
         if (!IsOpen) {
@@ -2806,7 +2910,11 @@ internal sealed class MainWindow: Frame, INotificationWindow {
             Show();
         }
 
-        Raise();
+        if (CanShowDialog) {
+            Raise();
+        } else {
+            NativeMethods.SetForegroundWindow(Foremost);
+        }
     }
 
     /// <summary>

@@ -1,4 +1,8 @@
 using AwesomeAssertions;
+using Oire.Stilion.Coloring;
+using Oire.Stilion.Services;
+using Oire.Stilion.Services.Associations;
+using Oire.Stilion.Tests.Services.Associations;
 using Oire.Stilion.Tests.Ui;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Dialogs;
@@ -32,6 +36,47 @@ public sealed class LabelFitTests {
 
         count.Should().BeGreaterThan(50, "the dialogs have been laid out");
         String.Join('\n', problems).Should().BeEmpty();
+    });
+
+    // The longest text under the tree: why every type of a kind but one stays as it is, and that Windows will ask about that one.
+    [Theory]
+    [MemberData(nameof(MnemonicTests.Languages), MemberType = typeof(MnemonicTests))]
+    public Task TheFileAssociationsPageHasRoomForWhatItSays(string language) => Gui.Run(() => {
+        using var scope = language == InterfaceLanguages.English
+            ? new InterfaceLanguageScope(language)
+            : new InterfaceLanguageScope(language, PoCatalog.For(language));
+        FakeAssociationRegistry registry = new();
+        var kind = FileKindCatalog.GetKinds().MaxBy(static kind => kind.Extensions.Count)!;
+        registry.Registered[kind.Extensions[0]] = ["Other"];
+        foreach (var extension in kind.Extensions.Skip(1)) {
+            registry.Choices[extension] = "Other";
+        }
+
+        var folders = TestFolders.ForRun();
+        Frame parent = new(null, nameof(LabelFitTests));
+        try {
+            using SettingsDialog dialog = new(
+                parent,
+                new SettingsService(folders),
+                new ThemeCatalog(new GrammarCatalog(), folders.Themes),
+                new AssociationService(registry, InstallationScope.User),
+                new CapturingAnnouncer()
+            );
+            var page = dialog.Associations;
+            dialog.ShowPage(page);
+            var before = page.Note.Label;
+            page.Tree.Control.SelectItem(page.Tree.Kinds.Single(node => node.Kind.ProgId == kind.ProgId).Item);
+
+            KeyPresser.PressKey(page.Tree.Control.NativeHandle, 0x20, ' ');
+
+            page.Note.Label.Should().NotBe(before);
+            var controls = WindowCatalog.Visible(page).Where(static control => control is StaticText or Button or TextCtrl).ToList();
+            controls.Should().Contain(page.Note).And.Contain(page.WindowsButton);
+            String.Join('\n', controls.Where(static control => IsCutOff(control)).Select(static control => control.Label)).Should().BeEmpty();
+            page.Tree.Control.Size.Height.Should().BeGreaterThan(page.FromDip(100));
+        } finally {
+            parent.Destroy();
+        }
     });
 
     // The panel has the room the window gives it, a third of it at first, and its labels wrap under each other.
@@ -85,7 +130,13 @@ public sealed class LabelFitTests {
         WindowCatalog.WithDialogs((_, dialog) => {
             if (dialog is SettingsDialog settings) {
                 var list = settings.PageList;
-                var widest = ((string[])[settings.General.Title, settings.Editor.Title, settings.Appearance.Title, settings.Files.Title])
+                var widest = ((string[])[
+                    settings.General.Title,
+                    settings.Editor.Title,
+                    settings.Appearance.Title,
+                    settings.Files.Title,
+                    settings.Associations.Title,
+                ])
                     .Max(title => list.GetTextExtent(title).Width);
                 list.GetColumnWidth(0).Should().BeGreaterThan(widest).And.BeLessThanOrEqualTo(list.ClientSize.Width);
             }

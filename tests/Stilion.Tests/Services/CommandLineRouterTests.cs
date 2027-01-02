@@ -5,6 +5,7 @@ using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Services;
 using Oire.Stilion.Tests.Ui;
 using Oire.Stilion.Ui;
+using Oire.Stilion.Ui.Dialogs;
 using Oire.Stilion.Utils;
 using Serilog;
 using Serilog.Events;
@@ -390,6 +391,102 @@ public sealed class CommandLineRouterTests: IDisposable {
         broughtForward.Should().BeEmpty();
     });
 
+    // --- --file-associations ---
+
+    /// <summary>Has <paramref name="window"/> note the page its Settings dialog opens on, rather than show it.</summary>
+    private static List<string> NotePages(MainWindow window) {
+        List<string> pages = [];
+        window.ShowSettingsDialog = dialog => {
+            pages.Add(dialog.PageList.GetItemText(dialog.Pages.SelectedIndex));
+            return StandardId.Cancel;
+        };
+        return pages;
+    }
+
+    [Fact]
+    public Task FileAssociationsOpenInTheLastActiveWindow() => Run(async () => {
+        var first = CreateWindow();
+        var second = CreateWindow();
+        var pages = NotePages(first);
+        NotePages(second);
+        var router = CreateRouter([first, second]);
+        router.NoteActive(first);
+
+        await router.RouteAsync(CommandLineRouter.CreateMessage(Files, [], isForFileAssociations: true));
+        await Gui.WaitUntil(() => pages.Count > 0);
+
+        pages.Should().Equal("File Associations");
+        broughtForward.Should().Equal(first);
+        windows.Should().HaveCount(2);
+        errors.Should().BeEmpty();
+    });
+
+    [Fact]
+    public Task FileAssociationsOpenAfterTheFilesBesideThem() => Run(async () => {
+        var path = WriteFile(Path.Combine("loose", "o.txt"), "o\n");
+        var window = CreateWindow();
+        string? shownWith = null;
+        window.ShowSettingsDialog = _ => {
+            shownWith = window.Page.Document.Path;
+            return StandardId.Cancel;
+        };
+        var router = CreateRouter([window]);
+
+        await router.RouteAsync(CommandLineRouter.CreateMessage(Files, [path], isForFileAssociations: true));
+        await Gui.WaitUntil(() => shownWith is not null);
+
+        shownWith.Should().Be(path);
+    });
+
+    [Fact]
+    public Task FileAssociationsOpenAWindowWhenThereIsNone() => Run(async () => {
+        var router = CreateRouter([]);
+
+        var routing = router.RouteAsync(CommandLineRouter.CreateMessage(Files, [], isForFileAssociations: true));
+        await Gui.WaitUntil(() => windows.Count > 0);
+        var pages = NotePages(windows[0]);
+        await routing;
+        await Gui.WaitUntil(() => pages.Count > 0);
+
+        pages.Should().Equal("File Associations");
+        windows.Should().ContainSingle();
+    });
+
+    // As when the installer's last page starts Stilion twice, and the user runs something else before closing the dialog.
+    [Fact]
+    public Task WithADialogOpenFileAssociationsSayWhyTheyDontAndNothingWaitsForIt() => Run(async () => {
+        var path = WriteFile(Path.Combine("loose", "p.txt"), "p\n");
+        var window = CreateWindow();
+        List<SettingsDialog> shown = [];
+        window.ShowSettingsDialog = dialog => {
+            shown.Add(dialog);
+            return dialog.ShowModal();
+        };
+        var router = CreateRouter([window]);
+        var message = CommandLineRouter.CreateMessage(Files, [], isForFileAssociations: true);
+        await router.RouteAsync(message);
+        await Gui.WaitUntil(() => !window.CanShowDialog);
+        try {
+            announcers[window].Clear();
+
+            await router.RouteAsync(message);
+            await Gui.WaitUntil(() => announcers[window].Messages.Count > 0);
+
+            announcers[window].Messages.Should().Equal(
+                "The File Associations page can't open while another dialog is open. Close it, then choose Settings on the File menu."
+            );
+            window.GetStatusText(StatusBarField.Message).Should().Be(announcers[window].Messages[0]);
+            broughtForward.Should().Equal(window, window);
+            await router.RouteAsync(Message(null, path));
+            window.Page.Document.Path.Should().Be(path);
+        } finally {
+            shown[0].EndModal(StandardId.Cancel);
+            await Gui.WaitUntil(() => window.CanShowDialog);
+        }
+
+        shown.Should().ContainSingle();
+    });
+
     [Fact]
     public Task AWindowDestroyedLeavesTheRouter() => Run(async () => {
         var first = CreateWindow();
@@ -422,11 +519,27 @@ public sealed class CommandLineRouterTests: IDisposable {
         var message = CommandLineRouter.CreateMessage(@"C:\work", ["a.cs:3", "b"]);
 
         message.Should().Equal(CommandLine.HandOverFormat, @"C:\work", "a.cs:3", "b");
-        CommandLineRouter.TryReadMessage(message, out var current, out var paths).Should().BeTrue();
+        CommandLineRouter.TryReadMessage(message, out var current, out var paths, out var isForFileAssociations).Should().BeTrue();
         current.Should().Be(@"C:\work");
         paths.Should().Equal("a.cs:3", "b");
-        CommandLineRouter.TryReadMessage(["other", @"C:\work"], out _, out _).Should().BeFalse();
-        CommandLineRouter.TryReadMessage([CommandLine.HandOverFormat], out _, out _).Should().BeFalse();
+        isForFileAssociations.Should().BeFalse();
+        CommandLineRouter.TryReadMessage(["other", @"C:\work"], out _, out _, out _).Should().BeFalse();
+        CommandLineRouter.TryReadMessage([CommandLine.HandOverFormat], out _, out _, out _).Should().BeFalse();
+        CommandLineRouter.TryReadMessage([], out _, out _, out _).Should().BeFalse();
+    }
+
+    // The copy that runs may be from before the option: it must still read the command lines without it.
+    [Fact]
+    public void TheFileAssociationsOptionHasAFormOfItsOwn() {
+        var message = CommandLineRouter.CreateMessage(@"C:\work", ["a.cs"], isForFileAssociations: true);
+
+        CommandLine.HandOverFormat.Should().Be("stilion-open-1");
+        message.Should().Equal("stilion-file-associations-1", @"C:\work", "a.cs");
+        CommandLineRouter.TryReadMessage(message, out var current, out var paths, out var isForFileAssociations).Should().BeTrue();
+        current.Should().Be(@"C:\work");
+        paths.Should().Equal("a.cs");
+        isForFileAssociations.Should().BeTrue();
+        CommandLineRouter.TryReadMessage([CommandLine.HandOverFileAssociationsFormat], out _, out _, out _).Should().BeFalse();
     }
 
     // In one process, as the plan has it: the test claims a name of its own, then claims it again as a
@@ -451,8 +564,10 @@ public sealed class CommandLineRouterTests: IDisposable {
 
     // The real program, started as a second copy: it hands over its current folder and its paths as
     // typed, and exits with success at once, opening no window.
-    [Fact]
-    public Task ASecondCopyHandsOverItsCommandLineAndExits() => Run(async () => {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task ASecondCopyHandsOverItsCommandLineAndExits(bool isForFileAssociations) => Run(async () => {
         var name = $"{App.InstanceName}.Tests-{Guid.NewGuid():N}";
         List<IReadOnlyList<string>> received = [];
         using var first = SingleInstance.Claim(name, []);
@@ -468,6 +583,10 @@ public sealed class CommandLineRouterTests: IDisposable {
             start.ArgumentList.Add(argument);
         }
 
+        if (isForFileAssociations) {
+            start.ArgumentList.Add("--file-associations");
+        }
+
         using var process = Process.Start(start)!;
         try {
             using CancellationTokenSource timeout = new(Gui.Timeout - TimeSpan.FromSeconds(2));
@@ -475,7 +594,8 @@ public sealed class CommandLineRouterTests: IDisposable {
 
             process.ExitCode.Should().Be(ExitCode.Success);
             await Gui.WaitUntil(() => received.Count == 1);
-            CommandLineRouter.TryReadMessage(received[0], out var folderSent, out var paths).Should().BeTrue();
+            CommandLineRouter.TryReadMessage(received[0], out var folderSent, out var paths, out var isRead).Should().BeTrue();
+            isRead.Should().Be(isForFileAssociations);
             Path.TrimEndingDirectorySeparator(folderSent).Should().BeEquivalentTo(current);
             paths.Should().Equal("n.cs:3:2", Path.Combine("my files", "read me.txt"));
         } finally {

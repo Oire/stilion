@@ -12,6 +12,13 @@
 $uninstallKey = "Software\Microsoft\Windows\CurrentVersion\Uninstall\${appId}_is1"
 $menuKeys = "*", "Directory", "Directory\Background", "Drive" | ForEach-Object { "Software\Classes\$_\shell\Stilion" }
 $openWithKey = "Software\Classes\Applications\stilion.exe"
+# The ProgID of each kind of file Stilion can be made to open.
+$kindKeys = "PlainText", "Markup", "Data", "Xml", "SqlAndPatches", "CSharp", "FSharpAndVisualBasic", "CAndCpp",
+    "JavaKotlinAndScala", "RustAndGo", "Php", "WebStylesAndScripts", "WebTemplates", "Scripts", "OtherLanguages",
+    "OtherExtensions" | ForEach-Object { "Software\Classes\Oire.Stilion.$_" }
+# Where Stilion lists the types of files the user had it registered for, and types made up for the test.
+$capabilitiesKey = "Software\Oire\Stilion\Capabilities"
+$testExtensions = ".stilion-installer-test", ".stilion-installer-test-shared"
 
 # Windows' own answer: the user can give the environment variable another value.
 $programFiles = [Environment]::GetFolderPath("ProgramFiles")
@@ -52,6 +59,13 @@ function Get-RegistryValue($Scope, [string]$Key, [string]$Name) {
     $opened = $Scope.Hive.OpenSubKey($Key)
     if ($opened) {
         try { $opened.GetValue($Name) } finally { $opened.Dispose() }
+    }
+}
+
+function Get-RegistryValueNames($Scope, [string]$Key) {
+    $opened = $Scope.Hive.OpenSubKey($Key)
+    if ($opened) {
+        try { $opened.GetValueNames() } finally { $opened.Dispose() }
     }
 }
 
@@ -106,9 +120,9 @@ function Get-Traces($Scope) {
         $location = Get-RegistryValue $Scope $uninstallKey "InstallLocation"
         [pscustomobject]@{ Kind = "key"; Place = $uninstallKey; Owner = $location }
     }
-    foreach ($key in $menuKeys + $openWithKey) {
+    foreach ($key in $menuKeys + $openWithKey + $kindKeys) {
         if (Test-RegistryKey $Scope $key) {
-            $commandKey = $key -eq $openWithKey ? "$key\shell\open\command" : "$key\command"
+            $commandKey = $key -in $menuKeys ? "$key\command" : "$key\shell\open\command"
             $command = "$(Get-RegistryValue $Scope $commandKey '')".TrimStart('"')
             [pscustomobject]@{ Kind = "key"; Place = $key; Owner = $command }
         }
@@ -117,6 +131,77 @@ function Get-Traces($Scope) {
     if (Test-Path $shortcut) {
         [pscustomobject]@{ Kind = "shortcut"; Place = $shortcut; Owner = (Get-ShortcutProperty $shortcut "System.Link.TargetParsingPath") }
     }
+}
+
+# What a scope has registered for each extension, its default program and the others that open it, and the programs that
+# tell Windows of extensions in their Capabilities: an install changes none of it, or Windows would ask about files that
+# opened without a question before. No step needs it, but it's tested with them.
+function Get-Associations($Scope, [string[]]$Extensions) {
+    $lines = foreach ($extension in $Extensions) {
+        $key = "Software\Classes\$extension"
+        $others = @(Get-RegistryValueNames $Scope "$key\OpenWithProgids" | Sort-Object) -join ","
+        "$extension $(Test-RegistryKey $Scope $key) $(Get-RegistryValue $Scope $key '') [$others]"
+    }
+    $programs = @(Get-RegistryValueNames $Scope "Software\RegisteredApplications" | Sort-Object) -join ","
+    (@($lines) + "capabilities: $programs") -join "`n"
+}
+
+# Opens a key, or makes it when it isn't there, and sets a value. It's never New-Item, which empties a key that is there,
+# with whatever other programs have in it.
+function Set-RegistryValue($Scope, [string]$Key, [string]$Name, [string]$Value) {
+    $opened = $Scope.Hive.CreateSubKey($Key)
+    try { $opened.SetValue($Name, $Value) } finally { $opened.Dispose() }
+}
+
+# Registers Stilion for the test's types, as Stilion does for those the user chose (WindowsAssociationRegistry), the second
+# beside another program. They are always the user's, whoever Stilion is installed for, so $Scope is this user's.
+function Add-TestAssociations($Scope) {
+    Set-RegistryValue $Scope "Software\Classes\$($testExtensions[1])\OpenWithProgids" "Other.File" ""
+    foreach ($extension in $testExtensions) {
+        Set-RegistryValue $Scope "$capabilitiesKey\FileAssociations" $extension "Oire.Stilion.OtherExtensions"
+        Set-RegistryValue $Scope "Software\Classes\$extension\OpenWithProgids" "Oire.Stilion.OtherExtensions" ""
+    }
+    Set-RegistryValue $Scope $capabilitiesKey "ApplicationDescription" "A light, fast, accessible code editor."
+    Set-RegistryValue $Scope "Software\RegisteredApplications" "Stilion" $capabilitiesKey
+}
+
+# What is there of them, and of Stilion's list: a line for each key.
+function Get-TestAssociations($Scope) {
+    foreach ($extension in $testExtensions) {
+        if (Test-RegistryKey $Scope "Software\Classes\$extension") {
+            "$extension [$(@(Get-RegistryValueNames $Scope "Software\Classes\$extension\OpenWithProgids" | Sort-Object) -join ",")]"
+        }
+    }
+    if (Test-RegistryKey $Scope $capabilitiesKey) {
+        "list [$(@(Get-RegistryValueNames $Scope "$capabilitiesKey\FileAssociations" | Sort-Object) -join ",")]"
+    }
+    if (Get-RegistryValue $Scope "Software\RegisteredApplications" "Stilion") { "registered" }
+}
+
+# Takes the test's types away, and Stilion's list with them when it has no others. Gives a line for each that was there.
+function Remove-TestAssociations($Scope, [switch]$ListOnly) {
+    $listed = @(Get-RegistryValueNames $Scope "$capabilitiesKey\FileAssociations")
+    $left = @($testExtensions | Where-Object { $_ -in $listed -or (Test-RegistryKey $Scope "Software\Classes\$_") })
+    $left | ForEach-Object { "Deleted what was left of the test's type of file: $_" }
+    if ($ListOnly -or $left.Count -eq 0) { return }
+
+    foreach ($extension in $left) { $Scope.Hive.DeleteSubKeyTree("Software\Classes\$extension", $false) }
+    if (-not $listed) { return }
+    if ($listed | Where-Object { $_ -notin $testExtensions }) {
+        $list = $Scope.Hive.OpenSubKey("$capabilitiesKey\FileAssociations", $true)
+        try { $left | ForEach-Object { $list.DeleteValue($_, $false) } } finally { $list.Dispose() }
+        return
+    }
+    $Scope.Hive.DeleteSubKeyTree($capabilitiesKey, $false)
+    $programs = $Scope.Hive.OpenSubKey("Software\RegisteredApplications", $true)
+    if ($programs) {
+        try { $programs.DeleteValue("Stilion", $false) } finally { $programs.Dispose() }
+    }
+    $parent = Split-Path $capabilitiesKey -Parent
+    $opened = $Scope.Hive.OpenSubKey($parent)
+    $isEmpty = $opened -and $opened.SubKeyCount -eq 0 -and $opened.ValueCount -eq 0
+    if ($opened) { $opened.Dispose() }
+    if ($isEmpty) { $Scope.Hive.DeleteSubKey($parent) }
 }
 
 function Get-ShortcutProperty([string]$Path, [string]$Property) {
@@ -141,6 +226,7 @@ function Restore-Scope($Scope, $State, [switch]$ListOnly) {
         }
         "Deleted what was left of the test's install: $($trace.Place)"
     }
+    Remove-TestAssociations $Scope -ListOnly:$ListOnly
     $saved = $State.($Scope.Name)
     $now = Read-Path $Scope
     if (-not (Test-SameValue $saved $now)) {
@@ -176,6 +262,15 @@ function Invoke-Uninstaller([string]$Folder, [string]$Log, [string[]]$Options = 
     Invoke-Program "$Folder\unins000.exe" (@("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=`"$Log`"") + $Options)
     # A copy of the uninstaller deletes the last files just after the uninstaller itself has ended.
     for ($i = 0; $i -lt 100 -and (Test-Path "$Folder\unins000.exe"); $i++) { Start-Sleep -Milliseconds 100 }
+    # The user's settings go after those, when they go; the last thing it does is to close its log.
+    for ($i = 0; $i -lt 100 -and (Test-Path $Log) -and -not (Test-LogClosed $Log); $i++) { Start-Sleep -Milliseconds 100 }
+}
+
+# Whether the program that writes the log of Inno Setup at $Log is done with it.
+function Test-LogClosed([string]$Log) {
+    $stream = [IO.File]::Open($Log, "Open", "Read", "ReadWrite, Delete")
+    $reader = [IO.StreamReader]::new($stream)
+    try { $reader.ReadToEnd().TrimEnd().EndsWith("Log closed.") } finally { $reader.Dispose() }
 }
 
 # --- The steps that run as administrator; each gives an exit code ---

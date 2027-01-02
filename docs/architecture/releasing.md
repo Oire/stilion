@@ -44,6 +44,17 @@ own, and `installer/README.md` tells users. A file added goes into all three.
   `Software\Classes\Applications\stilion.exe` holds all of it, its name, its icon, its command and `SupportedTypes`. The
   installer changes no default program and no extension's own key, which other programs share. The name is the exe's
   description too (`AssemblyTitle` in `src/Stilion/Stilion.csproj`); everywhere else Stilion is called Stilion.
+- Each kind of file the user can have Stilion open has a ProgID, `Software\Classes\Oire.Stilion.<kind>`, with the type's
+  name in the installer's language (`FileType...` in `installer/Languages`), its icon and its command; one more is for the
+  extensions the user types. The list is `FileKinds` in `installer/stilion.iss`, `FileKindCatalog` in the app and
+  `$kindKeys` in `installer/tests/TestSteps.ps1`, and tests compare the three. **The installer registers nothing for an
+  extension**, neither in `OpenWithProgids` nor in `Capabilities`: either makes Windows ask about files that opened without
+  a question before (`associations.md`). A ProgID never changes its name, since what the user chose refers to it.
+- What the user had Stilion open is registered by Stilion, not by the installer, and the uninstaller takes it away
+  (`RemoveAssociations` in `installer/stilion.iss`): `associations.md` says what, and why it's so careful. **Neither the code
+  nor a script ever makes a registry key again that is there.**
+- The installer's last page offers "Choose which files Stilion opens", unchecked, which starts Stilion with
+  `--file-associations`. A silent installation, and so an update, offers nothing.
 - **Stilion never writes beside `stilion.exe`**, where a user has no right to. What it downloads goes under
   `%LOCALAPPDATA%\Oire\Stilion`, and the installer replaces only what it installed.
 - The uninstaller asks whether the settings go too: the `Oire\Stilion` folder in `%APPDATA%` and in

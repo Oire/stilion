@@ -222,6 +222,31 @@ public sealed class WindowStarterTests: IDisposable {
         idleCount.Should().Be(idleTimes);
     });
 
+    // The installer's last page with both boxes checked: the second copy hands over what the first didn't have, or the other way round.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task LaunchingStilionAndChoosingItsFilesOpenOneWindow(bool isPageFirst) {
+        WriteSession(WriteFile("a.txt", "first\n"));
+
+        return WithStarter(async (starter, _, made, _) => {
+            var page = CommandLineRouter.CreateMessage(Files, [], isForFileAssociations: true);
+            var shownCount = 0;
+            starter.Start(isPageFirst ? page : null);
+            made[0].ShowSettingsDialog = _ => {
+                shownCount++;
+                return StandardId.Cancel;
+            };
+            shownCount.Should().Be(0, "the window isn't back yet");
+
+            await starter.Router.RouteAsync(isPageFirst ? CommandLineRouter.CreateMessage(Files, []) : page);
+            await Gui.WaitUntil(() => shownCount > 0);
+
+            shownCount.Should().Be(1);
+            made.Should().ContainSingle().Which.IsShown.Should().BeTrue();
+        });
+    }
+
     [Fact]
     public Task TheLastWindowGoingClosesTheRouterAndTheSession() {
         WriteSession(WriteFile("a.txt", "first\n"), WriteFile("b.txt", "second\n"));

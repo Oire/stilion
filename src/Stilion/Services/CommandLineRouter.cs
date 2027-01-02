@@ -15,12 +15,13 @@ namespace Oire.Stilion.Services;
 /// hands it (<see cref="SingleInstance"/>). A folder brings forward the window that has it, or opens
 /// in an empty window or a new one; a file opens in the window that has it open, or whose folder holds
 /// it, or else in the last active window, at its line and column. The window that gets it comes to
-/// the front: the user asked for it.
+/// the front: the user asked for it. <see cref="CommandLine.FileAssociations"/> opens Settings on its File
+/// Associations page in the last active window, after the folders and files.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A copy hands over <see cref="CreateMessage"/>: <see cref="CommandLine.HandOverFormat"/>, its current
-/// folder, which relative paths resolve against, then the paths as typed, which
+/// A copy hands over <see cref="CreateMessage"/>: <see cref="CommandLine.HandOverFormat"/>, or
+/// <see cref="CommandLine.HandOverFileAssociationsFormat"/> with that option, its current folder, which relative paths resolve against, then the paths as typed, which
 /// <see cref="StartupOptions.Resolve"/> reads off the GUI thread. Requests are routed one after the
 /// other, none before the session is restored (<c>ready</c>), and none once the app is exiting
 /// (<see cref="Close"/>).
@@ -69,14 +70,20 @@ internal sealed class CommandLineRouter {
     internal Func<MainWindow, bool> IsActive { get; set; } = static window => window.IsActive;
 
     /// <summary>
-    /// The message a copy hands the running one: <see cref="CommandLine.HandOverFormat"/>,
+    /// The message a copy hands the running one: <see cref="CommandLine.HandOverFormat"/>, or
+    /// <see cref="CommandLine.HandOverFileAssociationsFormat"/> when <paramref name="isForFileAssociations"/>,
     /// <paramref name="currentFolder"/>, then <paramref name="paths"/> as typed.
     /// </summary>
-    public static IReadOnlyList<string> CreateMessage(string currentFolder, IEnumerable<string> paths) {
+    public static IReadOnlyList<string> CreateMessage(
+        string currentFolder,
+        IEnumerable<string> paths,
+        bool isForFileAssociations = false
+    ) {
         ArgumentException.ThrowIfNullOrEmpty(currentFolder);
         ArgumentNullException.ThrowIfNull(paths);
 
-        return [CommandLine.HandOverFormat, currentFolder, .. paths];
+        var format = isForFileAssociations ? CommandLine.HandOverFileAssociationsFormat : CommandLine.HandOverFormat;
+        return [format, currentFolder, .. paths];
     }
 
     /// <summary>
@@ -86,11 +93,15 @@ internal sealed class CommandLineRouter {
     internal static bool TryReadMessage(
         IReadOnlyList<string> message,
         out string currentFolder,
-        out IReadOnlyList<string> paths
+        out IReadOnlyList<string> paths,
+        out bool isForFileAssociations
     ) {
         ArgumentNullException.ThrowIfNull(message);
 
-        if (message.Count < 2 || message[0] != CommandLine.HandOverFormat || String.IsNullOrEmpty(message[1])) {
+        isForFileAssociations = message.Count > 0 && message[0] == CommandLine.HandOverFileAssociationsFormat;
+        if (message.Count < 2
+            || (!isForFileAssociations && message[0] != CommandLine.HandOverFormat)
+            || String.IsNullOrEmpty(message[1])) {
             currentFolder = String.Empty;
             paths = [];
             return false;
@@ -168,14 +179,19 @@ internal sealed class CommandLineRouter {
             return;
         }
 
-        if (!TryReadMessage(message, out var currentFolder, out var paths)) {
+        if (!TryReadMessage(message, out var currentFolder, out var paths, out var isForFileAssociations)) {
             logger.Warning("A copy of the app handed over a command line this version can't read: {Message}", message);
             BringLastForward();
             return;
         }
 
         if (paths.Count == 0) {
-            BringLastForward();
+            if (isForFileAssociations) {
+                ShowFileAssociations();
+            } else {
+                BringLastForward();
+            }
+
             return;
         }
 
@@ -199,15 +215,31 @@ internal sealed class CommandLineRouter {
                     break;
             }
         }
+
+        if (isForFileAssociations && !isClosed) {
+            ShowFileAssociations();
+        }
+    }
+
+    /// <summary>
+    /// Brings the last active window forward, or opens one when there's none, and opens Settings on its File Associations
+    /// page there. The request is done before: the dialog stays until the user closes it, and what other copies hand over
+    /// meanwhile doesn't wait for that.
+    /// </summary>
+    private void ShowFileAssociations() {
+        logger.Information("Opening Settings on File Associations, as the command line asked for");
+        var target = BringLastForward();
+        Application.Post(target.ShowFileAssociations);
     }
 
     /// <summary>Brings the last active window forward, or opens one when there's none.</summary>
-    private void BringLastForward() {
-        if (LastActive is { } window) {
-            BringForward(window);
-        } else {
-            OpenWindow();
+    private MainWindow BringLastForward() {
+        if (LastActive is not { } window) {
+            return OpenWindow();
         }
+
+        BringForward(window);
+        return window;
     }
 
     /// <summary>

@@ -116,6 +116,11 @@
       "details": "File names; EditorConfig is the format's name"
     },
     {
+      "term": "Markdown",
+      "rule": "never-translate",
+      "details": "Format name"
+    },
+    {
       "term": "JSON, YAML, TOML, XML",
       "rule": "never-translate",
       "details": "File formats, uppercase"

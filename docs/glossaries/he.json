@@ -68,7 +68,7 @@
     {
       "term": "direction marks",
       "rule": "style",
-      "details": "None, except U+200E before a name or a pattern that begins with punctuation and would lose it to the other side: .NET, \\p{L}, **/bin. NVDA says the mark only when moving by character"
+      "details": "None, except U+200E before a name or a pattern that begins with punctuation and would lose it to the other side: .NET, \\p{L}, **/bin; and, in the installer, after one that ends with some: C#, C++. NVDA says the mark only when moving by character"
     },
     {
       "term": "mnemonics",
@@ -335,8 +335,8 @@
     {
       "term": "settings",
       "translation": "הגדרות",
-      "context": "What the user chooses in Settings; its parts are pages: General, Editor, Appearance, Files",
-      "notes": "Its parts are עמודים: כללי, עורך, מראה, קבצים"
+      "context": "What the user chooses in Settings; its parts are pages: General, Editor, Appearance, Files, File Associations",
+      "notes": "Its parts are עמודים: כללי, עורך, מראה, קבצים, שיוכי קבצים"
     },
     {
       "term": "interface language",
@@ -648,6 +648,56 @@
       "translation": "זיכרון",
       "context": "The computer's memory a program needs or that is free",
       "notes": "Windows' word. גיגה-בייט in words, as מגה-בייט"
+    },
+    {
+      "term": "kind of file",
+      "translation": "סוג קובץ",
+      "context": "A group of files Stilion can be made to open, such as C#; File Explorer's Type column names one file of it"
+    },
+    {
+      "term": "source file",
+      "translation": "קובץ מקור",
+      "context": "A file of code in a programming language, in File Explorer's Type column"
+    },
+    {
+      "term": "markup",
+      "translation": "שפת סימון",
+      "context": "Text with marks for its structure, such as Markdown",
+      "notes": "קובץ סימון for a file. In the tree of File Associations, which reads left to right, a comma joins it to a Latin name, not ו: Markdown, שפות סימון"
+    },
+    {
+      "term": "patch",
+      "translation": "טלאי",
+      "context": "A file with the changes between two versions of some code, .patch or .diff",
+      "notes": "Plural טלאים"
+    },
+    {
+      "term": "web template",
+      "translation": "תבנית לאינטרנט",
+      "context": "A file a website makes its pages from, such as .twig or .razor"
+    },
+    {
+      "term": "script, scripting language",
+      "translation": "סקריפט, שפת סקריפט",
+      "context": "A program its language runs as it is, such as .sh or .rb"
+    },
+    {
+      "term": "file type",
+      "translation": "סוג קובץ",
+      "context": "What Windows tells files apart by, the end of their names, such as .cs",
+      "notes": "The same as a kind of file; קבצים מסוג {0} in a sentence"
+    },
+    {
+      "term": "file associations",
+      "translation": "שיוכי קבצים",
+      "context": "Which program opens each type of file; a page of Settings",
+      "notes": "As Microsoft's שיוכי אפליקציות"
+    },
+    {
+      "term": "default apps",
+      "translation": "אפליקציות ברירת מחדל",
+      "context": "Windows' own page in its settings, where a program is chosen for each type of file",
+      "notes": "Windows' name; definite form אפליקציות ברירת המחדל"
     }
   ]
 }

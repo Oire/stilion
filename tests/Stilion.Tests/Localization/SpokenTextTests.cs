@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Oire.Stilion.Services;
 using Oire.Stilion.Tests.Services;
+using Oire.Stilion.Tests.Services.Associations;
 using Oire.Stilion.Tests.Ui;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Commands;
@@ -38,7 +39,7 @@ public sealed class SpokenTextTests {
             CollectingSink.CreateLogger().Logger
         );
         var folders = TestFolders.ForRun();
-        MainWindow window = new(folders, new SettingsService(folders), prism) { BringForward = static () => { } };
+        MainWindow window = new(folders, new SettingsService(folders), prism, FakeAssociationRegistry.CreateService()) { BringForward = static () => { } };
         try {
             MainWindowBuilder.ShowInBackground(window);
             foreach (var id in (CommandId[])[CommandId.Undo, CommandId.Redo, CommandId.Explorer, CommandId.WordWrap, CommandId.Notifications, CommandId.CheckForUpdates]) {

@@ -7,6 +7,7 @@ using Oire.Stilion.Engine.Search;
 using Oire.Stilion.Engine.Text;
 using Oire.Stilion.Engine.Workspaces;
 using Oire.Stilion.Services;
+using Oire.Stilion.Services.Associations;
 using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Tools;
 using Oire.Stilion.Ui;
@@ -22,6 +23,7 @@ using CodePage = Oire.Stilion.Engine.Utils.Constants.CodePage;
 using ControlText = Oire.Stilion.Engine.Utils.Constants.ControlText;
 using App = Oire.Stilion.Utils.Constants.App;
 using ExitCode = Oire.Stilion.Utils.Constants.ExitCode;
+using HResult = Oire.Stilion.Utils.Constants.HResult;
 using SingleInstance = WxKit.SingleInstance;
 
 namespace Oire.Stilion;
@@ -35,14 +37,19 @@ namespace Oire.Stilion;
 /// guessed and read, that the grammars Stilion carries load and color Kotlin,
 /// that VS Code themes and languages import, that a session with an unsaved tab is kept and
 /// restored, that a copy started later hands its command line to the running one, that an update's
-/// signature and appcast are read, with no server asked, that the list of tools is read, and that the installed copy
-/// finds the ripgrep beside it and searches with it, in whatever build runs it. The published build (Native AOT, if it's kept) is checked
+/// signature and appcast are read, with no server asked, that the list of tools is read, that the installed copy
+/// finds the ripgrep beside it and searches with it, and that Windows says what opens a type of file, in whatever build
+/// runs it. The published build (Native AOT, if it's kept) is checked
 /// this way, from a folder holding only the executable: it's what proves WxKit's native shim and its
 /// styling, the settings' and the session's generated serializers, prism, the legacy code pages and
 /// UTF.Unknown, the grammars embedded in the executable, the theme and zip readers, and grammars read
-/// from files, property lists among them, and WxKit's single instance and its named pipe, work there.
+/// from files, property lists among them, WxKit's single instance and its named pipe, and the shell's associations, work
+/// there.
 /// </summary>
 internal static class Smoke {
+    /// <summary>What the types of file made up for <see cref="CheckAssociations"/> begin with.</summary>
+    internal const string SmokeExtension = $".{App.CommandName}-smoke-";
+
     /// <summary>
     /// The C# lines the smoke check tokenizes. Line 3 opens a block comment that line 4 is still
     /// inside, so the tokenizer state has to carry from one line to the next.
@@ -310,6 +317,14 @@ internal static class Smoke {
             toolFailure = $"The tool check threw an exception: {ex}";
         }
 
+        string? associationFailure;
+        try {
+            associationFailure = CheckAssociations();
+        } catch (Exception ex) {
+            // The shell's COM object, or the slot of its method, going wrong there throws here.
+            associationFailure = $"The association check threw an exception: {ex}";
+        }
+
         string?[] failures = [
             failure,
             windowFailure,
@@ -322,6 +337,7 @@ internal static class Smoke {
             handOverFailure,
             updateFailure,
             toolFailure,
+            associationFailure,
         ];
         if (failures.All(text => text is null)) {
             return ExitCode.Success;
@@ -403,6 +419,29 @@ internal static class Smoke {
         } finally {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    /// <summary>
+    /// Checks that Windows says nothing opens a type of file made up for this, and that it names no program for a ProgID
+    /// that isn't there: what proves that the shell's COM object and its functions work in the published build. It runs on
+    /// users' computers too, so it asks about no type of theirs, registers nothing, and takes away the key Windows makes for
+    /// each type it's asked about.
+    /// </summary>
+    /// <returns>What failed, or null.</returns>
+    internal static string? CheckAssociations() {
+        WindowsAssociationRegistry registry = new();
+        var extension = $"{SmokeExtension}{Guid.NewGuid():N}";
+        try {
+            var result = WindowsAssociationRegistry.QueryCurrentDefault(extension, out var opener);
+            if (result != HResult.NoAssociation) {
+                return $"The association check got {result:X8}, {opener ?? "nothing"}, for a type of file that isn't there.";
+            }
+        } finally {
+            registry.DeleteEmptyNote(extension);
+        }
+
+        var name = registry.ReadProgramName($"{App.ProgIdPrefix}Smoke");
+        return name is null ? null : $"The association check read the name {name} for a ProgID that isn't there.";
     }
 
     /// <summary>
@@ -561,7 +600,7 @@ internal static class Smoke {
             registry: null,
             logger: null
         );
-        MainWindow window = new(folders, settings, prism);
+        MainWindow window = new(folders, settings, prism, AssociationService.ForCheckRun());
         try {
             window.ShowWithEditorFocused();
             window.Page.SetLanguage(".cs");
@@ -692,7 +731,7 @@ internal static class Smoke {
             var text = String.Join(ControlText.LineBreak, Lines);
 
             using (SessionService session = new(folders)) {
-                MainWindow window = new(folders, settings, prism);
+                MainWindow window = new(folders, settings, prism, AssociationService.ForCheckRun());
                 try {
                     session.Attach(window);
                     window.Page.Editor.WriteText(text);
@@ -709,7 +748,7 @@ internal static class Smoke {
                 return "Session: the session read back doesn't hold the window's unsaved tab and its language.";
             }
 
-            MainWindow restored = new(folders, settings, prism);
+            MainWindow restored = new(folders, settings, prism, AssociationService.ForCheckRun());
             try {
                 restoring.Attach(restored);
                 var restoringWindow = restored.RestoreAsync(windowState);

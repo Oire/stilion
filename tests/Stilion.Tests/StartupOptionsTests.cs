@@ -246,6 +246,21 @@ public sealed class StartupOptionsTests: IDisposable {
     }
 
     [Fact]
+    public void ReadsTheFileAssociationsOptionAloneOrWithFiles() {
+        var alone = StartupOptions.Parse(["--file-associations"]);
+        alone.IsForFileAssociations.Should().BeTrue();
+        alone.Paths.Should().BeEmpty();
+        alone.IsCheckRun.Should().BeFalse();
+
+        var withFiles = StartupOptions.Parse(["a.cs", "--file-associations", "b.cs"]);
+        withFiles.IsForFileAssociations.Should().BeTrue();
+        withFiles.Paths.Should().Equal("a.cs", "b.cs");
+
+        StartupOptions.Parse(["--instance", "--file-associations"]).IsForFileAssociations.Should().BeFalse("it's the name");
+        StartupOptions.Parse(["a.cs"]).IsForFileAssociations.Should().BeFalse();
+    }
+
+    [Fact]
     public void RejectsNull() {
         var parse = () => StartupOptions.Parse(null!);
 

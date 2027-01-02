@@ -358,7 +358,7 @@
         "preferences",
         "options"
       ],
-      "context": "What the user chooses in Settings; its parts are pages: General, Editor, Appearance, Files"
+      "context": "What the user chooses in Settings; its parts are pages: General, Editor, Appearance, Files, File Associations"
     },
     {
       "term": "interface language",
@@ -672,6 +672,50 @@
         "RAM"
       ],
       "context": "The computer's memory, RAM, a program needs or that is free; never a disk's"
+    },
+    {
+      "term": "kind of file",
+      "context": "A group of files Stilion can be made to open, such as C#; File Explorer's Type column names one file of it"
+    },
+    {
+      "term": "source file",
+      "context": "A file of code in a programming language, in File Explorer's Type column"
+    },
+    {
+      "term": "markup",
+      "context": "Text with marks for its structure, such as Markdown"
+    },
+    {
+      "term": "patch",
+      "context": "A file with the changes between two versions of some code, .patch or .diff"
+    },
+    {
+      "term": "web template",
+      "context": "A file a website makes its pages from, such as .twig or .razor"
+    },
+    {
+      "term": "script, scripting language",
+      "context": "A program its language runs as it is, such as .sh or .rb"
+    },
+    {
+      "term": "file type",
+      "avoid": [
+        "extension"
+      ],
+      "context": "What Windows tells files apart by, the end of their names, such as .cs",
+      "notes": "Never an extension, which is a VS Code extension. A kind of file holds several types"
+    },
+    {
+      "term": "file associations",
+      "context": "Which program opens each type of file; a page of Settings"
+    },
+    {
+      "term": "default apps",
+      "avoid": [
+        "default programs"
+      ],
+      "context": "Windows' own page in its settings, where a program is chosen for each type of file",
+      "notes": "In each language, the name Windows gives it"
     }
   ]
 }

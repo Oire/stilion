@@ -2,8 +2,10 @@ using System.Text.Json;
 using AwesomeAssertions;
 using Oire.Stilion.Coloring;
 using Oire.Stilion.Services;
+using Oire.Stilion.Services.Associations;
 using Oire.Stilion.Services.Configuration;
 using Oire.Stilion.Tests.Accessibility;
+using Oire.Stilion.Tests.Services.Associations;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Dialogs;
@@ -74,7 +76,13 @@ public sealed class SettingsDialogTests: IDisposable {
 
                 SettingsDialogRecord recorded = new(settings, new CapturingAnnouncer());
                 settings.Changed += (_, e) => recorded.Changed.Add(e.Section);
-                using SettingsDialog dialog = new(frame, settings, new ThemeCatalog(Grammars, folders.Themes), recorded.Announcer);
+                using SettingsDialog dialog = new(
+                    frame,
+                    settings,
+                    new ThemeCatalog(Grammars, folders.Themes),
+                    new AssociationService(recorded.Associations, InstallationScope.User),
+                    recorded.Announcer
+                );
                 dialog.ShowProblem = recorded.Problems.Add;
                 dialog.ShowError = message => throw new InvalidOperationException($"Unexpected error: {message}");
                 dialog.Editor.ChooseFont = _ => throw new InvalidOperationException("The font dialog isn't expected.");
@@ -135,7 +143,7 @@ public sealed class SettingsDialogTests: IDisposable {
         AccessibilityInfo.Of(dialog).Name.Should().Be("Settings");
         dialog.PagesLabel.Label.Should().Be("&Pages:");
         Enumerable.Range(0, dialog.Pages.Pages.Count).Select(dialog.Pages.GetPageText)
-            .Should().Equal("General", "Editor", "Appearance", "Files");
+            .Should().Equal("General", "Editor", "Appearance", "Files", "File Associations");
         dialog.Pages.SelectedIndex.Should().Be(0);
 
         MsaaChecker.ShouldBe(dialog.PageList, MsaaReader.RoleList, "Pages");
@@ -170,23 +178,24 @@ public sealed class SettingsDialogTests: IDisposable {
         await KeyPresser.PostWithControl(dialog.PageList.NativeHandle, PageDown, () => dialog.Pages.SelectedIndex == 2);
         dialog.Pages.SelectedIndex = 3;
         dialog.Files.Excludes.SetFocus();
-        await KeyPresser.PostWithControl(dialog.Files.Excludes.NativeHandle, KeyPresser.Tab, () => dialog.Pages.SelectedIndex == 0);
+        await KeyPresser.PostWithControl(dialog.Files.Excludes.NativeHandle, KeyPresser.Tab, () => dialog.Pages.SelectedIndex == 4);
         dialog.Files.Excludes.Value.Should().NotContain("\t", "Ctrl+Tab chose a page rather than typing a tab");
+        await KeyPresser.PostWithControl(dialog.PageList.NativeHandle, KeyPresser.Tab, () => dialog.Pages.SelectedIndex == 0);
     });
 
     [Fact]
     public Task CtrlShiftTabAndCtrlPageUpChooseThePageBefore() => WithDialog(async (dialog, _) => {
         dialog.PageList.SetFocus();
 
-        await KeyPresser.PostWithControlAndShift(dialog.PageList.NativeHandle, KeyPresser.Tab, () => dialog.Pages.SelectedIndex == 3);
-        await KeyPresser.PostWithControl(dialog.PageList.NativeHandle, PageUp, () => dialog.Pages.SelectedIndex == 2);
+        await KeyPresser.PostWithControlAndShift(dialog.PageList.NativeHandle, KeyPresser.Tab, () => dialog.Pages.SelectedIndex == 4);
+        await KeyPresser.PostWithControl(dialog.PageList.NativeHandle, PageUp, () => dialog.Pages.SelectedIndex == 3);
         HasFocus(dialog.PageList).Should().BeTrue();
     });
 
     [Fact]
     public Task GivesEveryLabelOnAPageAndEveryButtonALetterOfItsOwn() => WithDialog((dialog, _) => {
         List<string> shared = [dialog.PagesLabel.Label, dialog.ApplyButton.Label];
-        foreach (var page in new Window[] { dialog.General, dialog.Editor, dialog.Appearance, dialog.Files }) {
+        foreach (var page in new Window[] { dialog.General, dialog.Editor, dialog.Appearance, dialog.Files, dialog.Associations }) {
             var labels = page.Children
                 .Where(child => child is StaticText or CheckBox or RadioButton or Button)
                 .Select(child => child.Label)
@@ -751,6 +760,97 @@ public sealed class SettingsDialogTests: IDisposable {
         }
 
         return Task.CompletedTask;
+    });
+
+    // As the installer's last page asks for it, through --file-associations.
+    [Fact]
+    public Task OpensOnFileAssociationsWithTheFocusInTheListOfPages() => WithWindows(1, async (windows, _, announcer) => {
+        var window = windows[0];
+        SettingsDialog? shown = null;
+        window.ShowSettingsDialog = dialog => {
+            shown = dialog;
+            return dialog.ShowModal();
+        };
+        window.Foremost.Should().Be(window.NativeHandle);
+
+        // Posted, since the dialog stays until it's closed below.
+        Application.Post(window.ShowFileAssociations);
+        await Gui.WaitUntil(() => shown is { Associations.Tree.Kinds.Count: > 0 });
+        try {
+            shown!.IsShown.Should().BeTrue("the page hears of it once the dialog is there");
+            shown.PageList.HasFocus.Should().BeTrue();
+            shown.PageList.GetItemText(shown.Pages.SelectedIndex).Should().Be("File Associations");
+            window.CanShowDialog.Should().BeFalse();
+            window.Foremost.Should().Be(shown.NativeHandle, "the window coming forward must not take the focus from the dialog");
+            announcer.Messages.Should().BeEmpty("the screen reader says the dialog, and the page chosen in the list");
+        } finally {
+            shown!.EndModal(StandardId.Cancel);
+            await Gui.WaitUntil(() => window.CanShowDialog);
+        }
+    });
+
+    // wxWidgets runs what was posted before a modal dialog returns, when the focus isn't back yet.
+    [Fact]
+    public Task WhatOkLeavesToSayIsSaidOnceTheDialogIsGoneAndTheFocusBack() => Gui.Run(async () => {
+        FakeAssociationRegistry registry = new();
+        registry.Registered[".zzz"] = ["Other.File"];
+        registry.Names["Other.File"] = "Other";
+        CapturingAnnouncer announcer = new();
+        var window = MainWindowBuilder.Build(
+            announcer,
+            folders,
+            new SettingsService(folders),
+            associations: new AssociationService(registry, InstallationScope.User)
+        );
+        try {
+            MainWindowBuilder.ShowInBackground(window);
+            int? saidByTheDialog = null;
+            window.ShowSettingsDialog = dialog => {
+                Application.Post(() => {
+                    dialog.ShowPage(dialog.Associations);
+                    dialog.Associations.Others.ChangeValue("zzz");
+                    ButtonClicker.Click(dialog, dialog.OkButton);
+                });
+                var answer = dialog.ShowModal();
+                saidByTheDialog = announcer.Messages.Count;
+                return answer;
+            };
+
+            Application.Post(window.ShowFileAssociations);
+            await Gui.WaitUntil(() => announcer.Messages.Count > 0);
+
+            saidByTheDialog.Should().Be(0);
+            window.CanShowDialog.Should().BeTrue();
+            window.Page.Editor.HasFocus.Should().BeTrue();
+            announcer.Messages.Should().ContainSingle().Which.Should().StartWith("When other programs can open a type too");
+        } finally {
+            window.Destroy();
+        }
+    });
+
+    // The user asked for the page in the installer, and may be typing here by the time it comes.
+    [Fact]
+    public Task FileAssociationsDontSaveTheDocumentTheFocusLeavesForThem() => WithWindows(1, async (windows, settings, _) => {
+        var window = windows[0];
+        settings.Update(settings.Current with { Files = settings.Current.Files with { AutoSave = AutoSaveMode.OnFocusChange } });
+        var path = Path.Combine(root, "mine.txt");
+        await File.WriteAllTextAsync(path, "on disk\n");
+        await window.OpenAsync(path);
+        var page = window.Page;
+        page.Editor.WriteText("changed ");
+        var losses = 0;
+        page.Editor.LostFocus += (_, e) => {
+            e.Skip();
+            losses++;
+        };
+        var escape = DialogCloser.PressWhenShown(KeyPresser.Escape, DialogTimeout, "Settings", null);
+
+        window.ShowFileAssociations();
+
+        (await escape).Should().BeTrue();
+        losses.Should().BePositive("or this test shows nothing");
+        page.Editor.HasFocus.Should().BeTrue();
+        window.AutoSaver.SavesTried.Should().Be(0);
     });
 
     /// <summary>

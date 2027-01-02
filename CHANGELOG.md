@@ -67,6 +67,9 @@ JAWS or NVDA, and just as well by sight.
   shows Stilion's version.
 - Right-click a text or code file, or press the Applications key on it, and Open with has Stilion. Installing Stilion
   doesn't change which program opens your files.
+- Choose which files Stilion opens in Settings, File Associations, or from the installer's last page. Check a whole kind,
+  such as C#, or single types, and type any others. If another program can open them too, Windows asks you which one
+  to use. What you already chose in Windows stays, and a button takes you to Windows' own settings to change it.
 - Where Windows lists programs, as in Open with and Task Manager, it's called Stilion Code Editor.
 - Type `stilion` in a terminal, with a file or a folder, to open it. `stilion file.cs:12` opens the file at line 12.
 - Stilion looks for a new version once a day, unless you turn that off, or when you choose Help, Check for Updates. It

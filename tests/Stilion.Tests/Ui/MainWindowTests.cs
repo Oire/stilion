@@ -4,6 +4,7 @@ using Oire.Stilion.Coloring;
 using Oire.Stilion.Documents;
 using Oire.Stilion.Services;
 using Oire.Stilion.Tests.Accessibility;
+using Oire.Stilion.Tests.Services.Associations;
 using Oire.Stilion.Ui;
 using Oire.Stilion.Ui.Commands;
 using Oire.Stilion.Ui.Dialogs;
@@ -900,7 +901,7 @@ public sealed class MainWindowTests: IDisposable {
         MainWindow window = new(folders, new SettingsService(folders), MainWindow.AnnouncerFor(prism, given => {
             region = given;
             return fallback;
-        }));
+        }), FakeAssociationRegistry.CreateService());
         try {
             window.Announcer.Should().BeOfType<CompositeAnnouncer>();
             region.Should().NotBeNull("the fallback is made of the window's own live region");

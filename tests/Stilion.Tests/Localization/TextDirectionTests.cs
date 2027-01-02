@@ -63,7 +63,7 @@ public sealed class TextDirectionTests {
                 // The names of commands are in Hebrew.
                 CommandPaletteDialog => [],
                 FilterListDialog list => [list.Filter],
-                SettingsDialog settings => [settings.Files.Excludes],
+                SettingsDialog settings => [settings.Files.Excludes, settings.Associations.Others],
                 _ => [],
             };
             foreach (var field in fields) {

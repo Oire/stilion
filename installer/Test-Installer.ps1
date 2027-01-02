@@ -4,7 +4,8 @@
 #
 #   PathCode     the code that edits PATH, on registry keys made for the test, before it touches the real PATH
 #   CurrentUser  a whole install for this user alone: files, PATH, shortcut, File Explorer's menu, Open with, the
-#                installed program's smoke check and --version, installing again, uninstalling
+#                kinds of files, the installed program's smoke check and --version, installing again, uninstalling, with
+#                what Stilion registered for types of files
 #   AllUsers     the same for every user, which needs administrator rights: Windows may ask for them several times
 #   Settings     "Remove your settings too?", with a second installer that knows only folders made for the test
 #
@@ -45,6 +46,11 @@ if (-not $appId) { throw "stilion.iss has no AppId." }
 # The extensions that have Stilion in their Open with.
 $openWithTypes = [regex]::Matches([regex]::Match($script, '(?s)#define OpenWithTypes (.+?)\r?\n\r?\n').Value, '\.\w+').Value
 if (-not $openWithTypes) { throw "stilion.iss has no OpenWithTypes." }
+# What File Explorer calls a file of each kind, in English, the language the test installs in.
+$typeNames = @{}
+foreach ($line in Get-Content (Join-Path $PSScriptRoot "Languages\Custom.en.isl")) {
+    if ($line -match '^FileType(\w+)=(.+)$') { $typeNames[$Matches[1]] = $Matches[2] }
+}
 # Read once: what runs here is what runs as administrator too.
 $registryBytes = Get-Content (Join-Path $PSScriptRoot "tests\RegistryBytes.cs") -Raw
 $steps = Get-Content (Join-Path $PSScriptRoot "tests\TestSteps.ps1") -Raw
@@ -150,13 +156,6 @@ function Set-WorkFolder([string]$Folder) {
     $script:work = $Folder
     $scopes.CurrentUser.TestFolder = $Folder
     $scopes.CurrentUser.InstallFolder = "$Folder\CurrentUser install\Stilion"
-}
-
-# What Windows opens files with each of Stilion's extensions with, as this scope has it registered.
-function Get-DefaultPrograms($Scope) {
-    ($openWithTypes | ForEach-Object {
-        "$_ $(Test-RegistryKey $Scope "Software\Classes\$_") $(Get-RegistryValue $Scope "Software\Classes\$_" '')"
-    }) -join "`n"
 }
 
 function Save-State {
@@ -341,9 +340,10 @@ function Test-Scope($Scope) {
     $other = $scopes[$Scope.Name -eq "AllUsers" ? "CurrentUser" : "AllUsers"]
     $before = Read-Path $Scope
     $otherBefore = Read-Path $other
-    $defaults = Get-DefaultPrograms $Scope
+    $associations = Get-Associations $Scope $openWithTypes
 
     Install-Stilion $Installer $Scope $folder "path,explorermenu"
+    Confirm-That (-not (Get-Process stilion -ErrorAction Ignore)) "a silent installation starts no Stilion, nor its page for choosing files"
 
     # Later phases add their files here.
     $expected = "bin\stilion", "bin\stilion.cmd", "LICENSE", "rg.exe", "stilion.exe", "THIRD-PARTY-NOTICES.md", "unins000.dat", "unins000.exe"
@@ -366,10 +366,15 @@ function Test-Scope($Scope) {
     Confirm-That ((Get-RegistryValue $Scope $openWithKey "FriendlyAppName") -eq "Stilion Code Editor" -and
         (Get-RegistryValue $Scope "$openWithKey\DefaultIcon" "") -eq "$executable,0" -and
         (Get-RegistryValue $Scope "$openWithKey\shell\open\command" "") -eq "`"$executable`" `"%1`"") "Open with has Stilion, with its name, its icon and its command"
-    $supported = $Scope.Hive.OpenSubKey("$openWithKey\SupportedTypes")
-    try { $types = $supported.GetValueNames() } finally { $supported.Dispose() }
+    $types = @(Get-RegistryValueNames $Scope "$openWithKey\SupportedTypes")
     Confirm-That (-not (Compare-Object $openWithTypes $types)) "Open with has it for the $($openWithTypes.Count) kinds of files of stilion.iss"
-    Confirm-That ((Get-DefaultPrograms $Scope) -ceq $defaults) "no file opens in another program than before"
+    foreach ($key in $kindKeys) {
+        $typeName = $typeNames[$key.Substring($key.LastIndexOf(".") + 1)]
+        Confirm-That ($typeName -and (Get-RegistryValue $Scope $key "") -ceq $typeName -and
+            (Get-RegistryValue $Scope "$key\DefaultIcon" "") -eq "$executable,0" -and
+            (Get-RegistryValue $Scope "$key\shell\open\command" "") -eq "`"$executable`" `"%1`"") "Windows knows Stilion's kind of file, with its name, its icon and its command: $key"
+    }
+    Confirm-That ((Get-Associations $Scope $openWithTypes) -ceq $associations) "no extension has Stilion registered, so files open as before"
 
     # On a desktop of its own, since it opens a window. With rg.exe beside stilion.exe, the check also searches with it.
     $exitCode = [DesktopRunner]::Run("StilionInstaller-$PID", "`"$executable`" --smoke", $work, $TimeoutSeconds * 1000)
@@ -403,12 +408,29 @@ function Test-Scope($Scope) {
         Confirm-That ($exitCode -ne 0 -and (Test-Path $executable) -and (Test-IsOnPath $before (Read-Path $Scope) "$folder\bin")) "the uninstaller changes nothing while Stilion is running"
     }
 
+    # What the user had Stilion open, as Stilion registers it. Installed for everyone, it stays when another installation
+    # opens it, which is pretended here: a ProgID for this user alone.
+    $user = $scopes.CurrentUser
+    if ($Scope.Name -eq "AllUsers") {
+        Set-RegistryValue $user "$($kindKeys[-1])\shell\open\command" "" "`"$($user.TestFolder)\stilion.exe`" `"%1`""
+    }
+    Add-TestAssociations $user
+    $registered = @(Get-TestAssociations $user) -join "; "
+
     $exitCode = Uninstall-Stilion $Scope $folder
     Confirm-That ($exitCode -eq 0) "the uninstaller ends with success"
     Confirm-That (-not (Test-Path $folder)) "the installed folder is gone"
     Confirm-That (Test-SameValue $before (Read-Path $Scope)) "PATH is byte for byte as before"
-    Confirm-That (-not (Get-Traces $Scope)) "the shortcut, the menu's commands, Open with's and the entry among the installed apps are gone"
-    Confirm-That ((Get-DefaultPrograms $Scope) -ceq $defaults) "files open in the programs they did before"
+    Confirm-That (-not (Get-Traces $Scope)) "the shortcut, the menu's commands, Open with's, the kinds of files and the entry among the installed apps are gone"
+    $left = @(Get-TestAssociations $user) -join "; "
+    if ($Scope.Name -eq "AllUsers") {
+        Confirm-That ($left -ceq $registered) "what another installation of Stilion opens stays registered"
+        $user.Hive.DeleteSubKeyTree($kindKeys[-1])
+    } else {
+        Confirm-That ($left -ceq "$($testExtensions[1]) [Other.File]") "what Stilion registered for types of files is gone, and another program's is still there"
+    }
+    $null = Remove-TestAssociations $user
+    Confirm-That ((Get-Associations $Scope $openWithTypes) -ceq $associations) "files open in the programs they did before"
 }
 
 # With an installer built for the test, whose uninstaller knows the settings under another name than Stilion's: the
@@ -471,6 +493,10 @@ $obstacles = @(
         $isNamed = [bool](Get-RegistryValue $scope $openWithKey "FriendlyAppName")
         Get-Traces $scope | Where-Object { $_.Place -ne $openWithKey -or $isNamed } | ForEach-Object { "Stilion is installed ($($scope.Name)): $($_.Place)" }
         if (Test-Path $scope.DefaultFolder) { "Stilion is installed ($($scope.Name)): $($scope.DefaultFolder)" }
+    }
+    # The uninstaller would take them away.
+    if (Test-RegistryKey $scopes.CurrentUser $capabilitiesKey) {
+        "Stilion is registered for some of your files: HKEY_CURRENT_USER\$capabilitiesKey. Its uninstaller takes that away, when it isn't run with another account's password."
     }
     if (Get-Process stilion -ErrorAction Ignore) { "Stilion is running." }
     if (Test-Path $machineFolder) { "An earlier test was cut short and left $machineFolder. Run -Restore with the folder it named." }

@@ -51,6 +51,17 @@
   ".csproj .fsproj .vbproj .vcxproj " + \
   ".ts "
 
+; The kinds of files the user can have Stilion open, in its Settings: FileKindCatalog has the same, with their extensions
+; (InstallerScriptTests compares them). The last is for the extensions the user types, which no kind has.
+#define FileKinds \
+  "PlainText Markup Data Xml SqlAndPatches CSharp FSharpAndVisualBasic CAndCpp JavaKotlinAndScala RustAndGo Php " + \
+  "WebStylesAndScripts WebTemplates Scripts OtherLanguages " + \
+  "OtherExtensions "
+; App.ProgIdPrefix
+#define ProgIdPrefix "Oire.Stilion."
+; App.CapabilitiesKey, where Stilion lists the types the user had it registered for.
+#define CapabilitiesKey "Software\Oire\Stilion\Capabilities"
+
 [Setup]
 ; What Windows knows Stilion by across every version: never change it.
 AppId={{5090A553-DEF5-4B00-BD5F-7CF38FBB7D8F}
@@ -142,6 +153,16 @@ Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueName: "{#Copy(Rest, 1, Pos(" ", Rest) - 1)}"; ValueData: ""
 #endsub
 #for {Rest = OpenWithTypes; Rest != ""; Rest = Copy(Rest, Pos(" ", Rest) + 1)} OpenWithType
+; Each kind's ProgID: its name in File Explorer's Type column, its icon and what opens it. Nothing here names an
+; extension, neither in its OpenWithProgids nor in Capabilities: Windows would then ask about files that opened without a
+; question before. Stilion registers the user's choices itself.
+#sub RegisterFileKind
+#define FileKind Copy(Rest, 1, Pos(" ", Rest) - 1)
+Root: HKA; Subkey: "Software\Classes\{#ProgIdPrefix}{#FileKind}"; ValueType: string; ValueName: ""; ValueData: "{cm:FileType{#FileKind}}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\{#ProgIdPrefix}{#FileKind}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKA; Subkey: "Software\Classes\{#ProgIdPrefix}{#FileKind}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
+#endsub
+#for {Rest = FileKinds; Rest != ""; Rest = Copy(Rest, Pos(" ", Rest) + 1)} RegisterFileKind
 ; A command in File Explorer's menu for files, folders, the inside of the open folder and drives. The keys above it
 ; come first, since they are uninstalled last: a per-user install may have made them, and they go once empty.
 Root: HKA; Subkey: "Software\Classes\*"; Flags: uninsdeletekeyifempty; Tasks: explorermenu
@@ -172,6 +193,10 @@ Root: HKA; Subkey: "Software\Classes\Drive\shell\{#MyAppName}"; ValueType: none;
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
+; Settings, File Associations, which alone changes what opens in Stilion. Both run as the user who started Setup, never as
+; administrator, and with both checked the second copy hands over to the first. An update is silent (InstallerStarter), so it
+; never offers this.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--file-associations"; Description: "{cm:ChooseFiles}"; Flags: nowait postinstall skipifsilent runasoriginaluser unchecked
 
 #include "PathEntry.iss"
 
@@ -282,6 +307,64 @@ begin
       mbError, MB_OKCANCEL, IDCANCEL) = IDOK;
 end;
 
+// Takes away what Stilion itself registered for types of files, as WindowsAssociationRegistry does: its own values, from
+// its own list, so that a type a later version leaves out is there too, and a key only once it's empty. They are the
+// associations of the account the uninstaller runs as, as the settings below are. A ProgID that another installation
+// of Stilion has, for everyone or for this user alone, still opens its files there, so what names it stays.
+procedure RemoveAssociations;
+var
+  Other, I: Integer;
+  List, Extension, ProgId, Key: String;
+  Extensions: TArrayOfString;
+begin
+  // This installation's own ProgIDs are still there.
+  if IsAdminInstallMode then
+    Other := HKEY_CURRENT_USER
+  else
+    Other := HKEY_LOCAL_MACHINE;
+
+  List := '{#CapabilitiesKey}\FileAssociations';
+  if not RegGetValueNames(HKEY_CURRENT_USER, List, Extensions) then
+    exit;
+
+  for I := 0 to GetArrayLength(Extensions) - 1 do begin
+    Extension := Extensions[I];
+    // What isn't an extension with a ProgID of Stilion's isn't from Stilion, and names nothing to delete.
+    if (Length(Extension) < 2) or (Extension[1] <> '.') or (Pos('\', Extension) > 0)
+      or not RegQueryStringValue(HKEY_CURRENT_USER, List, Extension, ProgId)
+      or (CompareText(Copy(ProgId, 1, Length('{#ProgIdPrefix}')), '{#ProgIdPrefix}') <> 0) then begin
+      Log('Associations: left alone, since it isn''t one of Stilion''s: ' + Extension);
+      continue;
+    end;
+    if RegKeyExists(Other, 'Software\Classes\' + ProgId) then begin
+      Log('Associations: left to the other installation of Stilion: ' + Extension);
+      continue;
+    end;
+
+    Key := 'Software\Classes\' + Extension;
+    if RegValueExists(HKEY_CURRENT_USER, Key + '\OpenWithProgids', ProgId)
+      and not RegDeleteValue(HKEY_CURRENT_USER, Key + '\OpenWithProgids', ProgId) then begin
+      Log('Associations: couldn''t be taken away: ' + Extension);
+      continue;
+    end;
+    RegDeleteKeyIfEmpty(HKEY_CURRENT_USER, Key + '\OpenWithProgids');
+    RegDeleteKeyIfEmpty(HKEY_CURRENT_USER, Key);
+    RegDeleteValue(HKEY_CURRENT_USER, List, Extension);
+  end;
+
+  // The list goes with its last type, and then Stilion's page in Windows' settings.
+  RegDeleteKeyIfEmpty(HKEY_CURRENT_USER, List);
+  if RegKeyExists(HKEY_CURRENT_USER, List) then
+    exit;
+  if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\RegisteredApplications', '{#MyAppName}', Key)
+    and (CompareText(Key, '{#CapabilitiesKey}') = 0) then
+    RegDeleteValue(HKEY_CURRENT_USER, 'Software\RegisteredApplications', '{#MyAppName}');
+  RegDeleteValue(HKEY_CURRENT_USER, '{#CapabilitiesKey}', 'ApplicationDescription');
+  RegDeleteKeyIfEmpty(HKEY_CURRENT_USER, '{#CapabilitiesKey}');
+  RegDeleteKeyIfEmpty(HKEY_CURRENT_USER, 'Software\{#MyAppCompany}\{#MyAppName}');
+  RegDeleteKeyIfEmpty(HKEY_CURRENT_USER, 'Software\{#MyAppCompany}');
+end;
+
 procedure DeleteSettingsFolder(const Parent: String);
 begin
   if not DelTree(Parent + '\{#SettingsFolder}', True, True, True) then
@@ -311,8 +394,10 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
-  if CurUninstallStep = usUninstall then
-    SetCommandOnPath(False)
-  else if CurUninstallStep = usPostUninstall then
+  if CurUninstallStep = usUninstall then begin
+    SetCommandOnPath(False);
+    // Before File Explorer is told to read the associations again (ChangesAssociations).
+    RemoveAssociations;
+  end else if CurUninstallStep = usPostUninstall then
     OfferToRemoveSettings;
 end;
