@@ -20,6 +20,12 @@ internal static partial class NativeMethods {
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     internal static partial nint SendMessage(nint window, int message, nint parameter, ref TreeHitTest place);
 
+    /// <summary><c>ImageList_Destroy</c> (<c>CommCtrl.h</c>, comctl32): frees an image list no control has anymore.</summary>
+    [LibraryImport("comctl32.dll", EntryPoint = "ImageList_Destroy")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool DestroyImageList(nint images);
+
     /// <summary>
     /// <c>IsWindowEnabled</c> (<c>WinUser.h</c>): whether the window takes input; false while a modal dialog,
     /// one of wxWidgets' or of Windows', waits over it.

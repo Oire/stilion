@@ -665,6 +665,33 @@ public sealed class AssociationsSettingsPageTests {
         announcer.Messages.Should().ContainSingle().Which.Should().StartWith("This copy of Stilion isn't installed");
     }, InstallationScope.None, isChosen: false);
 
+    // --- What Windows makes for the tree ---
+
+    // Windows leaves the pictures of the boxes to the app, and wxWidgets doesn't know of them.
+    [Fact]
+    public Task ATreeThatGoesTakesThePicturesOfItsBoxesAlong() => Gui.Run(() => {
+        const int count = 50;
+        Frame frame = new(null, nameof(AssociationsSettingsPageTests));
+        try {
+            MakeTree();
+            var before = NativeMethods.CountGdiObjects();
+            for (var index = 0; index < count; index++) {
+                MakeTree();
+            }
+
+            NativeMethods.CountGdiObjects().Should().BeLessThan(before + (count / 2), "each leaves at least one bitmap otherwise");
+        } finally {
+            frame.Destroy();
+        }
+
+        void MakeTree() {
+            AssociationTree tree = new(frame);
+            InteropMethods.SendMessage(tree.Control.NativeHandle, TreeView.GetImageList, TreeView.StateImages, 0)
+                .Should().NotBe(0, "or there is nothing to free");
+            tree.Control.Destroy();
+        }
+    });
+
     // --- Right to left ---
 
     [Fact]

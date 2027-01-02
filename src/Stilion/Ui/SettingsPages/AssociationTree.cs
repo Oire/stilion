@@ -42,6 +42,7 @@ internal sealed class AssociationTree {
             TreeView.PartialCheckBoxes,
             TreeView.PartialCheckBoxes
         );
+        Control.Destroying += (_, _) => DestroyBoxes(Control.NativeHandle);
         Control.KeyDown += (_, e) => {
             if (e.KeyCode != KeyCode.Space) {
                 e.Skip();
@@ -143,6 +144,17 @@ internal sealed class AssociationTree {
         if (!type.Association.IsChosen) {
             type.IsChecked = true;
             Show(type.Kind);
+        }
+    }
+
+    /// <summary>
+    /// Takes the pictures of the check boxes from the tree and frees them: Windows makes them for each tree, and leaves that
+    /// to the app (https://devblogs.microsoft.com/oldnewthing/20171128-00/?p=97475).
+    /// </summary>
+    private static void DestroyBoxes(nint tree) {
+        var boxes = InteropMethods.SendMessage(tree, TreeView.SetImageList, TreeView.StateImages, 0);
+        if (boxes != 0) {
+            NativeMethods.DestroyImageList(boxes);
         }
     }
 

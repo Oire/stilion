@@ -26,6 +26,17 @@ internal static partial class NativeMethods {
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SystemParametersInfo(uint action, uint parameter, out int value, uint winIni);
 
+    /// <summary>How many GDI objects, such as bitmaps, this process has: <c>GetGuiResources</c> with <c>GR_GDIOBJECTS</c>.</summary>
+    internal static int CountGdiObjects() => GetGuiResources(CurrentProcess, 0);
+
+    /// <summary>What <c>GetCurrentProcess</c> (<c>processthreadsapi.h</c>) gives: this process.</summary>
+    private const nint CurrentProcess = -1;
+
+    /// <summary><c>GetGuiResources</c> (<c>WinUser.h</c>): how many GDI (0) or USER (1) objects a process has.</summary>
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial int GetGuiResources(nint process, int kind);
+
     /// <summary>
     /// <c>SendMessageTimeoutW</c> (<c>WinUser.h</c>): sends a message, and waits for its answer no longer than
     /// <paramref name="milliseconds"/>; 0 when none came.
